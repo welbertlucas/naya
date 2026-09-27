@@ -105,6 +105,27 @@ describe("Métricas do painel", () => {
     expect([other.responses, other.sent, other.nps]).toEqual([0, 0, null]);
   });
 
+  it("relatórios: série por mês, canais, profissionais, serviços e clientes", async () => {
+    const as = (sql: string, extra: unknown[] = []) => db.as({ user: A.owner }, sql, [A.id, FROM, TO, ...extra]).then((r) => r.rows);
+    const series = await as("select bucket, conversations, new_contacts, booked, attended, sales, revenue from public.report_series($1, $2, $3, 'month')");
+    expect(series.map((r) => [r.bucket, Number(r.conversations), Number(r.new_contacts), Number(r.booked), Number(r.attended), Number(r.sales), Number(r.revenue)]))
+      .toEqual([["2026-09", 3, 2, 2, 1, 2, 400]]);
+    const days = await as("select bucket from public.report_series($1, $2, $3)");
+    expect(days.length).toBe(24);
+    const ch = (await as("select channel, conversations, ai_only, ai_only_rate, handoffs from public.report_channels($1, $2, $3)"))[0];
+    expect([ch.channel, Number(ch.conversations), Number(ch.ai_only), Number(ch.ai_only_rate), Number(ch.handoffs)]).toEqual(["simulado", 3, 2, 0.6667, 1]);
+    const pros = await as("select name, nps_avg, nps_responses from public.report_professionals($1, $2, $3)");
+    expect(pros.map((p) => [p.name, Number(p.nps_avg), Number(p.nps_responses)])).toEqual([["Ana", 9.5, 2]]);
+    const cust = (await as("select public.report_customers($1, $2, $3) as r"))[0].r as Record<string, number>;
+    expect(cust).toMatchObject({ new: 2, active: 2 });
+    const top = await as("select name, revenue from public.report_top_customers($1, $2, $3, $4)", [5]);
+    expect(top.map((t) => [t.name, Number(t.revenue)])).toEqual([["Xavier", 300], ["Zeca", 100]]);
+    for (const sql of ["select * from public.report_series($1, $2, $3, 'month')", "select * from public.report_channels($1, $2, $3)", "select * from public.report_top_customers($1, $2, $3)"]) {
+      const other = (await db.as({ user: B.owner }, sql, [A.id, FROM, TO])).rows;
+      expect(other.every((r) => Object.values(r).every((v) => v === null || typeof v === "string" || Number(v) === 0)), sql).toBe(true);
+    }
+  });
+
   it("números de um cliente no perfil", async () => {
     const x = (await db.query("select id from contacts where client_id = $1 and name = 'Xavier'", [A.id])).rows[0].id;
     const r = (await db.as({ user: A.owner }, "select public.contact_summary($1) as r", [x])).rows[0].r as Record<string, unknown>;

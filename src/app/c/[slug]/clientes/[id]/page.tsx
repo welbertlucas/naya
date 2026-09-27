@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { deleteMemory } from "../../actions";
-import { Card, ChannelBadge, Empty, Kpi, PageHeader, Pill } from "@/components/ui";
+import { deleteMemory, updateContactProfile } from "../../actions";
+import { Card, ChannelBadge, Empty, Field, Kpi, Notice, PageHeader, Pill, buttonClass, inputClass } from "@/components/ui";
 import { APPOINTMENT_STATUS, CONVERSATION_STATUS } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatBRL, formatDay, formatInt, formatTime } from "@/lib/format";
@@ -10,11 +10,12 @@ import { createClient } from "@/lib/supabase/server";
 
 const phoneBR = (p: string) => (p.length === 13 ? `(${p.slice(2, 4)}) ${p.slice(4, 9)}-${p.slice(9)}` : `(${p.slice(2, 4)}) ${p.slice(4, 8)}-${p.slice(8)}`);
 
-export default async function Cliente({ params }: PageProps<"/c/[slug]/clientes/[id]">) {
+export default async function Cliente({ params, searchParams }: PageProps<"/c/[slug]/clientes/[id]">) {
   const { slug, id } = await params;
+  const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const { data: c } = await supabase.from("contacts").select("id, name, phone, email, source, tags, consent_at, opted_out_at, created_at, ads:ads!contacts_ad_id_fkey(name)").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data: c } = await supabase.from("contacts").select("id, name, phone, email, source, tags, consent_at, opted_out_at, created_at, birthday, assigned_to, temperature, notes, ads:ads!contacts_ad_id_fkey(name)").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!c) notFound();
   const [s, perms, { data: ids }, { data: appts }, { data: convs }, { data: memory }, { data: nps }] = await Promise.all([
     contactSummary(id), myPerms(client.id),
@@ -35,6 +36,7 @@ export default async function Cliente({ params }: PageProps<"/c/[slug]/clientes/
         title={c.name ?? "Sem nome"}
         subtitle={<span className="flex flex-wrap items-center gap-3">{(ids ?? []).map((i) => <ChannelBadge key={i.channel_kind} kind={i.channel_kind} />)}{c.phone && <span>{phoneBR(c.phone)}</span>}{c.email && <span>{c.email}</span>}</span>}
       />
+      <Notice message={aviso} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Já gastou" value={formatBRL(s.revenue)} hint={`${formatInt(s.sales)} compras`} />
         <Kpi label="Visitas" value={formatInt(s.visits)} hint={`${formatInt(s.no_shows)} faltas`} />
@@ -81,6 +83,25 @@ export default async function Cliente({ params }: PageProps<"/c/[slug]/clientes/
               ))}
             </ul>
           ) : <Empty>Nenhum agendamento.</Empty>}
+        </Card>
+
+        <Card title="Dados de relacionamento" note="usados no Radar e nas mensagens">
+          <form action={updateContactProfile} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <input type="hidden" name="slug" value={slug} />
+            <input type="hidden" name="id" value={id} />
+            <Field label="Aniversário"><input type="date" name="birthday" defaultValue={c.birthday ?? ""} disabled={!canEdit} className={inputClass} /></Field>
+            <Field label="E-mail"><input type="email" name="email" defaultValue={c.email ?? ""} disabled={!canEdit} className={inputClass} /></Field>
+            <Field label="Responsável"><input name="assigned_to" defaultValue={c.assigned_to ?? ""} placeholder="Ex.: Juliana (recepção)" disabled={!canEdit} className={inputClass} /></Field>
+            <Field label="Temperatura">
+              <select name="temperature" defaultValue={c.temperature ?? ""} disabled={!canEdit} className={inputClass}>
+                <option value="">Automática</option><option value="quente">Quente</option><option value="morno">Morno</option><option value="frio">Frio</option>
+              </select>
+            </Field>
+            <Field label="Etiquetas (separadas por vírgula)" className="sm:col-span-2"><input name="tags" defaultValue={(c.tags as string[]).join(", ")} placeholder="vip, interessado" disabled={!canEdit} className={inputClass} /></Field>
+            <Field label="Observações" className="sm:col-span-2"><textarea name="notes" rows={2} defaultValue={c.notes ?? ""} disabled={!canEdit} className={inputClass} /></Field>
+            <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="opt_out" defaultChecked={!!c.opted_out_at} disabled={!canEdit} /> Não quer receber mensagens automáticas</label>
+            {canEdit && <div className="sm:col-span-2"><button className={buttonClass}>Salvar</button></div>}
+          </form>
         </Card>
 
         <Card title="Cadastro">

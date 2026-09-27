@@ -52,6 +52,9 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await add("automation", "insert into automations (client_id, kind, name) values ($1, 'lembrete', 'Lembrete 2h antes') returning id");
   await db.query("insert into automation_runs (client_id, automation_id, contact_id, appointment_id, due_at) values ($1, $2, $3, $4, now())", [c, ids.automation, ids.contact, ids.appointment]);
   await db.query("insert into nps_responses (client_id, contact_id, score) values ($1, $2, 10)", [c, ids.contact]);
+  await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
+  await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
+  await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);
   await db.query("insert into notification_targets (client_id, user_id, kind, address) values ($1, $2, 'email', 'dona@teste.naya')", [c, owner]);
   return { id: c, owner, reception, ids };
 }

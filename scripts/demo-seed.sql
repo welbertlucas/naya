@@ -100,9 +100,12 @@ begin
   insert into ads (client_id, external_id, name) values (c, 'demo-ad-2-' || c, 'Limpeza de pele – Reels') returning id into ad2;
 
   insert into message_templates (client_id, name, category, body, status) values
-    (c, 'lembrete_horario', 'utilidade', 'Oi, {{1}}! Lembrete do seu horário de {{2}} amanhã às {{3}}. Responda 1 para confirmar ou 2 para remarcar.', 'aprovado'),
-    (c, 'retorno_falta', 'utilidade', 'Oi, {{1}}! Sentimos sua falta hoje. Quer escolher um novo horário?', 'aprovado'),
-    (c, 'volta_promocao', 'marketing', 'Oi, {{1}}! A drenagem está com preço especial até o fim do mês. Quer agendar?', 'em_analise');
+    (c, 'Lembrete do horário', 'utilidade', 'Oi, {primeiro_nome}! Lembrete do seu horário de {servico} amanhã às {hora} com {profissional}. Responda 1 para confirmar ou 2 para remarcar.', 'aprovado'),
+    (c, 'Retorno de quem faltou', 'utilidade', 'Oi, {primeiro_nome}! Sentimos sua falta hoje. Quer escolher um novo horário?', 'aprovado'),
+    (c, 'Promoção da drenagem', 'marketing', 'Oi, {primeiro_nome}! A drenagem está com preço especial até o fim do mês. Quer agendar?', 'em_analise'),
+    (c, 'Feliz aniversário', 'marketing', 'Feliz aniversário, {primeiro_nome}! 🎉 Este mês você tem 10% de desconto em qualquer serviço do {empresa}.', 'aprovado');
+  update message_templates set purpose = case name when 'Lembrete do horário' then 'lembrete' when 'Retorno de quem faltou' then 'reativacao' when 'Feliz aniversário' then 'aniversario' else 'geral' end, updated_by = 'Modelo padrão'
+  where client_id = c;
   insert into automations (client_id, kind, name, active, steps) values
     (c, 'confirmacao', 'Confirmação 24h antes', true, '[{"after_hours":-24,"text":"Oi, {nome}! Seu horário de {servico} é amanhã às {hora}. Confirma?"}]'),
     (c, 'lembrete', 'Lembrete 2h antes', true, '[{"after_hours":-2,"text":"Te esperamos às {hora}! 💜"}]'),
@@ -199,6 +202,15 @@ begin
   -- Uma nota baixa recente, para aparecer em "Com quem falar hoje".
   insert into nps_responses (client_id, contact_id, score, comment, created_at, channel, professional_id)
   values (c, eligible[2], 5, 'Esperei 20 minutos para ser atendida.', now() - interval '1 day', (select channel_kind from contact_identities where contact_id = eligible[2] limit 1), bru);
+
+  -- Radar: aniversários nos próximos dias, responsáveis e alguns itens na fila.
+  update contacts set birthday = make_date(1990 + (row_number % 15)::int, extract(month from now() + make_interval(days => (row_number % 6)::int))::int, extract(day from now() + make_interval(days => (row_number % 6)::int))::int)
+  from (select id as cid, row_number() over (order by created_at) as row_number from contacts where client_id = c) x
+  where contacts.id = x.cid and x.row_number % 7 = 3;
+  update contacts set assigned_to = 'Juliana (recepção)' where client_id = c and name in ('Carla Mendes', 'Fernanda Alves', 'Amanda Ribeiro');
+  insert into crm_tasks (client_id, contact_id, kind, reason, message, created_by_name, created_at)
+  select c, id, 'contato_equipe', 'Detratores para recuperar', 'Ligar para entender a espera no atendimento.', 'Juliana (recepção)', now() - interval '2 hours'
+  from contacts where id = eligible[2];
 
   insert into members (client_id, user_id, role_id, name, email)
   select c, (x ->> 'user_id')::uuid, (select id from roles where client_id = c and (case when (x ->> 'owner')::boolean then is_owner else name = x ->> 'role' end) limit 1), x ->> 'name', x ->> 'email'

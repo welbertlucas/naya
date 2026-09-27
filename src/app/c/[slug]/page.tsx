@@ -103,7 +103,7 @@ export default async function Overview({ params, searchParams }: PageProps<"/c/[
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-left text-muted">
-                  <tr><th className="pb-2 font-normal">Anúncio</th><th className="pb-2 text-right font-normal">Contatos</th><th className="pb-2 text-right font-normal">Agendou</th><th className="pb-2 text-right font-normal">Vendas</th></tr>
+                  <tr><th className="pb-2 font-normal">Anúncio</th><th className="pb-2 text-right font-normal">Contatos</th><th className="pb-2 text-right font-normal">Agendamentos</th><th className="pb-2 text-right font-normal">Vendas</th></tr>
                 </thead>
                 <tbody className="divide-y divide-line">
                   {ads.map((a) => (

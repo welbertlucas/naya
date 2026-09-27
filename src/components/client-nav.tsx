@@ -8,10 +8,12 @@ import { useRef, useState } from "react";
 const LINKS: { href: string; label: string; perm?: string | string[]; match?: string[] }[] = [
   { href: "", label: "Visão geral" },
   { href: "/conversas", label: "Conversas", perm: "conversas" },
+  { href: "/radar", label: "Radar (CRM)", perm: "radar" },
   { href: "/agenda", label: "Agenda", perm: "agenda" },
   { href: "/clientes", label: "Clientes", perm: "clientes" },
   { href: "/nps", label: "Satisfação (NPS)", perm: "nps" },
   { href: "/cerebro", label: "Cérebro da IA", perm: "cerebro" },
+  { href: "/relatorios", label: "Relatórios", perm: "relatorios" },
   { href: "/configuracoes", label: "Configurações", perm: "configuracoes" },
 ];
 
@@ -19,10 +21,15 @@ const LINKS: { href: string; label: string; perm?: string | string[]; match?: st
 const PAGES: { href: string; label: string; parent: string; words?: string; perm?: string }[] = [
   { href: "", label: "Visão geral", parent: "Visão geral", words: "inicio dashboard painel resumo numeros" },
   { href: "/conversas", label: "Conversas", parent: "Conversas", words: "whatsapp instagram telegram site chat mensagens atendimento caixa de entrada transferir humano" },
+  { href: "/radar", label: "Com quem falar", parent: "Radar (CRM)", words: "crm listas aniversariantes inativos faltaram detratores promotores melhores clientes leads quentes filtro" },
+  { href: "/radar?aba=funil", label: "Funil", parent: "Radar (CRM)", words: "etapas pipeline novos qualificados agendados" },
+  { href: "/radar?aba=fila", label: "Fila de mensagens", parent: "Radar (CRM)", words: "tarefas lembretes enviar" },
+  { href: "/radar?aba=modelos", label: "Modelos de mensagem", parent: "Radar (CRM)", words: "templates textos prontos meta whatsapp aprovado" },
   { href: "/agenda", label: "Agenda", parent: "Agenda", words: "horarios agendamentos marcar remarcar desmarcar confirmar faltas profissionais calendario semana mes grade quem esta livre" },
   { href: "/clientes", label: "Clientes", parent: "Clientes", words: "contatos leads pacientes alunos memoria" },
   { href: "/nps", label: "Satisfação (NPS)", parent: "Satisfação (NPS)", words: "pesquisa nota avaliacao google promotores detratores responder" },
   { href: "/cerebro", label: "Cérebro da IA", parent: "Cérebro da IA", words: "base de conhecimento questionario faq perguntas ensinar maturidade" },
+  { href: "/relatorios", label: "Gerar relatórios e histórico", parent: "Relatórios", words: "apresentacao slides powerpoint canva pdf reuniao dono historico planilha excel" },
   { href: "/configuracoes", label: "Empresa", parent: "Configurações", words: "nome cidade segmento fuso previsao do tempo clima" },
   { href: "/configuracoes/atendimento", label: "Atendimento e agenda", parent: "Configurações", words: "horario de funcionamento agendamento online antecedencia cancelamento horario silencioso sinal pix avaliacao google" },
   { href: "/configuracoes/resumo", label: "Resumo diário", parent: "Configurações", words: "email e-mail 8h relatorio diario avisos notificacoes" },

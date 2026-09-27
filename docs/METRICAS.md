@@ -23,3 +23,11 @@ Períodos sempre no fuso da empresa, com início incluído e fim excluído.
 | Com quem falar hoje | Nota baixa (7 dias), amanhã sem confirmar, faltou sem remarcar (7 dias), conversou e não agendou (7 dias) | `talk_today` |
 | Maturidade do Cérebro | 70 pontos pelo questionário (com pesos) + até 15 por FAQ + 10 por serviços + 5 por documento | `brain_maturity` |
 | Gasto de IA no dia | Soma do custo das chamadas desde 0h, contra o teto da empresa | `ai_spend_today` |
+| Satisfação (tela, relatórios) | NPS, promotores/passivos/detratores (quantidade e %), taxa de resposta (respostas ÷ pesquisas enviadas), por profissional, por canal, mês a mês, convites e cliques do Google | `nps_report` |
+| Números do cliente (perfil) | Visitas, faltas, compras, quanto gastou, ticket, última e próxima visita, última nota | `contact_summary` |
+| Radar (CRM) | Por cliente: canal, compras, faturamento, dias sem contato/compra/atendimento, dias até o aniversário, próximo horário, esperando resposta, etapa do funil, temperatura, NPS | visão `contact_crm` |
+| Relatórios: série | Por dia ou mês: conversas, contatos novos, agendamentos, comparecimentos, vendas, faturamento | `report_series` |
+| Relatórios: canais | Por canal: conversas, % resolvidas só pela IA, transferências, contatos novos, vendas e faturamento dos contatos do canal | `report_channels` |
+| Relatórios: profissionais | Horários, comparecimentos, faltas, cancelamentos, % de faltas (faltas ÷ (compareceu + faltou)), faturamento, nota média | `report_professionals` |
+| Relatórios: serviços | Horários, atendimentos, faltas, faturamento, preço médio | `report_offerings` |
+| Relatórios: clientes | Base, novos, ativos (atendidos ou compraram), voltaram (já eram clientes), sumidos (compraram, nada há 90 dias); quem mais comprou | `report_customers`, `report_top_customers` |

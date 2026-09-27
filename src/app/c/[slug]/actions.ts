@@ -182,3 +182,116 @@ export async function replyNps(form: FormData) {
   }).eq("id", val(form, "survey_id")).eq("client_id", client.id);
   back(client.slug, to, error ? "Não foi possível registrar a resposta." : mode === "fila" ? "Resposta registrada. Ela sai pelo canal do cliente quando os canais estiverem conectados." : "Resposta registrada.");
 }
+
+// Radar ---------------------------------------------------------------------------------------------
+
+async function myName(supabase: Awaited<ReturnType<typeof createClient>>, clientId: string) {
+  const { data } = await supabase.rpc("my_name", { target: clientId });
+  return (data as string | null) ?? "Equipe";
+}
+const numVal = (form: FormData, key: string) => {
+  const v = val(form, key);
+  const n = v ? Number(v.replace(",", ".")) : NaN;
+  return Number.isFinite(n) ? n : undefined;
+};
+
+export async function queueTasks(form: FormData) {
+  const { supabase, client } = await formContext(form, "radar");
+  const to = val(form, "back") ?? "radar";
+  const ids = form.getAll("contact_ids").map(String);
+  const kind = val(form, "kind") === "contato_equipe" ? "contato_equipe" : "mensagem_ia";
+  const template = val(form, "message", 2000) ?? "";
+  if (!ids.length) back(client.slug, to, "Selecione pelo menos um cliente.");
+  const { data: contacts } = await supabase.from("contacts").select("id, opted_out_at").eq("client_id", client.id).in("id", ids);
+  const allowed = (contacts ?? []).filter((c) => kind === "contato_equipe" || !c.opted_out_at);
+  const { contactVars, renderTemplate } = await import("@/lib/templates");
+  const vars = await contactVars(client.id, allowed.map((c) => c.id));
+  const who = await myName(supabase, client.id);
+  const { error } = await supabase.from("crm_tasks").insert(
+    allowed.map((c) => ({ client_id: client.id, contact_id: c.id, kind, reason: val(form, "reason", 120), message: template ? renderTemplate(template, vars.get(c.id) ?? {}) : null, created_by_name: who })),
+  );
+  const skipped = (contacts?.length ?? 0) - allowed.length;
+  back(client.slug, to, error ? "Não foi possível criar a fila." : `${allowed.length} ${kind === "mensagem_ia" ? "mensagem(ns) na fila da Naya" : "lembrete(s) para a equipe"}${skipped ? `. ${skipped} cliente(s) pediram para não receber mensagens.` : "."}`);
+}
+
+export async function updateTask(form: FormData) {
+  const { supabase, client } = await formContext(form, "radar");
+  const status = val(form, "status") === "cancelada" ? "cancelada" : "feita";
+  await supabase.from("crm_tasks").update({ status, done_at: new Date().toISOString(), done_by_name: await myName(supabase, client.id) }).eq("id", val(form, "id")).eq("client_id", client.id);
+  back(client.slug, val(form, "back") ?? "radar?aba=fila", status === "feita" ? "Marcado como feito." : "Cancelado.");
+}
+
+export async function saveFilter(form: FormData) {
+  const { supabase, client } = await formContext(form, "radar");
+  const list = (key: string) => form.getAll(key).map(String).filter(Boolean);
+  const conditions = Object.fromEntries(
+    Object.entries({
+      pipeline_stage_in: list("pipeline_stage_in"),
+      temperature_in: list("temperature_in"),
+      channel_in: list("channel_in"),
+      tags_any: (val(form, "tags_any") ?? "").split(",").map((t) => t.trim()).filter(Boolean),
+      assigned_to: val(form, "assigned_to") ?? undefined,
+      days_since_activity_gte: numVal(form, "days_since_activity_gte"),
+      days_since_activity_lte: numVal(form, "days_since_activity_lte"),
+      days_since_purchase_gte: numVal(form, "days_since_purchase_gte"),
+      purchases_gte: numVal(form, "purchases_gte"),
+      revenue_gte: numVal(form, "revenue_gte"),
+      days_to_birthday_lte: numVal(form, "days_to_birthday_lte"),
+    }).filter(([, v]) => (Array.isArray(v) ? v.length : v !== undefined)),
+  );
+  const name = val(form, "name", 80);
+  if (!name) back(client.slug, "radar", "Dê um nome ao filtro.");
+  const { data } = await supabase.from("crm_filters")
+    .insert({ client_id: client.id, name, conditions, message_template: val(form, "message_template", 2000), created_by_name: await myName(supabase, client.id) }).select("id");
+  back(client.slug, data?.length ? `radar?filtro=${data[0].id}` : "radar", data?.length ? "Filtro criado." : "Não foi possível criar o filtro.");
+}
+
+export async function deleteFilter(form: FormData) {
+  const { supabase, client } = await formContext(form, "radar");
+  await supabase.from("crm_filters").delete().eq("id", val(form, "id")).eq("client_id", client.id);
+  back(client.slug, "radar", "Filtro removido.");
+}
+
+const PURPOSES = ["boas_vindas", "confirmacao", "lembrete", "aniversario", "retorno", "reativacao", "pos_atendimento", "nps", "geral"];
+export async function saveTemplate(form: FormData) {
+  const { supabase, client } = await formContext(form, "radar");
+  const id = val(form, "id");
+  const row = {
+    name: val(form, "name", 80) ?? "Modelo", body: val(form, "body", 2000) ?? "",
+    purpose: PURPOSES.includes(val(form, "purpose") ?? "") ? val(form, "purpose")! : "geral",
+    category: val(form, "category") === "marketing" ? "marketing" : "utilidade",
+    updated_by: await myName(supabase, client.id), updated_at: new Date().toISOString(),
+  };
+  if (!row.body) back(client.slug, "radar?aba=modelos", "Escreva o texto do modelo.");
+  // Mudou o texto: volta para rascunho (precisa de nova aprovação da Meta para sair fora da conversa).
+  const { error } = id
+    ? await supabase.from("message_templates").update({ ...row, status: "rascunho" }).eq("id", id).eq("client_id", client.id)
+    : await supabase.from("message_templates").insert({ ...row, client_id: client.id });
+  back(client.slug, "radar?aba=modelos", error ? "Não foi possível salvar (já existe um modelo com esse nome?)." : "Modelo salvo.");
+}
+
+export async function deleteTemplate(form: FormData) {
+  const { supabase, client } = await formContext(form, "radar");
+  await supabase.from("message_templates").update({ active: false }).eq("id", val(form, "id")).eq("client_id", client.id);
+  back(client.slug, "radar?aba=modelos", "Modelo excluído.");
+}
+
+// Dados de relacionamento do cliente (aniversário, etiquetas, responsável, temperatura, e-mail, recebe mensagens).
+export async function updateContactProfile(form: FormData) {
+  const { supabase, client } = await formContext(form, "clientes");
+  const id = val(form, "id");
+  const temp = val(form, "temperature");
+  const email = val(form, "email", 120)?.toLowerCase() ?? null;
+  const optOut = form.get("opt_out") === "on";
+  const { data: before } = await supabase.from("contacts").select("opted_out_at").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data } = await supabase.from("contacts").update({
+    assigned_to: val(form, "assigned_to", 80),
+    tags: (val(form, "tags", 300) ?? "").split(",").map((t) => t.trim().toLowerCase()).filter(Boolean),
+    birthday: /^\d{4}-\d{2}-\d{2}$/.test(val(form, "birthday") ?? "") ? val(form, "birthday") : null,
+    email: email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null,
+    temperature: temp && ["quente", "morno", "frio"].includes(temp) ? temp : null,
+    notes: val(form, "notes", 1000),
+    opted_out_at: optOut ? before?.opted_out_at ?? new Date().toISOString() : null,
+  }).eq("id", id).eq("client_id", client.id).select("id");
+  back(client.slug, `clientes/${id}`, data?.length ? "Cliente atualizado." : "Não foi possível atualizar o cliente.");
+}

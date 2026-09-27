@@ -13,7 +13,7 @@ let tables: string[];
 // Só o servidor lê. Nem o dono enxerga.
 const SERVER_ONLY = ["secrets"];
 // Leitura restrita a quem tem a permissão de configurações ou de equipe.
-const RESTRICTED = ["ai_usage", "ai_settings", "invites", "notification_targets"];
+const RESTRICTED = ["ai_usage", "ai_settings", "invites", "notification_targets", "crm_tasks"];
 
 const count = async (who: { user: string } | "anon", table: string, client: string) => {
   const col = table === "clients" ? "id" : "client_id";
@@ -146,5 +146,24 @@ describe("Configurações da empresa", () => {
     await rejects(db.as({ user: A.owner }, "select public.update_client_profile($1, 'Invadido', null, null, null)", [B.id]));
     await rejects(db.as({ user: A.reception }, "select public.set_ai_budget($1, 99999)", [A.id]));
     await rejects(db.as({ user: A.owner }, "update clients set plan = 'completo' where id = $1 returning id", [A.id]).then((r) => { if (!r.rowCount) throw new Error("recusado"); }));
+  });
+});
+
+describe("Radar (visão do CRM)", () => {
+  it("a visão do CRM só mostra clientes da própria empresa", async () => {
+    const mine = (await db.as({ user: A.owner }, "select count(*)::int as n from contact_crm where client_id = $1", [A.id])).rows[0].n;
+    const other = (await db.as({ user: A.owner }, "select count(*)::int as n from contact_crm where client_id = $1", [B.id])).rows[0].n;
+    const anon = (await db.as("anon", "select count(*)::int as n from contact_crm", [])).rows[0].n;
+    expect([Number(mine) > 0, other, anon]).toEqual([true, 0, 0]);
+  });
+
+  it("calcula compras, etapa do funil e NPS do cliente", async () => {
+    const r = (await db.as({ user: A.owner }, "select purchases, revenue, pipeline_stage, nps_category, channel, opt_out from contact_crm where id = $1", [A.ids.contact])).rows[0];
+    expect(r).toMatchObject({ purchases: 1, pipeline_stage: "agendado", nps_category: "promotor", channel: "simulado", opt_out: false });
+    expect(Number(r.revenue)).toBe(180);
+  });
+
+  it("a recepção (sem Radar) não vê a fila de mensagens", async () => {
+    expect((await db.as({ user: A.reception }, "select count(*)::int as n from crm_tasks where client_id = $1", [A.id])).rows[0].n).toBe(0);
   });
 });
