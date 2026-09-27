@@ -6,9 +6,9 @@ import { useRef, useState } from "react";
 
 // Menu lateral do Naya (mesmo desenho do Motriz). "perm" pode ser uma lista; "match" = outros caminhos que acendem o item.
 const LINKS: { href: string; label: string; perm?: string | string[]; match?: string[] }[] = [
-  { href: "", label: "Visão geral" },
-  { href: "/atendimento", label: "Painel de atendimento", perm: "conversas" },
+  { href: "", label: "Dashboard", match: ["/atendimento"] },
   { href: "/conversas", label: "Conversas", perm: "conversas" },
+  { href: "/equipe", label: "Chat da equipe" },
   { href: "/radar", label: "Radar (CRM)", perm: "radar" },
   { href: "/agenda", label: "Agenda", perm: "agenda" },
   { href: "/contatos", label: "Contatos", perm: "clientes" },
@@ -21,8 +21,8 @@ const LINKS: { href: string; label: string; perm?: string | string[]; match?: st
 
 // Telas internas e palavras que também levam a cada menu na busca.
 const PAGES: { href: string; label: string; parent: string; words?: string; perm?: string }[] = [
-  { href: "", label: "Visão geral", parent: "Visão geral", words: "inicio dashboard painel resumo numeros" },
-  { href: "/atendimento", label: "Painel de atendimento", parent: "Painel de atendimento", words: "dashboard tempo de resposta espera atendente setor departamento ia equipe mapa de calor horario madrugada respondidas" },
+  { href: "", label: "Dashboard", parent: "Dashboard", words: "inicio visao geral painel de atendimento resumo numeros tempo de resposta espera atendente setor departamento ia equipe mapa de calor horario madrugada respondidas anuncios nps" },
+  { href: "/equipe", label: "Chat da equipe", parent: "Chat da equipe", words: "chat interno equipe colaboradores funcionarios grupo setor departamento recado mensagem interna" },
   { href: "/conversas", label: "Conversas", parent: "Conversas", words: "whatsapp instagram telegram site chat mensagens atendimento caixa de entrada transferir humano" },
   { href: "/radar", label: "Com quem falar", parent: "Radar (CRM)", words: "crm listas aniversariantes sumiram faltaram detratores promotores mais frequentes leads quentes filtro" },
   { href: "/radar?aba=funil", label: "Pipeline", parent: "Radar (CRM)", words: "funil etapas novos qualificados agendados" },

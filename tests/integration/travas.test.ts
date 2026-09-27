@@ -194,3 +194,37 @@ describe("Reserva de horário da página online", () => {
     expect((await db.as({ user: A.reception }, "update crm_tasks set status = 'cancelada' where client_id = $1 returning id", [A.id])).rowCount).toBe(1);
   });
 });
+
+describe("Chat da equipe", () => {
+  it("grupo de setor só para quem é do setor; ninguém escreve em nome de outro; outra empresa não vê", async () => {
+    const C = await company(db, "Q");
+    const other = await company(db, "R");
+    const dept = (name: string) => db.query("insert into departments (client_id, name) values ($1, $2) returning id", [C.id, name]).then((r) => String(r.rows[0].id));
+    const rec = await dept("Recepcao"), com = await dept("Comercial");
+    await db.query("update members set department_id = $1 where client_id = $2 and user_id = $3", [rec, C.id, C.reception]);
+    const room = async (d: string) => String((await db.query("select id from team_rooms where department_id = $1", [d])).rows[0].id);
+    const roomRec = await room(rec), roomCom = await room(com);
+    const seen = (await db.as({ user: C.reception }, "select name from team_rooms order by name")).rows.map((r) => r.name);
+    expect(seen).toEqual(["Geral", "Recepcao"]); // não vê o Comercial nem os grupos da outra empresa
+    expect((await db.as({ user: C.owner }, "select count(*)::int as n from team_rooms")).rows[0].n).toBe(4); // dono vê todos (Geral, Recepção da fixture, os dois novos)
+    const msg = await db.as({ user: C.reception }, "insert into team_messages (client_id, room_id, user_id, author_name, body) values ($1, $2, $3, 'Dono', 'Oi') returning user_id, author_name", [C.id, roomRec, C.owner]);
+    expect(msg.rows[0].user_id).toBe(C.reception); // o autor é sempre quem está logado
+    expect(msg.rows[0].author_name).toBe("Recepção");
+    await rejects(db.as({ user: C.reception }, "insert into team_messages (client_id, room_id, body) values ($1, $2, 'Oi')", [C.id, roomCom]));
+    await rejects(db.as({ user: C.reception }, "insert into team_rooms (client_id, name) values ($1, 'Fofoca')", [C.id])); // criar grupo é do dono
+    const otherGeneral = String((await db.query("select id from team_rooms where client_id = $1 and is_general", [other.id])).rows[0].id);
+    await rejects(db.as({ user: C.owner }, "insert into team_messages (client_id, room_id, body) values ($1, $2, 'Oi')", [other.id, otherGeneral]));
+    expect((await db.as({ user: C.owner }, "select count(*)::int as n from team_messages where room_id = $1", [otherGeneral])).rows[0].n).toBe(0);
+  });
+
+  it("conta as não lidas de cada grupo", async () => {
+    const C = await company(db, "N");
+    const general = String((await db.query("select id from team_rooms where client_id = $1 and is_general", [C.id])).rows[0].id);
+    await db.query("insert into team_messages (client_id, room_id, user_id, body) values ($1, $2, $3, 'Um'), ($1, $2, $3, 'Dois')", [C.id, general, C.owner]);
+    const rows = (await db.as({ user: C.reception }, "select room_id, unread from team_unread($1)", [C.id])).rows;
+    expect(Number(rows.find((r) => r.room_id === general)?.unread)).toBe(3); // 2 novas + a da fixture
+    const mine = (await db.as({ user: C.owner }, "select unread from team_unread($1) where room_id = $2", [C.id, general])).rows[0];
+    expect(Number(mine.unread)).toBe(0); // as próprias não contam
+  });
+});
+

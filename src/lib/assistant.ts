@@ -15,7 +15,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: 
 const dayLabel = (d: string) => new Date(`${d}T12:00:00-03:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: TZ });
 const spIso = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00-03:00`).toISOString();
 const nextDay = (day: string) => new Date(Date.parse(`${day}T12:00:00-03:00`) + 86400000).toLocaleDateString("sv-SE", { timeZone: TZ });
-const LABEL: Record<string, string> = { agenda: "Agenda", conversas: "Conversas", radar: "Radar", contatos: "Contatos", nps: "Satisfação", cerebro: "Cérebro da IA", campanhas: "Campanhas", relatorios: "Relatórios", configuracoes: "Configurações", atendimento: "Painel de atendimento" };
+const LABEL: Record<string, string> = { agenda: "Agenda", conversas: "Conversas", radar: "Radar", contatos: "Contatos", nps: "Satisfação", cerebro: "Cérebro da IA", campanhas: "Campanhas", relatorios: "Relatórios", configuracoes: "Configurações", atendimento: "Dashboard" };
 
 export async function runCommand(client: { id: string; slug: string; name: string }, command: string): Promise<AssistantResult> {
   const supabase = await createClient();
@@ -69,7 +69,7 @@ export async function runCommand(client: { id: string; slug: string; name: strin
     const label = intent.period === "hoje" ? "Hoje" : intent.period === "7d" ? "Últimos 7 dias" : "Últimos 30 dias";
     return {
       answer: `${label} no ${client.name}:\n• ${s.conversations} conversa(s), ${s.ai_only_rate === null ? "—" : `${Math.round(s.ai_only_rate * 100)}%`} resolvidas só pela IA\n• ${s.booked} agendamento(s) marcado(s), ${s.attended} atendido(s), ${s.no_show} falta(s)\n• ${s.new_contacts} contato(s) novo(s)${s.nps === null ? "" : `\n• NPS ${s.nps}`}`,
-      actions: [], link: { href: `${base}?periodo=${intent.period === "hoje" ? "hoje" : intent.period}`, label: "Abrir a Visão geral" },
+      actions: [], link: { href: `${base}?periodo=${intent.period === "hoje" ? "hoje" : intent.period}`, label: "Abrir o Dashboard" },
     };
   }
 

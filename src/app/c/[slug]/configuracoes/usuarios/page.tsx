@@ -95,7 +95,7 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
         </form>
       </Card>
 
-      <Card title="Setores" note="usados no Painel de atendimento (tempo de espera, duração e NPS por setor)">
+      <Card title="Setores" note="usados no Dashboard (espera, duração e NPS por setor) e nos grupos do Chat da equipe">
         <ul className="flex flex-wrap gap-2">
           {(depts ?? []).map((d) => (
             <li key={d.id} className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-sm">

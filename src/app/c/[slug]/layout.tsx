@@ -16,10 +16,11 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   const { slug } = await params;
   const [user, client] = await Promise.all([getUser(), getClientBySlug(slug)]);
   const supabase = await createClient();
-  const [perms, staff, waiting, { data: member }, { data: settings }] = await Promise.all([
+  const [perms, staff, waiting, { data: member }, { data: settings }, { data: unread }] = await Promise.all([
     myPerms(client.id), isStaff(), waitingReply(client.id),
     supabase.from("members").select("name").eq("client_id", client.id).eq("user_id", user.id).maybeSingle(),
     supabase.from("client_settings").select("weather_enabled").eq("client_id", client.id).maybeSingle(),
+    supabase.rpc("team_unread", { target: client.id }),
   ]);
   const bell = (dark?: boolean) => <Suspense fallback={null}><AlertsSlot clientId={client.id} slug={slug} perms={perms} dark={dark} /></Suspense>;
   const weather = (dark?: boolean) => (
@@ -41,7 +42,8 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
     },
   };
   const onboarding = hasPerm(perms, "configuracoes") ? <Suspense fallback={null}><OnboardingSlot client={client} /></Suspense> : null;
-  const badges: Record<string, number> = waiting.length ? { "/conversas": waiting.length } : {};
+  const teamUnread = ((unread ?? []) as { unread: number }[]).reduce((sum, r) => sum + Number(r.unread), 0);
+  const badges: Record<string, number> = { ...(waiting.length ? { "/conversas": waiting.length } : {}), ...(teamUnread ? { "/equipe": teamUnread } : {}) };
   const clientBox = staff ? (
     <Link href="/painel" className="flex flex-col gap-0.5 rounded-xl border border-[#33423b] bg-side-hover px-3 py-2.5 text-white">
       <span className="font-medium">{client.name}</span>

@@ -81,6 +81,17 @@ begin
     (c, u_ma, (select id from roles where client_id = c and name = 'Atendente'), 'Marcos (comercial)', d_com),
     (c, u_be, (select id from roles where client_id = c and name = 'Atendente'), 'Beatriz (esteticista)', d_est);
 
+  -- Chat da equipe: algumas mensagens de exemplo no grupo Geral e no da Recepção (trocadas entre colaboradores).
+  insert into team_messages (client_id, room_id, user_id, author_name, body, created_at)
+  select c, r.id, x.u, x.n, x.b, now() - x.ago from team_rooms r cross join (values
+    (u_ju, 'Juliana (recepção)', 'Bom dia, pessoal! Hoje a agenda da manhã está cheia, chegando cedo ajuda muito 🙏', interval '3 hours'),
+    (u_be, 'Beatriz (esteticista)', 'Bom dia! Vou precisar de 10 minutos a mais na limpeza das 10h.', interval '2 hours 50 minutes'),
+    (u_ma, 'Marcos (comercial)', 'Lembrete: promoção da drenagem vai até o fim do mês. Se alguém perguntar, é R$ 129.', interval '1 hour')
+  ) as x(u, n, b, ago) where r.client_id = c and r.is_general;
+  insert into team_messages (client_id, room_id, user_id, author_name, body, created_at)
+  select c, r.id, u_ju, 'Juliana (recepção)', 'A Fernanda ligou pedindo para remarcar sexta. Alguém consegue ver um horário à tarde?', now() - interval '40 minutes'
+  from team_rooms r where r.client_id = c and r.department_id = d_rec;
+
   insert into channels (client_id, kind, name, external_id, status) values (c, 'whatsapp', 'WhatsApp (exemplo)', 'demo-wa-' || c, 'conectado') returning id into wa;
   insert into channels (client_id, kind, name, external_id, status) values (c, 'instagram', '@studioexemplo', 'demo-ig-' || c, 'conectado') returning id into ig;
   insert into channels (client_id, kind, name, external_id, status, settings) values (c, 'site', 'Chat do site', 'demo-site-' || c, 'conectado', '{"color":"#5b2a86"}') returning id into st;
