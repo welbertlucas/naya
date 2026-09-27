@@ -1,0 +1,76 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import { buttonClass } from "@/components/ui";
+
+export type QuickReply = { shortcut: string; title: string; body: string };
+
+// Caixa de resposta da equipe: "Responder" (vai para o cliente, com assinatura) ou "Nota interna" (só a equipe vê).
+// Digite "/" para usar uma resposta rápida; {primeiro_nome}, {nome}, {atendente} e {empresa} são preenchidos sozinhos.
+export function ConversationComposer({ reply, note, quick, vars, signature, humanMode, manageHref }: {
+  reply: (form: FormData) => void; note: (form: FormData) => void; quick: QuickReply[];
+  vars: Record<string, string>; signature: string; humanMode: boolean; manageHref: string | null;
+}) {
+  const [mode, setMode] = useState<"reply" | "note">("reply");
+  const [text, setText] = useState("");
+  const [sign, setSign] = useState(true);
+  const [pick, setPick] = useState(0);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const slash = text.match(/(?:^|\s)\/([a-z0-9_-]*)$/i);
+  const matches = useMemo(() => {
+    if (!slash) return [];
+    const q = slash[1].toLowerCase();
+    return quick.filter((r) => r.shortcut.startsWith(q) || r.title.toLowerCase().includes(q)).slice(0, 6);
+  }, [slash, quick]);
+  const fill = (body: string) => body.replace(/\{([a-z_]+)\}/g, (w, k: string) => vars[k] ?? w);
+  const use = (r: QuickReply) => {
+    setText((t) => t.replace(/(^|\s)\/[a-z0-9_-]*$/i, (_m, sp: string) => sp) + fill(r.body));
+    setPick(0);
+    area.current?.focus();
+  };
+  const isNote = mode === "note";
+
+  return (
+    <form action={(f) => { (isNote ? note : reply)(f); setText(""); }} className={`flex flex-col gap-2 border-t p-4 ${isNote ? "border-warn/40 bg-warn-soft/40" : "border-line"}`}>
+      <div className="flex items-center gap-1 text-sm">
+        {(["reply", "note"] as const).map((m) => (
+          <button key={m} type="button" onClick={() => setMode(m)} className={`rounded-full px-3 py-1 ${mode === m ? (m === "note" ? "bg-warn text-white" : "bg-accent text-white") : "text-muted hover:text-ink"}`}>
+            {m === "reply" ? "Responder ao cliente" : "🔒 Nota interna"}
+          </button>
+        ))}
+      </div>
+      <div className="relative">
+        {matches.length > 0 && (
+          <ul className="absolute bottom-full left-0 z-10 mb-1 w-full max-w-md overflow-hidden rounded-xl border border-line bg-surface shadow-lg" role="listbox">
+            {matches.map((r, i) => (
+              <li key={r.shortcut}>
+                <button type="button" onMouseDown={(e) => { e.preventDefault(); use(r); }} className={`flex w-full flex-col px-3 py-2 text-left text-sm ${i === pick ? "bg-accent-soft" : "hover:bg-ground"}`}>
+                  <span><b>/{r.shortcut}</b> <span className="text-muted">{r.title}</span></span>
+                  <span className="truncate text-xs text-muted">{fill(r.body)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <textarea ref={area} name="body" rows={3} required value={text} onChange={(e) => { setText(e.target.value); setPick(0); }}
+          onKeyDown={(e) => {
+            if (!matches.length) return;
+            if (e.key === "ArrowDown") { e.preventDefault(); setPick((p) => (p + 1) % matches.length); }
+            if (e.key === "ArrowUp") { e.preventDefault(); setPick((p) => (p - 1 + matches.length) % matches.length); }
+            if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); use(matches[pick]); }
+          }}
+          placeholder={isNote ? "Recado para a equipe (o cliente não vê)…" : humanMode ? "Escreva sua resposta. Digite / para respostas rápidas." : "Responder assume a conversa (a IA para de responder). Digite / para respostas rápidas."}
+          className="w-full rounded-lg border border-line bg-ground px-3 py-2 text-sm text-ink" />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex flex-wrap items-center gap-3 text-xs text-muted">
+          {!isNote && signature && (
+            <label className="flex items-center gap-1.5"><input type="checkbox" name="sign" checked={sign} onChange={(e) => setSign(e.target.checked)} /> Assinar como <b className="text-ink">{signature}</b></label>
+          )}
+          {quick.length ? <span>{quick.length} resposta(s) rápida(s): digite /</span> : manageHref ? <a href={manageHref} className="text-accent hover:underline">Criar respostas rápidas</a> : null}
+        </span>
+        <button className={isNote ? "rounded-lg bg-warn px-4 py-2 text-sm font-medium text-white" : buttonClass}>{isNote ? "Salvar nota" : "Enviar"}</button>
+      </div>
+    </form>
+  );
+}

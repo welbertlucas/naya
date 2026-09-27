@@ -353,6 +353,19 @@ begin
   insert into campaigns (client_id, name, objective, message, created_by_name, created_at)
   values (c, 'Aniversariantes do mês', 'data', E'Feliz aniversário, {primeiro_nome}! 🎉 Preparamos um presente para você: 10% de desconto em qualquer serviço este mês.', 'Juliana (recepção)', now() - interval '1 day');
 
+  -- Conversas da equipe: respostas rápidas, notas internas e motivo de encerramento.
+  insert into quick_replies (client_id, shortcut, title, body, category, created_by_name) values
+    (c, 'preco', 'Tabela de preços', E'Oi {primeiro_nome}! Nossos principais valores:\n• Limpeza de pele: R$ 180\n• Drenagem linfática: R$ 129 (promoção)\n• Massagem relaxante: R$ 160\nQuer que eu veja um horário?', 'Preços', 'Juliana (recepção)'),
+    (c, 'endereco', 'Endereço', 'Estamos na Rua das Flores, 123, sala 4, Vila Mariana (perto do metrô Ana Rosa). Tem estacionamento conveniado na esquina 🚗', 'Informações', 'Juliana (recepção)'),
+    (c, 'confirmar', 'Confirmar horário', 'Oi {primeiro_nome}, tudo bem? Passando para confirmar seu horário. Posso confirmar? 😊', 'Agenda', 'Juliana (recepção)'),
+    (c, 'obrigado', 'Pós-atendimento', 'Obrigada pela visita, {primeiro_nome}! Qualquer dúvida é só chamar. Aqui é {atendente}, do {empresa} 💜', 'Pós-atendimento', 'Juliana (recepção)');
+  update conversations cv9 set close_reason = (array['Agendou', 'Tirou dúvida', 'Agendou', 'Remarcou ou cancelou', 'Cliente parou de responder', 'Agendou'])[1 + abs(hashtext(cv9.id::text)) % 6],
+    closed_by_name = coalesce((select m9.name from members m9 where m9.user_id = cv9.assignee and m9.client_id = c), 'Naya (IA)')
+  where cv9.client_id = c and cv9.status = 'encerrada';
+  insert into conversation_notes (client_id, conversation_id, user_id, author_name, body, created_at)
+  select c, cv8.id, u_ju, 'Juliana (recepção)', 'Cliente prefere horários depois das 17h. Já avisei a Beatriz.', cv8.last_message_at - interval '5 minutes'
+  from conversations cv8 where cv8.client_id = c and cv8.status = 'humano' order by cv8.last_message_at desc limit 2;
+
   -- Quem respondeu (ordem das respostas): preços pelos dados, parte pelo Cérebro direto, o resto pela IA.
   update messages mm set reply_layer = case when mm.body ~ 'R\$' then 'dados' when abs(hashtext(mm.id::text)) % 10 < 5 then 'cerebro' else 'ia' end
   where mm.client_id = c and mm.author = 'ia';

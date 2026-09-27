@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { assumeConversation, closeConversation, replyAsStaff, returnToAi } from "../actions";
-import { ChannelBadge, Empty, PageHeader, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
+import { addNote, assumeConversation, closeConversation, deleteNote, replyAsStaff, returnToAi } from "../actions";
+import { ConversationComposer } from "@/components/conversation-composer";
+import { CopyButton } from "@/components/copy-button";
+import { ChannelBadge, Empty, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
 import { CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
-import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
+import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatTime } from "@/lib/format";
 import { waitingReply } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
@@ -12,8 +14,9 @@ const STATUS_FILTERS = [
 ];
 const CHANNELS = ["whatsapp", "instagram", "site", "telegram"];
 
-type Row = { id: string; status: string; summary: string | null; last_message_at: string; contact_id: string; contacts: { name: string | null } | null; channels: { kind: string } | null };
+type Row = { id: string; status: string; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string; contacts: { name: string | null } | null; channels: { kind: string } | null };
 type Msg = { id: number; direction: string; author: string; body: string; created_at: string; delivery_status: string };
+type Note = { id: string; user_id: string | null; author_name: string | null; body: string; created_at: string };
 
 export default async function Conversations({ params, searchParams }: PageProps<"/c/[slug]/conversas">) {
   const { slug } = await params;
@@ -22,11 +25,13 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const canal = typeof sp.canal === "string" && CHANNELS.includes(sp.canal) ? sp.canal : null;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const [perms, waiting] = await Promise.all([myPerms(client.id), waitingReply(client.id)]);
+  const [perms, waiting, user] = await Promise.all([myPerms(client.id), waitingReply(client.id), getUser()]);
   const waitingIds = new Set(waiting.map((w) => w.conversation_id));
 
-  let q = supabase.from("conversations").select("id, status, summary, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
+  let q = supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
   if (canal) q = q.eq("channels.kind", canal);
+  const busca = typeof sp.protocolo === "string" ? sp.protocolo.replace(/[^0-9-]/g, "").slice(0, 13) : "";
+  if (busca) q = q.ilike("protocol", `%${busca}%`);
   if (["ia", "humano", "encerrada"].includes(status)) q = q.eq("status", status);
   if (status === "espera") q = q.in("id", waitingIds.size ? [...waitingIds] : ["00000000-0000-0000-0000-000000000000"]);
   const { data } = await q;
@@ -35,11 +40,26 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const selectedId = typeof sp.c === "string" ? sp.c : null;
   const selected = selectedId ? rows.find((r) => r.id === selectedId) ?? null : null;
   const { data: sel } = selectedId && !selected
-    ? await supabase.from("conversations").select("id, status, summary, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
+    ? await supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
     : { data: null };
   const conv = (selected ?? (sel as unknown as Row | null));
-  const { data: msgs } = conv ? await supabase.from("messages").select("id, direction, author, body, created_at, delivery_status").eq("conversation_id", conv.id).order("created_at").order("id") : { data: null };
+  const [{ data: msgs }, { data: notes }, { data: quick }, { data: reasons }, { data: me }] = conv
+    ? await Promise.all([
+        supabase.from("messages").select("id, direction, author, body, created_at, delivery_status").eq("conversation_id", conv.id).order("created_at").order("id"),
+        supabase.from("conversation_notes").select("id, user_id, author_name, body, created_at").eq("conversation_id", conv.id).order("created_at"),
+        supabase.from("quick_replies").select("shortcut, title, body").eq("client_id", client.id).order("shortcut"),
+        supabase.from("close_reasons").select("name").eq("client_id", client.id).eq("active", true).order("sort"),
+        supabase.rpc("my_name", { target: client.id }),
+      ])
+    : [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }];
   const canReply = hasPerm(perms, "conversas");
+  const timeline = [
+    ...((msgs ?? []) as Msg[]).map((m) => ({ kind: "msg" as const, at: m.created_at, m })),
+    ...((notes ?? []) as Note[]).map((n) => ({ kind: "note" as const, at: n.created_at, n })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  const meta = (user.user_metadata ?? {}) as { signature?: string; full_name?: string; sign_messages?: boolean };
+  const myName = (me as string | null) ?? "";
+  const signature = meta.sign_messages === false ? "" : (meta.signature || meta.full_name || myName).trim();
 
   const base = `/c/${slug}/conversas`;
   const link = (over: Record<string, string | null>) => {
@@ -59,6 +79,10 @@ export default async function Conversations({ params, searchParams }: PageProps<
             {f.label}{f.key === "espera" && waiting.length ? ` (${waiting.length})` : ""}
           </Link>
         ))}
+        <form action={base} className="flex items-center">
+          {status !== "todas" && <input type="hidden" name="status" value={status} />}
+          <input name="protocolo" defaultValue={busca} inputMode="numeric" placeholder="Buscar protocolo" aria-label="Buscar por protocolo" className="w-40 rounded-full border border-line bg-surface px-3 py-1 text-sm" />
+        </form>
         <span className="mx-1 hidden w-px bg-line sm:block" />
         <Link href={link({ canal: null, c: null })} className={`rounded-full border px-3 py-1 text-sm ${!canal ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>Todos os canais</Link>
         {CHANNELS.map((k) => (
@@ -93,34 +117,57 @@ export default async function Conversations({ params, searchParams }: PageProps<
               <div>
                 <Link href={link({ c: null })} className="mb-1 block text-sm text-accent lg:hidden">← Voltar</Link>
                 <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="font-display text-lg font-semibold hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
-                <p className="text-sm text-muted">{CHANNEL_LABEL[conv.channels?.kind ?? ""]} · {CONVERSATION_STATUS[conv.status]}</p>
+                <p className="text-sm text-muted">{CHANNEL_LABEL[conv.channels?.kind ?? ""]} · {CONVERSATION_STATUS[conv.status]}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</p>
+                {conv.protocol && <p className="flex items-center gap-2 text-xs text-muted">Protocolo <b className="font-mono text-ink">{conv.protocol}</b> <CopyButton text={conv.protocol} label="copiar" /></p>}
               </div>
               {canReply && (
                 <div className="flex flex-wrap gap-2">
                   {conv.status !== "humano" && <form action={assumeConversation.bind(null, slug, conv.id)}><button className={ghostButtonClass}>Assumir conversa</button></form>}
                   {conv.status === "humano" && <form action={returnToAi.bind(null, slug, conv.id)}><button className={ghostButtonClass}>Devolver para a IA</button></form>}
-                  {conv.status !== "encerrada" && <form action={closeConversation.bind(null, slug, conv.id)}><button className={ghostButtonClass}>Encerrar</button></form>}
+                  {conv.status !== "encerrada" && (
+                    <form action={closeConversation.bind(null, slug, conv.id)} className="flex items-center gap-1">
+                      <select name="reason" required defaultValue="" aria-label="Motivo do encerramento" className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm">
+                        <option value="" disabled>Motivo…</option>
+                        {(reasons ?? []).map((r) => <option key={r.name} value={r.name}>{r.name}</option>)}
+                      </select>
+                      <button className={ghostButtonClass}>Encerrar</button>
+                    </form>
+                  )}
                 </div>
               )}
             </header>
             {conv.summary && <p className="mx-5 mt-4 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn"><strong>Resumo para a equipe:</strong> {conv.summary}</p>}
             <ol className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
-              {((msgs ?? []) as Msg[]).map((m) =>
-                m.author === "sistema" ? (
+              {timeline.map((t) => {
+                if (t.kind === "note") {
+                  const n = t.n;
+                  return (
+                    <li key={`n${n.id}`} className="flex max-w-[85%] flex-col gap-1 self-center rounded-xl border border-warn/40 bg-warn-soft px-4 py-2 text-sm">
+                      <span className="text-xs font-semibold text-warn">🔒 Nota interna · {n.author_name ?? "Equipe"} · {formatTime(n.created_at)}</span>
+                      <p className="whitespace-pre-wrap">{n.body}</p>
+                      {n.user_id === user.id && <form action={deleteNote.bind(null, slug, n.id)} className="self-end"><button className="text-[11px] text-muted hover:text-bad">apagar</button></form>}
+                    </li>
+                  );
+                }
+                const m = t.m;
+                return m.author === "sistema" ? (
                   <li key={m.id} className="self-center rounded-full bg-line px-3 py-1 text-xs text-muted">{m.body}</li>
                 ) : (
                   <li key={m.id} className={`flex max-w-[80%] flex-col gap-1 ${m.direction === "in" ? "self-start" : "self-end items-end"}`}>
-                    <span className={`whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${m.direction === "in" ? "rounded-bl-sm border border-line bg-ground" : m.author === "equipe" ? "rounded-br-sm bg-side text-white" : "rounded-br-sm bg-accent text-white"}`}>{m.body}</span>
+                    <span className={`whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${m.direction === "in" ? "rounded-bl-sm border border-line bg-ground" : m.author === "equipe" ? "rounded-br-sm bg-side text-white" : "rounded-br-sm bg-accent text-white"}`}>{m.body.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>
                     <span className="text-xs text-muted">{m.author === "ia" ? "Naya (IA)" : m.author === "equipe" ? "Equipe" : ""} {formatTime(m.created_at)}</span>
                   </li>
-                ),
-              )}
+                );
+              })}
             </ol>
             {canReply && conv.status !== "encerrada" && (
-              <form action={replyAsStaff.bind(null, slug, conv.id)} className="flex flex-col gap-2 border-t border-line p-4 sm:flex-row">
-                <textarea name="body" rows={2} required placeholder={conv.status === "humano" ? "Escreva sua resposta" : "Responder assume a conversa (a IA para de responder)"} className={inputClass} />
-                <button className={buttonClass}>Enviar</button>
-              </form>
+              <ConversationComposer
+                reply={replyAsStaff.bind(null, slug, conv.id)} note={addNote.bind(null, slug, conv.id)}
+                quick={(quick ?? []) as { shortcut: string; title: string; body: string }[]}
+                vars={{ primeiro_nome: (conv.contacts?.name ?? "").split(" ")[0] ?? "", nome: conv.contacts?.name ?? "", atendente: myName, empresa: client.name }}
+                signature={signature} humanMode={conv.status === "humano"}
+                manageHref={hasPerm(perms, "configuracoes") ? `/c/${slug}/configuracoes/conversas` : null}
+              />
             )}
             {client.demo && <p className="px-4 pb-4 text-xs text-muted">Na empresa de exemplo, a resposta fica só no painel. Com os canais conectados, ela vai direto para o cliente.</p>}
           </section>

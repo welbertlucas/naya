@@ -165,3 +165,40 @@ export async function saveProfessional(form: FormData) {
   }
   done(client.slug, "/cadastros", error ? "Não foi possível salvar o profissional." : `${name} salvo(a).`);
 }
+
+// Conversas: respostas rápidas e motivos de encerramento ---------------------------------
+export async function saveQuickReply(form: FormData) {
+  const { supabase, client } = await context(form);
+  const shortcut = str(form, "shortcut", 30).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_-]/g, "");
+  const title = str(form, "title", 80), body = str(form, "body", 2000);
+  if (!shortcut || !title || !body) done(client.slug, "/conversas", "Preencha o atalho, o título e o texto.");
+  const { data: me } = await supabase.rpc("my_name", { target: client.id });
+  const id = str(form, "id", 40);
+  const row = { shortcut, title, body, category: str(form, "category", 40) || null };
+  const { error } = id
+    ? await supabase.from("quick_replies").update(row).eq("id", id).eq("client_id", client.id)
+    : await supabase.from("quick_replies").insert({ ...row, client_id: client.id, created_by_name: (me as string | null) ?? "Equipe" });
+  done(client.slug, "/conversas", error ? (error.code === "23505" ? `Já existe o atalho /${shortcut}.` : "Não foi possível salvar.") : `Resposta rápida /${shortcut} salva.`);
+}
+
+export async function deleteQuickReply(form: FormData) {
+  const { supabase, client } = await context(form);
+  await supabase.from("quick_replies").delete().eq("id", str(form, "id", 40)).eq("client_id", client.id);
+  done(client.slug, "/conversas", "Resposta rápida removida.");
+}
+
+export async function addCloseReason(form: FormData) {
+  const { supabase, client } = await context(form);
+  const name = str(form, "name", 60);
+  if (!name) done(client.slug, "/conversas", "Escreva o motivo.");
+  const { data: last } = await supabase.from("close_reasons").select("sort").eq("client_id", client.id).order("sort", { ascending: false }).limit(1).maybeSingle();
+  const { error } = await supabase.from("close_reasons").upsert({ client_id: client.id, name, active: true, sort: (last?.sort ?? 0) + 1 }, { onConflict: "client_id,name" });
+  done(client.slug, "/conversas", error ? "Não foi possível salvar." : `Motivo “${name}” incluído.`);
+}
+
+export async function toggleCloseReason(form: FormData) {
+  const { supabase, client } = await context(form);
+  await supabase.from("close_reasons").update({ active: str(form, "active") === "1" }).eq("id", str(form, "id", 40)).eq("client_id", client.id);
+  done(client.slug, "/conversas", "Motivos atualizados.");
+}
+

@@ -68,6 +68,8 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   const general = await one(db, "select id from team_rooms where client_id = $1 and is_general", [c]);
   await db.query("insert into team_messages (client_id, room_id, user_id, author_name, body) values ($1, $2, $3, 'Dona', 'Bom dia, equipe!')", [c, general, owner]);
   await db.query("insert into team_reads (client_id, room_id, user_id) values ($1, $2, $3)", [c, general, owner]);
+  await db.query("insert into quick_replies (client_id, shortcut, title, body) values ($1, 'preco', 'Preços', 'Nossa tabela: ...')", [c]);
+  await db.query("insert into conversation_notes (client_id, conversation_id, user_id, author_name, body) values ($1, $2, $3, 'Dona', 'Cliente VIP')", [c, ids.conversation, owner]);
   await db.query("insert into notification_targets (client_id, user_id, kind, address) values ($1, $2, 'email', 'dona@teste.naya')", [c, owner]);
   return { id: c, owner, reception, ids };
 }

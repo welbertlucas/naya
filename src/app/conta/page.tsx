@@ -26,6 +26,10 @@ export default async function AccountPage({ searchParams }: PageProps<"/conta">)
             <label className="flex flex-col gap-1 text-sm text-muted">Seu nome (aparece nos registros: quem agendou, respondeu, editou…)
               <input name="nome" defaultValue={name} maxLength={80} className="rounded-lg border border-line bg-ground px-3 py-2.5 text-base text-ink" />
             </label>
+            <label className="flex flex-col gap-1 text-sm text-muted">Assinatura nas respostas aos clientes (vazio = seu nome)
+              <input name="assinatura" defaultValue={(u.user_metadata?.signature as string | undefined) ?? ""} maxLength={60} placeholder={name || "Ex.: Juliana, recepção"} className="rounded-lg border border-line bg-ground px-3 py-2.5 text-base text-ink" />
+            </label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="assinar" defaultChecked={u.user_metadata?.sign_messages !== false} /> Assinar minhas respostas (o cliente vê quem respondeu)</label>
             <label className="flex flex-col gap-1 text-sm text-muted">E-mail de acesso
               <input value={u.email ?? ""} disabled className="rounded-lg border border-line bg-ground px-3 py-2.5 text-base text-muted" />
             </label>

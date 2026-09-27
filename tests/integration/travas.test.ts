@@ -228,3 +228,22 @@ describe("Chat da equipe", () => {
   });
 });
 
+describe("Conversas da equipe", () => {
+  it("protocolo por dia, nota interna com o autor certo e motivo de encerramento no relatório", async () => {
+    const C = await company(db, "P");
+    const proto = String((await db.query("select protocol from conversations where id = $1", [C.ids.conversation])).rows[0].protocol);
+    expect(proto).toMatch(/^\d{8}-0001$/);
+    const next = await db.query("insert into conversations (client_id, contact_id, channel_id) values ($1, $2, $3) returning protocol", [C.id, C.ids.contact, C.ids.channel]);
+    expect(String(next.rows[0].protocol)).toBe(proto.replace(/-0001$/, "-0002"));
+    const note = await db.as({ user: C.reception }, "insert into conversation_notes (client_id, conversation_id, author_name, body) values ($1, $2, 'Dona', 'Ligar amanhã') returning author_name", [C.id, C.ids.conversation]);
+    expect(note.rows[0].author_name).toBe("Recepção");
+    const other = await company(db, "O");
+    expect((await db.as({ user: other.owner }, "select count(*)::int as n from conversation_notes where conversation_id = $1", [C.ids.conversation])).rows[0].n).toBe(0);
+    expect((await db.as({ user: C.owner }, "select count(*)::int as n from close_reasons")).rows[0].n).toBe(6);
+    await db.query("update conversations set status = 'encerrada', close_reason = 'Agendou' where id = $1", [C.ids.conversation]);
+    const rep = (await db.as({ user: C.owner }, "select reason, total from close_reasons_report($1, now() - interval '1 day', now() + interval '1 day')", [C.id])).rows;
+    expect(rep.map((r) => [r.reason, Number(r.total)])).toEqual([["Agendou", 1]]);
+    expect((await db.as({ user: other.owner }, "select count(*)::int as n from close_reasons_report($1, now() - interval '1 day', now() + interval '1 day')", [C.id])).rows[0].n).toBe(0);
+  });
+});
+

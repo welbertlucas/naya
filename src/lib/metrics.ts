@@ -174,3 +174,9 @@ export async function staffOverview(from: string, to: string): Promise<StaffOver
   };
 }
 
+// Encerramentos por motivo no período (calculado no banco: close_reasons_report).
+export async function closeReasons(clientId: string, from: string, to: string) {
+  const { data } = await (await createClient()).rpc("close_reasons_report", { target: clientId, date_from: from, date_to: to });
+  return ((data ?? []) as { reason: string; total: unknown }[]).map((r) => ({ reason: r.reason, total: Number(r.total) }));
+}
+

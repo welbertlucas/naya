@@ -14,7 +14,8 @@ export async function saveProfile(form: FormData) {
   const avatar = String(form.get("avatar") ?? "");
   const base = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/${auth.user!.id}/`;
   const avatarUrl = avatar === "" ? null : avatar.startsWith(base) ? avatar : auth.user!.user_metadata?.avatar_url ?? null;
-  const { error } = await supabase.auth.updateUser({ data: { full_name: name || null, avatar_url: avatarUrl } });
+  const signature = String(form.get("assinatura") ?? "").trim().slice(0, 60);
+  const { error } = await supabase.auth.updateUser({ data: { full_name: name || null, avatar_url: avatarUrl, signature: signature || null, sign_messages: form.get("assinar") === "on" } });
   if (name) await createAdminClient().from("members").update({ name }).eq("user_id", auth.user!.id);
   revalidatePath("/", "layout");
   redirect(`/conta?aviso=${encodeURIComponent(error ? "Não foi possível salvar." : "Perfil salvo.")}`);

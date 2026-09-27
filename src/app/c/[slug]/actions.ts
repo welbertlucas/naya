@@ -23,29 +23,48 @@ export async function returnToAi(slug: string, id: string) {
   revalidatePath(`/c/${slug}`, "layout");
 }
 
-export async function closeConversation(slug: string, id: string) {
+export async function closeConversation(slug: string, id: string, form: FormData) {
   const client = await getClientBySlug(slug);
-  await (await createClient()).from("conversations").update({ status: "encerrada" }).eq("id", id).eq("client_id", client.id);
+  const supabase = await createClient();
+  const reason = str(form, "reason").slice(0, 60);
+  const { data: ok } = reason ? await supabase.from("close_reasons").select("name").eq("client_id", client.id).eq("name", reason).maybeSingle() : { data: null };
+  const { data: me } = await supabase.rpc("my_name", { target: client.id });
+  await supabase.from("conversations").update({ status: "encerrada", close_reason: ok?.name ?? null, closed_by_name: (me as string | null) ?? "Equipe" }).eq("id", id).eq("client_id", client.id);
   revalidatePath(`/c/${slug}`, "layout");
 }
 
-// Resposta da equipe. Por enquanto fica só no painel (os canais de verdade entram depois).
-export async function replyAsStaff(slug: string, id: string, form: FormData) {
-  const body = str(form, "body").slice(0, 4000);
+// Nota interna: só a equipe vê (o banco grava o autor).
+export async function addNote(slug: string, id: string, form: FormData) {
+  const body = str(form, "body").slice(0, 2000);
   if (!body) return;
+  const client = await getClientBySlug(slug);
+  await (await createClient()).from("conversation_notes").insert({ client_id: client.id, conversation_id: id, body });
+  revalidatePath(`/c/${slug}/conversas`);
+}
+
+export async function deleteNote(slug: string, noteId: string) {
+  const client = await getClientBySlug(slug);
+  await (await createClient()).from("conversation_notes").delete().eq("id", noteId).eq("client_id", client.id);
+  revalidatePath(`/c/${slug}/conversas`);
+}
+
+// Resposta da equipe, com a assinatura de quem respondeu (se ligada). Por enquanto fica só no painel (os canais de verdade entram depois).
+export async function replyAsStaff(slug: string, id: string, form: FormData) {
+  const text = str(form, "body").slice(0, 4000);
+  if (!text) return;
   const [user, client] = await Promise.all([getUser(), getClientBySlug(slug)]);
   const supabase = await createClient();
   const { data: conv } = await supabase.from("conversations").select("id, channel_id, status").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!conv) return;
+  const meta = (user.user_metadata ?? {}) as { signature?: string; full_name?: string };
+  const { data: me } = await supabase.rpc("my_name", { target: client.id });
+  const signature = (meta.signature || meta.full_name || (me as string | null) || "").trim();
+  const body = form.get("sign") === "on" && signature ? `*${signature}:*\n${text}` : text;
   const now = new Date().toISOString();
   await supabase.from("messages").insert({ client_id: client.id, conversation_id: id, channel_id: conv.channel_id, direction: "out", author: "equipe", author_user: user.id, body, created_at: now });
   await supabase.from("conversations").update({ last_message_at: now, status: "humano", assignee: user.id }).eq("id", id);
   revalidatePath(`/c/${slug}`, "layout");
 }
-
-
-
-
 
 export async function deleteMemory(slug: string, contactId: string, id: string) {
   const client = await getClientBySlug(slug);

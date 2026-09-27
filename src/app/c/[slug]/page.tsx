@@ -3,7 +3,7 @@ import { Bars, Card, ChannelBadge, Empty, Kpi, PageHeader, Pill } from "@/compon
 import { CHANNEL_COLOR, CHANNEL_LABEL, TALK_REASON } from "@/lib/channels";
 import { getClientBySlug } from "@/lib/data";
 import { formatDuration, formatInt, formatTime } from "@/lib/format";
-import { adsReturn, afterHours, change, messageHeatmap, panelCompare, replyLayers, type ServiceRow, serviceDashboard, talkToday, waitingReply } from "@/lib/metrics";
+import { adsReturn, afterHours, change, closeReasons, messageHeatmap, panelCompare, replyLayers, type ServiceRow, serviceDashboard, talkToday, waitingReply } from "@/lib/metrics";
 import { PERIODS, panelPeriod } from "@/lib/period";
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
@@ -16,10 +16,10 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
   const { periodo } = await searchParams;
   const client = await getClientBySlug(slug);
   const period = panelPeriod(typeof periodo === "string" ? periodo : undefined);
-  const [{ current: s, previous: p }, d, heat, off, layers, ads, waiting, talk] = await Promise.all([
+  const [{ current: s, previous: p }, d, heat, off, layers, ads, waiting, talk, reasons] = await Promise.all([
     panelCompare(client.id, period.from, period.to), serviceDashboard(client.id, period.from, period.to), messageHeatmap(client.id, period.from, period.to),
     afterHours(client.id, period.from, period.to), replyLayers(client.id, period.from, period.to), adsReturn(client.id, period.from, period.to),
-    waitingReply(client.id), talkToday(client.id),
+    waitingReply(client.id), talkToday(client.id), closeReasons(client.id, period.from, period.to),
   ]);
   const max = Math.max(1, ...heat.map((h) => h.inbound));
   const cell = (dow: number, hour: number) => heat.find((h) => h.dow === dow && h.hour === hour);
@@ -208,6 +208,9 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card title="Por atendente">
           <ServiceTable rows={d.by_attendant} empty="Nenhuma conversa com a equipe no período." ai={{ nps: d.nps_ai, conversations: d.by_ai }} />
+        </Card>
+        <Card title="Motivos de encerramento" note="escolhidos pela equipe ao encerrar">
+          {reasons.length ? <Bars rows={reasons.map((r) => ({ label: r.reason, value: r.total }))} /> : <Empty>Nenhuma conversa encerrada no período.</Empty>}
         </Card>
         <Card title="Por setor">
           <ServiceTable rows={d.by_department} empty="Nenhuma conversa transferida para um setor no período." />
