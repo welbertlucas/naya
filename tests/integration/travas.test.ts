@@ -57,3 +57,30 @@ describe("Travas do banco", () => {
     expect(r.rows[0].n).toBe(1);
   });
 });
+
+describe("Histórico do Cérebro", () => {
+  it("toda mudança feita pelo painel fica registrada com quem mudou, e a busca é atualizada", async () => {
+    const r = await db.as({ user: A.owner }, "update brain_items set answer = 'Seg a sex, 8h às 20h' where id = $1 returning id", [A.ids.item]);
+    expect(r.rowCount).toBe(1);
+    // db.as desfaz no fim; repete como servidor com a mesma pessoa para conferir o registro.
+    await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: A.owner })]);
+    await db.query("update brain_items set answer = 'Seg a sex, 8h às 20h' where id = $1", [A.ids.item]);
+    await db.query("select set_config('request.jwt.claims', '', false)");
+    const h = (await db.query("select action, user_id, before->>'answer' as antes, after->>'answer' as depois from brain_history where item_id = $1 order by id desc limit 1", [A.ids.item])).rows[0];
+    expect(h).toEqual({ action: "alterou", user_id: A.owner, antes: "Seg a sáb, 9h às 18h", depois: "Seg a sex, 8h às 20h" });
+    const chunk = (await db.query("select content from brain_chunks where item_id = $1", [A.ids.item])).rows;
+    expect(chunk).toEqual([{ content: "Horário: Seg a sex, 8h às 20h" }]);
+  });
+
+  it("ninguém do painel grava histórico falso", async () => {
+    await rejects(db.as({ user: A.owner }, "insert into brain_history (client_id, action) values ($1, 'criou')", [A.id]));
+  });
+});
+
+describe("Apagar empresa", () => {
+  it("apaga tudo da empresa, inclusive o Cérebro, sem travar no histórico", async () => {
+    const C = await company(db, "Z");
+    await db.query("delete from clients where id = $1", [C.id]);
+    expect((await db.query("select count(*)::int as n from brain_items where client_id = $1", [C.id])).rows[0].n).toBe(0);
+  });
+});

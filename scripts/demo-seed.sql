@@ -1,0 +1,196 @@
+-- Dados de demonstração: "Studio Exemplo" (estética). Pode rodar de novo: apaga e recria a empresa de exemplo.
+-- node scripts/sql.mjs --file scripts/demo-seed.sql
+-- Todas as datas são relativas a "agora", para a demonstração parecer sempre atual.
+
+do $$
+declare
+  c uuid; wa uuid; ig uuid; st uuid; tg uuid;
+  pros uuid[]; ana uuid; bru uuid; car uuid;
+  o_limp uuid; o_peel uuid; o_dren uuid; o_mass uuid; o_sobr uuid; o_aval uuid;
+  ad1 uuid; ad2 uuid;
+  tz text := 'America/Sao_Paulo';
+  today timestamptz := date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo';
+  names text[] := array['Carla Mendes','Juliana Rocha','Patrícia Lima','Fernanda Alves','Beatriz Costa','Camila Souza','Larissa Martins','Amanda Ribeiro',
+    'Gabriela Nunes','Renata Dias','Mariana Castro','Aline Ferreira','Tatiane Gomes','Priscila Barros','Vanessa Moura','Luciana Pires',
+    'Débora Cardoso','Natália Teixeira','Bianca Freitas','Cristina Araújo','Simone Batista','Elaine Correia','Rafaela Monteiro','Sabrina Lopes',
+    'Letícia Vieira','Michele Santos','Paula Carvalho','Adriana Melo','Roberta Pinto','Isabela Duarte','Marcos Oliveira','Thiago Farias',
+    'Rodrigo Almeida','Bruno Tavares','Eduardo Reis','Helena Prado','Sofia Rangel','Lívia Campos','Yasmin Queiroz','Joana Siqueira'];
+  -- Roteiros de conversa: cada linha é "autor|texto". {n} = primeiro nome.
+  threads text[][] := array[
+    array['contato|Oi! Quanto custa a limpeza de pele?','ia|Oi, {n}! Tudo bem? 😊 A limpeza de pele completa custa R$ 180 e dura cerca de 1 hora. Quer que eu veja um horário para você?','contato|Quero sim, tem sábado de manhã?','ia|Tenho sábado às 9h ou às 10h30 com a Ana. Qual prefere?','contato|9h','ia|Prontinho! Limpeza de pele marcada para sábado às 9h com a Ana. Vou te mandar um lembrete na véspera. Até lá! ✨'],
+    array['contato|Vocês aceitam Pix?','ia|Aceitamos sim! Pix, cartão de crédito em até 3x sem juros e débito. Posso ajudar em mais alguma coisa?','contato|Só isso, obrigada!','ia|Imagina! Qualquer coisa é só chamar. 💜','',''],
+    array['contato|Oi, tenho rosácea, posso fazer peeling?','ia|Oi, {n}! Como envolve a saúde da sua pele, prefiro que a nossa esteticista responda com cuidado. Já avisei a equipe e alguém te responde em breve, tá bom?','sistema|Transferido para a equipe. Resumo: cliente com rosácea pergunta se pode fazer peeling.','contato|Ok, aguardo','',''],
+    array['contato|Onde vocês ficam?','ia|Ficamos na Rua das Flores, 123, sala 4, Vila Mariana, São Paulo (pertinho do metrô Ana Rosa). Tem estacionamento conveniado na esquina. 🚗','contato|Perfeito, obrigada','','',''],
+    array['contato|Vi o anúncio da drenagem, ainda tá na promoção?','ia|Tá sim! A drenagem linfática sai por R$ 129 (de R$ 150) até o fim do mês. A sessão dura 1 hora. Quer agendar?','contato|Vou ver minha agenda e te falo','ia|Combinado! Se quiser, posso segurar um horário para você. É só me chamar. 😊','',''],
+    array['contato|Preciso remarcar meu horário de amanhã','ia|Sem problema, {n}! Tenho quinta às 14h ou sexta às 16h. Qual fica melhor?','contato|Sexta','ia|Remarcado para sexta às 16h. Obrigada por avisar com antecedência! 💜','',''],
+    array['contato|Queria fazer um pacote de 10 massagens, tem desconto?','ia|Que legal! Para pacotes, a nossa equipe monta uma proposta especial. Vou chamar alguém para falar com você.','sistema|Transferido para a equipe. Resumo: quer pacote de 10 massagens e pergunta sobre desconto.','equipe|Oi, {n}, aqui é a Juliana! Para 10 sessões fazemos R$ 1.350 (10% de desconto). Posso reservar?','contato|Pode sim!','equipe|Reservado! Te mando o Pix do sinal por aqui. 💜'],
+    array['contato|Que horas vocês abrem no sábado?','ia|No sábado atendemos das 9h às 14h. De segunda a sexta, das 9h às 19h. 😊','contato|Obrigada!','','','']
+  ];
+  kinds text[] := array['whatsapp','instagram','site','telegram'];
+  chans uuid[];
+  eligible uuid[] := '{}';
+  offers uuid[]; prices numeric[];
+  ch int; i int; j int; t int; d int; p int; k int := 0;
+  ct uuid; cv uuid; ap uuid; first text; line text; author text; body text;
+  at timestamptz; last_at timestamptz; created timestamptz; st_code text; ad uuid; kind text;
+  status text; start_at timestamptz; o int; phone text;
+begin
+  delete from clients where slug = 'studio-exemplo';
+  insert into clients (slug, name, segment, demo, plan) values ('studio-exemplo', 'Studio Exemplo', 'estetica', true, 'completo') returning id into c;
+
+  update client_settings set assistant_name = 'Naya', booking_days = '{1,2,3,4,5,6}', booking_open = '09:00', booking_close = '19:00',
+    pix_key = 'contato@studioexemplo.com.br', pix_name = 'Studio Exemplo', pix_city = 'SAO PAULO', deposit_enabled = true, deposit_type = 'pct', deposit_value = 20
+  where client_id = c;
+
+  insert into channels (client_id, kind, name, external_id, status) values (c, 'whatsapp', 'WhatsApp (exemplo)', 'demo-wa-' || c, 'conectado') returning id into wa;
+  insert into channels (client_id, kind, name, external_id, status) values (c, 'instagram', '@studioexemplo', 'demo-ig-' || c, 'conectado') returning id into ig;
+  insert into channels (client_id, kind, name, external_id, status, settings) values (c, 'site', 'Chat do site', 'demo-site-' || c, 'conectado', '{"color":"#5b2a86"}') returning id into st;
+  insert into channels (client_id, kind, name, external_id, status) values (c, 'telegram', 'Telegram (exemplo)', 'demo-tg-' || c, 'conectado') returning id into tg;
+  chans := array[wa, ig, st, tg];
+
+  insert into professionals (client_id, name, role) values (c, 'Ana', 'Esteticista') returning id into ana;
+  insert into professionals (client_id, name, role) values (c, 'Bruna', 'Massoterapeuta') returning id into bru;
+  insert into professionals (client_id, name, role) values (c, 'Carol', 'Designer de sobrancelhas') returning id into car;
+  pros := array[ana, bru, car];
+
+  insert into offerings (client_id, name, kind, description, duration_min, price, sort) values (c, 'Limpeza de pele', 'procedimento', 'Limpeza completa com extração e máscara calmante.', 60, 180, 1) returning id into o_limp;
+  insert into offerings (client_id, name, kind, description, duration_min, price, sort) values (c, 'Peeling de diamante', 'procedimento', 'Renovação da pele sem agulhas.', 45, 250, 2) returning id into o_peel;
+  insert into offerings (client_id, name, kind, description, duration_min, price, promo_price, promo_until, sort) values (c, 'Drenagem linfática', 'servico', 'Sessão de 1 hora.', 60, 150, 129, (today + interval '30 days')::date, 3) returning id into o_dren;
+  insert into offerings (client_id, name, kind, description, duration_min, price, sort) values (c, 'Massagem relaxante', 'servico', 'Com óleos aromáticos.', 60, 160, 4) returning id into o_mass;
+  insert into offerings (client_id, name, kind, description, duration_min, price, sort) values (c, 'Design de sobrancelhas', 'servico', 'Com henna opcional.', 30, 60, 5) returning id into o_sobr;
+  insert into offerings (client_id, name, kind, description, duration_min, price, sort) values (c, 'Avaliação de pele', 'consulta', 'Gratuita, para indicar o melhor tratamento.', 30, 0, 6) returning id into o_aval;
+  insert into professional_offerings (client_id, professional_id, offering_id) values
+    (c, ana, o_limp), (c, ana, o_peel), (c, ana, o_aval), (c, bru, o_dren), (c, bru, o_mass), (c, car, o_sobr);
+
+  -- Cérebro: questionário (falta "diferenciais" de propósito, para aparecer nos próximos passos).
+  insert into brain_items (client_id, layer, key, question, answer, source) values
+    (c, 'identity', 'sobre', 'O que a empresa faz?', 'Studio de estética facial e corporal na Vila Mariana, desde 2019. Limpeza de pele, peeling, drenagem, massagem e sobrancelhas.', 'interview'),
+    (c, 'identity', 'publico', 'Quem são os clientes?', 'Mulheres de 25 a 50 anos, muitas vêm por indicação e pelo Instagram.', 'interview'),
+    (c, 'operations', 'endereco', 'Onde fica e como chegar?', 'Rua das Flores, 123, sala 4, Vila Mariana, São Paulo. Perto do metrô Ana Rosa. Estacionamento conveniado na esquina.', 'interview'),
+    (c, 'operations', 'horarios', 'Horário de funcionamento', 'Segunda a sexta, 9h às 19h. Sábado, 9h às 14h. Fechado domingo e feriados.', 'interview'),
+    (c, 'operations', 'pagamento', 'Formas de pagamento', 'Pix, cartão de crédito em até 3x sem juros e débito. Sinal de 20% por Pix para garantir o horário.', 'interview'),
+    (c, 'voice', 'nome_ia', 'Como a IA se apresenta?', 'Naya, do Studio Exemplo.', 'interview'),
+    (c, 'voice', 'tom', 'Tom de voz', 'Leve e acolhedor, trata por você, frases curtas, pode usar emoji com moderação (😊 💜 ✨).', 'interview'),
+    (c, 'policy', 'cancelamento', 'Política de cancelamento', 'Cancelamento ou remarcação sem custo com 24h de antecedência. Depois disso, o sinal não é devolvido.', 'interview'),
+    (c, 'limit', 'limites', 'O que a IA nunca deve prometer?', 'Nunca prometer resultado, nunca fazer diagnóstico. Dúvidas sobre doenças de pele, gravidez ou medicamentos vão para a esteticista.', 'interview');
+  insert into brain_items (client_id, layer, question, answer, source) values
+    (c, 'faq', 'Vocês aceitam Pix?', 'Aceitamos Pix, cartão de crédito em até 3x sem juros e débito.', 'manual'),
+    (c, 'faq', 'Tem estacionamento?', 'Temos estacionamento conveniado na esquina, com 1 hora grátis.', 'manual'),
+    (c, 'faq', 'Grávida pode fazer drenagem?', 'Essa pergunta é respondida pela nossa esteticista. Vou chamar a equipe.', 'manual'),
+    (c, 'faq', 'Quanto tempo dura a limpeza de pele?', 'Cerca de 1 hora.', 'suggested'),
+    (c, 'faq', 'Precisa ir de rosto limpo?', 'Não precisa, nós fazemos a higienização antes.', 'suggested'),
+    (c, 'faq', 'Atendem homens?', 'Atendemos sim, todos os serviços.', 'manual'),
+    (c, 'faq', 'Tem avaliação grátis?', 'Tem! A avaliação de pele é gratuita e leva 30 minutos.', 'manual'),
+    (c, 'faq', 'Qual o endereço?', 'Rua das Flores, 123, sala 4, Vila Mariana, São Paulo.', 'manual');
+  insert into brain_chunks (client_id, item_id, content)
+    select c, id, coalesce(question || ': ', '') || answer from brain_items where client_id = c;
+  insert into brain_pending (client_id, kind, question, suggested_answer, created_at) values
+    (c, 'sem_resposta', 'Vocês fazem limpeza de pele em adolescente?', null, now() - interval '2 days'),
+    (c, 'sem_resposta', 'Tem gift card para dar de presente?', null, now() - interval '1 day'),
+    (c, 'sugestao_faq', 'Pode fazer drenagem depois de cirurgia?', 'Depende da liberação médica. A esteticista avalia caso a caso.', now() - interval '3 hours');
+
+  insert into ads (client_id, external_id, name) values (c, 'demo-ad-1-' || c, 'Promo Drenagem Setembro') returning id into ad1;
+  insert into ads (client_id, external_id, name) values (c, 'demo-ad-2-' || c, 'Limpeza de pele – Reels') returning id into ad2;
+
+  insert into message_templates (client_id, name, category, body, status) values
+    (c, 'lembrete_horario', 'utilidade', 'Oi, {{1}}! Lembrete do seu horário de {{2}} amanhã às {{3}}. Responda 1 para confirmar ou 2 para remarcar.', 'aprovado'),
+    (c, 'retorno_falta', 'utilidade', 'Oi, {{1}}! Sentimos sua falta hoje. Quer escolher um novo horário?', 'aprovado'),
+    (c, 'volta_promocao', 'marketing', 'Oi, {{1}}! A drenagem está com preço especial até o fim do mês. Quer agendar?', 'em_analise');
+  insert into automations (client_id, kind, name, active, steps) values
+    (c, 'confirmacao', 'Confirmação 24h antes', true, '[{"after_hours":-24,"text":"Oi, {nome}! Seu horário de {servico} é amanhã às {hora}. Confirma?"}]'),
+    (c, 'lembrete', 'Lembrete 2h antes', true, '[{"after_hours":-2,"text":"Te esperamos às {hora}! 💜"}]'),
+    (c, 'falta', 'Recuperação de falta', true, '[{"after_hours":3,"text":"Sentimos sua falta hoje. Quer remarcar?"}]'),
+    (c, 'lead_sem_agendamento', 'Quem pediu preço e não agendou', true, '[{"after_hours":24,"text":"Oi, {nome}! Ficou alguma dúvida?"},{"after_hours":72,"text":"Ainda temos horários essa semana."},{"after_hours":168,"text":"Posso te ajudar a escolher um horário?"}]'),
+    (c, 'nps', 'Pesquisa depois do atendimento', true, '[{"after_hours":3,"text":"De 0 a 10, quanto você recomendaria o Studio Exemplo?"}]');
+
+  -- Contatos, identidades e conversas.
+  for i in 1..array_length(names, 1) loop
+    first := split_part(names[i], ' ', 1);
+    t := ((i - 1) % 8) + 1;
+    ch := (((i - 1) / 8) + (i - 1)) % 4 + 1;
+    kind := kinds[ch];
+    ad := case when t = 5 or i % 7 = 0 then ad1 when i % 6 = 0 then ad2 else null end;
+    created := now() - make_interval(hours => (i * 26 + 5));
+    last_at := now() - make_interval(hours => ((i * 7) % 200) + 3);
+    if last_at < created then last_at := created + interval '10 minutes'; end if;
+    phone := '5511' || '9' || lpad((81234000 + i * 137)::text, 8, '0');
+    insert into contacts (client_id, name, phone, email, source, ad_id, tags, consent_at, consent_channel, last_message_at, created_at)
+    values (c, names[i], case when kind in ('whatsapp', 'site') or i % 3 = 0 then phone end,
+      case when kind = 'site' then lower(replace(translate(first, 'áéíóúâêôãõç', 'aeiouaeoaoc'), ' ', '')) || i || '@exemplo.com' end,
+      case when ad is not null then 'anuncio' when i % 5 = 0 then 'indicacao' when kind = 'site' then 'site' else 'organico' end,
+      ad, case when t = 5 then '{interessado}'::text[] else '{}' end, created, kind, last_at, created)
+    returning id into ct;
+    insert into contact_identities (client_id, contact_id, channel_kind, external_id)
+    values (c, ct, kind, case kind when 'whatsapp' then phone when 'instagram' then '@' || lower(translate(first, 'áéíóúâêôãõç', 'aeiouaeoaoc')) || i when 'site' then 'visitante-' || i else 'tg-' || (700000 + i) end);
+
+    insert into conversations (client_id, contact_id, channel_id, status, handoff_at, summary, window_expires_at, last_message_at, created_at)
+    values (c, ct, chans[ch],
+      case when t = 3 then 'humano' when t in (2, 4, 8) and i > 16 then 'encerrada' else 'ia' end,
+      case when t in (3, 7) then last_at - interval '8 minutes' end,
+      case t when 3 then 'Cliente com rosácea pergunta se pode fazer peeling.' when 7 then 'Quer pacote de 10 massagens e pergunta sobre desconto.' end,
+      last_at + interval '24 hours', last_at, created)
+    returning id into cv;
+
+    at := last_at - interval '12 minutes';
+    for j in 1..6 loop
+      line := threads[t][j];
+      exit when line is null or line = '';
+      author := split_part(line, '|', 1);
+      body := replace(substr(line, length(author) + 2), '{n}', first);
+      at := at + make_interval(mins => 1 + (j % 3));
+      insert into messages (client_id, conversation_id, channel_id, direction, author, author_user, body, delivery_status, created_at)
+      values (c, cv, chans[ch], case when author = 'contato' then 'in' else 'out' end, author, null, body,
+        case when author = 'contato' then 'enviada' else 'lida' end, at);
+    end loop;
+    update conversations set last_message_at = at where id = cv;
+    update contacts set last_message_at = at where id = ct;
+
+    if t not in (3, 5) then eligible := eligible || ct; end if;
+    if t in (1, 6) then insert into contact_memory (client_id, contact_id, fact) values (c, ct, case when t = 1 then 'Prefere horários de sábado de manhã' else 'Costuma remarcar; confirmar na véspera' end); end if;
+  end loop;
+
+  -- Agenda: 30 dias para trás e 7 para frente, um atendimento por profissional por horário (sem domingo).
+  offers := array[o_limp, o_peel, o_dren, o_mass, o_sobr, o_aval];
+  prices := array[180, 250, 129, 160, 60, 0]::numeric[];
+  for d in -30..7 loop
+    continue when extract(dow from (today + make_interval(days => d)) at time zone tz) = 0;
+    for p in 1..3 loop
+      continue when (d * 7 + p) % 3 = 0;
+      k := k + 1;
+      o := case p when 1 then (array[1, 2, 6])[(k % 3) + 1] when 2 then (array[3, 4])[(k % 2) + 1] else 5 end;
+      start_at := today + make_interval(days => d, hours => 9 + ((d + p * 3 + 30) % 8));
+      status := case
+        when start_at > now() then case when k % 3 = 0 then 'confirmado' else 'marcado' end
+        when (d + p) % 11 = 0 then 'faltou'
+        when (d + p) % 13 = 0 then 'cancelado'
+        else 'compareceu' end;
+      ct := eligible[(k % array_length(eligible, 1)) + 1];
+      insert into appointments (client_id, contact_id, offering_id, professional_id, starts_at, ends_at, status, source, created_at)
+      values (c, ct, offers[o], pros[p], start_at, start_at + make_interval(mins => (select duration_min from offerings where id = offers[o])),
+        status, case when k % 4 = 0 then 'equipe' else 'ia' end, least(start_at - interval '3 days', now() - interval '1 hour'))
+      returning id into ap;
+      if status = 'compareceu' and prices[o] > 0 then
+        insert into sales (client_id, contact_id, offering_id, appointment_id, ad_id, amount, sold_at, source)
+        values (c, ct, offers[o], ap, (select ad_id from contacts where id = ct), prices[o], start_at + interval '1 hour', 'ia');
+      end if;
+      if status = 'compareceu' and k % 3 = 0 then
+        insert into nps_responses (client_id, contact_id, score, comment, created_at)
+        values (c, ct, (array[10, 9, 10, 8, 10, 9, 10, 7, 10, 9])[(k % 10) + 1],
+          (array['Amei o atendimento!', null, 'A Ana é maravilhosa', null, 'Voltarei com certeza', null, null, 'Demorou um pouco para começar', null, null])[(k % 10) + 1],
+          start_at + interval '4 hours');
+      end if;
+    end loop;
+  end loop;
+  -- Uma nota baixa recente, para aparecer em "Com quem falar hoje".
+  insert into nps_responses (client_id, contact_id, score, comment, created_at)
+  values (c, eligible[2], 5, 'Esperei 20 minutos para ser atendida.', now() - interval '1 day');
+
+  -- Uso de IA (modo sistema, sem custo) nos últimos dias.
+  insert into ai_usage (client_id, task, provider, model, input_tokens, output_tokens, cost_micros, ms, created_at)
+  select c, 'chat', 'sistema', 'regras', 0, 0, 0, 40 + (g % 60), now() - make_interval(hours => g * 3) from generate_series(1, 80) g;
+end $$;
+
+select c.name, (select count(*) from contacts where client_id = c.id) as contatos, (select count(*) from conversations where client_id = c.id) as conversas,
+  (select count(*) from messages where client_id = c.id) as mensagens, (select count(*) from appointments where client_id = c.id) as agendamentos,
+  (select count(*) from sales where client_id = c.id) as vendas, (select count(*) from nps_responses where client_id = c.id) as nps
+from clients c where slug = 'studio-exemplo';

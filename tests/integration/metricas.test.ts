@@ -1,0 +1,115 @@
+// Funções de métricas: números certos e nada de outra empresa.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openDb, type TestDb } from "./db";
+import { company, type Company } from "./fixtures";
+
+let db: TestDb;
+let A: Company;
+let B: Company;
+const FROM = "2026-09-01 00:00-03";
+// Até 25/09: os dados de exemplo das empresas são criados "agora" e ficam fora da conta.
+const TO = "2026-09-25 00:00-03";
+
+const one = async (sql: string, params: unknown[]) => (await db.query(sql, params)).rows[0];
+
+beforeAll(async () => {
+  db = await openDb();
+  A = await company(db, "M");
+  B = await company(db, "N");
+  const c = A.id;
+  // Setembro na empresa A: 3 conversas (1 com transferência e resposta da equipe), 2 anúncios de retorno.
+  const contact = async (name: string, created: string, ad?: string) =>
+    String((await one("insert into contacts (client_id, name, created_at, ad_id, source, last_message_at, tags) values ($1, $2, $3, $4, $5, $3, $6) returning id", [c, name, created, ad ?? null, ad ? "anuncio" : "organico", ad ? ["interessado"] : []])).id);
+  const conv = async (ct: string, at: string, handoff?: string) =>
+    String((await one("insert into conversations (client_id, contact_id, channel_id, handoff_at, status, last_message_at) values ($1, $2, $3, $4, $5, $6) returning id", [c, ct, A.ids.channel, handoff ?? null, handoff ? "humano" : "ia", at])).id);
+  const msg = (cv: string, at: string, author: string, direction: string) =>
+    db.query("insert into messages (client_id, conversation_id, channel_id, direction, author, body, created_at) values ($1, $2, $3, $4, $5, 'x', $6)", [c, cv, A.ids.channel, direction, author, at]);
+
+  const x = await contact("Xavier", "2026-09-10 10:00-03", A.ids.ad);
+  const y = await contact("Yara", "2026-09-12 10:00-03");
+  const z = await contact("Zeca", "2026-08-20 10:00-03");
+  const cx = await conv(x, "2026-09-10 10:05-03");
+  await msg(cx, "2026-09-10 10:00-03", "contato", "in");
+  await msg(cx, "2026-09-10 10:01-03", "ia", "out");
+  const cy = await conv(y, "2026-09-12 10:05-03", "2026-09-12 10:02-03");
+  await msg(cy, "2026-09-12 10:00-03", "contato", "in");
+  await msg(cy, "2026-09-12 10:03-03", "equipe", "out");
+  await msg(cy, "2026-09-12 10:05-03", "contato", "in"); // espera resposta da equipe
+  const cz = await conv(z, "2026-09-20 10:00-03");
+  await msg(cz, "2026-09-20 10:00-03", "contato", "in");
+
+  const appt = (ct: string, start: string, status: string, created: string) =>
+    db.query("insert into appointments (client_id, contact_id, starts_at, ends_at, status, created_at) values ($1, $2, $3, $3::timestamptz + interval '1h', $4, $5)", [c, ct, start, status, created]);
+  await appt(x, "2026-09-15 10:00-03", "compareceu", "2026-09-10 10:02-03");
+  await appt(y, "2026-09-16 10:00-03", "faltou", "2026-09-12 10:04-03");
+  await appt(z, "2026-09-17 10:00-03", "cancelado", "2026-09-13 10:00-03");
+  await db.query("insert into sales (client_id, contact_id, ad_id, amount, sold_at) values ($1, $2, $3, 300, '2026-09-15 11:00-03'), ($1, $4, null, 100, '2026-09-18 11:00-03')", [c, x, A.ids.ad, z]);
+  await db.query("insert into nps_responses (client_id, contact_id, score, created_at) values ($1, $2, 10, '2026-09-15 12:00-03'), ($1, $3, 9, '2026-09-15 12:00-03'), ($1, $4, 3, '2026-09-19 12:00-03')", [c, x, y, z]);
+}, 60000);
+afterAll(async () => db?.close());
+
+describe("Métricas do painel", () => {
+  it("resumo de setembro com as definições do docs/METRICAS.md", async () => {
+    const s = (await db.as({ user: A.owner }, "select public.panel_summary($1, $2, $3) as s", [A.id, FROM, TO])).rows[0].s as Record<string, unknown>;
+    expect(s).toMatchObject({
+      conversations: 3, ai_only: 2, handoffs: 1, new_contacts: 2,
+      booked: 2, attended: 1, no_show: 1, canceled: 1, sales: 2, nps: 33, nps_responses: 3,
+    });
+    expect(Number(s.revenue)).toBe(400);
+    expect(Number(s.ticket)).toBe(200);
+    expect(Number(s.attendance_rate)).toBe(0.5);
+    expect(Number(s.ai_only_rate)).toBe(0.6667);
+    expect(s.by_channel).toEqual([{ channel: "simulado", conversations: 3 }]);
+  });
+
+  it("compara com o período anterior do mesmo tamanho", async () => {
+    const r = (await db.as({ user: A.owner }, "select public.panel_compare($1, $2, $3) as r", [A.id, FROM, TO])).rows[0].r as { current: { new_contacts: number }; previous: { new_contacts: number } };
+    expect(r.current.new_contacts).toBe(2);
+    expect(r.previous.new_contacts).toBe(1); // Zeca, em agosto
+  });
+
+  it("retorno por anúncio", async () => {
+    const r = (await db.as({ user: A.owner }, "select * from public.ads_return($1, $2, $3)", [A.id, FROM, TO])).rows[0];
+    expect([r.name, Number(r.contacts), Number(r.booked), Number(r.sales), Number(r.revenue)]).toEqual(["Promo Setembro", 1, 1, 1, 300]);
+  });
+
+  it("quem espera resposta da equipe", async () => {
+    const r = (await db.as({ user: A.owner }, "select contact_name from public.waiting_reply($1)", [A.id])).rows;
+    expect(r.map((x) => x.contact_name)).toEqual(["Yara"]);
+  });
+
+  it("com quem falar hoje: nota baixa, falta e quem não agendou", async () => {
+    const r = (await db.as({ user: A.owner }, "select contact_name, reason from public.talk_today($1, '2026-09-20 12:00-03') order by priority", [A.id])).rows;
+    expect(r).toEqual([{ contact_name: "Zeca", reason: "insatisfeito" }, { contact_name: "Yara", reason: "faltou" }]);
+  });
+
+  it("nota de maturidade do Cérebro e próximos passos", async () => {
+    const m = (await db.as({ user: A.owner }, "select public.brain_maturity($1) as m", [A.id])).rows[0].m as { score: number; next_steps: string[] };
+    // horário respondido (peso 2 de 13 → 10,8 de 70) + serviços cadastrados (10) = 21
+    expect(m.score).toBe(21);
+    expect(m.next_steps[0]).toBe("Conte o que a empresa faz");
+    expect(m.next_steps.length).toBe(5);
+  });
+
+  it("números de um cliente no perfil", async () => {
+    const x = (await db.query("select id from contacts where client_id = $1 and name = 'Xavier'", [A.id])).rows[0].id;
+    const r = (await db.as({ user: A.owner }, "select public.contact_summary($1) as r", [x])).rows[0].r as Record<string, unknown>;
+    expect([r.visits, r.no_shows, r.sales, Number(r.revenue), Number(r.ticket), r.last_nps]).toEqual([1, 0, 1, 300, 300, 10]);
+    const other = (await db.as({ user: B.owner }, "select public.contact_summary($1) as r", [x])).rows[0].r as Record<string, unknown>;
+    expect([other.visits, other.sales, Number(other.revenue), other.last_nps]).toEqual([0, 0, 0, null]);
+  });
+
+  it("nenhuma função de métricas mostra números de outra empresa", async () => {
+    const s = (await db.as({ user: B.owner }, "select public.panel_summary($1, $2, $3) as s", [A.id, FROM, TO])).rows[0].s as Record<string, unknown>;
+    expect([s.conversations, s.sales, s.new_contacts, Number(s.revenue)]).toEqual([0, 0, 0, 0]);
+    for (const sql of [
+      "select * from public.ads_return($1, '2026-01-01', '2027-01-01')",
+      "select * from public.waiting_reply($1)",
+      "select * from public.talk_today($1, '2026-09-20 12:00-03')",
+    ]) expect((await db.as({ user: B.owner }, sql, [A.id])).rows, sql).toEqual([]);
+    const m = (await db.as({ user: B.owner }, "select public.brain_maturity($1) as m", [A.id])).rows[0].m as { score: number };
+    expect(m.score).toBe(0);
+    const v = (await db.as("anon", "select public.panel_summary($1, $2, $3) as s", [A.id, FROM, TO])).rows[0].s as Record<string, unknown>;
+    expect(v.conversations).toBe(0);
+  });
+});
