@@ -21,7 +21,7 @@ export default async function SummarySettings({ params, searchParams }: PageProp
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr_1.2fr]">
         <div className="flex flex-col gap-4">
           <Card title="Resumo diário por e-mail" note="o dono sabe como foi o dia sem abrir o painel">
-            <p className="text-sm text-muted">Todo dia, no horário escolhido: conversas, agendamentos e vendas de ontem, quem espera resposta, qual anúncio trouxe mais contatos e com quem falar hoje.</p>
+            <p className="text-sm text-muted">Todo dia, no horário escolhido: conversas, agendamentos e novos contatos de ontem, quem espera resposta, qual anúncio trouxe mais contatos e com quem falar hoje.</p>
             <form action={saveSummary} className="flex items-end gap-3">
               {hidden}
               <Field label="Enviar às">

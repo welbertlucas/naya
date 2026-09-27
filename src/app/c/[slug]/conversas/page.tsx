@@ -92,7 +92,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
             <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
               <div>
                 <Link href={link({ c: null })} className="mb-1 block text-sm text-accent lg:hidden">← Voltar</Link>
-                <Link href={`/c/${slug}/clientes/${conv.contact_id}`} className="font-display text-lg font-semibold hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
+                <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="font-display text-lg font-semibold hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
                 <p className="text-sm text-muted">{CHANNEL_LABEL[conv.channels?.kind ?? ""]} · {CONVERSATION_STATUS[conv.status]}</p>
               </div>
               {canReply && (

@@ -120,3 +120,23 @@ describe("Agenda: histórico, remarcar e quem está livre", () => {
     expect(msg).toMatch(/NAO_ENCONTRADO|SEM_PERMISSAO/);
   });
 });
+
+describe("Dados da empresa e documentos do Cérebro", () => {
+  it("o dono salva CNPJ, CEP, endereço, telefone, e-mail e inauguração (só números no CNPJ e no CEP)", async () => {
+    const C = await company(db, "E");
+    await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: C.owner })]);
+    await db.query("select public.update_client_details($1, $2)", [C.id, JSON.stringify({ cnpj: "11.222.333/0001-81", cep: "04101-000", street: "Rua das Flores", street_number: "123", phone: "(11) 3456-7890", email: "Contato@Studio.com", opened_on: "2019-03-15", timezone: "America/Manaus" })]);
+    await db.query("select set_config('request.jwt.claims', '', false)");
+    const r = (await db.query("select cnpj, cep, street, email, to_char(opened_on, 'YYYY-MM-DD') as opened, timezone from clients where id = $1", [C.id])).rows[0];
+    expect(r).toEqual({ cnpj: "11222333000181", cep: "04101000", street: "Rua das Flores", email: "contato@studio.com", opened: "2019-03-15", timezone: "America/Manaus" });
+    await rejects(db.as({ user: C.reception }, "select public.update_client_details($1, '{}')", [C.id]));
+  });
+
+  it("documento lido vira trecho de busca; pausado sai da busca", async () => {
+    const C = await company(db, "D");
+    const d = String((await db.query("insert into brain_documents (client_id, name, kind, status, content) values ($1, 'Tabela de preços', 'pdf', 'pronto', 'Limpeza de pele R$ 180') returning id", [C.id])).rows[0].id);
+    expect((await db.query("select content from brain_chunks where document_id = $1", [d])).rows).toEqual([{ content: "Tabela de preços: Limpeza de pele R$ 180" }]);
+    await db.query("update brain_documents set active = false where id = $1", [d]);
+    expect((await db.query("select count(*)::int as n from brain_chunks where document_id = $1", [d])).rows[0].n).toBe(0);
+  });
+});

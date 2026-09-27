@@ -88,10 +88,10 @@ describe("Métricas do painel", () => {
 
   it("nota de maturidade do Cérebro e próximos passos", async () => {
     const m = (await db.as({ user: A.owner }, "select public.brain_maturity($1) as m", [A.id])).rows[0].m as { score: number; next_steps: string[] };
-    // horário respondido (peso 2 de 13 → 10,8 de 70) + serviços cadastrados (10) = 21
-    expect(m.score).toBe(21);
-    expect(m.next_steps[0]).toBe("Conte o que a empresa faz");
-    expect(m.next_steps.length).toBe(5);
+    // mesmo cálculo do Motriz: horário respondido (peso 2 de 30 → 4,7 de 70) + serviços (5) + profissionais (5) = 15
+    expect(m.score).toBe(15);
+    expect(m.next_steps[0]).toBe("O que a IA nunca deve fazer ou dizer");
+    expect(m.next_steps.length).toBe(4);
   });
 
   it("relatório de satisfação: NPS, taxa de resposta, por profissional e Google", async () => {

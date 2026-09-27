@@ -1,110 +1,89 @@
-import { answerPending, dismissPending, saveBrainItem, saveQuestionnaire } from "../actions";
-import { Card, Empty, PageHeader, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
+import Link from "next/link";
+import { BrainOrbit } from "@/components/brain-orbit";
+import { BrainTest } from "@/components/brain-client";
+import { Card, Notice } from "@/components/ui";
 import { SECTIONS } from "@/lib/brain";
-import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { formatDay } from "@/lib/format";
+import { loadBrain } from "@/lib/brain-data";
+import { getClientBySlug } from "@/lib/data";
 import { brainMaturity } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
 
-type Item = { id: string; key: string | null; layer: string; question: string | null; answer: string; source: string; version: number; updated_at: string };
+const when = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
 
-export default async function Cerebro({ params }: PageProps<"/c/[slug]/cerebro">) {
+// Visão geral do Cérebro (como no Motriz). A nota vem da função brain_maturity do banco.
+export default async function BrainOverview({ params, searchParams }: PageProps<"/c/[slug]/cerebro">) {
   const { slug } = await params;
+  const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
-  const supabase = await createClient();
-  const [m, perms, { data: items }, { data: pending }] = await Promise.all([
-    brainMaturity(client.id), myPerms(client.id),
-    supabase.from("brain_items").select("id, key, layer, question, answer, source, version, updated_at").eq("client_id", client.id).order("created_at"),
-    supabase.from("brain_pending").select("id, kind, question, suggested_answer, created_at").eq("client_id", client.id).eq("status", "aberta").order("created_at", { ascending: false }),
+  const [brain, m, { data: ai }] = await Promise.all([
+    loadBrain(client.id), brainMaturity(client.id),
+    (await createClient()).from("ai_settings").select("chat_provider").eq("client_id", client.id).maybeSingle(),
   ]);
-  const all = (items ?? []) as Item[];
-  const byKey = new Map(all.filter((i) => i.key).map((i) => [i.key!, i]));
-  const faqs = all.filter((i) => i.layer === "faq");
-  const canEdit = hasPerm(perms, "cerebro");
+  const answered = new Set(m.answered ?? []);
+  const base = `/c/${slug}/cerebro`;
+  const hasAI = !!ai && ai.chat_provider !== "sistema";
 
   return (
-    <>
-      <PageHeader eyebrow={client.name} title="Cérebro da Naya" subtitle="Tudo o que a IA sabe sobre a empresa. Ela só responde o que está aqui; o resto vai para a equipe." />
-
-      <div className="mb-6 grid gap-4 lg:grid-cols-[260px_1fr]">
+    <div className="flex flex-col gap-4">
+      <Notice message={aviso} />
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_1.3fr]">
         <Card>
-          <div className="flex flex-col items-center gap-2 py-2">
-            <div className="grid size-32 place-items-center rounded-full" style={{ background: `conic-gradient(var(--color-accent) ${m.score * 3.6}deg, var(--accent-soft) 0)` }}>
-              <div className="grid size-24 place-items-center rounded-full bg-surface font-display text-3xl font-bold">{m.score}%</div>
-            </div>
-            <p className="text-center text-sm text-muted">quanto a Naya já conhece a empresa</p>
-          </div>
+          <BrainOrbit score={m.score} />
+          <p className="text-center">
+            <span className="font-display text-2xl font-bold text-accent">{m.score}%</span>
+            <span className="ml-2 text-sm text-muted">é o quanto a Naya já conhece a empresa</span>
+          </p>
+          <p className="text-center text-sm text-muted">
+            {m.score >= 85 ? "A Naya conhece bem a empresa. Mantenha preços e políticas em dia." : m.score >= 50 ? "Bom começo. Complete os itens ao lado para a Naya errar menos." : "A Naya ainda sabe pouco. Comece pelo questionário: leva uns 15 minutos."}
+          </p>
         </Card>
-        <Card title="Próximos passos">
-          {m.next_steps.length ? (
-            <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm">{m.next_steps.map((s) => <li key={s}>{s}</li>)}</ol>
-          ) : <p className="text-sm text-ok">O Cérebro está completo. 🎉</p>}
-          <p className="mt-3 text-xs text-muted">{m.faqs} perguntas frequentes · {m.offerings} serviços · {m.documents} documentos</p>
-        </Card>
-      </div>
-
-      <Card title={`Ensine a Naya (${pending?.length ?? 0})`} className="mb-6">
-        <p className="mb-3 text-sm text-muted">Perguntas que a IA não soube responder. Responda uma vez e ela nunca mais precisa perguntar.</p>
-        {pending?.length ? (
-          <ul className="flex flex-col gap-3">
-            {pending.map((p) => (
-              <li key={p.id} className="rounded-xl border border-line p-4">
-                <p className="mb-2 flex flex-wrap items-center gap-2 font-medium">“{p.question}” <Pill tone={p.kind === "sugestao_faq" ? "brand" : "warn"}>{p.kind === "sugestao_faq" ? "Sugestão das conversas" : "Sem resposta"}</Pill><span className="text-xs font-normal text-muted">{formatDay(p.created_at)}</span></p>
-                {canEdit && (
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <form action={answerPending.bind(null, slug, p.id)} className="flex flex-1 flex-col gap-2 sm:flex-row">
-                      <input name="answer" required defaultValue={p.suggested_answer ?? ""} placeholder="Escreva a resposta" className={inputClass} />
-                      <button className={buttonClass}>Aprovar resposta</button>
-                    </form>
-                    <form action={dismissPending.bind(null, slug, p.id)}><button className={ghostButtonClass}>Descartar</button></form>
-                  </div>
-                )}
-              </li>
-            ))}
+        <Card title="O que a Naya já sabe">
+          <ul className="flex flex-col gap-2.5 text-sm">
+            {SECTIONS.map((s) => {
+              const got = s.questions.filter((q) => answered.has(q.key)).length;
+              return (
+                <li key={s.key} className="grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-3">
+                  <Link href={`${base}/questionario?etapa=${s.key}`} className="truncate hover:underline">{s.title}</Link>
+                  <span className="h-2 rounded bg-ground"><span className={`block h-2 rounded ${got === s.questions.length ? "bg-ok" : "bg-accent"}`} style={{ width: `${(got / s.questions.length) * 100}%` }} /></span>
+                  <span className="text-right text-xs text-muted tabular-nums">{got}/{s.questions.length}</span>
+                </li>
+              );
+            })}
+            <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-t border-line pt-2.5"><Link href={`${base}/documentos`} className="hover:underline">Documentos em uso</Link><span className="text-xs text-muted">{m.documents}</span></li>
+            <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-3"><Link href={`${base}/perguntas`} className="hover:underline">Perguntas e respostas aprovadas</Link><span className="text-xs text-muted">{m.faqs}{m.pending ? ` · ${m.pending} para ensinar` : ""}</span></li>
+            <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-3"><span>Serviços e preços (do catálogo)</span><span className="text-xs text-muted">{m.offerings}</span></li>
+            <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-3"><span>Profissionais</span><span className="text-xs text-muted">{m.professionals}</span></li>
           </ul>
-        ) : <Empty>Nenhuma pergunta pendente.</Empty>}
-      </Card>
-
-      <div className="flex flex-col gap-6">
-        {SECTIONS.map((sec) => (
-          <Card key={sec.title} title={sec.title}>
-            <p className="mb-4 text-sm text-muted">{sec.intro}</p>
-            <div className="flex flex-col gap-4">
-              {sec.questions.map((q) => {
-                const it = byKey.get(q.key);
-                return (
-                  <form key={q.key} action={saveQuestionnaire.bind(null, slug, q.key, q.layer, q.label)} className="flex flex-col gap-1.5">
-                    <label className="flex items-center gap-2 text-sm font-medium" htmlFor={`q-${q.key}`}>
-                      {q.label} {!it?.answer && <Pill tone="warn">Falta</Pill>}
-                    </label>
-                    <span className="text-xs text-muted">{q.hint}</span>
-                    <textarea id={`q-${q.key}`} name="answer" rows={2} defaultValue={it?.answer ?? ""} disabled={!canEdit} className={inputClass} />
-                    {canEdit && <button className={`${ghostButtonClass} self-start`}>Salvar</button>}
-                  </form>
-                );
+          {m.next_steps.length > 0 && (
+            <div className="flex flex-col gap-1.5 border-t border-line pt-3">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted">Próximos passos</span>
+              {m.next_steps.map((q) => {
+                const section = SECTIONS.find((s) => s.questions.some((x) => x.label === q));
+                return <Link key={q} href={`${base}/questionario?etapa=${section?.key ?? ""}`} className="text-sm text-accent hover:underline">→ {q} {section && <span className="text-xs text-muted">({section.title})</span>}</Link>;
               })}
             </div>
-          </Card>
-        ))}
+          )}
+          {m.pending > 0 && <Link href={`${base}/perguntas`} className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{m.pending} pergunta(s) que a Naya não soube responder esperando você →</Link>}
+        </Card>
+      </div>
 
-        <Card title={`Perguntas frequentes (${faqs.length})`}>
-          <p className="mb-4 text-sm text-muted">Respostas aprovadas. Quando a pergunta do cliente é igual, a Naya responde na hora, sem gastar IA.</p>
-          <ul className="flex flex-col gap-3">
-            {faqs.map((f) => (
-              <li key={f.id}>
-                <form action={saveBrainItem.bind(null, slug, f.id)} className="flex flex-col gap-2 rounded-xl border border-line p-4">
-                  <input name="question" defaultValue={f.question ?? ""} disabled={!canEdit} className={`${inputClass} font-medium`} />
-                  <textarea name="answer" rows={2} defaultValue={f.answer} disabled={!canEdit} className={inputClass} />
-                  <span className="flex items-center justify-between text-xs text-muted">
-                    <span>{f.source === "suggested" ? "Sugerida a partir das conversas" : "Cadastrada pela equipe"} · versão {f.version}</span>
-                    {canEdit && <button className={ghostButtonClass}>Salvar</button>}
-                  </span>
-                </form>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.3fr_1fr]">
+        <Card title="Teste: pergunte como se fosse um cliente" note={hasAI ? "com a IA ligada" : "sem IA: mostra os trechos"}>
+          <BrainTest slug={slug} hasAI={hasAI} />
+        </Card>
+        <Card title="Últimas mudanças">
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {brain.log.slice(0, 8).map((l, i) => (
+              <li key={i} className="flex flex-wrap gap-x-2">
+                <span className="font-mono text-xs text-muted">{when(l.created_at)}</span>
+                <span>{l.detail ?? l.action}</span>
+                {l.by_name && <span className="text-xs text-muted">· {l.by_name}</span>}
               </li>
             ))}
+            {brain.log.length === 0 && <li className="text-muted">Nenhuma mudança ainda.</li>}
           </ul>
         </Card>
       </div>
-    </>
+    </div>
   );
 }

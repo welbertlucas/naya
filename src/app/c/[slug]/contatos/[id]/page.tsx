@@ -4,13 +4,13 @@ import { deleteMemory, updateContactProfile } from "../../actions";
 import { Card, ChannelBadge, Empty, Field, Kpi, Notice, PageHeader, Pill, buttonClass, inputClass } from "@/components/ui";
 import { APPOINTMENT_STATUS, CONVERSATION_STATUS } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { formatBRL, formatDay, formatInt, formatTime } from "@/lib/format";
+import { formatDay, formatInt, formatTime } from "@/lib/format";
 import { contactSummary } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
 
 const phoneBR = (p: string) => (p.length === 13 ? `(${p.slice(2, 4)}) ${p.slice(4, 9)}-${p.slice(9)}` : `(${p.slice(2, 4)}) ${p.slice(4, 8)}-${p.slice(8)}`);
 
-export default async function Cliente({ params, searchParams }: PageProps<"/c/[slug]/clientes/[id]">) {
+export default async function Cliente({ params, searchParams }: PageProps<"/c/[slug]/contatos/[id]">) {
   const { slug, id } = await params;
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
@@ -30,7 +30,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
 
   return (
     <>
-      <Link href={`/c/${slug}/clientes`} className="mb-2 inline-block text-sm text-accent">← Clientes</Link>
+      <Link href={`/c/${slug}/contatos`} className="mb-2 inline-block text-sm text-accent">← Contatos</Link>
       <PageHeader
         eyebrow={client.name}
         title={c.name ?? "Sem nome"}
@@ -38,10 +38,10 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
       />
       <Notice message={aviso} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Já gastou" value={formatBRL(s.revenue)} hint={`${formatInt(s.sales)} compras`} />
-        <Kpi label="Visitas" value={formatInt(s.visits)} hint={`${formatInt(s.no_shows)} faltas`} />
+        <Kpi label="Visitas" value={formatInt(s.visits)} hint={s.last_visit ? `última em ${formatDay(s.last_visit)}` : undefined} />
+        <Kpi label="Faltas" value={formatInt(s.no_shows)} />
         <Kpi label="Próximo horário" value={s.next_appointment ? formatDay(s.next_appointment) : "—"} hint={s.next_appointment ? formatTime(s.next_appointment) : undefined} />
-        <Kpi label="Última nota" value={s.last_nps === null ? "—" : String(s.last_nps)} hint={s.last_visit ? `última visita ${formatDay(s.last_visit)}` : undefined} />
+        <Kpi label="Última nota" value={s.last_nps === null ? "—" : String(s.last_nps)} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">

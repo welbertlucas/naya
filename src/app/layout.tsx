@@ -8,7 +8,7 @@ const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"
 
 export const metadata: Metadata = {
   title: "Naya.ia",
-  description: "A atendente de IA que responde, agenda e vende pelo WhatsApp, Instagram e site do seu negócio.",
+  description: "A atendente de IA que responde, agenda e acompanha os clientes pelo WhatsApp, Instagram e site do seu negócio.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

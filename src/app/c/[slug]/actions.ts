@@ -43,53 +43,14 @@ export async function replyAsStaff(slug: string, id: string, form: FormData) {
   revalidatePath(`/c/${slug}`, "layout");
 }
 
-export async function saveBrainItem(slug: string, id: string, form: FormData) {
-  const [user, client] = await Promise.all([getUser(), getClientBySlug(slug)]);
-  const supabase = await createClient();
-  const { data: before } = await supabase.from("brain_items").select("*").eq("id", id).eq("client_id", client.id).maybeSingle();
-  if (!before) return;
-  const answer = str(form, "answer").slice(0, 4000);
-  const question = form.has("question") ? str(form, "question").slice(0, 300) : before.question;
-  await supabase.from("brain_items")
-    .update({ answer, question, version: before.version + 1, updated_by: user.id, updated_at: new Date().toISOString() })
-    .eq("id", id);
-  revalidatePath(`/c/${slug}/cerebro`);
-}
 
-export async function saveQuestionnaire(slug: string, key: string, layer: string, question: string, form: FormData) {
-  const [user, client] = await Promise.all([getUser(), getClientBySlug(slug)]);
-  const answer = str(form, "answer").slice(0, 4000);
-  const supabase = await createClient();
-  const { data: before } = await supabase.from("brain_items").select("*").eq("client_id", client.id).eq("key", key).maybeSingle();
-  const now = new Date().toISOString();
-  if (before) await supabase.from("brain_items").update({ answer, version: before.version + 1, updated_by: user.id, updated_at: now }).eq("id", before.id);
-  else await supabase.from("brain_items").insert({ client_id: client.id, key, layer, question, answer, source: "manual", updated_by: user.id });
-  revalidatePath(`/c/${slug}/cerebro`);
-}
 
-// "Ensine o Cérebro": a resposta do dono vira pergunta frequente aprovada.
-export async function answerPending(slug: string, id: string, form: FormData) {
-  const [user, client] = await Promise.all([getUser(), getClientBySlug(slug)]);
-  const answer = str(form, "answer").slice(0, 4000);
-  if (!answer) return;
-  const supabase = await createClient();
-  const { data: p } = await supabase.from("brain_pending").select("question").eq("id", id).eq("client_id", client.id).maybeSingle();
-  if (!p) return;
-  await supabase.from("brain_items").insert({ client_id: client.id, layer: "faq", question: p.question, answer, source: "suggested", updated_by: user.id });
-  await supabase.from("brain_pending").update({ status: "resolvida" }).eq("id", id);
-  revalidatePath(`/c/${slug}/cerebro`);
-}
 
-export async function dismissPending(slug: string, id: string) {
-  const client = await getClientBySlug(slug);
-  await (await createClient()).from("brain_pending").update({ status: "descartada" }).eq("id", id).eq("client_id", client.id);
-  revalidatePath(`/c/${slug}/cerebro`);
-}
 
 export async function deleteMemory(slug: string, contactId: string, id: string) {
   const client = await getClientBySlug(slug);
   await (await createClient()).from("contact_memory").delete().eq("id", id).eq("client_id", client.id);
-  revalidatePath(`/c/${slug}/clientes/${contactId}`);
+  revalidatePath(`/c/${slug}/contatos/${contactId}`);
 }
 
 // Formulários com "slug" e "back" (mesmo formato do Motriz) -----------------------------------------
@@ -233,9 +194,8 @@ export async function saveFilter(form: FormData) {
       assigned_to: val(form, "assigned_to") ?? undefined,
       days_since_activity_gte: numVal(form, "days_since_activity_gte"),
       days_since_activity_lte: numVal(form, "days_since_activity_lte"),
-      days_since_purchase_gte: numVal(form, "days_since_purchase_gte"),
-      purchases_gte: numVal(form, "purchases_gte"),
-      revenue_gte: numVal(form, "revenue_gte"),
+      days_since_attendance_gte: numVal(form, "days_since_attendance_gte"),
+      visits_gte: numVal(form, "visits_gte"),
       days_to_birthday_lte: numVal(form, "days_to_birthday_lte"),
     }).filter(([, v]) => (Array.isArray(v) ? v.length : v !== undefined)),
   );
@@ -293,5 +253,5 @@ export async function updateContactProfile(form: FormData) {
     notes: val(form, "notes", 1000),
     opted_out_at: optOut ? before?.opted_out_at ?? new Date().toISOString() : null,
   }).eq("id", id).eq("client_id", client.id).select("id");
-  back(client.slug, `clientes/${id}`, data?.length ? "Cliente atualizado." : "Não foi possível atualizar o cliente.");
+  back(client.slug, `contatos/${id}`, data?.length ? "Cliente atualizado." : "Não foi possível atualizar o cliente.");
 }

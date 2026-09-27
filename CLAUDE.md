@@ -5,7 +5,7 @@
 Plano completo, fases e decisões: `PLANO_BOT.md`. Leia antes de qualquer tarefa.
 
 ## Produto
-Atendente de IA omnicanal (WhatsApp, Instagram, chat do site, Telegram; depois Messenger e Discord) para negócios de serviço (academias, estúdios, clínicas, estéticas, salões, pousadas). Vende, agenda, faz follow-up e presta contas ao dono por e-mail. Marca própria **Naya.ia** (não usar a marca Motriz.ia). Domínio futuro: nayaia.ai.
+Atendente de IA omnicanal (WhatsApp, Instagram, chat do site, Telegram, Google Chat, ClickUp Chat; depois Messenger e Discord) para negócios de serviço (academias, estúdios, clínicas, estéticas, salões, pousadas). Vende, agenda, faz follow-up e presta contas ao dono por e-mail. Marca própria **Naya.ia** (não usar a marca Motriz.ia). Domínio futuro: nayaia.ai.
 
 ## Stack
 - Next.js (App Router) na Vercel, região São Paulo. Esta versão do Next.js pode diferir do que você conhece: consulte `node_modules/next/dist/docs/` antes de escrever código.
@@ -35,4 +35,7 @@ Atendente de IA omnicanal (WhatsApp, Instagram, chat do site, Telegram; depois M
 - Custo mínimo: planos gratuitos até o primeiro cliente pagante. Testes nunca chamam IA real (IA simulada).
 - Reaproveitar do Motriz (`~/motriz`) adaptando, nunca copiar chaves, dados ou histórico.
 - Trabalhar por etapas (seção 6 do plano) e parar para aprovação ao fim de cada uma.
+- Visual: igual ao Motriz (reaproveitar telas e componentes de `~/motriz`), destaque violeta e logo de cérebro.
+- Vendas ficam fora do sistema por enquanto: nenhuma tela mostra faturamento, ticket ou vendas.
+- Depois de publicar, conferir os erros do servidor com `npx vercel logs --level error`.
 - Ao terminar: rode lint + testes, liste arquivos alterados e o próximo passo.

@@ -2,7 +2,6 @@ import Link from "next/link";
 import { NpsBadge } from "@/components/nps-badge";
 import { buttonClass, Card, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { formatBRL } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { changeAppointment, createAppointment } from "../actions";
 
@@ -182,7 +181,6 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
                           </span>
                           <span className="text-sm text-muted">
                             {[a.professionals?.name, a.offerings?.name].filter(Boolean).join(" · ")}
-                            {a.price ?? a.offerings?.price ? ` · ${formatBRL(Number(a.price ?? a.offerings?.price))}` : ""}
                           </span>
                         </div>
                         <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS[a.status]?.className}`}>{STATUS[a.status]?.label}</span>
@@ -293,7 +291,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
               <Field label="Serviço" className="col-span-2">
                 <select name="offering_id" className={inputClass}>
                   <option value="">—</option>
-                  {(offerings.data ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}{o.duration_min ? ` (${o.duration_min} min)` : ""}{o.price ? ` · ${formatBRL(Number(o.price))}` : ""}</option>)}
+                  {(offerings.data ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}{o.duration_min ? ` (${o.duration_min} min)` : ""}</option>)}
                 </select>
               </Field>
               {stays ? (
@@ -308,7 +306,6 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
                   <Field label="Duração (min, vazio = do serviço)"><input name="minutes" inputMode="numeric" className={inputClass} /></Field>
                 </>
               )}
-              <Field label="Valor (R$, vazio = do serviço)"><input name="price" inputMode="decimal" className={inputClass} /></Field>
               <Field label="Observação" className="col-span-2"><input name="notes" className={inputClass} /></Field>
               <button className={`${buttonClass} col-span-2`}>{stays ? "Reservar" : "Agendar"}</button>
             </form>

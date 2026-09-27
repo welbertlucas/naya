@@ -1,0 +1,176 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { SECTIONS, searchKnowledge } from "@/lib/brain";
+import { extractText, fetchSiteText, knowledgeChunks, loadBrain } from "@/lib/brain-data";
+import { createClient } from "@/lib/supabase/server";
+
+// Ações do Cérebro da IA (como no Motriz). Editar exige a permissão "cerebro"; testar, só acesso à empresa.
+// O histórico ("Últimas mudanças") é registrado pelo próprio banco.
+
+const str = (form: FormData, key: string) => {
+  const value = String(form.get(key) ?? "").trim();
+  return value || null;
+};
+
+async function clientFor(slug: string | null) {
+  const supabase = await createClient();
+  const { data: client } = await supabase.from("clients").select("id, slug, name").eq("slug", slug ?? "").maybeSingle();
+  if (!client) throw new Error("Empresa não encontrada ou sem acesso");
+  return { supabase, client };
+}
+
+async function context(form: FormData) {
+  const { supabase, client } = await clientFor(str(form, "slug"));
+  const back = str(form, "back") ?? "cerebro";
+  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "cerebro" });
+  if (!allowed) done(client.slug, back, "O seu perfil pode consultar o Cérebro, mas não editar.");
+  const { data: auth } = await supabase.auth.getUser();
+  return { supabase, client, back, userId: auth.user?.id ?? null };
+}
+
+function done(slug: string, page: string, message?: string): never {
+  const [path, query] = page.split("?");
+  const params = new URLSearchParams(query);
+  if (message) params.set("aviso", message);
+  revalidatePath(`/c/${slug}`, "layout");
+  redirect(`/c/${slug}/${path}${params.size ? `?${params}` : ""}`);
+}
+
+// Questionário ----------------------------------------------------------------------
+
+export async function saveAnswers(form: FormData) {
+  const { supabase, client, back, userId } = await context(form);
+  const section = SECTIONS.find((s) => s.key === str(form, "section"));
+  if (!section) done(client.slug, back, "Etapa inválida.");
+  const { data: existing } = await supabase.from("brain_items").select("id, key, answer").eq("client_id", client.id).in("key", section!.questions.map((q) => q.key));
+  const byKey = new Map((existing ?? []).map((e) => [e.key as string, e]));
+  let saved = 0;
+  for (const q of section!.questions) {
+    const answer = str(form, q.key)?.slice(0, 5000) ?? null;
+    const old = byKey.get(q.key);
+    if (answer && old && old.answer !== answer) { await supabase.from("brain_items").update({ answer, updated_by: userId, updated_at: new Date().toISOString() }).eq("id", old.id); saved++; }
+    else if (answer && !old) { await supabase.from("brain_items").insert({ client_id: client.id, layer: q.layer, key: q.key, question: q.label, answer, source: "interview", updated_by: userId }); saved++; }
+    else if (!answer && old) { await supabase.from("brain_items").delete().eq("id", old.id); saved++; }
+  }
+  const next = SECTIONS[SECTIONS.findIndex((s) => s.key === section!.key) + 1];
+  done(client.slug, next && form.get("seguir") ? `cerebro/questionario?etapa=${next.key}` : `cerebro/questionario?etapa=${section!.key}`, saved ? "Respostas salvas. A Naya já usa essas informações." : "Nada mudou.");
+}
+
+// Perguntas e respostas ------------------------------------------------------------------
+
+export async function saveFaq(form: FormData) {
+  const { supabase, client, back, userId } = await context(form);
+  const question = str(form, "question");
+  const answer = str(form, "answer");
+  if (!question || !answer) done(client.slug, back, "Escreva a pergunta e a resposta.");
+  const id = str(form, "id");
+  const values = { question: question!.slice(0, 300), answer: answer!.slice(0, 3000), approved: true, updated_by: userId, updated_at: new Date().toISOString() };
+  const { error } = id
+    ? await supabase.from("brain_items").update(values).eq("id", id).eq("client_id", client.id).eq("layer", "faq")
+    : await supabase.from("brain_items").insert({ ...values, client_id: client.id, layer: "faq", source: "manual" });
+  done(client.slug, back, error ? "Não foi possível salvar." : id ? "Resposta atualizada e aprovada." : "Pergunta adicionada.");
+}
+
+export async function deleteFaq(form: FormData) {
+  const { supabase, client, back } = await context(form);
+  const { data } = await supabase.from("brain_items").delete().eq("id", str(form, "id")).eq("client_id", client.id).eq("layer", "faq").select("id");
+  done(client.slug, back, data?.length ? "Pergunta removida." : "Não encontrada.");
+}
+
+// "Ensine a Naya": a resposta do dono vira pergunta frequente aprovada.
+export async function answerPending(form: FormData) {
+  const { supabase, client, back, userId } = await context(form);
+  const answer = str(form, "answer");
+  if (!answer) done(client.slug, back, "Escreva a resposta.");
+  const { data: p } = await supabase.from("brain_pending").select("question").eq("id", str(form, "id")).eq("client_id", client.id).maybeSingle();
+  if (!p) done(client.slug, back, "Pergunta não encontrada.");
+  await supabase.from("brain_items").insert({ client_id: client.id, layer: "faq", question: p!.question, answer: answer!.slice(0, 3000), source: "suggested", updated_by: userId });
+  await supabase.from("brain_pending").update({ status: "resolvida" }).eq("id", str(form, "id")).eq("client_id", client.id);
+  done(client.slug, back, "Pronto: a Naya aprendeu essa resposta.");
+}
+
+export async function dismissPending(form: FormData) {
+  const { supabase, client, back } = await context(form);
+  await supabase.from("brain_pending").update({ status: "descartada" }).eq("id", str(form, "id")).eq("client_id", client.id);
+  done(client.slug, back, "Pergunta descartada.");
+}
+
+// Documentos -------------------------------------------------------------------------------
+
+// O arquivo já subiu do navegador para a pasta privada; aqui ele é registrado e o texto é extraído.
+export async function registerBrainDocument(input: { slug: string; path: string; name: string; size: number }) {
+  const { supabase, client } = await clientFor(input.slug);
+  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "cerebro" });
+  if (!allowed || !input.path.startsWith(`${client.id}/`)) return { error: "Sem permissão para editar o Cérebro." };
+  const { data: me } = await supabase.rpc("my_name", { target: client.id });
+  const lower = input.name.toLowerCase();
+  const kind = lower.endsWith(".pdf") ? "pdf" : lower.endsWith(".docx") ? "docx" : "texto";
+  const { data: doc, error } = await supabase.from("brain_documents")
+    .insert({ client_id: client.id, name: input.name.slice(0, 200), kind, path: input.path, size_bytes: input.size, uploaded_by_name: me, status: "processando" })
+    .select("id").single();
+  if (error || !doc) {
+    await supabase.storage.from("cerebro").remove([input.path]);
+    return { error: "Não foi possível registrar o documento." };
+  }
+  let status = "pronto", message: string | null = null, content: string | null = null;
+  try {
+    const { data: file } = await supabase.storage.from("cerebro").download(input.path);
+    if (!file) throw new Error("arquivo não encontrado");
+    content = await extractText(await file.arrayBuffer(), input.name);
+    if (!content || content.length < 20) { status = "erro"; message = "Não encontrei texto no arquivo. Se for um PDF escaneado (foto), envie a versão em texto ou Word."; }
+  } catch (e) {
+    status = "erro";
+    message = `Não consegui ler o arquivo (${e instanceof Error ? e.message.slice(0, 80) : "erro"}).`;
+  }
+  await supabase.from("brain_documents").update({ status, error: message, content: content?.slice(0, 200000) ?? null }).eq("id", doc.id);
+  revalidatePath(`/c/${client.slug}/cerebro`, "layout");
+  return status === "pronto" ? { ok: true, chars: content!.length } : { error: message! };
+}
+
+export async function importSite(form: FormData) {
+  const { supabase, client, back } = await context(form);
+  const url = str(form, "url");
+  if (!url) done(client.slug, back, "Cole o endereço da página.");
+  const page = await fetchSiteText(url!);
+  if ("error" in page) done(client.slug, back, page.error);
+  const { title, text } = page as { title: string; text: string };
+  if (text.length < 40) done(client.slug, back, "A página tem pouco texto para a Naya aprender.");
+  const { data: me } = await supabase.rpc("my_name", { target: client.id });
+  await supabase.from("brain_documents").insert({ client_id: client.id, name: title, kind: "site", source_url: url, content: text.slice(0, 200000), status: "pronto", uploaded_by_name: me });
+  done(client.slug, back, `Página “${title}” adicionada (${text.length.toLocaleString("pt-BR")} caracteres).`);
+}
+
+export async function toggleDocument(form: FormData) {
+  const { supabase, client, back } = await context(form);
+  const active = form.get("active") === "true";
+  await supabase.from("brain_documents").update({ active }).eq("id", str(form, "id")).eq("client_id", client.id);
+  done(client.slug, back, active ? "Documento voltou a ser usado pela Naya." : "Documento pausado: a Naya não usa mais.");
+}
+
+export async function deleteDocument(form: FormData) {
+  const { supabase, client, back } = await context(form);
+  const { data } = await supabase.from("brain_documents").select("id, path").eq("id", str(form, "id")).eq("client_id", client.id).maybeSingle();
+  if (data) {
+    if (data.path) await supabase.storage.from("cerebro").remove([data.path]);
+    await supabase.from("brain_documents").delete().eq("id", data.id);
+  }
+  done(client.slug, back, data ? "Documento removido." : "Não encontrado.");
+}
+
+// Teste: "pergunte como se fosse um cliente" ----------------------------------------------------
+
+export type TestState = { question: string; answer: string; mode: "ia" | "busca"; sources: string[]; at: string } | null;
+
+export async function testBrain(_prev: TestState, form: FormData): Promise<TestState> {
+  const question = str(form, "question");
+  if (!question) return null;
+  const { client } = await clientFor(str(form, "slug"));
+  const brain = await loadBrain(client.id);
+  const found = searchKnowledge(knowledgeChunks(brain), question, 3);
+  const answer = found.length
+    ? found.map((f) => `${f.title}:\n${f.text.slice(0, 500)}`).join("\n\n")
+    : "Não encontrei nada sobre isso no Cérebro. Vale adicionar uma pergunta e resposta sobre o assunto.";
+  return { question: question.slice(0, 300), answer, mode: "busca", sources: found.map((f) => f.title), at: new Date().toISOString() };
+}

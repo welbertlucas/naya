@@ -7,7 +7,7 @@ import { exampleVars, VARIABLES } from "@/lib/templates";
 import { buttonClass, Card, ChannelBadge, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { formatBRL, formatDay, formatInt } from "@/lib/format";
+import { formatDay, formatInt } from "@/lib/format";
 import {
   applyConditions, type Conditions, countList, type CrmRow, describeConditions, listRows, PIPELINE, SMART_LISTS,
 } from "@/lib/radar";
@@ -41,7 +41,7 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
 
   const tabs = [
     { key: "listas", label: "Com quem falar" },
-    { key: "funil", label: "Funil" },
+    { key: "funil", label: "Pipeline" },
     { key: "fila", label: "Fila de mensagens" },
     { key: "modelos", label: "Modelos de mensagem" },
   ];
@@ -156,7 +156,7 @@ async function Lists({
                     <th className="py-2 font-medium">Temperatura</th>
                     <th className="py-2 font-medium">NPS</th>
                     <th className="py-2 font-medium">Responsável</th>
-                    <th className="py-2 font-medium text-right">Gastou</th>
+                    <th className="py-2 font-medium text-right">Visitas</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -166,7 +166,7 @@ async function Lists({
                         <input type="checkbox" name="contact_ids" value={r.id} defaultChecked={!r.opt_out} disabled={r.opt_out} aria-label={`Selecionar ${r.name ?? "contato"}`} className="size-4" />
                       </td>
                       <td className="py-2.5 pr-2">
-                        <Link href={`/c/${slug}/clientes/${r.id}`} className="font-medium hover:underline">{r.name ?? "Sem nome"}</Link>
+                        <Link href={`/c/${slug}/contatos/${r.id}`} className="font-medium hover:underline">{r.name ?? "Sem nome"}</Link>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1">
                           {r.channel && <ChannelBadge kind={r.channel} />}
                           {r.tags.slice(0, 3).map((t) => <span key={t} className="rounded-full bg-ground px-2 py-0.5 text-xs text-muted">{t}</span>)}
@@ -188,7 +188,7 @@ async function Lists({
                         ) : <span className="text-xs text-muted">—</span>}
                       </td>
                       <td className="py-2.5 pr-2 text-muted">{r.assigned_to ?? "Naya (IA)"}</td>
-                      <td className="py-2.5 text-right tabular-nums">{r.revenue > 0 ? formatBRL(r.revenue) : "—"}</td>
+                      <td className="py-2.5 text-right tabular-nums">{r.visits > 0 ? formatInt(r.visits) : "—"}</td>
                     </tr>
                   ))}
                   {rows.length === 0 && <tr><td colSpan={7} className="py-4 text-muted">Ninguém nesta lista agora.</td></tr>}
@@ -221,7 +221,7 @@ async function Lists({
 }
 
 function reasonForFilter(r: CrmRow) {
-  if (r.days_since_purchase != null) return `Última compra há ${r.days_since_purchase} dias`;
+  if (r.days_since_attendance != null) return `Última visita há ${r.days_since_attendance} dias`;
   if (r.days_since_activity != null) return `Último contato há ${r.days_since_activity} dias`;
   return "—";
 }
@@ -270,9 +270,8 @@ function FilterBuilder({ slug }: { slug: string }) {
         <Field label="Responsável"><input name="assigned_to" placeholder="Ex.: Juliana (recepção)" className={inputClass} /></Field>
         <Field label="Sem contato há pelo menos (dias)"><input name="days_since_activity_gte" inputMode="numeric" className={inputClass} /></Field>
         <Field label="Teve contato nos últimos (dias)"><input name="days_since_activity_lte" inputMode="numeric" className={inputClass} /></Field>
-        <Field label="Sem comprar há pelo menos (dias)"><input name="days_since_purchase_gte" inputMode="numeric" className={inputClass} /></Field>
-        <Field label="Comprou pelo menos (vezes)"><input name="purchases_gte" inputMode="numeric" className={inputClass} /></Field>
-        <Field label="Já gastou pelo menos (R$)"><input name="revenue_gte" inputMode="decimal" className={inputClass} /></Field>
+        <Field label="Sem vir há pelo menos (dias)"><input name="days_since_attendance_gte" inputMode="numeric" className={inputClass} /></Field>
+        <Field label="Veio pelo menos (vezes)"><input name="visits_gte" inputMode="numeric" className={inputClass} /></Field>
         <Field label="Aniversário nos próximos (dias)"><input name="days_to_birthday_lte" inputMode="numeric" className={inputClass} /></Field>
         <Field label="Mensagem padrão (opcional)" className="md:col-span-2">
           <textarea name="message_template" rows={2} placeholder="Oi {primeiro_nome}! ..." className={inputClass} />
@@ -300,7 +299,7 @@ async function Pipeline({ slug, clientId }: { slug: string; clientId: string }) 
             {PIPELINE[c.key].label} <span className="font-normal text-muted">{formatInt(c.count)}</span>
           </h2>
           {c.rows.map((r) => (
-            <Link key={r.id} href={`/c/${slug}/clientes/${r.id}`} className="flex flex-col gap-1 rounded-lg border border-line bg-ground p-2.5 hover:border-accent">
+            <Link key={r.id} href={`/c/${slug}/contatos/${r.id}`} className="flex flex-col gap-1 rounded-lg border border-line bg-ground p-2.5 hover:border-accent">
               <span className="flex items-center justify-between gap-2">
                 <span className="truncate text-sm font-medium">{r.name ?? "Sem nome"}</span>
                 <span className="flex gap-1">
@@ -310,7 +309,7 @@ async function Pipeline({ slug, clientId }: { slug: string; clientId: string }) 
               </span>
               <span className="text-xs text-muted">
                 {CHANNEL_LABEL[r.channel] ?? "—"} · {r.last_activity ? formatDay(r.last_activity) : "—"}
-                {r.revenue > 0 && ` · ${formatBRL(r.revenue)}`}
+                {r.visits > 0 && ` · ${formatInt(r.visits)} visita(s)`}
               </span>
             </Link>
           ))}

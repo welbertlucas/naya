@@ -9,7 +9,7 @@ const POINTS = [
   { title: "Responde na hora", text: "Tira dúvidas sobre serviços, preços e horários a qualquer hora, com o jeito de falar do seu negócio. Entende áudio também." },
   { title: "Agenda sozinha", text: "Mostra os horários livres, confirma com o cliente e manda lembrete antes do atendimento." },
   { title: "Não deixa ninguém esquecido", text: "Volta a falar com quem pediu preço e não agendou, com quem faltou e com quem sumiu." },
-  { title: "Presta contas todo dia", text: "Às 8h você recebe por e-mail as conversas, os agendamentos, as vendas e quem espera resposta sua." },
+  { title: "Presta contas todo dia", text: "Às 8h você recebe por e-mail as conversas, os agendamentos, os novos contatos e quem espera resposta sua." },
 ];
 
 export default function Home() {
@@ -23,7 +23,7 @@ export default function Home() {
       <section className="flex flex-col gap-6">
         <p className="w-fit rounded-full bg-accent-soft px-3 py-1 text-sm font-medium text-accent">Em construção</p>
         <h1 className="font-display text-4xl font-bold leading-tight sm:text-5xl">
-          A atendente de IA que responde, agenda e vende pelo seu negócio.
+          A atendente de IA que responde, agenda e acompanha os clientes do seu negócio.
         </h1>
         <p className="max-w-2xl text-lg text-muted">
           Para clínicas, estéticas, academias, salões e pousadas. Um só atendimento em todos os canais, com o

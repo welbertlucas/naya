@@ -7,7 +7,6 @@ import { createClient } from "@/lib/supabase/server";
 // Sugestões do Cérebro da IA para o relatório (último slide, sem edição). Saem dos números do período,
 // calculados pelo banco; quando a IA estiver ligada, ela poderá reescrever e completar com o conhecimento do Cérebro.
 
-const money = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 
 export async function reportSuggestions(clientId: string, p: ReportPeriod): Promise<{ groups: TipGroup[]; source: string }> {
@@ -36,9 +35,9 @@ export async function reportSuggestions(clientId: string, p: ReportPeriod): Prom
   if (s.no_show > 0) agenda.push(`Ofereça um novo horário para quem faltou (lista “Faltaram e não remarcaram” no Radar).`);
 
   const ads_: string[] = [];
-  const best = ads.find((a) => a.revenue > 0);
-  if (best) ads_.push(`“${best.name}” trouxe ${money(best.revenue)} em vendas: vale manter ou aumentar a verba.`);
-  for (const a of ads.filter((x) => x.contacts >= 3 && x.sales === 0).slice(0, 2)) ads_.push(`“${a.name}” trouxe ${a.contacts} contato(s) sem venda: revise a oferta ou a mensagem de boas-vindas.`);
+  const best = ads.find((a) => a.booked > 0);
+  if (best) ads_.push(`“${best.name}” trouxe ${best.contacts} contato(s) e ${best.booked} agendamento(s): vale manter ou aumentar a verba.`);
+  for (const a of ads.filter((x) => x.contacts >= 3 && x.booked === 0).slice(0, 2)) ads_.push(`“${a.name}” trouxe ${a.contacts} contato(s) sem agendamento: revise a oferta ou a mensagem de boas-vindas.`);
 
   const satisfaction: string[] = [];
   if (nps.unanswered_detractors) satisfaction.push(`Responda ${nps.unanswered_detractors === 1 ? "o cliente insatisfeito" : `os ${nps.unanswered_detractors} clientes insatisfeitos`}: uma resposta rápida costuma recuperar a relação.`);
@@ -47,7 +46,7 @@ export async function reportSuggestions(clientId: string, p: ReportPeriod): Prom
 
   const retention: string[] = [];
   const c = cust as { gone: number } | null;
-  if (c?.gone) retention.push(`Campanha de reativação para ${c.gone} cliente(s) que não compram há mais de 90 dias.`);
+  if (c?.gone) retention.push(`Campanha de reativação para quem não vem há mais de 90 dias (lista “Clientes que sumiram” no Radar).`);
   if (birthdays) retention.push(`${birthdays} cliente(s) fazem aniversário nos próximos 30 dias: um presente simples traz de volta.`);
 
   const brainTips = brain.next_steps.slice(0, 3);

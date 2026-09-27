@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
 type Row = { id: string; name: string | null; phone: string | null; source: string; tags: string[]; last_message_at: string | null; created_at: string; contact_identities: { channel_kind: string }[]; ads: { name: string | null } | null };
 
-export default async function Clientes({ params, searchParams }: PageProps<"/c/[slug]/clientes">) {
+export default async function Contatos({ params, searchParams }: PageProps<"/c/[slug]/contatos">) {
   const { slug } = await params;
   const sp = await searchParams;
   const busca = typeof sp.busca === "string" ? sp.busca.trim().slice(0, 60) : "";
@@ -20,7 +20,7 @@ export default async function Clientes({ params, searchParams }: PageProps<"/c/[
 
   return (
     <>
-      <PageHeader eyebrow={client.name} title="Clientes" subtitle={`${rows.length} ${rows.length === 1 ? "pessoa" : "pessoas"}${busca ? ` com “${busca}”` : ""}`} />
+      <PageHeader eyebrow={client.name} title="Contatos" subtitle={`${rows.length} ${rows.length === 1 ? "pessoa" : "pessoas"}${busca ? ` com “${busca}”` : ""}`} />
       <form className="mb-4 max-w-md"><input name="busca" defaultValue={busca} placeholder="Buscar por nome ou telefone" className={inputClass} /></form>
       {rows.length === 0 ? <Empty>Ninguém encontrado.</Empty> : (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
@@ -32,7 +32,7 @@ export default async function Clientes({ params, searchParams }: PageProps<"/c/[
               {rows.map((r) => (
                 <tr key={r.id} className="hover:bg-accent-soft/40">
                   <td className="px-4 py-3">
-                    <Link href={`/c/${slug}/clientes/${r.id}`} className="font-medium hover:text-accent">{r.name ?? "Sem nome"}</Link>
+                    <Link href={`/c/${slug}/contatos/${r.id}`} className="font-medium hover:text-accent">{r.name ?? "Sem nome"}</Link>
                     {r.tags.includes("interessado") && <span className="ml-2"><Pill tone="warn">Interessado</Pill></span>}
                   </td>
                   <td className="px-4 py-3"><span className="flex gap-2">{r.contact_identities.map((i) => <ChannelBadge key={i.channel_kind} kind={i.channel_kind} />)}</span></td>

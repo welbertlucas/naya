@@ -4,6 +4,7 @@ import { ClientNav, MobileMenu } from "@/components/client-nav";
 import { ProfileMenu } from "@/components/profile-menu";
 import { Logo } from "@/components/ui";
 import { WeatherSlot } from "@/components/weather-slot";
+import { OnboardingSlot } from "@/components/onboarding-slot";
 import { getClientBySlug, getUser, hasPerm, isStaff, myPerms } from "@/lib/data";
 import { waitingReply } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
@@ -32,10 +33,11 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
     avatar: meta.avatar_url ?? null,
     links: {
       settings: hasPerm(perms, "configuracoes") ? `/c/${slug}/configuracoes` : null,
-      onboarding: null,
+      onboarding: hasPerm(perms, "configuracoes") ? `/c/${slug}/primeiros-passos` : null,
       switchTo: staff ? { href: "/painel", label: "Trocar de empresa" } : null,
     },
   };
+  const onboarding = hasPerm(perms, "configuracoes") ? <Suspense fallback={null}><OnboardingSlot client={client} /></Suspense> : null;
   const badges: Record<string, number> = waiting.length ? { "/conversas": waiting.length } : {};
   const clientBox = staff ? (
     <Link href="/painel" className="flex flex-col gap-0.5 rounded-xl border border-[#33423b] bg-side-hover px-3 py-2.5 text-white">
@@ -60,6 +62,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
           <MobileMenu>
             <div className="flex flex-col gap-4">
               {clientBox}
+              {onboarding}
               <ClientNav slug={slug} perms={perms} badges={badges} />
             </div>
           </MobileMenu>
@@ -70,6 +73,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
       <nav className="hidden w-60 shrink-0 flex-col gap-5 bg-side px-4 py-6 text-side-text lg:flex">
         <div className="px-2.5"><Logo light /></div>
         {clientBox}
+        {onboarding}
         <ClientNav slug={slug} perms={perms} badges={badges} />
       </nav>
       <div className="flex min-w-0 flex-1 flex-col">

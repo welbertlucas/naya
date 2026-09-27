@@ -12,7 +12,7 @@ export type Summary = {
 export type AdReturn = { ad_id: string; name: string; contacts: number; booked: number; sales: number; revenue: number };
 export type Waiting = { conversation_id: string; contact_id: string; contact_name: string; channel: string; since: string; last_text: string };
 export type TalkItem = { contact_id: string; contact_name: string; reason: "confirmar" | "faltou" | "sem_agendamento" | "insatisfeito"; detail: string; priority: number };
-export type Maturity = { score: number; faqs: number; offerings: number; documents: number; pending: number; next_steps: string[] };
+export type Maturity = { score: number; faqs: number; drafts: number; offerings: number; professionals: number; documents: number; pending: number; answered: string[]; next_steps: string[] };
 
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 

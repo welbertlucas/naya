@@ -23,7 +23,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/conta">)
           {typeof aviso === "string" && <p className="rounded-lg bg-ok-soft px-3 py-2 text-sm text-ok">{aviso}</p>}
           <form action={saveProfile} className="flex flex-col gap-4">
             <AvatarEditor userId={u.id} initial={(u.user_metadata?.avatar_url as string | undefined) ?? null} initials={initials} />
-            <label className="flex flex-col gap-1 text-sm text-muted">Seu nome (aparece nos registros: quem agendou, vendeu, editou…)
+            <label className="flex flex-col gap-1 text-sm text-muted">Seu nome (aparece nos registros: quem agendou, respondeu, editou…)
               <input name="nome" defaultValue={name} maxLength={80} className="rounded-lg border border-line bg-ground px-3 py-2.5 text-base text-ink" />
             </label>
             <label className="flex flex-col gap-1 text-sm text-muted">E-mail de acesso

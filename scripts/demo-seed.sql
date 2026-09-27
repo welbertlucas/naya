@@ -47,7 +47,9 @@ begin
     pix_key = 'contato@studioexemplo.com.br', pix_name = 'Studio Exemplo', pix_city = 'SAO PAULO', deposit_enabled = true, deposit_type = 'pct', deposit_value = 20,
     google_review_url = 'https://g.page/r/studio-exemplo/review', review_min_score = 9, agenda_view = 'semana'
   where client_id = c;
-  update clients set city = 'São Paulo, SP' where id = c;
+  update clients set city = 'São Paulo, SP', cnpj = '11222333000181', cep = '04101000', street = 'Rua das Flores', street_number = '123',
+    complement = 'Sala 4', neighborhood = 'Vila Mariana', phone = '1134567890', email = 'contato@studioexemplo.com.br', opened_on = '2019-03-15'
+  where id = c;
 
   insert into channels (client_id, kind, name, external_id, status) values (c, 'whatsapp', 'WhatsApp (exemplo)', 'demo-wa-' || c, 'conectado') returning id into wa;
   insert into channels (client_id, kind, name, external_id, status) values (c, 'instagram', '@studioexemplo', 'demo-ig-' || c, 'conectado') returning id into ig;
@@ -69,17 +71,22 @@ begin
   insert into professional_offerings (client_id, professional_id, offering_id) values
     (c, ana, o_limp), (c, ana, o_peel), (c, ana, o_aval), (c, bru, o_dren), (c, bru, o_mass), (c, car, o_sobr);
 
-  -- Cérebro: questionário (falta "diferenciais" de propósito, para aparecer nos próximos passos).
+  -- Cérebro: questionário (algumas respostas faltam de propósito, para aparecer nos próximos passos).
   insert into brain_items (client_id, layer, key, question, answer, source) values
     (c, 'identity', 'sobre', 'O que a empresa faz?', 'Studio de estética facial e corporal na Vila Mariana, desde 2019. Limpeza de pele, peeling, drenagem, massagem e sobrancelhas.', 'interview'),
     (c, 'identity', 'publico', 'Quem são os clientes?', 'Mulheres de 25 a 50 anos, muitas vêm por indicação e pelo Instagram.', 'interview'),
     (c, 'operations', 'endereco', 'Onde fica e como chegar?', 'Rua das Flores, 123, sala 4, Vila Mariana, São Paulo. Perto do metrô Ana Rosa. Estacionamento conveniado na esquina.', 'interview'),
     (c, 'operations', 'horarios', 'Horário de funcionamento', 'Segunda a sexta, 9h às 19h. Sábado, 9h às 14h. Fechado domingo e feriados.', 'interview'),
-    (c, 'operations', 'pagamento', 'Formas de pagamento', 'Pix, cartão de crédito em até 3x sem juros e débito. Sinal de 20% por Pix para garantir o horário.', 'interview'),
+    (c, 'operations', 'contatos', 'Contatos e redes', 'WhatsApp (11) 98765-4321, Instagram @studioexemplo, site studioexemplo.com.br.', 'interview'),
     (c, 'voice', 'nome_ia', 'Como a IA se apresenta?', 'Naya, do Studio Exemplo.', 'interview'),
     (c, 'voice', 'tom', 'Tom de voz', 'Leve e acolhedor, trata por você, frases curtas, pode usar emoji com moderação (😊 💜 ✨).', 'interview'),
-    (c, 'policy', 'cancelamento', 'Política de cancelamento', 'Cancelamento ou remarcação sem custo com 24h de antecedência. Depois disso, o sinal não é devolvido.', 'interview'),
-    (c, 'limit', 'limites', 'O que a IA nunca deve prometer?', 'Nunca prometer resultado, nunca fazer diagnóstico. Dúvidas sobre doenças de pele, gravidez ou medicamentos vão para a esteticista.', 'interview');
+    (c, 'voice', 'evitar', 'Palavras e promessas proibidas', 'Nunca usar “garantido”, “milagre” ou falar de outros estúdios.', 'interview'),
+    (c, 'operations', 'como_agendar', 'Como funciona o agendamento?', 'Pelo WhatsApp, Instagram ou site, com pelo menos 2 horas de antecedência. Peeling precisa de avaliação antes (gratuita).', 'interview'),
+    (c, 'operations', 'pagamento', 'Formas de pagamento', 'Pix, cartão de crédito em até 3x sem juros e débito. Sinal de 20% por Pix para garantir o horário.', 'interview'),
+    (c, 'policy', 'cancelamento', 'Cancelamento e remarcação', 'Cancelamento ou remarcação sem custo com 24h de antecedência. Depois disso, o sinal não é devolvido.', 'interview'),
+    (c, 'policy', 'atraso', 'Atrasos e faltas', 'Tolerância de 15 minutos. Depois disso o horário pode ser reduzido ou remarcado.', 'interview'),
+    (c, 'limit', 'nunca', 'O que a IA nunca deve fazer ou dizer', 'Nunca prometer resultado, nunca fazer diagnóstico, nunca dar desconto fora da tabela.', 'interview'),
+    (c, 'limit', 'transferir', 'Quando passar para uma pessoa', 'Dúvidas sobre doenças de pele, gravidez ou medicamentos, reclamações e pedidos de pacote vão para a equipe.', 'interview');
   insert into brain_items (client_id, layer, question, answer, source) values
     (c, 'faq', 'Vocês aceitam Pix?', 'Aceitamos Pix, cartão de crédito em até 3x sem juros e débito.', 'manual'),
     (c, 'faq', 'Tem estacionamento?', 'Temos estacionamento conveniado na esquina, com 1 hora grátis.', 'manual'),
@@ -89,8 +96,8 @@ begin
     (c, 'faq', 'Atendem homens?', 'Atendemos sim, todos os serviços.', 'manual'),
     (c, 'faq', 'Tem avaliação grátis?', 'Tem! A avaliação de pele é gratuita e leva 30 minutos.', 'manual'),
     (c, 'faq', 'Qual o endereço?', 'Rua das Flores, 123, sala 4, Vila Mariana, São Paulo.', 'manual');
-  insert into brain_chunks (client_id, item_id, content)
-    select c, id, coalesce(question || ': ', '') || answer from brain_items where client_id = c;
+  insert into brain_documents (client_id, name, kind, status, content, uploaded_by_name) values
+    (c, 'Cuidados antes e depois.txt', 'texto', 'pronto', 'Antes da limpeza de pele: não usar ácidos 3 dias antes. Depois: evitar sol por 48h e usar protetor solar FPS 50. Drenagem: beber bastante água no dia.', 'Juliana (recepção)');
   insert into brain_pending (client_id, kind, question, suggested_answer, created_at) values
     (c, 'sem_resposta', 'Vocês fazem limpeza de pele em adolescente?', null, now() - interval '2 days'),
     (c, 'sem_resposta', 'Tem gift card para dar de presente?', null, now() - interval '1 day'),

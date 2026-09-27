@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { TALK_REASON } from "@/lib/channels";
 import { dailySummary } from "@/lib/daily-summary";
-import { formatBRL, formatInt } from "@/lib/format";
+import { formatInt } from "@/lib/format";
 
 const plural = (n: number, one: string, many: string) => `${formatInt(n)} ${n === 1 ? one : many}`;
 
@@ -27,7 +27,7 @@ export async function DailySummaryPreview({ clientId, clientName, slug, to }: { 
           {[
             ["Conversas", formatInt(s.conversations)],
             ["Agendamentos", formatInt(s.booked)],
-            ["Vendas", s.sales ? `${formatInt(s.sales)} · ${formatBRL(s.revenue)}` : "0"],
+            ["Novos contatos", formatInt(s.new_contacts)],
             ["Resolvidas só pela IA", s.ai_only_rate === null ? "—" : `${Math.round(s.ai_only_rate * 100)}%`],
           ].map(([k, v]) => (
             <div key={k} className="rounded-xl bg-accent-soft px-4 py-3">

@@ -37,8 +37,8 @@ describe("Slides da apresentação", () => {
     expect(cleanSlides(Array.from({ length: 61 }, () => ({ kind: "text" })))).toBeNull();
   });
   it("seções do pedido ou do modelo", () => {
-    expect(pickSections({ secoes: "vendas,resumo" })).toEqual(["resumo", "vendas"]);
-    expect(pickSections({ secoes: "hack,financeiro" })).toContain("resumo"); // seção que não existe no Naya: vale o modelo padrão
+    expect(pickSections({ secoes: "agenda,resumo" })).toEqual(["resumo", "agenda"]);
+    expect(pickSections({ secoes: "vendas,financeiro" })).toContain("resumo"); // seção que não existe no Naya: vale o modelo padrão
     expect(pickSections({ modelo: "marketing" })).toContain("anuncios");
     expect(pickSections({})).toContain("sugestoes");
   });

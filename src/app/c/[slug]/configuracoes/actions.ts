@@ -31,8 +31,25 @@ const int = (v: string, min: number, max: number, fallback: number) => {
 
 export async function saveCompany(form: FormData) {
   const { supabase, client } = await context(form);
-  const { error } = await supabase.rpc("update_client_profile", {
-    target: client.id, new_name: str(form, "name", 80), new_segment: str(form, "segment", 30), new_city: str(form, "city", 80), new_timezone: str(form, "timezone", 40),
+  const { cleanCep, cleanCnpj } = await import("@/lib/cnpj");
+  const rawCnpj = str(form, "cnpj", 20);
+  const cnpj = rawCnpj ? cleanCnpj(rawCnpj) : null;
+  if (rawCnpj && !cnpj) done(client.slug, "", "CNPJ inválido: confira os números.");
+  const rawCep = str(form, "cep", 10);
+  const cep = rawCep ? cleanCep(rawCep) : null;
+  if (rawCep && !cep) done(client.slug, "", "CEP inválido: use os 8 números.");
+  const email = str(form, "email", 120).toLowerCase();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) done(client.slug, "", "E-mail inválido.");
+  const phone = str(form, "phone", 20).replace(/\D/g, "");
+  if (phone && (phone.length < 10 || phone.length > 13)) done(client.slug, "", "Telefone inválido: use DDD e número.");
+  const opened = str(form, "opened_on", 10);
+  const { error } = await supabase.rpc("update_client_details", {
+    target: client.id,
+    data: {
+      name: str(form, "name", 80), segment: str(form, "segment", 30), timezone: str(form, "timezone", 40), city: str(form, "city", 80),
+      cnpj, cep, street: str(form, "street", 120), street_number: str(form, "street_number", 20), complement: str(form, "complement", 80),
+      neighborhood: str(form, "neighborhood", 80), phone, email, opened_on: /^\d{4}-\d{2}-\d{2}$/.test(opened) ? opened : "",
+    },
   });
   done(client.slug, "", error ? "Não foi possível salvar." : "Dados da empresa salvos.");
 }
@@ -108,4 +125,45 @@ export async function saveAi(form: FormData) {
     );
   }
   done(client.slug, "/ia", error ? "Não foi possível salvar." : "Inteligência artificial salva.");
+}
+
+// Serviços e profissionais ---------------------------------------------------------------
+const money = (v: string) => {
+  const n = Number(v.replace(/\./g, "").replace(",", "."));
+  return v && Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+export async function saveOffering(form: FormData) {
+  const { supabase, client } = await context(form);
+  const id = str(form, "id");
+  const name = str(form, "name", 80);
+  if (!name) done(client.slug, "/cadastros", "Dê um nome ao serviço.");
+  const row = {
+    name, description: str(form, "description", 300) || null,
+    kind: ["servico", "consulta", "procedimento", "aula", "outro"].includes(str(form, "kind")) ? str(form, "kind") : "servico",
+    duration_min: int(str(form, "duration_min"), 5, 720, 60),
+    price: money(str(form, "price", 20)), promo_price: money(str(form, "promo_price", 20)),
+    promo_until: /^\d{4}-\d{2}-\d{2}$/.test(str(form, "promo_until")) ? str(form, "promo_until") : null,
+    active: form.get("active") !== "off",
+  };
+  const { error } = id ? await supabase.from("offerings").update(row).eq("id", id).eq("client_id", client.id) : await supabase.from("offerings").insert({ ...row, client_id: client.id });
+  done(client.slug, "/cadastros", error ? "Não foi possível salvar o serviço." : `Serviço “${name}” salvo. A Naya já usa essas informações.`);
+}
+
+export async function saveProfessional(form: FormData) {
+  const { supabase, client } = await context(form);
+  const id = str(form, "id");
+  const name = str(form, "name", 80);
+  if (!name) done(client.slug, "/cadastros", "Dê um nome ao profissional.");
+  const row = { name, role: str(form, "role", 60) || null, active: form.get("active") !== "off" };
+  const { data, error } = id
+    ? await supabase.from("professionals").update(row).eq("id", id).eq("client_id", client.id).select("id").single()
+    : await supabase.from("professionals").insert({ ...row, client_id: client.id }).select("id").single();
+  if (!error && data) {
+    // Quais serviços a pessoa faz (sem nenhum marcado, a agenda considera que faz todos).
+    const chosen = form.getAll("offerings").map(String);
+    await supabase.from("professional_offerings").delete().eq("professional_id", data.id).eq("client_id", client.id);
+    if (chosen.length) await supabase.from("professional_offerings").insert(chosen.map((o) => ({ client_id: client.id, professional_id: data.id, offering_id: o })));
+  }
+  done(client.slug, "/cadastros", error ? "Não foi possível salvar o profissional." : `${name} salvo(a).`);
 }

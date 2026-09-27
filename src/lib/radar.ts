@@ -14,8 +14,7 @@ export type CrmRow = {
   pipeline_stage: string;
   last_event: string | null;
   last_activity: string | null;
-  revenue: number;
-  purchases: number;
+  visits: number;
   days_since_activity: number | null;
   days_since_purchase: number | null;
   days_since_attendance: number | null;
@@ -29,7 +28,7 @@ export type CrmRow = {
 };
 
 const COLUMNS =
-  "id, name, channel, assigned_to, tags, temperature, pipeline_stage, last_event, last_activity, revenue, purchases, days_since_activity, days_since_purchase, days_since_attendance, days_to_birthday, next_appointment_at, opt_out, nps_category, nps_score, nps_response_id, nps_replied_at";
+  "id, name, channel, assigned_to, tags, temperature, pipeline_stage, last_event, last_activity, visits, days_since_activity, days_since_attendance, days_to_birthday, next_appointment_at, opt_out, nps_category, nps_score, nps_response_id, nps_replied_at";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Query = any;
@@ -58,13 +57,13 @@ export const SMART_LISTS: SmartList[] = [
     order: ["days_to_birthday", true],
   },
   {
-    key: "inativos",
-    title: "Clientes que não voltaram",
-    why: "Compraram e estão há 90 dias ou mais sem comprar",
-    apply: (q) => q.gt("purchases", 0).gte("days_since_purchase", 90),
-    reason: (r) => `Última compra há ${r.days_since_purchase} dias`,
-    template: "Oi {primeiro_nome}, sentimos sua falta! Que tal voltar este mês? Temos horários com condição especial.",
-    order: ["days_since_purchase", true],
+    key: "sumiram",
+    title: "Clientes que sumiram",
+    why: "Vieram antes e estão há 90 dias ou mais sem vir, sem horário marcado",
+    apply: (q) => q.gte("days_since_attendance", 90).is("next_appointment_at", null),
+    reason: (r) => `Última visita há ${r.days_since_attendance} dias`,
+    template: "Oi {primeiro_nome}, sentimos sua falta! Que tal voltar este mês? Temos horários esperando por você.",
+    order: ["days_since_attendance", true],
   },
   {
     key: "sem_resposta",
@@ -77,9 +76,9 @@ export const SMART_LISTS: SmartList[] = [
   },
   {
     key: "quentes",
-    title: "Leads quentes para fechar",
-    why: "Demonstraram interesse, ainda sem compra",
-    apply: (q) => q.eq("temperature", "quente").eq("purchases", 0),
+    title: "Interessados para agendar",
+    why: "Demonstraram interesse e ainda não têm horário marcado",
+    apply: (q) => q.eq("temperature", "quente").is("next_appointment_at", null),
     reason: () => "Interesse recente",
     template: "Oi {primeiro_nome}! Ainda tenho um horário esta semana para você. Quer que eu reserve?",
     order: ["last_activity", false],
@@ -139,13 +138,13 @@ export const SMART_LISTS: SmartList[] = [
     order: ["last_activity", false],
   },
   {
-    key: "melhores",
-    title: "Melhores clientes",
-    why: "Quem mais comprou",
-    apply: (q) => q.gt("revenue", 0),
-    reason: (r) => `${r.purchases} compra(s)`,
+    key: "frequentes",
+    title: "Clientes mais frequentes",
+    why: "Quem mais veio",
+    apply: (q) => q.gt("visits", 0),
+    reason: (r) => `${r.visits} visita(s)`,
     template: "Oi {primeiro_nome}! Você é um cliente especial para nós. Temos uma novidade em primeira mão para você.",
-    order: ["revenue", false],
+    order: ["visits", false],
   },
 ];
 
@@ -158,9 +157,8 @@ export type Conditions = {
   assigned_to?: string;
   days_since_activity_gte?: number;
   days_since_activity_lte?: number;
-  days_since_purchase_gte?: number;
-  purchases_gte?: number;
-  revenue_gte?: number;
+  days_since_attendance_gte?: number;
+  visits_gte?: number;
   days_to_birthday_lte?: number;
 };
 
@@ -172,9 +170,8 @@ export function applyConditions(q: Query, c: Conditions) {
   if (c.assigned_to) q = q.eq("assigned_to", c.assigned_to);
   if (c.days_since_activity_gte != null) q = q.gte("days_since_activity", c.days_since_activity_gte);
   if (c.days_since_activity_lte != null) q = q.lte("days_since_activity", c.days_since_activity_lte);
-  if (c.days_since_purchase_gte != null) q = q.gte("days_since_purchase", c.days_since_purchase_gte);
-  if (c.purchases_gte != null) q = q.gte("purchases", c.purchases_gte);
-  if (c.revenue_gte != null) q = q.gte("revenue", c.revenue_gte);
+  if (c.days_since_attendance_gte != null) q = q.gte("days_since_attendance", c.days_since_attendance_gte);
+  if (c.visits_gte != null) q = q.gte("visits", c.visits_gte);
   if (c.days_to_birthday_lte != null) q = q.gte("days_to_birthday", 0).lte("days_to_birthday", c.days_to_birthday_lte);
   return q;
 }
@@ -188,11 +185,10 @@ export function describeConditions(c: Conditions) {
   if (c.assigned_to) parts.push(`responsável: ${c.assigned_to}`);
   if (c.days_since_activity_gte != null) parts.push(`sem contato há ${c.days_since_activity_gte}+ dias`);
   if (c.days_since_activity_lte != null) parts.push(`contato nos últimos ${c.days_since_activity_lte} dias`);
-  if (c.days_since_purchase_gte != null) parts.push(`sem comprar há ${c.days_since_purchase_gte}+ dias`);
-  if (c.purchases_gte != null) parts.push(`${c.purchases_gte}+ compras`);
-  if (c.revenue_gte != null) parts.push(`gastou R$ ${c.revenue_gte}+`);
+  if (c.days_since_attendance_gte != null) parts.push(`sem vir há ${c.days_since_attendance_gte}+ dias`);
+  if (c.visits_gte != null) parts.push(`${c.visits_gte}+ visitas`);
   if (c.days_to_birthday_lte != null) parts.push(`aniversário em até ${c.days_to_birthday_lte} dias`);
-  return parts.join(" · ") || "Todos os clientes";
+  return parts.join(" · ") || "Todos os contatos";
 }
 
 export const PIPELINE: Record<string, { label: string; order: number }> = {
@@ -227,5 +223,5 @@ export async function countList(clientId: string, apply: (q: Query) => Query, db
 export async function listRows(clientId: string, apply: (q: Query) => Query, order: [string, boolean] = ["last_activity", false], limit = 100, db?: Db) {
   const { q } = await base(clientId, false, db);
   const { data } = await apply(q).order(order[0], { ascending: order[1], nullsFirst: false }).limit(limit);
-  return ((data ?? []) as CrmRow[]).map((r) => ({ ...r, revenue: Number(r.revenue), purchases: Number(r.purchases) }));
+  return ((data ?? []) as CrmRow[]).map((r) => ({ ...r, visits: Number(r.visits) }));
 }

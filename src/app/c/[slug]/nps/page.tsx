@@ -128,7 +128,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
             return (
               <li key={row.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                  <Link href={`/c/${slug}/clientes/${row.contact_id}`} className="font-medium hover:underline">{contact?.name ?? "Cliente"}</Link>
+                  <Link href={`/c/${slug}/contatos/${row.contact_id}`} className="font-medium hover:underline">{contact?.name ?? "Cliente"}</Link>
                   <span className="text-xs text-muted"> · {CHANNEL_LABEL[row.channel ?? ""] ?? "outro canal"}{pro ? ` · ${pro}` : ""} · {formatDay(row.created_at)}</span>
                   {row.comment && <p className="text-sm text-muted">“{row.comment}”</p>}
                   <div className="mt-2">

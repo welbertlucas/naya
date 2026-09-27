@@ -2,7 +2,7 @@ import "server-only";
 import { reportSuggestions } from "@/lib/advisor";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { adsReturn, brainMaturity, change, npsReport, panelCompare } from "@/lib/metrics";
-import { type Block, type Chart, type Kpi, type ReportDoc, type SectionKey, formatMoney, SECTIONS } from "@/lib/report-builder";
+import { type Block, type Chart, type Kpi, type ReportDoc, type SectionKey, SECTIONS } from "@/lib/report-builder";
 import { monthLabel, type ReportPeriod } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,9 +22,9 @@ type ChannelRow = { channel: string; conversations: number; ai_only: number; ai_
 type ProRow = { name: string; total: number; attended: number; no_show: number; canceled: number; no_show_rate: number | null; revenue: number; nps_avg: number | null; nps_responses: number };
 type OfferingRow = { name: string; total: number; attended: number; no_show: number; revenue: number; avg_price: number | null };
 type Customers = { base: number; new: number; active: number; returned: number; gone: number };
-type TopRow = { name: string; visits: number; purchases: number; revenue: number };
+type TopRow = { name: string; visits: number; no_shows: number };
 
-const numbers = <T extends Record<string, unknown>>(rows: unknown, text: string[] = []) =>
+const numbers = <T,>(rows: unknown, text: string[] = []) =>
   ((rows ?? []) as Record<string, unknown>[]).map((r) =>
     Object.fromEntries(Object.entries(r).map(([k, v]) => [k, text.includes(k) || v === null ? v : Number(v)])) as T);
 
@@ -39,15 +39,15 @@ export async function buildReport(client: { id: string; name: string }, p: Repor
   const prev = { target: id, date_from: p.prevFrom, date_to: p.prevTo };
 
   const [cmp, series, channels, pros, offers, ads, cust, prevCust, top, nps, brain, pending] = await Promise.all([
-    need("resumo", "atendimento", "vendas", "agenda") ? panelCompare(id, p.from, p.to) : null,
-    need("vendas") ? rpc("report_series", { ...range, grain: daily ? "day" : "month" }) : null,
+    need("resumo", "atendimento", "evolucao", "agenda") ? panelCompare(id, p.from, p.to) : null,
+    need("evolucao") ? rpc("report_series", { ...range, grain: daily ? "day" : "month" }) : null,
     need("atendimento") ? rpc("report_channels", range) : null,
     need("agenda", "nps") ? rpc("report_professionals", range) : null,
     want("servicos") ? rpc("report_offerings", range) : null,
     need("resumo", "anuncios") ? adsReturn(id, p.from, p.to) : [],
     need("resumo", "clientes") ? rpc("report_customers", range) : null,
     want("clientes") ? rpc("report_customers", prev) : null,
-    want("clientes") ? rpc("report_top_customers", { ...range, lim: 10 }) : null,
+    want("clientes") ? rpc("report_top_visitors", { ...range, lim: 10 }) : null,
     need("resumo", "nps") ? npsReport(id, p.from, p.to) : null,
     want("cerebro") ? brainMaturity(id) : null,
     want("cerebro") ? supabase.from("brain_pending").select("question, created_at").eq("client_id", id).eq("status", "aberta").order("created_at", { ascending: false }).limit(10).then((r) => r.data ?? []) : [],
@@ -64,24 +64,24 @@ export async function buildReport(client: { id: string; name: string }, p: Repor
 
   if (want("resumo") && s && b) {
     const insights: string[] = [];
-    const dRev = change(s.revenue, b.revenue);
-    insights.push(`O faturamento foi de ${formatMoney(s.revenue)} em ${int(s.sales)} venda(s)${dRev !== null ? ` e ${trend(dRev)} em relação a ${p.compareLabel}` : ""}.`);
+    const dConv = change(s.conversations, b.conversations);
     if (s.conversations) insights.push(`A Naya atendeu ${int(s.conversations)} conversa(s) e resolveu ${rate(s.ai_only_rate)} delas sem precisar da equipe.`);
-    const bestAd = ads.find((a) => a.revenue > 0);
-    if (bestAd) insights.push(`O anúncio “${bestAd.name}” foi o que mais trouxe vendas: ${formatMoney(bestAd.revenue)}.`);
+    if (dConv !== null) insights.push(`As conversas ${trend(dConv)} em relação a ${p.compareLabel}.`);
+    const bestAd = ads.find((a) => a.contacts > 0);
+    if (bestAd) insights.push(`O anúncio “${bestAd.name}” foi o que mais trouxe contatos: ${int(bestAd.contacts)}, com ${int(bestAd.booked)} agendamento(s).`);
     if (s.attendance_rate !== null && s.attendance_rate < 0.85) insights.push(`O comparecimento foi de ${rate(s.attendance_rate)}: vale reforçar a confirmação na véspera.`);
     if (nps?.nps !== null && nps?.nps !== undefined) insights.push(`NPS de ${nps.nps} com ${int(nps.responses)} resposta(s)${nps.nps >= 75 ? ": clientes muito satisfeitos" : nps.nps >= 50 ? ": bom, com espaço para melhorar" : ": atenção à experiência do cliente"}.`);
-    if (cu?.gone) insights.push(`${int(cu.gone)} cliente(s) não compram há mais de 90 dias: uma campanha de reativação pode trazê-los de volta.`);
+
     add("resumo", {
       kpis: [
-        kpi("Faturamento", formatMoney(s.revenue), s.revenue, b.revenue),
-        kpi("Vendas", int(s.sales), s.sales, b.sales),
-        kpi("Ticket médio", s.ticket === null ? "—" : formatMoney(s.ticket), s.ticket, b.ticket),
         kpi("Conversas", int(s.conversations), s.conversations, b.conversations),
         kpi("Resolvidas só pela IA", rate(s.ai_only_rate), s.ai_only_rate, b.ai_only_rate),
         kpi("Agendamentos marcados", int(s.booked), s.booked, b.booked),
         kpi("Comparecimento", rate(s.attendance_rate), s.attendance_rate, b.attendance_rate),
         kpi("Novos contatos", int(s.new_contacts), s.new_contacts, b.new_contacts),
+        kpi("Faltas", int(s.no_show), s.no_show, b.no_show, { lowerIsBetter: true }),
+        kpi("Transferidas para a equipe", int(s.handoffs), s.handoffs, b.handoffs, { lowerIsBetter: true }),
+        kpi("NPS", s.nps === null ? "—" : String(s.nps), s.nps, b.nps),
       ],
       charts: [],
       insights,
@@ -99,28 +99,29 @@ export async function buildReport(client: { id: string; name: string }, p: Repor
       ],
       charts: [
         { type: "pie", title: "Conversas por canal", items: chs.map((c) => ({ label: channel(c.channel), value: c.conversations })) },
-        { type: "bars", title: "Faturamento dos clientes de cada canal", items: chs.filter((c) => c.revenue).map((c) => ({ label: channel(c.channel), value: c.revenue })), money: true },
+        { type: "bars", title: "Novos contatos por canal", items: chs.filter((c) => c.new_contacts).map((c) => ({ label: channel(c.channel), value: c.new_contacts })) },
       ],
-      table: { title: "Por canal", head: ["Canal", "Conversas", "Só pela IA", "Transferidas", "Novos contatos", "Vendas", "Faturamento"],
-        rows: chs.map((c) => [channel(c.channel), int(c.conversations), rate(c.ai_only_rate), int(c.handoffs), int(c.new_contacts), int(c.sales), formatMoney(c.revenue)]) },
+      table: { title: "Por canal", head: ["Canal", "Conversas", "Só pela IA", "Transferidas", "Novos contatos"],
+        rows: chs.map((c) => [channel(c.channel), int(c.conversations), rate(c.ai_only_rate), int(c.handoffs), int(c.new_contacts)]) },
       insights: best ? [`${channel(best.channel)} foi o canal com mais conversas (${int(best.conversations)}).`] : [],
     });
   }
 
-  if (want("vendas")) {
+  if (want("evolucao")) {
     const label = (k: string) => (daily ? `${k.slice(8, 10)}/${k.slice(5, 7)}` : monthLabel(k));
-    const best = [...ser].sort((x, y) => y.revenue - x.revenue)[0];
+    const best = [...ser].sort((x, y) => y.conversations - x.conversations)[0];
     const charts: Chart[] = [
-      { type: "column", title: daily ? "Faturamento por dia" : "Faturamento por mês", labels: ser.map((r) => label(r.bucket)), series: [{ label: "Faturamento", values: ser.map((r) => r.revenue), color: "#6B46E5" }], money: true },
-      { type: "column", title: daily ? "Agendamentos e vendas por dia" : "Agendamentos e vendas por mês", labels: ser.map((r) => label(r.bucket)),
-        series: [{ label: "Agendamentos", values: ser.map((r) => r.booked), color: "#B9A4FF" }, { label: "Vendas", values: ser.map((r) => r.sales), color: "#1D7A45" }] },
+      { type: "column", title: daily ? "Conversas e contatos novos por dia" : "Conversas e contatos novos por mês", labels: ser.map((r) => label(r.bucket)),
+        series: [{ label: "Conversas", values: ser.map((r) => r.conversations), color: "#6B46E5" }, { label: "Contatos novos", values: ser.map((r) => r.new_contacts), color: "#B9A4FF" }] },
+      { type: "column", title: daily ? "Agendamentos e comparecimentos por dia" : "Agendamentos e comparecimentos por mês", labels: ser.map((r) => label(r.bucket)),
+        series: [{ label: "Agendamentos", values: ser.map((r) => r.booked), color: "#6B46E5" }, { label: "Compareceram", values: ser.map((r) => r.attended), color: "#1D7A45" }] },
     ];
-    add("vendas", {
-      kpis: s && b ? [kpi("Faturamento", formatMoney(s.revenue), s.revenue, b.revenue), kpi("Vendas", int(s.sales), s.sales, b.sales), kpi("Ticket médio", s.ticket === null ? "—" : formatMoney(s.ticket), s.ticket, b.ticket)] : [],
+    add("evolucao", {
+      kpis: s && b ? [kpi("Conversas", int(s.conversations), s.conversations, b.conversations), kpi("Agendamentos marcados", int(s.booked), s.booked, b.booked), kpi("Compareceram", int(s.attended), s.attended, b.attended)] : [],
       charts,
-      table: daily ? undefined : { title: "Mês a mês", head: ["Mês", "Conversas", "Novos contatos", "Agendamentos", "Compareceram", "Vendas", "Faturamento"],
-        rows: ser.map((r) => [monthLabel(r.bucket), int(r.conversations), int(r.new_contacts), int(r.booked), int(r.attended), int(r.sales), formatMoney(r.revenue)]) },
-      insights: best?.revenue ? [`O ${daily ? "melhor dia" : "melhor mês"} foi ${label(best.bucket)}, com ${formatMoney(best.revenue)}.`] : [],
+      table: daily ? undefined : { title: "Mês a mês", head: ["Mês", "Conversas", "Novos contatos", "Agendamentos", "Compareceram"],
+        rows: ser.map((r) => [monthLabel(r.bucket), int(r.conversations), int(r.new_contacts), int(r.booked), int(r.attended)]) },
+      insights: best?.conversations ? [`O ${daily ? "dia" : "mês"} com mais conversas foi ${label(best.bucket)} (${int(best.conversations)}).`] : [],
     });
   }
 
@@ -130,10 +131,10 @@ export async function buildReport(client: { id: string; name: string }, p: Repor
       kpis: [kpi("Comparecimento", rate(s.attendance_rate)), kpi("Compareceram", int(s.attended)), kpi("Faltas", int(s.no_show), undefined, undefined, { lowerIsBetter: true }), kpi("Cancelamentos", int(s.canceled), undefined, undefined, { lowerIsBetter: true })],
       charts: [
         { type: "pie", title: "Situação dos horários", items: [{ label: "Compareceram", value: s.attended }, { label: "Faltaram", value: s.no_show }, { label: "Cancelados", value: s.canceled }] },
-        { type: "bars", title: "Faturamento por profissional", items: prs.filter((r) => r.revenue).map((r) => ({ label: r.name, value: r.revenue })), money: true },
+        { type: "bars", title: "Atendimentos por profissional", items: prs.filter((r) => r.attended).map((r) => ({ label: r.name, value: r.attended })) },
       ],
-      table: { title: "Por profissional", head: ["Profissional", "Horários", "Compareceram", "Faltas", "% faltas", "Faturamento"],
-        rows: prs.map((r) => [r.name, int(r.total), int(r.attended), int(r.no_show), rate(r.no_show_rate), formatMoney(r.revenue)]) },
+      table: { title: "Por profissional", head: ["Profissional", "Horários", "Compareceram", "Faltas", "% faltas", "Cancelados"],
+        rows: prs.map((r) => [r.name, int(r.total), int(r.attended), int(r.no_show), rate(r.no_show_rate), int(r.canceled)]) },
       insights: worst && (worst.no_show_rate ?? 0) >= 0.1 ? [`${worst.name} teve ${rate(worst.no_show_rate)} de faltas: vale reforçar a confirmação na véspera.`] : [],
     });
   }
@@ -142,21 +143,21 @@ export async function buildReport(client: { id: string; name: string }, p: Repor
     add("servicos", {
       kpis: [],
       charts: [
-        { type: "bars", title: "Faturamento por serviço", items: ofs.filter((o) => o.revenue).slice(0, 8).map((o) => ({ label: o.name, value: o.revenue })), money: true },
+        { type: "bars", title: "Horários por serviço", items: ofs.filter((o) => o.total).slice(0, 8).map((o) => ({ label: o.name, value: o.total })) },
         { type: "pie", title: "Atendimentos por serviço", items: ofs.map((o) => ({ label: o.name, value: o.attended })) },
       ],
-      table: { title: "Serviços", head: ["Serviço", "Horários", "Atendimentos", "Faltas", "Faturamento", "Preço médio"],
-        rows: ofs.map((o) => [o.name, int(o.total), int(o.attended), int(o.no_show), formatMoney(o.revenue), o.avg_price === null ? "—" : formatMoney(o.avg_price)]) },
-      insights: ofs[0]?.revenue ? [`${ofs[0].name} foi o serviço que mais faturou (${formatMoney(ofs[0].revenue)}).`] : [],
+      table: { title: "Serviços", head: ["Serviço", "Horários", "Atendimentos", "Faltas"],
+        rows: ofs.map((o) => [o.name, int(o.total), int(o.attended), int(o.no_show)]) },
+      insights: (() => { const top = [...ofs].sort((x, y) => y.total - x.total)[0]; return top?.total ? [`${top.name} foi o serviço mais procurado (${int(top.total)} horários).`] : []; })(),
     });
   }
 
   if (want("anuncios")) {
-    const used = ads.filter((a) => a.contacts || a.sales);
+    const used = ads.filter((a) => a.contacts || a.booked);
     add("anuncios", {
-      kpis: [kpi("Contatos por anúncio", int(used.reduce((t, a) => t + a.contacts, 0))), kpi("Agendamentos", int(used.reduce((t, a) => t + a.booked, 0))), kpi("Vendas", int(used.reduce((t, a) => t + a.sales, 0))), kpi("Faturamento", formatMoney(used.reduce((t, a) => t + a.revenue, 0)))],
-      charts: used.length ? [{ type: "bars", title: "Faturamento por anúncio", items: used.filter((a) => a.revenue).map((a) => ({ label: a.name, value: a.revenue })), money: true }] : [],
-      table: { title: "Anúncios", head: ["Anúncio", "Contatos", "Agendamentos", "Vendas", "Faturamento"], rows: used.map((a) => [a.name, int(a.contacts), int(a.booked), int(a.sales), formatMoney(a.revenue)]) },
+      kpis: [kpi("Contatos por anúncio", int(used.reduce((t, a) => t + a.contacts, 0))), kpi("Agendamentos", int(used.reduce((t, a) => t + a.booked, 0)))],
+      charts: used.length ? [{ type: "bars", title: "Contatos por anúncio", items: used.filter((a) => a.contacts).map((a) => ({ label: a.name, value: a.contacts })) }] : [],
+      table: { title: "Anúncios", head: ["Anúncio", "Contatos", "Agendamentos"], rows: used.map((a) => [a.name, int(a.contacts), int(a.booked)]) },
       insights: used.length ? [] : ["Nenhum anúncio trouxe contatos no período. Quando o cliente chega por um anúncio que abre o WhatsApp, a Meta informa qual foi."],
     });
   }
@@ -165,11 +166,11 @@ export async function buildReport(client: { id: string; name: string }, p: Repor
     add("clientes", {
       kpis: [
         kpi("Contatos na base", int(cu.base)), kpi("Contatos novos", int(cu.new), cu.new, pcu?.new),
-        kpi("Atendidos ou compraram", int(cu.active), cu.active, pcu?.active), kpi("Voltaram", int(cu.returned)), kpi("Sumidos há 90+ dias", int(cu.gone), undefined, undefined, { lowerIsBetter: true }),
+        kpi("Atendidos no período", int(cu.active), cu.active, pcu?.active), kpi("Voltaram", int(cu.returned)),
       ],
       charts: [
         { type: "pie", title: "Clientes do período", items: [{ label: "Primeira vez", value: Math.max(0, cu.active - cu.returned) }, { label: "Voltaram", value: cu.returned }] },
-        { type: "bars", title: "Quem mais comprou", items: tops.filter((t) => t.revenue).map((t) => ({ label: t.name, value: t.revenue })), money: true },
+        { type: "bars", title: "Quem mais veio", items: tops.filter((t) => t.visits).map((t) => ({ label: t.name, value: t.visits })) },
       ],
       insights: [],
     });

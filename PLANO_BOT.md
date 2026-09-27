@@ -18,6 +18,9 @@
 | Discord | Por comandos (`/pergunta`), grátis na Vercel |
 | Número do piloto | Número novo (chip próprio para o bot) |
 | Messenger | Depois do Instagram (exige página do Facebook) |
+| Google Chat e ClickUp Chat | Também como canais (atendimento e avisos para a equipe) |
+| Vendas | Fora do sistema por enquanto (dados guardados, telas sem faturamento/ticket) |
+| Visual | Igual ao Motriz, com destaque violeta e logo de cérebro |
 
 ---
 
@@ -79,6 +82,8 @@ Regras de arquitetura:
 | Instagram | fim da 1 | Grátis | Conexão direta pelo Instagram (sem página do Facebook); testadores até a aprovação da Meta (Fase 2); janela de 7 dias para humano; comentário → mensagem privada |
 | Messenger | 2+ | Grátis | Exige página do Facebook |
 | Discord | 3 | Grátis | Por comandos (`/pergunta`), sem servidor sempre ligado |
+| Google Chat | 1 | Grátis (Google Workspace do cliente) | App de Chat pela API oficial; também serve para avisos à equipe |
+| ClickUp Chat | 1 | Grátis (conta ClickUp do cliente) | Pela API oficial do ClickUp; também serve para avisos à equipe |
 | E-mail / SMS | 3 | Sob demanda | Só se algum cliente pedir |
 
 Todos os canais da Meta chegam por **um endereço só**; o sistema identifica o canal pelo conteúdo.
