@@ -100,6 +100,7 @@ describe("Métricas do painel", () => {
     expect(Number(r.response_rate)).toBe(0.75);
     expect([Number(r.promoters_rate), Number(r.detractors_rate)]).toEqual([0.6667, 0.3333]);
     expect(r.by_professional).toEqual([{ label: "Ana", n: 2, avg: 9.5, nps: 100 }]);
+    expect(r.trend).toEqual([{ m: "2026-09", n: 3, nps: 33 }]);
     expect((r.by_channel as { label: string }[]).map((c) => c.label)).toEqual(["whatsapp", "site"]);
     const other = (await db.as({ user: B.owner }, "select public.nps_report($1, $2, $3) as r", [A.id, FROM, TO])).rows[0].r as Record<string, unknown>;
     expect([other.responses, other.sent, other.nps]).toEqual([0, 0, null]);
