@@ -1,0 +1,49 @@
+import "server-only";
+import { searchKnowledge } from "@/lib/brain";
+import { knowledgeChunks, loadBrain } from "@/lib/brain-data";
+import { type Knowledge, MENU_OPTIONS, type MenuOption, type ReplyMode, type ReplySettings } from "@/lib/reply";
+import { createClient } from "@/lib/supabase/server";
+
+// Dados de cada empresa para a ordem das respostas (sempre com as regras de acesso de quem pede).
+
+const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const TOPICS = ["endereco", "horarios", "pagamento", "cancelamento", "convenios", "promocoes", "atraso", "preparo", "contatos", "como_agendar", "garantia"] as const;
+
+export async function loadReplyContext(client: { id: string; slug: string; name: string }) {
+  const supabase = await createClient();
+  const [brain, { data: cs }, { data: ai }, { data: spend }] = await Promise.all([
+    loadBrain(client.id),
+    supabase.from("client_settings").select("assistant_name, booking_enabled").eq("client_id", client.id).maybeSingle(),
+    supabase.from("ai_settings").select("chat_provider, reply_mode, menu_enabled, menu_options, menu_greeting").eq("client_id", client.id).maybeSingle(),
+    supabase.rpc("ai_spend_today", { target: client.id }),
+  ]);
+  const topics: Knowledge["topics"] = {};
+  for (const key of TOPICS) { const a = brain.answers.get(key)?.answer?.trim(); if (a) topics[key] = a; }
+  const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
+  const knowledge: Knowledge = {
+    company: client.name,
+    assistant: cs?.assistant_name ?? "Naya",
+    topics,
+    faqs: brain.faqs.filter((f) => f.approved && f.question && f.answer).map((f) => ({ question: f.question, answer: f.answer })),
+    offerings: brain.offerings.map((o) => ({
+      name: o.name,
+      price: o.promo_price !== null && o.price !== null ? `de ${brl(Number(o.price))} por ${brl(Number(o.promo_price))}` : o.price === null ? "sob consulta" : Number(o.price) === 0 ? "gratuito" : brl(Number(o.price)),
+    })),
+    bookingUrl: cs?.booking_enabled && site ? `${site}/agendar/${client.slug}` : null,
+  };
+  const s = spend as { cost_micros?: number; budget_cents?: number } | null;
+  const underBudget = !s?.budget_cents || Number(s.cost_micros ?? 0) < Number(s.budget_cents) * 10000;
+  const settings: ReplySettings = {
+    mode: (ai?.reply_mode as ReplyMode) ?? "cerebro_primeiro",
+    menu: ai?.menu_enabled ?? true,
+    options: ((ai?.menu_options as string[] | null) ?? Object.keys(MENU_OPTIONS)).filter((o): o is MenuOption => o in MENU_OPTIONS),
+    greeting: ai?.menu_greeting ?? null,
+    aiAvailable: (ai?.chat_provider ?? "sistema") !== "sistema" && underBudget,
+  };
+  return { knowledge, settings, chunks: knowledgeChunks(brain), hasAI: (ai?.chat_provider ?? "sistema") !== "sistema" };
+}
+
+// Trechos do Cérebro que a IA usaria (a IA de verdade entra quando um provedor estiver ligado).
+export function aiSources(chunks: { title: string; text: string }[], text: string) {
+  return searchKnowledge(chunks, text, 3);
+}

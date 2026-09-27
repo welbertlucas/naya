@@ -1,0 +1,146 @@
+// Ordem das respostas da Naya (sem dependência do servidor, para poder testar):
+// 1) Cérebro direto (respostas do questionário e perguntas aprovadas) e dados da empresa (preços, agenda) — custo zero;
+// 2) menu com números, quando não achou a resposta;
+// 3) IA só se ainda assim não encontrar (ou sempre, no modo "IA conversa").
+// Pedido para falar com uma pessoa passa na frente de tudo.
+
+export type ReplyLayer = "cerebro" | "dados" | "menu" | "ia" | "equipe";
+export type ReplyMode = "cerebro_primeiro" | "ia_primeiro";
+export type MenuOption = "agendar" | "precos" | "endereco" | "pagamento" | "equipe";
+export const MENU_OPTIONS: Record<MenuOption, string> = {
+  agendar: "Agendar um horário",
+  precos: "Serviços e preços",
+  endereco: "Endereço e horário de funcionamento",
+  pagamento: "Formas de pagamento",
+  equipe: "Falar com a equipe",
+};
+export const LAYER_LABEL: Record<ReplyLayer, string> = {
+  cerebro: "Cérebro (sem IA)", dados: "Dados da empresa (sem IA)", menu: "Menu de números (sem IA)", ia: "IA", equipe: "Passou para a equipe",
+};
+
+export type Knowledge = {
+  company: string;
+  assistant: string;
+  topics: Partial<Record<Topic, string>>; // respostas do questionário do Cérebro
+  faqs: { question: string; answer: string }[]; // perguntas e respostas aprovadas
+  offerings: { name: string; price: string }[]; // preço já escrito ("R$ 150,00", "de R$ 150 por R$ 129")
+  bookingUrl: string | null;
+};
+export type ReplySettings = { mode: ReplyMode; menu: boolean; options: MenuOption[]; greeting: string | null; aiAvailable: boolean };
+export type Turn = { from: "cliente" | "naya"; text: string; layer?: ReplyLayer; menu?: MenuOption[] };
+export type Reply = { layer: ReplyLayer; text: string; source?: string; menu?: MenuOption[]; handoff?: boolean; unanswered?: boolean };
+
+type Topic = "endereco" | "horarios" | "pagamento" | "cancelamento" | "convenios" | "promocoes" | "atraso" | "preparo" | "contatos" | "como_agendar" | "garantia";
+const TOPIC_TITLE: Record<Topic, string> = {
+  endereco: "Onde fica", horarios: "Horário de funcionamento", pagamento: "Formas de pagamento", cancelamento: "Cancelamento e remarcação",
+  convenios: "Planos e convênios", promocoes: "Promoções", atraso: "Atrasos e faltas", preparo: "Antes e depois do serviço", contatos: "Contatos",
+  como_agendar: "Como agendar", garantia: "Trocas e garantia",
+};
+
+export const clean = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+
+// Assuntos reconhecidos por palavras (a ordem importa: o primeiro que bater vence).
+const RULES: { topic: Topic | "agendar" | "precos"; re: RegExp }[] = [
+  { topic: "cancelamento", re: /\b(cancel\w*|remarc\w*|desmarc\w*)\b/ },
+  { topic: "agendar", re: /\b(agend\w*|marcar|marco|horarios? (livres?|disponive\w*)|tem (vaga|horario)|vaga\w*)\b/ },
+  { topic: "precos", re: /\b(preco\w*|valor\w*|quanto (custa|e|fica|sai|cobra\w*)|tabela)\b/ },
+  { topic: "pagamento", re: /\b(pix|cartao|cartoes|credito|debito|parcel\w*|dinheiro|boleto|forma\w* de pagamento|pagar|pagamento)\b/ },
+  { topic: "convenios", re: /\b(convenio\w*|plano de saude|planos)\b/ },
+  { topic: "promocoes", re: /\b(promo\w*|desconto\w*|oferta\w*|cupom)\b/ },
+  { topic: "horarios", re: /\b(horario de funcionamento|que horas (abre|fecha|abrem|fecham)|abre\w*|fecha\w*|funciona\w*|aberto\w*|atende\w* (no |de |aos? )?(sabado|domingo|feriado)\w*|sabado|domingo|feriado)\b/ },
+  { topic: "endereco", re: /\b(onde fica\w*|endereco|localiza\w*|como chego|como chegar|estaciona\w*|fica onde)\b/ },
+  { topic: "atraso", re: /\b(atras\w*|tolerancia)\b/ },
+  { topic: "preparo", re: /\b(antes d[oa]|depois d[oa]|cuidados?|preparo|preparar)\b/ },
+  { topic: "garantia", re: /\b(garantia|reembols\w*|devolu\w*|troca)\b/ },
+  { topic: "contatos", re: /\b(instagram|insta|telefone|site|email|e mail|redes sociais)\b/ },
+];
+const HUMAN = /\b(atendente|humano|pessoa|alguem da equipe|falar com (alguem|a equipe|uma pessoa|o dono|a dona|gerente)|gerente|reclama\w*)\b/;
+const GREETING = /^(oi+|ola|opa|e ai|bom dia|boa tarde|boa noite|tudo bem|oi tudo bem|hello|hi)( [a-z]+)?$/;
+
+const STOP = new Set("a o e de da do das dos em no na nos nas um uma para por com que qual quais como quando onde se eu voce voces vc vcs tem ter ser sao os as ao mais pra pro meu minha seu sua ja nao sim isso esse essa este esta posso pode quero queria gostaria preciso vou vai oi ola bom boa dia tarde noite favor obrigado obrigada tudo aqui ta esta estou fazer faz e ai".split(" "));
+const words = (s: string) => [...new Set(clean(s).split(" ").filter((w) => w.length > 2 && !STOP.has(w)))];
+const stem = (w: string) => (w.length > 5 ? w.slice(0, 5) : w);
+const same = (a: string, b: string) => a === b || stem(a) === stem(b);
+
+// Pergunta e resposta do Cérebro só vale se cobrir bem a mensagem E a pergunta cadastrada (evita resposta trocada).
+export function matchFaq(text: string, faqs: Knowledge["faqs"]) {
+  const msg = words(text);
+  if (!msg.length) return null;
+  let best: { faq: Knowledge["faqs"][number]; score: number } | null = null;
+  for (const f of faqs) {
+    const q = words(f.question);
+    if (!q.length) continue;
+    const covMsg = msg.filter((w) => q.some((x) => same(w, x))).length / msg.length;
+    const covFaq = q.filter((x) => msg.some((w) => same(w, x))).length / q.length;
+    const score = Math.min(covMsg, covFaq);
+    if (covMsg >= 0.6 && covFaq >= 0.5 && (!best || score > best.score)) best = { faq: f, score };
+  }
+  return best?.faq ?? null;
+}
+
+function menuText(k: Knowledge, s: ReplySettings, intro: string) {
+  const opts = s.options.length ? s.options : (Object.keys(MENU_OPTIONS) as MenuOption[]);
+  return { text: `${intro}\n\n${opts.map((o, i) => `${i + 1}️⃣ ${MENU_OPTIONS[o]}`).join("\n")}\n\nÉ só responder com o número.`, menu: opts };
+}
+
+function prices(k: Knowledge, text: string) {
+  if (!k.offerings.length) return null;
+  const t = clean(text);
+  // Serviço citado: o que tem mais palavras em comum com a mensagem ("limpeza de pele" não traz "avaliação de pele").
+  const scored = k.offerings.map((o) => ({ o, n: words(o.name).filter((w) => w.length > 3 && t.split(" ").some((x) => same(x, w))).length }));
+  const top = Math.max(0, ...scored.map((x) => x.n));
+  const hit = top ? scored.filter((x) => x.n === top).map((x) => x.o) : [];
+  const list = hit.length ? hit : k.offerings.slice(0, 10);
+  return `${hit.length ? "" : "Nossos serviços:\n"}${list.map((o) => `• ${o.name}: ${o.price}`).join("\n")}${k.bookingUrl ? `\n\nPara agendar: ${k.bookingUrl}` : "\n\nQuer agendar? É só me dizer o dia."}`;
+}
+function booking(k: Knowledge) {
+  const how = k.topics.como_agendar?.trim();
+  if (!k.bookingUrl && !how) return null;
+  return [how, k.bookingUrl ? `Você mesmo escolhe o dia e o horário aqui: ${k.bookingUrl}` : null].filter(Boolean).join("\n\n");
+}
+const handoff = (): Reply => ({ layer: "equipe", text: "Certo! Vou chamar alguém da equipe para falar com você. Assim que possível, respondemos por aqui. 😊", handoff: true });
+
+function option(o: MenuOption, k: Knowledge): Reply | null {
+  if (o === "equipe") return handoff();
+  if (o === "agendar") { const t = booking(k); return t ? { layer: "dados", text: t, source: "Agenda" } : null; }
+  if (o === "precos") { const t = prices(k, ""); return t ? { layer: "dados", text: t, source: "Catálogo de serviços" } : null; }
+  if (o === "endereco") {
+    const t = [k.topics.endereco && `📍 ${k.topics.endereco}`, k.topics.horarios && `🕘 ${k.topics.horarios}`].filter(Boolean).join("\n\n");
+    return t ? { layer: "cerebro", text: t, source: "Cérebro: endereço e horário" } : null;
+  }
+  return k.topics.pagamento ? { layer: "cerebro", text: k.topics.pagamento, source: "Cérebro: formas de pagamento" } : null;
+}
+
+export function decideReply(text: string, history: Turn[], k: Knowledge, s: ReplySettings): Reply {
+  const t = clean(text);
+  const last = [...history].reverse().find((h) => h.from === "naya");
+  const menuShown = !!last?.menu?.length;
+
+  // Escolheu uma opção do menu.
+  const num = t.match(/^(\d)\b/);
+  if (menuShown && num) {
+    const o = last!.menu![Number(num[1]) - 1];
+    if (o) return option(o, k) ?? handoff();
+  }
+  if (HUMAN.test(t)) return handoff();
+
+  if (s.mode === "cerebro_primeiro") {
+    if (GREETING.test(t) && s.menu) {
+      const intro = s.greeting?.trim() || `Oi! Eu sou a ${k.assistant}, do ${k.company}. Como posso ajudar?`;
+      return { layer: "menu", ...menuText(k, s, intro) };
+    }
+    for (const r of RULES) {
+      if (!r.re.test(t)) continue;
+      if (r.topic === "precos") { const p = prices(k, text); if (p) return { layer: "dados", text: p, source: "Catálogo de serviços" }; continue; }
+      if (r.topic === "agendar") { const b = booking(k); if (b) return { layer: "dados", text: b, source: "Agenda" }; continue; }
+      const a = k.topics[r.topic]?.trim();
+      if (a) return { layer: "cerebro", text: a, source: `Cérebro: ${TOPIC_TITLE[r.topic]}` };
+    }
+    const faq = matchFaq(text, k.faqs);
+    if (faq) return { layer: "cerebro", text: faq.answer, source: `Cérebro: “${faq.question}”` };
+    if (s.menu && !menuShown) return { layer: "menu", ...menuText(k, s, "Não tenho certeza se entendi. Posso ajudar com uma destas opções:") };
+  }
+  if (s.aiAvailable) return { layer: "ia", text: "", unanswered: false };
+  if (s.menu && !menuShown) return { layer: "menu", ...menuText(k, s, "Posso ajudar com uma destas opções:") };
+  return { ...handoff(), unanswered: true };
+}

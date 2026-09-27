@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { MENU_OPTIONS } from "@/lib/reply";
 import { encrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -107,6 +108,10 @@ export async function saveAi(form: FormData) {
   const key = str(form, "api_key", 300);
   const { error } = await supabase.from("ai_settings").update({
     chat_provider: provider, chat_model: str(form, "chat_model", 80) || null, suggestion_mode: form.get("suggestion_mode") === "on",
+    reply_mode: str(form, "reply_mode") === "ia_primeiro" ? "ia_primeiro" : "cerebro_primeiro",
+    menu_enabled: form.get("menu_enabled") === "on",
+    menu_options: form.getAll("menu_options").map(String).filter((o) => o in MENU_OPTIONS),
+    menu_greeting: str(form, "menu_greeting", 300) || null,
     own_key: provider !== "sistema" && (!!key || form.get("keep_key") === "1"), updated_at: new Date().toISOString(),
   }).eq("client_id", client.id);
   await supabase.rpc("set_ai_budget", { target: client.id, cents: Math.round(Number(str(form, "budget").replace(",", ".")) * 100) || 0 });

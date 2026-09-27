@@ -23,7 +23,7 @@ declare
     array['contato|Onde vocês ficam?','ia|Ficamos na Rua das Flores, 123, sala 4, Vila Mariana, São Paulo (pertinho do metrô Ana Rosa). Tem estacionamento conveniado na esquina. 🚗','contato|Perfeito, obrigada','','',''],
     array['contato|Vi o anúncio da drenagem, ainda tá na promoção?','ia|Tá sim! A drenagem linfática sai por R$ 129 (de R$ 150) até o fim do mês. A sessão dura 1 hora. Quer agendar?','contato|Vou ver minha agenda e te falo','ia|Combinado! Se quiser, posso segurar um horário para você. É só me chamar. 😊','',''],
     array['contato|Preciso remarcar meu horário de amanhã','ia|Sem problema, {n}! Tenho quinta às 14h ou sexta às 16h. Qual fica melhor?','contato|Sexta','ia|Remarcado para sexta às 16h. Obrigada por avisar com antecedência! 💜','',''],
-    array['contato|Queria fazer um pacote de 10 massagens, tem desconto?','ia|Que legal! Para pacotes, a nossa equipe monta uma proposta especial. Vou chamar alguém para falar com você.','sistema|Transferido para a equipe. Resumo: quer pacote de 10 massagens e pergunta sobre desconto.','equipe|Oi, {n}, aqui é a Juliana! Para 10 sessões fazemos R$ 1.350 (10% de desconto). Posso reservar?','contato|Pode sim!','equipe|Reservado! Te mando o Pix do sinal por aqui. 💜'],
+    array['contato|Queria fazer um pacote de 10 massagens, tem desconto?','ia|Que legal! Para pacotes, a nossa equipe monta uma proposta especial. Vou chamar alguém para falar com você.','sistema|Transferido para a equipe. Resumo: quer pacote de 10 massagens e pergunta sobre desconto.','equipe|Oi, {n}, aqui é a Juliana! Para 10 sessões fazemos R$ 1.350 (10% de desconto). Posso reservar?','contato|Pode sim!','equipe|Reservado! Te espero na primeira sessão. 💜'],
     array['contato|Que horas vocês abrem no sábado?','ia|No sábado atendemos das 9h às 14h. De segunda a sexta, das 9h às 19h. 😊','contato|Obrigada!','','','']
   ];
   kinds text[] := array['whatsapp','instagram','site','telegram'];
@@ -99,7 +99,7 @@ begin
     (c, 'voice', 'evitar', 'Palavras e promessas proibidas', 'Nunca usar “garantido”, “milagre” ou falar de outros estúdios.', 'interview'),
     (c, 'operations', 'como_agendar', 'Como funciona o agendamento?', 'Pelo WhatsApp, Instagram ou site, com pelo menos 2 horas de antecedência. Peeling precisa de avaliação antes (gratuita).', 'interview'),
     (c, 'operations', 'pagamento', 'Formas de pagamento', 'Pix, cartão de crédito em até 3x sem juros e débito.', 'interview'),
-    (c, 'policy', 'cancelamento', 'Cancelamento e remarcação', 'Cancelamento ou remarcação sem custo com 24h de antecedência. Depois disso, o sinal não é devolvido.', 'interview'),
+    (c, 'policy', 'cancelamento', 'Cancelamento e remarcação', 'Cancelamento ou remarcação sem custo com 24h de antecedência. Com menos tempo, pedimos que avise assim que puder para liberarmos o horário.', 'interview'),
     (c, 'policy', 'atraso', 'Atrasos e faltas', 'Tolerância de 15 minutos. Depois disso o horário pode ser reduzido ou remarcado.', 'interview'),
     (c, 'limit', 'nunca', 'O que a IA nunca deve fazer ou dizer', 'Nunca prometer resultado, nunca fazer diagnóstico, nunca dar desconto fora da tabela.', 'interview'),
     (c, 'limit', 'transferir', 'Quando passar para uma pessoa', 'Dúvidas sobre doenças de pele, gravidez ou medicamentos, reclamações e pedidos de pacote vão para a equipe.', 'interview');
@@ -327,6 +327,10 @@ begin
   update campaigns set recipients = (select count(*) from crm_tasks where campaign_id = refr) where id = refr;
   insert into campaigns (client_id, name, objective, message, created_by_name, created_at)
   values (c, 'Aniversariantes do mês', 'data', E'Feliz aniversário, {primeiro_nome}! 🎉 Preparamos um presente para você: 10% de desconto em qualquer serviço este mês.', 'Juliana (recepção)', now() - interval '1 day');
+
+  -- Quem respondeu (ordem das respostas): preços pelos dados, parte pelo Cérebro direto, o resto pela IA.
+  update messages mm set reply_layer = case when mm.body ~ 'R\$' then 'dados' when abs(hashtext(mm.id::text)) % 10 < 5 then 'cerebro' else 'ia' end
+  where mm.client_id = c and mm.author = 'ia';
 
   insert into members (client_id, user_id, role_id, name, email)
   select c, (x ->> 'user_id')::uuid, (select id from roles where client_id = c and (case when (x ->> 'owner')::boolean then is_owner else name = x ->> 'role' end) limit 1), x ->> 'name', x ->> 'email'

@@ -1,6 +1,7 @@
 import { saveAi } from "../actions";
 import { Card, Field, Notice, buttonClass, inputClass } from "@/components/ui";
 import { getClientBySlug } from "@/lib/data";
+import { MENU_OPTIONS } from "@/lib/reply";
 import { createClient } from "@/lib/supabase/server";
 
 const OPTIONS = [
@@ -28,6 +29,30 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="keep_key" value={ai?.own_key ? "1" : "0"} />
       <Notice message={aviso} />
+      <Card title="Ordem das respostas" note="teste no Cérebro da IA → Simulador">
+        <fieldset className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+          {[
+            { key: "cerebro_primeiro", label: "Cérebro primeiro, depois menu, IA só se precisar (recomendado)", note: "Preço, horário, endereço, pagamento e perguntas cadastradas saem direto do Cérebro, sem custo. Se não achar, mostra o menu com números. A IA só entra se ainda assim o cliente não encontrar o que procura." },
+            { key: "ia_primeiro", label: "A IA conversa sempre (usando o Cérebro)", note: "Conversa mais natural, com custo em toda resposta. O menu aparece só se a IA estiver fora do ar ou chegar no teto de gasto." },
+          ].map((o) => (
+            <label key={o.key} className="flex gap-3 rounded-lg border border-line p-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+              <input type="radio" name="reply_mode" value={o.key} defaultChecked={(ai?.reply_mode ?? "cerebro_primeiro") === o.key} className="mt-1" />
+              <span><b className="block">{o.label}</b><span className="text-muted">{o.note}</span></span>
+            </label>
+          ))}
+        </fieldset>
+        <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
+          <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="menu_enabled" defaultChecked={ai?.menu_enabled ?? true} /> Usar o menu com números</label>
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(MENU_OPTIONS).map(([k, v]) => (
+              <label key={k} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-sm has-[:checked]:border-accent">
+                <input type="checkbox" name="menu_options" value={k} defaultChecked={((ai?.menu_options as string[] | null) ?? Object.keys(MENU_OPTIONS)).includes(k)} />{v}
+              </label>
+            ))}
+          </div>
+          <Field label="Mensagem de boas-vindas do menu (opcional)"><input name="menu_greeting" defaultValue={ai?.menu_greeting ?? ""} maxLength={300} placeholder="Oi! Eu sou a Naya, do Studio Exemplo. Como posso ajudar?" className={inputClass} /></Field>
+        </div>
+      </Card>
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
         <Card title="Quem escreve as respostas">
           <fieldset className="flex flex-col gap-2">

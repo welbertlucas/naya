@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { SECTIONS, searchKnowledge } from "@/lib/brain";
-import { extractText, fetchSiteText, knowledgeChunks, loadBrain } from "@/lib/brain-data";
+import { SECTIONS } from "@/lib/brain";
+import { extractText, fetchSiteText } from "@/lib/brain-data";
+import { decideReply, type ReplyLayer, type Turn } from "@/lib/reply";
+import { aiSources, loadReplyContext } from "@/lib/reply-data";
 import { createClient } from "@/lib/supabase/server";
 
 // Ações do Cérebro da IA (como no Motriz). Editar exige a permissão "cerebro"; testar, só acesso à empresa.
@@ -161,16 +163,29 @@ export async function deleteDocument(form: FormData) {
 
 // Teste: "pergunte como se fosse um cliente" ----------------------------------------------------
 
-export type TestState = { question: string; answer: string; mode: "ia" | "busca"; sources: string[]; at: string } | null;
 
-export async function testBrain(_prev: TestState, form: FormData): Promise<TestState> {
-  const question = str(form, "question");
-  if (!question) return null;
-  const { client } = await clientFor(str(form, "slug"));
-  const brain = await loadBrain(client.id);
-  const found = searchKnowledge(knowledgeChunks(brain), question, 3);
-  const answer = found.length
-    ? found.map((f) => `${f.title}:\n${f.text.slice(0, 500)}`).join("\n\n")
-    : "Não encontrei nada sobre isso no Cérebro. Vale adicionar uma pergunta e resposta sobre o assunto.";
-  return { question: question.slice(0, 300), answer, mode: "busca", sources: found.map((f) => f.title), at: new Date().toISOString() };
+// Simulador: conversa como um cliente e mostra quem respondeu (Cérebro, dados, menu, IA ou equipe). Não grava nada.
+export type SimTurn = Turn & { source?: string; note?: string };
+export async function simulateReply(input: { slug: string; history: SimTurn[]; text: string; withAI: boolean }): Promise<SimTurn> {
+  const text = String(input.text ?? "").trim().slice(0, 500);
+  const { client } = await clientFor(input.slug);
+  const { knowledge, settings, chunks, hasAI } = await loadReplyContext(client);
+  const history = (Array.isArray(input.history) ? input.history : []).slice(-12).map((h) => ({
+    from: h.from === "naya" ? "naya" as const : "cliente" as const, text: String(h.text ?? "").slice(0, 2000),
+    layer: h.layer, menu: Array.isArray(h.menu) ? h.menu : undefined,
+  }));
+  const r = decideReply(text, history, knowledge, { ...settings, aiAvailable: hasAI ? settings.aiAvailable : input.withAI });
+  if (r.layer !== "ia") {
+    const note = r.unanswered ? "Nada no Cérebro sobre isso: a pergunta iria para “Ensine a Naya” e a equipe seria avisada." : undefined;
+    return { from: "naya", text: r.text, layer: r.layer as ReplyLayer, menu: r.menu, source: r.source, note };
+  }
+  const found = aiSources(chunks, text);
+  return {
+    from: "naya", layer: "ia",
+    text: found.length
+      ? `✨ A IA escreveria a resposta com base em:\n${found.map((f) => `• ${f.title}: ${f.text.slice(0, 180)}${f.text.length > 180 ? "…" : ""}`).join("\n")}`
+      : "✨ A IA tentaria responder, mas não há nada no Cérebro sobre isso. Ela diria que vai confirmar com a equipe, e a pergunta iria para “Ensine a Naya”.",
+    note: hasAI ? undefined : "Simulação: nenhuma IA está ligada nesta empresa, então mostramos o que ela usaria.",
+  };
 }
+

@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useState } from "react";
-import { registerBrainDocument, testBrain, type TestState } from "@/app/c/[slug]/cerebro/actions";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { registerBrainDocument, type SimTurn, simulateReply } from "@/app/c/[slug]/cerebro/actions";
+import { LAYER_LABEL, MENU_OPTIONS } from "@/lib/reply";
 import { buttonClass } from "@/components/ui";
 import { createClient } from "@/lib/supabase/browser";
 
@@ -41,27 +42,74 @@ export function BrainDocUpload({ slug, clientId }: { slug: string; clientId: str
   );
 }
 
-// "Pergunte como se fosse um cliente": mostra como a IA responderia com o que está no Cérebro.
-export function BrainTest({ slug, hasAI }: { slug: string; hasAI: boolean }) {
-  const [state, action, pending] = useActionState<TestState, FormData>(testBrain, null);
+const LAYER_STYLE: Record<string, string> = {
+  cerebro: "bg-ok-soft text-ok", dados: "bg-ok-soft text-ok", menu: "bg-accent-soft text-accent-ink", ia: "bg-warn-soft text-warn", equipe: "bg-bad-soft text-bad",
+};
+const STARTERS = ["Oi!", "Vocês atendem sábado?", "Quanto custa a limpeza de pele?", "Aceita Pix?", "Vocês fazem micropigmentação?", "Quero falar com uma pessoa"];
+
+// Simulador de conversa: o dono conversa como um cliente e vê, em cada resposta, quem respondeu.
+export function ReplySimulator({ slug, hasAI }: { slug: string; hasAI: boolean }) {
+  const [turns, setTurns] = useState<SimTurn[]>([]);
+  const [text, setText] = useState("");
+  const [withAI, setWithAI] = useState(true);
+  const [pending, start] = useTransition();
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [turns]);
+
+  function send(message: string) {
+    const m = message.trim();
+    if (!m || pending) return;
+    const history = [...turns, { from: "cliente" as const, text: m }];
+    setTurns(history);
+    setText("");
+    start(async () => {
+      const reply = await simulateReply({ slug, history: turns, text: m, withAI });
+      setTurns((t) => [...t, reply]);
+    });
+  }
+  const counts = turns.filter((t) => t.from === "naya").reduce<Record<string, number>>((acc, t) => ({ ...acc, [t.layer ?? "ia"]: (acc[t.layer ?? "ia"] ?? 0) + 1 }), {});
+  const answered = Object.values(counts).reduce((a, b) => a + b, 0);
+  const free = (counts.cerebro ?? 0) + (counts.dados ?? 0) + (counts.menu ?? 0);
+
   return (
     <div className="flex flex-col gap-3">
-      <form action={action} className="flex flex-col gap-2 sm:flex-row">
-        <input type="hidden" name="slug" value={slug} />
-        <input name="question" required placeholder="Ex.: Vocês atendem sábado? Aceitam Pix?" className="min-w-0 flex-1 rounded-lg border border-line bg-ground px-3 py-2 text-sm" />
-        <button disabled={pending} className={buttonClass}>{pending ? "Pensando…" : "Perguntar"}</button>
-      </form>
-      {state && (
-        <div className="flex flex-col gap-2">
-          <span className="self-end rounded-xl rounded-br-sm bg-accent-soft px-3 py-2 text-sm">{state.question}</span>
-          <div className="self-start rounded-xl rounded-bl-sm border border-line bg-ground px-3 py-2 text-sm">
-            <span className="mb-1 block text-xs font-semibold text-muted">{state.mode === "ia" ? "Resposta da IA (com o Cérebro)" : "Trechos que a IA usaria"}</span>
-            <p className="whitespace-pre-wrap">{state.answer}</p>
-            {state.sources.length > 0 && <p className="mt-2 text-xs text-muted">Baseado em: {state.sources.join(" · ")}</p>}
+      <div className="flex max-h-[460px] min-h-[220px] flex-col gap-2 overflow-y-auto rounded-2xl bg-[#efe7dd] p-3">
+        {!turns.length && <p className="m-auto max-w-xs text-center text-sm text-[#54656f]">Escreva como se fosse um cliente. Cada resposta mostra se veio do Cérebro, do menu, da IA ou se foi para a equipe.</p>}
+        {turns.map((t, i) => t.from === "cliente" ? (
+          <p key={i} className="max-w-[80%] self-end whitespace-pre-wrap rounded-xl rounded-br-sm bg-[#d9fdd3] px-3 py-2 text-sm text-[#111b21] shadow-sm">{t.text}</p>
+        ) : (
+          <div key={i} className="flex max-w-[85%] flex-col gap-1 self-start">
+            <div className="whitespace-pre-wrap rounded-xl rounded-bl-sm bg-white px-3 py-2 text-sm text-[#111b21] shadow-sm">{t.text}</div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className={`rounded-full px-2 py-0.5 font-medium ${LAYER_STYLE[t.layer ?? "ia"]}`}>{LAYER_LABEL[t.layer ?? "ia"]}</span>
+              {t.source && <span className="text-[#54656f]">{t.source}</span>}
+            </div>
+            {t.note && <span className="text-[11px] text-[#54656f]">{t.note}</span>}
+            {i === turns.length - 1 && t.menu?.length ? (
+              <div className="flex flex-wrap gap-1.5">
+                {t.menu.map((o, n) => <button key={o} type="button" onClick={() => send(String(n + 1))} className="rounded-full border border-line bg-white px-2.5 py-1 text-xs hover:border-accent">{n + 1}. {MENU_OPTIONS[o]}</button>)}
+              </div>
+            ) : null}
           </div>
-        </div>
-      )}
-      {!hasAI && <p className="text-xs text-muted">Sem IA ligada, o teste mostra os trechos do Cérebro que a Naya usaria. Com a IA ligada em Configurações → Inteligência artificial, a resposta sai pronta.</p>}
+        ))}
+        {pending && <span className="self-start rounded-xl bg-white px-3 py-2 text-sm text-[#54656f] shadow-sm">digitando…</span>}
+        <div ref={end} />
+      </div>
+      <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="flex gap-2">
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="Escreva como um cliente…" className="min-w-0 flex-1 rounded-lg border border-line bg-ground px-3 py-2 text-sm" />
+        <button disabled={pending || !text.trim()} className={buttonClass}>Enviar</button>
+      </form>
+      <div className="flex flex-wrap gap-1.5">
+        {STARTERS.map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-full border border-line px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent">{s}</button>)}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        {answered ? <span>{free} de {answered} respostas sem usar IA ({Math.round((free / answered) * 100)}%)</span> : <span />}
+        <span className="flex items-center gap-3">
+          {!hasAI && <label className="flex items-center gap-1.5"><input type="checkbox" checked={withAI} onChange={(e) => setWithAI(e.target.checked)} /> Simular com a IA ligada</label>}
+          {turns.length > 0 && <button type="button" onClick={() => setTurns([])} className="hover:text-accent">Recomeçar</button>}
+        </span>
+      </div>
     </div>
   );
 }
+

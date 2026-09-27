@@ -137,6 +137,14 @@ export async function afterHours(clientId: string, from: string, to: string): Pr
   return { ...d, answered_ai_rate: num(d.answered_ai_rate) };
 }
 
+export type ReplyLayers = { total: number; cerebro: number; dados: number; menu: number; ia: number; without_ai_rate: number | null };
+// Quem respondeu as mensagens da Naya (calculado no banco: reply_layers).
+export async function replyLayers(clientId: string, from: string, to: string): Promise<ReplyLayers> {
+  const { data } = await (await createClient()).rpc("reply_layers", { target: clientId, date_from: from, date_to: to });
+  const d = (data ?? {}) as Record<string, unknown>;
+  return { total: Number(d.total ?? 0), cerebro: Number(d.cerebro ?? 0), dados: Number(d.dados ?? 0), menu: Number(d.menu ?? 0), ia: Number(d.ia ?? 0), without_ai_rate: num(d.without_ai_rate) };
+}
+
 export type Alerts = { waiting: number; detractors: number; brain_pending: number; unconfirmed_tomorrow: number; team_tasks: number; rewards: number; ai_budget_pct: number | null };
 export async function alerts(clientId: string): Promise<Alerts> {
   const { data } = await (await createClient()).rpc("alerts", { target: clientId });

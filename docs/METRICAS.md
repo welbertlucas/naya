@@ -39,3 +39,4 @@ Períodos sempre no fuso da empresa, com início incluído e fim excluído.
 | Fora do horário | Mensagens chegadas com a empresa fechada, % respondidas pela IA, tempo médio e as mais recentes | `after_hours` |
 | Sino de alertas | Esperando resposta, notas baixas sem retorno, perguntas pendentes do Cérebro, amanhã sem confirmar, lembretes da equipe, prêmios a entregar, % do teto de IA | `alerts` |
 | Perfil do contato | Última nota, média e nº de respostas; primeiro canal; quem indicou; indicações feitas e quem foi atendido | `contact_profile` |
+| Quem respondeu pela Naya | Respostas da Naya no período por camada: Cérebro direto, dados da empresa (preços e agenda), menu com números e IA; % sem IA | `reply_layers` |

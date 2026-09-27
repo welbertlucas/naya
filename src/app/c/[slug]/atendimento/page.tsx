@@ -3,7 +3,7 @@ import { Bars, Card, Empty, Kpi, PageHeader } from "@/components/ui";
 import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug } from "@/lib/data";
 import { formatDuration, formatInt } from "@/lib/format";
-import { afterHours, messageHeatmap, type ServiceRow, serviceDashboard } from "@/lib/metrics";
+import { afterHours, messageHeatmap, replyLayers, type ServiceRow, serviceDashboard } from "@/lib/metrics";
 import { PERIODS, panelPeriod } from "@/lib/period";
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
@@ -16,8 +16,8 @@ export default async function ServicePage({ params, searchParams }: PageProps<"/
   const { periodo } = await searchParams;
   const client = await getClientBySlug(slug);
   const period = panelPeriod(typeof periodo === "string" ? periodo : undefined);
-  const [d, heat, off] = await Promise.all([
-    serviceDashboard(client.id, period.from, period.to), messageHeatmap(client.id, period.from, period.to), afterHours(client.id, period.from, period.to),
+  const [d, heat, off, layers] = await Promise.all([
+    serviceDashboard(client.id, period.from, period.to), messageHeatmap(client.id, period.from, period.to), afterHours(client.id, period.from, period.to), replyLayers(client.id, period.from, period.to),
   ]);
   const max = Math.max(1, ...heat.map((h) => h.inbound));
   const cell = (dow: number, hour: number) => heat.find((h) => h.dow === dow && h.hour === hour);
@@ -64,6 +64,20 @@ export default async function ServicePage({ params, searchParams }: PageProps<"/
               </table>
             </>
           ) : <Empty>Sem conversas no período.</Empty>}
+        </Card>
+
+        <Card title="Quem respondeu pela Naya" note={`${pct(layers.without_ai_rate)} sem usar IA`}>
+          {layers.total ? (
+            <>
+              <Bars rows={[
+                { label: "Cérebro direto (sem IA)", value: layers.cerebro, color: "#1D7A45" },
+                { label: "Dados da empresa: preços e agenda (sem IA)", value: layers.dados, color: "#4CA36F" },
+                { label: "Menu com números (sem IA)", value: layers.menu, color: "#B9A4FF" },
+                { label: "IA", value: layers.ia, color: "#6B46E5" },
+              ]} />
+              <p className="mt-3 text-xs text-muted">Quanto mais perguntas e respostas no Cérebro, mais a Naya responde sem IA (e sem custo). Configure a ordem em Configurações → Inteligência artificial.</p>
+            </>
+          ) : <Empty>Sem respostas da Naya no período.</Empty>}
         </Card>
 
         <Card title="Mensagens fora do horário" note="a Naya atende 24 horas">

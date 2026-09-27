@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BrainOrbit } from "@/components/brain-orbit";
-import { BrainTest } from "@/components/brain-client";
+import { ReplySimulator } from "@/components/brain-client";
 import { Card, Notice } from "@/components/ui";
 import { SECTIONS } from "@/lib/brain";
 import { loadBrain } from "@/lib/brain-data";
@@ -68,8 +68,8 @@ export default async function BrainOverview({ params, searchParams }: PageProps<
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.3fr_1fr]">
-        <Card title="Teste: pergunte como se fosse um cliente" note={hasAI ? "com a IA ligada" : "sem IA: mostra os trechos"}>
-          <BrainTest slug={slug} hasAI={hasAI} />
+        <Card title="Simulador: converse como se fosse um cliente" note="Cérebro → menu → IA">
+          <ReplySimulator slug={slug} hasAI={hasAI} />
         </Card>
         <Card title="Últimas mudanças">
           <ul className="flex flex-col gap-1.5 text-sm">
