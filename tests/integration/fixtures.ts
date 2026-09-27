@@ -1,0 +1,63 @@
+// Duas empresas completas (A e B), com pelo menos uma linha em cada tabela, e as pessoas de cada uma.
+import { randomUUID } from "node:crypto";
+import type { TestDb } from "./db";
+
+export type Company = {
+  id: string;
+  owner: string; // dono
+  reception: string; // perfil Recepção (conversas e agenda)
+  ids: Record<string, string>;
+};
+
+const one = async (db: TestDb, sql: string, params: unknown[]) => String((await db.query(sql, params)).rows[0].id);
+
+async function user(db: TestDb, email: string) {
+  const id = randomUUID();
+  await db.query("insert into auth.users (id, email) values ($1, $2)", [id, email]);
+  return id;
+}
+
+export async function company(db: TestDb, tag: string): Promise<Company> {
+  const s = `${tag.toLowerCase()}-${randomUUID().slice(0, 8)}`;
+  const c = await one(db, "insert into clients (slug, name, segment) values ($1, $2, 'estetica') returning id", [s, `Empresa ${tag}`]);
+  const owner = await user(db, `dono-${s}@teste.naya`);
+  const reception = await user(db, `recepcao-${s}@teste.naya`);
+  const role = (name: string) => one(db, "select id from roles where client_id = $1 and name = $2", [c, name]);
+  await db.query("insert into members (client_id, user_id, role_id, name) values ($1, $2, $3, 'Dona'), ($1, $4, $5, 'Recepção')", [c, owner, await role("Dono"), reception, await role("Recepção")]);
+
+  const ids: Record<string, string> = {};
+  const add = async (key: string, sql: string, params: unknown[] = []) => (ids[key] = await one(db, sql, [c, ...params]));
+  await db.query("insert into invites (client_id, role_id) values ($1, $2)", [c, await role("Atendente")]);
+  await add("channel", "insert into channels (client_id, kind, name, external_id) values ($1, 'simulado', 'Simulador', $2) returning id", [`sim-${s}`]);
+  await db.query("insert into secrets (client_id, owner_kind, owner_id, name, value_enc) values ($1, 'channel', $2, 'token', 'v1.x.y.z')", [c, ids.channel]);
+  await db.query("insert into ai_usage (client_id, task, provider, model, input_tokens, output_tokens, cost_micros) values ($1, 'chat', 'sistema', 'regras', 0, 0, 0)", [c]);
+  await add("professional", "insert into professionals (client_id, name) values ($1, 'Ana') returning id");
+  await add("offering", "insert into offerings (client_id, name, duration_min, price) values ($1, 'Limpeza de pele', 60, 180) returning id");
+  await db.query("insert into professional_offerings (client_id, professional_id, offering_id) values ($1, $2, $3)", [c, ids.professional, ids.offering]);
+  await db.query("insert into integrations (client_id, kind) values ($1, 'google_calendar')", [c]);
+  await add("item", "insert into brain_items (client_id, layer, key, question, answer) values ($1, 'operations', 'horarios', 'Horário', 'Seg a sáb, 9h às 18h') returning id");
+  await add("document", "insert into brain_documents (client_id, name, kind) values ($1, 'Tabela', 'texto') returning id");
+  await db.query("insert into brain_chunks (client_id, item_id, content) values ($1, $2, 'Atendemos de segunda a sábado')", [c, ids.item]);
+  await db.query("insert into brain_pending (client_id, kind, question) values ($1, 'sem_resposta', 'Tem estacionamento?')", [c]);
+  await db.query("insert into brain_history (client_id, item_id, action) values ($1, $2, 'criou')", [c, ids.item]);
+  await add("ad", "insert into ads (client_id, external_id, name) values ($1, $2, 'Promo Setembro') returning id", [`ad-${s}`]);
+  await add("contact", "insert into contacts (client_id, name, phone, ad_id, source) values ($1, 'Carla', '5511987654321', $2, 'anuncio') returning id", [ids.ad]);
+  await db.query("insert into contact_identities (client_id, contact_id, channel_kind, external_id) values ($1, $2, 'simulado', 'carla')", [c, ids.contact]);
+  await db.query("insert into contact_memory (client_id, contact_id, fact) values ($1, $2, 'Prefere horários de manhã')", [c, ids.contact]);
+  await add("conversation", "insert into conversations (client_id, contact_id, channel_id) values ($1, $2, $3) returning id", [ids.contact, ids.channel]);
+  await add("message", "insert into messages (client_id, conversation_id, channel_id, direction, author, body, external_id) values ($1, $2, $3, 'in', 'contato', 'Oi!', 'm1') returning id::text as id", [ids.conversation, ids.channel]);
+  await add("appointment", "insert into appointments (client_id, contact_id, offering_id, professional_id, starts_at, ends_at) values ($1, $2, $3, $4, '2026-10-01 13:00-03', '2026-10-01 14:00-03') returning id", [ids.contact, ids.offering, ids.professional]);
+  await db.query("insert into sales (client_id, contact_id, appointment_id, ad_id, amount) values ($1, $2, $3, $4, 180)", [c, ids.contact, ids.appointment, ids.ad]);
+  await db.query("insert into message_templates (client_id, name, body) values ($1, 'lembrete', 'Oi {{1}}, lembrete do seu horário')", [c]);
+  await add("automation", "insert into automations (client_id, kind, name) values ($1, 'lembrete', 'Lembrete 2h antes') returning id");
+  await db.query("insert into automation_runs (client_id, automation_id, contact_id, appointment_id, due_at) values ($1, $2, $3, $4, now())", [c, ids.automation, ids.contact, ids.appointment]);
+  await db.query("insert into nps_responses (client_id, contact_id, score) values ($1, $2, 10)", [c, ids.contact]);
+  await db.query("insert into notification_targets (client_id, user_id, kind, address) values ($1, $2, 'email', 'dona@teste.naya')", [c, owner]);
+  return { id: c, owner, reception, ids };
+}
+
+export async function staffUser(db: TestDb) {
+  const id = await user(db, `equipe-${randomUUID().slice(0, 8)}@naya.test`);
+  await db.query("insert into naya_staff (user_id) values ($1)", [id]);
+  return id;
+}

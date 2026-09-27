@@ -1,0 +1,141 @@
+// Prova que uma empresa não lê, não altera e não aponta para dados de outra, em TODAS as tabelas.
+// Tabela nova sem regra de acesso, sem linha de exemplo ou sem a trava de ligação faz este teste falhar.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openDb, rejects, type TestDb } from "./db";
+import { company, type Company, staffUser } from "./fixtures";
+
+let db: TestDb;
+let A: Company;
+let B: Company;
+let staff: string;
+let tables: string[];
+
+// Só o servidor lê. Nem o dono enxerga.
+const SERVER_ONLY = ["secrets"];
+// Leitura restrita a quem tem a permissão de configurações ou de equipe.
+const RESTRICTED = ["ai_usage", "ai_settings", "invites", "notification_targets"];
+
+const count = async (who: { user: string } | "anon", table: string, client: string) => {
+  const col = table === "clients" ? "id" : "client_id";
+  try {
+    return Number((await db.as(who, `select count(*)::int as n from public.${table} where ${col} = $1`, [client])).rows[0].n);
+  } catch (e) {
+    // Recusa total (sem permissão na tabela) também é proteção: conta como nada lido.
+    if (/permission denied/.test((e as Error).message)) return 0;
+    throw e;
+  }
+};
+
+beforeAll(async () => {
+  db = await openDb();
+  A = await company(db, "A");
+  B = await company(db, "B");
+  staff = await staffUser(db);
+  tables = (
+    await db.query(`
+      select c.relname as name from pg_class c
+      where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+        and (c.relname = 'clients' or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'client_id' and not a.attisdropped))
+      order by 1`)
+  ).rows.map((r) => String(r.name));
+}, 60000);
+
+afterAll(async () => db?.close());
+
+describe(`Isolamento entre empresas`, () => {
+  it("encontra as tabelas da empresa", () => {
+    expect(tables.length).toBeGreaterThanOrEqual(30);
+  });
+
+  it("toda tabela tem regra de acesso ligada", async () => {
+    const off = (await db.query(`select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity`)).rows;
+    expect(off).toEqual([]);
+  });
+
+  it("toda tabela tem dados de exemplo nas duas empresas (senão o teste não prova nada)", async () => {
+    for (const t of tables) {
+      const col = t === "clients" ? "id" : "client_id";
+      for (const c of [A, B]) {
+        const n = Number((await db.query(`select count(*)::int as n from public.${t} where ${col} = $1`, [c.id])).rows[0].n);
+        expect(n, `${t} sem linha de exemplo`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("o dono da empresa A não lê nada da empresa B", async () => {
+    for (const t of tables) expect(await count({ user: A.owner }, t, B.id), t).toBe(0);
+  });
+
+  it("o dono da empresa A lê os próprios dados (menos os segredos)", async () => {
+    for (const t of tables) {
+      const n = await count({ user: A.owner }, t, A.id);
+      if (SERVER_ONLY.includes(t)) expect(n, t).toBe(0);
+      else expect(n, t).toBeGreaterThan(0);
+    }
+  });
+
+  it("a recepção da empresa A não lê dados restritos nem os da empresa B", async () => {
+    for (const t of tables) {
+      expect(await count({ user: A.reception }, t, B.id), t).toBe(0);
+      if ([...SERVER_ONLY, ...RESTRICTED].includes(t)) expect(await count({ user: A.reception }, t, A.id), t).toBe(0);
+    }
+  });
+
+  it("visitante sem login não lê nada", async () => {
+    for (const t of tables) for (const c of [A, B]) expect(await count("anon", t, c.id), t).toBe(0);
+  });
+
+  it("a equipe Naya enxerga as duas empresas", async () => {
+    for (const c of [A, B]) {
+      expect(await count({ user: staff }, "clients", c.id)).toBe(1);
+      expect(await count({ user: staff }, "conversations", c.id)).toBeGreaterThan(0);
+    }
+  });
+
+  it("o dono da empresa A não altera nem apaga dados da empresa B", async () => {
+    for (const t of tables) {
+      const col = t === "clients" ? "id" : "client_id";
+      const up = await db.as({ user: A.owner }, `update public.${t} set ${col} = ${col} where ${col} = $1`, [B.id]).catch(() => ({ rowCount: 0 }));
+      const del = await db.as({ user: A.owner }, `delete from public.${t} where ${col} = $1`, [B.id]).catch(() => ({ rowCount: 0 }));
+      expect(up.rowCount, `update ${t}`).toBe(0);
+      expect(del.rowCount, `delete ${t}`).toBe(0);
+    }
+    expect(await count({ user: staff }, "contacts", B.id)).toBeGreaterThan(0);
+  });
+
+  it("o dono da empresa A não cria dados dentro da empresa B", async () => {
+    await rejects(db.as({ user: A.owner }, "insert into contacts (client_id, name) values ($1, 'Intruso')", [B.id]));
+    await rejects(db.as({ user: A.owner }, "insert into brain_items (client_id, layer, answer) values ($1, 'faq', 'x')", [B.id]));
+    await rejects(db.as({ user: A.owner }, "insert into members (client_id, user_id) values ($1, $2)", [B.id, A.owner]));
+    await rejects(db.as({ user: A.owner }, "update contacts set client_id = $1 where client_id = $2", [B.id, A.id]));
+  });
+
+  it("nenhum dado da empresa A pode apontar para um dado da empresa B", async () => {
+    // Nem mesmo o servidor consegue gravar essa mistura.
+    await rejects(db.query("insert into appointments (client_id, contact_id, starts_at, ends_at) values ($1, $2, now(), now() + interval '1h')", [A.id, B.ids.contact]));
+    await rejects(db.query("insert into messages (client_id, conversation_id, channel_id, direction, author, body) values ($1, $2, $3, 'out', 'ia', 'x')", [A.id, B.ids.conversation, A.ids.channel]));
+    await rejects(db.query("update members set role_id = (select id from roles where client_id = $1 and is_owner) where user_id = $2", [B.id, A.reception]));
+  });
+
+  it("toda ligação entre tabelas da empresa confere a empresa", async () => {
+    const missing = (
+      await db.query(`
+        select c.conname from pg_constraint c
+        where c.contype = 'f' and c.connamespace = 'public'::regnamespace and array_length(c.conkey, 1) = 1
+          and (select attname from pg_attribute where attrelid = c.conrelid and attnum = c.conkey[1]) <> 'client_id'
+          and exists (select 1 from pg_attribute where attrelid = c.conrelid and attname = 'client_id')
+          and exists (select 1 from pg_attribute where attrelid = c.confrelid and attname = 'client_id')
+          and not exists (select 1 from pg_constraint t where t.conrelid = c.conrelid and t.conname = c.conname || '_tenant')`)
+    ).rows;
+    expect(missing).toEqual([]);
+  });
+
+  it("permissões por módulo: a recepção lê o Cérebro mas não altera", async () => {
+    expect(await count({ user: A.reception }, "brain_items", A.id)).toBeGreaterThan(0);
+    await rejects(db.as({ user: A.reception }, "insert into brain_items (client_id, layer, answer) values ($1, 'faq', 'x')", [A.id]));
+    const up = await db.as({ user: A.reception }, "update brain_items set answer = 'mudou' where client_id = $1", [A.id]);
+    expect(up.rowCount).toBe(0);
+    const ok = await db.as({ user: A.reception }, "insert into appointments (client_id, contact_id, starts_at, ends_at) values ($1, $2, '2026-11-01 10:00-03', '2026-11-01 11:00-03')", [A.id, A.ids.contact]);
+    expect(ok.rowCount).toBe(1);
+  });
+});
