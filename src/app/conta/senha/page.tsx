@@ -1,3 +1,4 @@
+import { Logo } from "@/components/ui";
 import Link from "next/link";
 import { updatePassword } from "./actions";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +19,7 @@ export default async function PasswordPage({ searchParams }: PageProps<"/conta/s
   return (
     <main className="grid min-h-screen place-items-center px-4">
       <div className="flex w-full max-w-sm flex-col gap-6">
-        <Link href="/painel" className="font-display text-3xl font-bold">naya<span className="text-accent">.ia</span></Link>
+        <Link href="/painel" className="font-display"><Logo /></Link>
         <div className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-6">
           <h1 className="font-display text-xl font-semibold">{nova ? "Crie a sua senha" : "Minha senha"}</h1>
           <p className="text-sm text-muted">{data.user?.email}</p>

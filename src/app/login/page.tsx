@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Logo } from "@/components/ui";
 import { sendMagicLink, sendPasswordLink, signInWithPassword } from "./actions";
 
 const ERRORS: Record<string, string> = {
@@ -21,8 +22,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <main className="grid min-h-screen place-items-center px-4">
       <div className="flex w-full max-w-sm flex-col gap-6">
-        <Link href="/" className="font-display text-3xl font-bold">
-          naya<span className="text-accent">.ia</span>
+        <Link href="/" className="self-start">
+          <Logo />
         </Link>
 
         {enviado ? (

@@ -71,7 +71,7 @@ function MenuSearch({ base, perms }: { base: string; perms: string[] }) {
 
   return (
     <div className="flex flex-col gap-1">
-      <label className="flex items-center gap-2 rounded-lg border border-[#33423b] bg-side-hover px-2.5 py-2 text-side-muted focus-within:border-[#7C95FF] focus-within:text-white">
+      <label className="flex items-center gap-2 rounded-lg border border-[#33423b] bg-side-hover px-2.5 py-2 text-side-muted focus-within:border-[#a48bff] focus-within:text-white">
         <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
           <circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.8 3.8" />
         </svg>

@@ -9,8 +9,10 @@ export const ghostButtonClass = "rounded-lg border border-line bg-surface px-3 p
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
-    <span className={`font-display text-2xl font-bold ${light ? "text-white" : ""}`}>
-      naya<span className={light ? "text-[#93a5ff]" : "text-accent"}>.ia</span>
+    <span className={`inline-flex items-center gap-2 font-display text-2xl font-bold ${light ? "text-white" : ""}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo.svg" alt="" width={30} height={30} className="size-[30px]" />
+      <span>naya<span className={light ? "text-[#b9a4ff]" : "text-accent"}>.ia</span></span>
     </span>
   );
 }

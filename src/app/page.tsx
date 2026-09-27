@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Logo } from "@/components/ui";
 
 // Página inicial provisória do Naya.ia (a landing completa, com a demo ao vivo, vem na Fase 1).
 
@@ -15,13 +16,7 @@ export default function Home() {
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-16 px-4 py-10 sm:px-8 sm:py-16">
       <header className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon.svg" alt="" width={32} height={32} />
-          <span className="font-display text-xl font-bold">
-            naya<span className="text-accent">.ia</span>
-          </span>
-        </span>
+        <Logo />
         <Link href="/login" className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium hover:border-accent">Entrar</Link>
       </header>
 

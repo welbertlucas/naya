@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Mesmo visual do Motriz. */
+/* Mesmo desenho do Motriz, com o violeta do Naya como cor de destaque. */
 @theme {
   --color-ground: #f1f3ef;
   --color-surface: #ffffff;
@@ -12,9 +12,9 @@
   --color-side-active: #2a3832;
   --color-side-text: #c9d2cc;
   --color-side-muted: #8c9891;
-  --color-accent: #2e49c9;
-  --color-accent-soft: #e6eafb;
-  --color-accent-ink: #2a40ae;
+  --color-accent: #6b46e5;
+  --color-accent-soft: #efeafd;
+  --color-accent-ink: #5433c4;
   --color-ok: #1d5e39;
   --color-ok-soft: #e3f1e7;
   --color-warn: #8a460d;

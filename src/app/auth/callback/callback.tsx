@@ -1,4 +1,5 @@
 "use client";
+import { Logo } from "@/components/ui";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -36,7 +37,7 @@ export function AuthCallback() {
 
   return (
     <div className="flex w-full max-w-sm flex-col gap-4 rounded-xl border border-line bg-surface p-6">
-      <div className="font-display text-2xl font-bold">naya<span className="text-accent">.ia</span></div>
+      <div className="font-display"><Logo /></div>
       {error ? (
         <>
           <p className="text-sm text-bad">{error}</p>
