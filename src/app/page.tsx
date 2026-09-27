@@ -19,7 +19,7 @@ export default function Home() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icon.svg" alt="" width={32} height={32} />
           <span className="font-display text-xl font-bold">
-            Naya<span className="text-accent">.ia</span>
+            naya<span className="text-accent">.ia</span>
           </span>
         </span>
         <Link href="/login" className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium hover:border-accent">Entrar</Link>

@@ -22,7 +22,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
     <main className="grid min-h-screen place-items-center px-4">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <Link href="/" className="font-display text-3xl font-bold">
-          Naya<span className="text-accent">.ia</span>
+          naya<span className="text-accent">.ia</span>
         </Link>
 
         {enviado ? (

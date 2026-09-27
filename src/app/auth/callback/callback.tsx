@@ -36,7 +36,7 @@ export function AuthCallback() {
 
   return (
     <div className="flex w-full max-w-sm flex-col gap-4 rounded-xl border border-line bg-surface p-6">
-      <div className="font-display text-2xl font-bold">Naya<span className="text-accent">.ia</span></div>
+      <div className="font-display text-2xl font-bold">naya<span className="text-accent">.ia</span></div>
       {error ? (
         <>
           <p className="text-sm text-bad">{error}</p>
