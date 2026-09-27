@@ -9,8 +9,8 @@ const ERRORS: Record<string, string> = {
   link: "O link expirou ou já foi usado. Peça um novo ou entre com a sua senha.",
 };
 
-const input = "rounded-lg border border-line bg-card px-3 py-2.5 text-base text-foreground";
-const primary = "rounded-lg bg-brand px-4 py-2.5 font-medium text-white hover:opacity-90";
+const input = "rounded-lg border border-line bg-surface px-3 py-2.5 text-base text-ink";
+const primary = "rounded-lg bg-accent px-4 py-2.5 font-medium text-white hover:bg-accent-ink";
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { enviado, erro, modo, email } = await searchParams;
@@ -22,20 +22,20 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
     <main className="grid min-h-screen place-items-center px-4">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <Link href="/" className="font-display text-3xl font-bold">
-          Naya<span className="text-brand">.ia</span>
+          Naya<span className="text-accent">.ia</span>
         </Link>
 
         {enviado ? (
-          <div className="flex flex-col gap-2 rounded-xl border border-line bg-card p-6">
+          <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-6">
             <h1 className="font-display text-xl font-semibold">Confira seu e-mail</h1>
             <p className="text-muted">
               {enviado === "senha" ? "Enviamos um link para você criar a sua senha." : "Enviamos um link de acesso."} Ele vale por 1 hora e abre em qualquer navegador ou celular.
             </p>
             <p className="text-sm text-muted">Use sempre o e-mail mais recente: pedir outro link cancela o anterior.</p>
-            <Link href="/login" className="text-sm text-brand hover:underline">Voltar</Link>
+            <Link href="/login" className="text-sm text-accent hover:underline">Voltar</Link>
           </div>
         ) : (
-          <div className="flex flex-col gap-4 rounded-xl border border-line bg-card p-6">
+          <div className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-6">
             <h1 className="font-display text-xl font-semibold">
               {mode === "senha" ? "Entrar no painel" : mode === "link" ? "Receber link de acesso" : "Criar ou trocar minha senha"}
             </h1>
@@ -77,9 +77,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             )}
 
             <div className="flex flex-col gap-1.5 border-t border-line pt-3 text-sm">
-              {mode !== "senha" && <Link href="/login" className="text-brand hover:underline">Entrar com e-mail e senha</Link>}
-              {mode !== "link" && <Link href="/login?modo=link" className="text-brand hover:underline">Entrar com link por e-mail (primeiro acesso)</Link>}
-              {mode !== "senha-nova" && <Link href="/login?modo=senha-nova" className="text-brand hover:underline">Criar ou trocar minha senha</Link>}
+              {mode !== "senha" && <Link href="/login" className="text-accent hover:underline">Entrar com e-mail e senha</Link>}
+              {mode !== "link" && <Link href="/login?modo=link" className="text-accent hover:underline">Entrar com link por e-mail (primeiro acesso)</Link>}
+              {mode !== "senha-nova" && <Link href="/login?modo=senha-nova" className="text-accent hover:underline">Criar ou trocar minha senha</Link>}
             </div>
           </div>
         )}

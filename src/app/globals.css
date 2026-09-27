@@ -1,74 +1,33 @@
 @import "tailwindcss";
 
-/* Paleta provisória do Naya.ia (até a identidade visual definitiva). */
-:root {
-  --background: #fbf8f5;
-  --foreground: #1f1630;
-  --muted: #6b6178;
-  --card: #ffffff;
-  --line: #e9e2ec;
-  --brand: #5b2a86;
-  --brand-soft: #efe6f7;
-  --accent: #ff7a59;
-  --ok: #1f8a5b;
-  --ok-soft: #e3f4ec;
-  --bad: #c2413a;
-  --bad-soft: #fbe7e5;
-  --warn: #a8660b;
-  --warn-soft: #fbf0dc;
-  --side: #1f1630;
-  --side-text: #d9cfe6;
-  --side-muted: #9b8fae;
-  --side-hover: #2e2342;
-}
+/* Mesmo visual do Motriz. */
+@theme {
+  --color-ground: #f1f3ef;
+  --color-surface: #ffffff;
+  --color-ink: #15201b;
+  --color-muted: #58645e;
+  --color-line: #dde2db;
+  --color-side: #15201b;
+  --color-side-hover: #223029;
+  --color-side-active: #2a3832;
+  --color-side-text: #c9d2cc;
+  --color-side-muted: #8c9891;
+  --color-accent: #2e49c9;
+  --color-accent-soft: #e6eafb;
+  --color-accent-ink: #2a40ae;
+  --color-ok: #1d5e39;
+  --color-ok-soft: #e3f1e7;
+  --color-warn: #8a460d;
+  --color-warn-soft: #fbeedf;
+  --color-bad: #8e2b24;
+  --color-bad-soft: #f9e5e3;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #140f1c;
-    --foreground: #f3eef7;
-    --muted: #a99db7;
-    --card: #1d1628;
-    --line: #2e2440;
-    --brand: #b98ae6;
-    --brand-soft: #2a1f3a;
-    --accent: #ff8f73;
-    --ok: #4fc592;
-    --ok-soft: #173427;
-    --bad: #f07a72;
-    --bad-soft: #3a1c1b;
-    --warn: #e8b35a;
-    --warn-soft: #3a2c14;
-    --side: #0e0a14;
-    --side-text: #d9cfe6;
-    --side-muted: #8d819f;
-    --side-hover: #221a30;
-  }
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-muted: var(--muted);
-  --color-card: var(--card);
-  --color-line: var(--line);
-  --color-brand: var(--brand);
-  --color-brand-soft: var(--brand-soft);
-  --color-accent: var(--accent);
-  --color-ok: var(--ok);
-  --color-ok-soft: var(--ok-soft);
-  --color-bad: var(--bad);
-  --color-bad-soft: var(--bad-soft);
-  --color-warn: var(--warn);
-  --color-warn-soft: var(--warn-soft);
-  --color-side: var(--side);
-  --color-side-text: var(--side-text);
-  --color-side-muted: var(--side-muted);
-  --color-side-hover: var(--side-hover);
-  --font-sans: var(--font-inter);
-  --font-display: var(--font-sora);
+  --font-sans: var(--font-plex-sans), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-display: var(--font-familjen), var(--font-plex-sans), sans-serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--color-ground);
+  color: var(--color-ink);
 }

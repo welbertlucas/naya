@@ -1,36 +1,41 @@
 import type { ReactNode } from "react";
 import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
 
-export const buttonClass = "inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50";
-export const ghostButtonClass = "inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-card px-3 py-2 text-sm font-medium hover:bg-brand-soft disabled:opacity-50";
-export const inputClass = "w-full rounded-lg border border-line bg-card px-3 py-2 text-base text-foreground placeholder:text-muted focus:border-brand focus:outline-none";
+// Componentes do painel, no mesmo visual do Motriz.
+
+export const inputClass = "rounded-lg border border-line bg-ground px-3 py-2 text-sm text-ink";
+export const buttonClass = "rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink disabled:opacity-50";
+export const ghostButtonClass = "rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground disabled:opacity-50";
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
-    <span className={`font-display text-xl font-bold ${light ? "text-white" : ""}`}>
-      Naya<span className={light ? "text-[#c9a3f0]" : "text-brand"}>.ia</span>
+    <span className={`font-display text-2xl font-bold ${light ? "text-white" : ""}`}>
+      naya<span className={light ? "text-[#93a5ff]" : "text-accent"}>.ia</span>
     </span>
   );
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({ eyebrow, title, subtitle, actions, children }: { eyebrow?: string; title: string; subtitle?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="font-display text-2xl font-bold">{title}</h1>
-        {subtitle && <p className="mt-1 text-muted">{subtitle}</p>}
+    <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-col gap-1">
+        {eyebrow && <p className="font-mono text-xs uppercase tracking-wider text-muted">{eyebrow}</p>}
+        <h1 className="font-display text-3xl font-bold">{title}</h1>
+        {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
       </div>
       {actions}
+      {children}
     </header>
   );
 }
 
-export function Card({ title, children, className = "", actions }: { title?: string; children: ReactNode; className?: string; actions?: ReactNode }) {
+export function Card({ title, note, children, className = "", actions }: { title?: string; note?: string; children: ReactNode; className?: string; actions?: ReactNode }) {
   return (
-    <section className={`rounded-2xl border border-line bg-card p-5 ${className}`}>
+    <section className={`flex flex-col gap-4 rounded-xl border border-line bg-surface p-5 ${className}`}>
       {(title || actions) && (
-        <div className="mb-3 flex items-center justify-between gap-2">
-          {title && <h2 className="font-display font-semibold">{title}</h2>}
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          {title && <h2 className="font-display text-lg font-semibold">{title}</h2>}
+          {note && <span className="text-xs text-muted">{note}</span>}
           {actions}
         </div>
       )}
@@ -39,12 +44,21 @@ export function Card({ title, children, className = "", actions }: { title?: str
   );
 }
 
+export function Field({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <label className={`flex flex-col gap-1 text-xs text-muted ${className}`}>
+      {label}
+      {children}
+    </label>
+  );
+}
+
 export function Delta({ value, invert = false }: { value: number | null; invert?: boolean }) {
   if (value === null) return <span className="text-xs text-muted">sem comparação</span>;
   if (value === 0) return <span className="text-xs text-muted">igual</span>;
   const good = invert ? value < 0 : value > 0;
   return (
-    <span className={`text-xs font-medium ${good ? "text-ok" : "text-bad"}`}>
+    <span className={`rounded-full px-1.5 py-0.5 text-xs font-medium ${good ? "bg-ok-soft text-ok" : "bg-bad-soft text-bad"}`}>
       {value > 0 ? "▲" : "▼"} {Math.abs(Math.round(value * 100))}%
     </span>
   );
@@ -52,7 +66,7 @@ export function Delta({ value, invert = false }: { value: number | null; invert?
 
 export function Kpi({ label, value, delta, hint, invert }: { label: string; value: string; delta?: number | null; hint?: string; invert?: boolean }) {
   return (
-    <div className="flex flex-col gap-1 rounded-2xl border border-line bg-card p-4">
+    <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-4">
       <span className="text-sm text-muted">{label}</span>
       <span className="font-display text-2xl font-bold">{value}</span>
       <span className="flex flex-wrap items-center gap-2">
@@ -64,26 +78,27 @@ export function Kpi({ label, value, delta, hint, invert }: { label: string; valu
 }
 
 export function ChannelBadge({ kind, short = false }: { kind: string; short?: boolean }) {
+  if (short) return <span className="size-2.5 shrink-0 rounded-full" style={{ background: CHANNEL_COLOR[kind] ?? "#999" }} title={CHANNEL_LABEL[kind] ?? kind} />;
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted" title={CHANNEL_LABEL[kind] ?? kind}>
-      <span className="size-2.5 rounded-full" style={{ background: CHANNEL_COLOR[kind] ?? "#999" }} aria-hidden />
-      {!short && (CHANNEL_LABEL[kind] ?? kind)}
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface px-2 py-0.5 text-xs">
+      <span className="size-2 rounded-full" style={{ background: CHANNEL_COLOR[kind] ?? "#999" }} aria-hidden />
+      {CHANNEL_LABEL[kind] ?? kind}
     </span>
   );
 }
 
 const PILL: Record<string, string> = {
-  ok: "bg-ok-soft text-ok", bad: "bg-bad-soft text-bad", warn: "bg-warn-soft text-warn", brand: "bg-brand-soft text-brand", muted: "bg-line text-muted",
+  ok: "bg-ok-soft text-ok", bad: "bg-bad-soft text-bad", warn: "bg-warn-soft text-warn", brand: "bg-accent-soft text-accent-ink", muted: "bg-ground text-muted",
 };
 export function Pill({ tone = "muted", children }: { tone?: keyof typeof PILL; children: ReactNode }) {
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${PILL[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${PILL[tone]}`}>{children}</span>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">{children}</p>;
+  return <p className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-sm text-muted">{children}</p>;
 }
 
-// Barras horizontais simples (valores já calculados pelo banco).
+// Barras horizontais (valores já calculados pelo banco).
 export function Bars({ rows, format = (n: number) => String(n) }: { rows: { label: ReactNode; value: number; color?: string }[]; format?: (n: number) => string }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
@@ -94,8 +109,8 @@ export function Bars({ rows, format = (n: number) => String(n) }: { rows: { labe
             <span>{r.label}</span>
             <span className="font-medium">{format(r.value)}</span>
           </div>
-          <div className="h-2 rounded-full bg-brand-soft">
-            <div className="h-2 rounded-full" style={{ width: `${(r.value / max) * 100}%`, background: r.color ?? "var(--brand)" }} />
+          <div className="h-2 rounded-full bg-ground">
+            <div className="h-2 rounded-full" style={{ width: `${(r.value / max) * 100}%`, background: r.color ?? "var(--color-accent)" }} />
           </div>
         </li>
       ))}
@@ -103,6 +118,19 @@ export function Bars({ rows, format = (n: number) => String(n) }: { rows: { labe
   );
 }
 
-export function Notice({ tone = "brand", children }: { tone?: "brand" | "ok" | "bad" | "warn"; children: ReactNode }) {
-  return <p className={`rounded-xl px-4 py-3 text-sm ${PILL[tone]}`}>{children}</p>;
+// Aviso na tela. Com "message" (vem na URL como ?aviso=...) ou com conteúdo e tom.
+export function Notice({ message, tone, children }: { message?: string | string[]; tone?: "brand" | "ok" | "bad" | "warn"; children?: ReactNode }) {
+  if (children) return <p role="status" className={`rounded-lg px-4 py-2.5 text-sm ${PILL[tone ?? "brand"]}`}>{children}</p>;
+  if (typeof message !== "string") return null;
+  return <p role="status" className="rounded-lg border border-line bg-surface px-4 py-2.5 text-sm">{message}</p>;
+}
+
+// Tela que o perfil da pessoa não libera.
+export function NoAccess({ area }: { area: string }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-6">
+      <h1 className="font-display text-xl font-semibold">{area}</h1>
+      <p className="text-sm text-muted">O seu perfil não tem acesso a esta área. Se precisar, peça ao dono do negócio para liberar em Configurações → Usuários e permissões.</p>
+    </div>
+  );
 }

@@ -29,8 +29,9 @@ export default async function Cliente({ params }: PageProps<"/c/[slug]/clientes/
 
   return (
     <>
-      <Link href={`/c/${slug}/clientes`} className="mb-2 inline-block text-sm text-brand">← Clientes</Link>
+      <Link href={`/c/${slug}/clientes`} className="mb-2 inline-block text-sm text-accent">← Clientes</Link>
       <PageHeader
+        eyebrow={client.name}
         title={c.name ?? "Sem nome"}
         subtitle={<span className="flex flex-wrap items-center gap-3">{(ids ?? []).map((i) => <ChannelBadge key={i.channel_kind} kind={i.channel_kind} />)}{c.phone && <span>{phoneBR(c.phone)}</span>}{c.email && <span>{c.email}</span>}</span>}
       />
@@ -60,7 +61,7 @@ export default async function Cliente({ params }: PageProps<"/c/[slug]/clientes/
           <ul className="flex flex-col divide-y divide-line">
             {(convs ?? []).map((v) => (
               <li key={v.id} className="py-2">
-                <Link href={`/c/${slug}/conversas?c=${v.id}`} className="flex items-center justify-between gap-3 text-sm hover:text-brand">
+                <Link href={`/c/${slug}/conversas?c=${v.id}`} className="flex items-center justify-between gap-3 text-sm hover:text-accent">
                   <ChannelBadge kind={(v.channels as unknown as { kind: string } | null)?.kind ?? ""} />
                   <span className="text-muted">{CONVERSATION_STATUS[v.status]} · {formatDay(v.last_message_at)}</span>
                 </Link>

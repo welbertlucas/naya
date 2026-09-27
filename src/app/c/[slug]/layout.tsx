@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { MobileNav, SideNav } from "@/components/nav";
+import { ClientNav, MobileMenu } from "@/components/client-nav";
+import { ProfileMenu } from "@/components/profile-menu";
 import { Logo } from "@/components/ui";
-import { signOut } from "@/app/login/actions";
-import { getClientBySlug, getUser, isStaff, myPerms } from "@/lib/data";
+import { getClientBySlug, getUser, hasPerm, isStaff, myPerms } from "@/lib/data";
 import { waitingReply } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
 
+// Mesmo desenho do Motriz: menu lateral escuro, barra no topo com o perfil.
 export default async function ClientLayout({ children, params }: LayoutProps<"/c/[slug]">) {
   const { slug } = await params;
   const [user, client] = await Promise.all([getUser(), getClientBySlug(slug)]);
@@ -13,44 +14,66 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
     myPerms(client.id), isStaff(), waitingReply(client.id),
     (await createClient()).from("members").select("name").eq("client_id", client.id).eq("user_id", user.id).maybeSingle(),
   ]);
-  const name = (user.user_metadata as { full_name?: string })?.full_name || member?.name || "Defina seu nome";
+  const meta = (user.user_metadata ?? {}) as { full_name?: string; avatar_url?: string };
+  const realName = meta.full_name || member?.name || null;
+  const profile = {
+    name: realName ?? "Defina seu nome",
+    hasName: !!realName,
+    role: staff ? "Equipe Naya" : perms.includes("*") ? "Dono do negócio" : "Equipe",
+    avatar: meta.avatar_url ?? null,
+    links: {
+      settings: hasPerm(perms, "configuracoes") ? `/c/${slug}/configuracoes` : null,
+      onboarding: null,
+      switchTo: staff ? { href: "/painel", label: "Trocar de empresa" } : null,
+    },
+  };
   const badges: Record<string, number> = waiting.length ? { "/conversas": waiting.length } : {};
-  const nav = { slug, perms, badges };
-  const account = (
-    <div className="flex flex-col gap-1 border-t border-side-hover pt-4 text-sm">
-      <span className="font-medium text-white">{name}</span>
-      <span className="text-xs text-side-muted">{staff ? "Equipe Naya" : perms.includes("*") ? "Dono" : "Equipe"}</span>
-      <div className="mt-2 flex gap-3 text-xs">
-        <Link href="/conta/senha" className="text-side-text hover:text-white">Minha senha</Link>
-        <form action={signOut}><button className="text-side-text hover:text-white">Sair</button></form>
-        {staff && <Link href="/painel" className="text-side-text hover:text-white">Trocar empresa</Link>}
-      </div>
-    </div>
+  const clientBox = staff ? (
+    <Link href="/painel" className="flex flex-col gap-0.5 rounded-xl border border-[#33423b] bg-side-hover px-3 py-2.5 text-white">
+      <span className="font-medium">{client.name}</span>
+      <span className="text-xs text-side-muted">Trocar de empresa</span>
+    </Link>
+  ) : (
+    <div className="px-2.5 font-medium text-white">{client.name}</div>
   );
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 bg-side px-4 py-3 lg:hidden">
+      {/* Celular e tablet: barra no topo com menu recolhido */}
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 bg-side px-4 py-3 text-side-text lg:hidden">
         <div className="flex min-w-0 items-center gap-3">
           <Logo light />
-          <span className="truncate text-sm text-side-text">{client.name}</span>
+          <span className="truncate text-sm text-white">{client.name}</span>
         </div>
-        <MobileNav {...nav} />
+        <div className="flex items-center gap-2">
+          <ProfileMenu {...profile} dark />
+          <MobileMenu>
+            <div className="flex flex-col gap-4">
+              {clientBox}
+              <ClientNav slug={slug} perms={perms} badges={badges} />
+            </div>
+          </MobileMenu>
+        </div>
       </header>
-      <nav className="hidden w-60 shrink-0 flex-col gap-6 bg-side px-4 py-6 lg:flex">
-        <div className="px-3"><Logo light /></div>
-        <div className="px-3 font-medium text-white">{client.name}</div>
-        <div className="flex-1"><SideNav {...nav} /></div>
-        <div className="px-3">{account}</div>
+
+      {/* Computador: menu lateral */}
+      <nav className="hidden w-60 shrink-0 flex-col gap-5 bg-side px-4 py-6 text-side-text lg:flex">
+        <div className="px-2.5"><Logo light /></div>
+        {clientBox}
+        <ClientNav slug={slug} perms={perms} badges={badges} />
       </nav>
       <div className="flex min-w-0 flex-1 flex-col">
+        <div className="sticky top-0 z-20 hidden border-b border-line bg-ground/90 px-10 py-3 backdrop-blur lg:block">
+          <div className="flex items-center justify-end gap-3">
+            <ProfileMenu {...profile} />
+          </div>
+        </div>
         {client.demo && (
-          <div className="bg-brand-soft px-4 py-2 text-center text-sm text-brand sm:px-8">
+          <div className="border-b border-line bg-accent-soft px-4 py-2 text-center text-sm text-accent-ink sm:px-10">
             Empresa de exemplo: os clientes, conversas e números são fictícios, para você conhecer o sistema.
           </div>
         )}
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">{children}</main>
-        <div className="border-t border-line px-4 py-4 lg:hidden">{account}</div>
+        <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-10 lg:py-8">{children}</main>
       </div>
     </div>
   );

@@ -1,0 +1,119 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { ALL_PERMS, PROFILE_PRESETS } from "@/lib/profiles";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+
+// Usuários e permissões (portado do Motriz): só quem tem a permissão "equipe" (o dono e a equipe Naya).
+const str = (form: FormData, key: string, max = 200) => String(form.get(key) ?? "").trim().slice(0, max);
+
+async function context(form: FormData) {
+  const supabase = await createClient();
+  const slug = str(form, "slug");
+  const { data: client } = await supabase.from("clients").select("id, slug").eq("slug", slug).maybeSingle();
+  if (!client) throw new Error("Empresa não encontrada ou sem acesso");
+  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "equipe" });
+  if (!allowed) done(slug, "Só o dono do negócio mexe em usuários e permissões.");
+  const [{ data: me }, { data: auth }] = await Promise.all([supabase.rpc("my_name", { target: client.id }), supabase.auth.getUser()]);
+  return { supabase, client, who: (me as string | null) ?? "Equipe", userId: auth.user?.id };
+}
+function done(slug: string, message: string): never {
+  revalidatePath(`/c/${slug}/configuracoes/usuarios`);
+  redirect(`/c/${slug}/configuracoes/usuarios?aviso=${encodeURIComponent(message)}`);
+}
+const perms = (form: FormData) => form.getAll("perms").map(String).filter((p) => ALL_PERMS.includes(p));
+
+// Perfis -----------------------------------------------------------------------
+export async function createProfile(form: FormData) {
+  const { supabase, client } = await context(form);
+  const name = str(form, "name", 60);
+  if (!name) done(client.slug, "Dê um nome ao perfil.");
+  const preset = PROFILE_PRESETS.find((p) => p.name === str(form, "preset"));
+  const { error } = await supabase.from("roles").insert({ client_id: client.id, name, description: str(form, "description", 200) || preset?.description || null, perms: preset?.perms ?? ["agenda", "clientes"] });
+  done(client.slug, error ? "Não foi possível criar o perfil (já existe um com esse nome?)." : `Perfil “${name}” criado. Ajuste as telas que ele vê.`);
+}
+
+export async function addSuggestedProfiles(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { data: existing } = await supabase.from("roles").select("name").eq("client_id", client.id);
+  const have = new Set((existing ?? []).map((r) => r.name.toLowerCase()));
+  const missing = PROFILE_PRESETS.filter((p) => !have.has(p.name.toLowerCase()));
+  if (missing.length) await supabase.from("roles").insert(missing.map((p) => ({ client_id: client.id, name: p.name, description: p.description, perms: p.perms })));
+  done(client.slug, missing.length ? `${missing.length} perfil(is) sugerido(s) adicionado(s).` : "Os perfis sugeridos já existem.");
+}
+
+export async function saveProfile(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { error } = await supabase.from("roles").update({ name: str(form, "name", 60) || "Perfil", description: str(form, "description", 200) || null, perms: perms(form) })
+    .eq("id", str(form, "id")).eq("client_id", client.id).eq("is_owner", false);
+  done(client.slug, error ? "Não foi possível salvar o perfil." : "Perfil salvo. Vale na próxima tela que as pessoas abrirem.");
+}
+
+export async function deleteProfile(form: FormData) {
+  const { supabase, client } = await context(form);
+  const id = str(form, "id");
+  const { count } = await supabase.from("members").select("id", { count: "exact", head: true }).eq("client_id", client.id).eq("role_id", id);
+  if ((count ?? 0) > 0) done(client.slug, "Este perfil está em uso. Troque o perfil das pessoas antes de excluir.");
+  await supabase.from("roles").delete().eq("id", id).eq("client_id", client.id).eq("is_owner", false);
+  done(client.slug, "Perfil excluído.");
+}
+
+// Usuários ---------------------------------------------------------------------
+export async function setUserProfile(form: FormData) {
+  const { supabase, client, userId: me } = await context(form);
+  const userId = str(form, "user_id");
+  if (userId === me) done(client.slug, "Você não pode mudar o seu próprio perfil.");
+  const { data: role } = await supabase.from("roles").select("id").eq("client_id", client.id).eq("id", str(form, "profile")).maybeSingle();
+  if (!role) done(client.slug, "Perfil inválido.");
+  await supabase.from("members").update({ role_id: role!.id }).eq("client_id", client.id).eq("user_id", userId);
+  done(client.slug, "Perfil do usuário atualizado.");
+}
+
+export async function inviteByEmail(form: FormData) {
+  const { supabase, client } = await context(form);
+  const email = str(form, "email").toLowerCase();
+  const name = str(form, "name", 80);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) done(client.slug, "Digite um e-mail válido.");
+  const { data: role } = await supabase.from("roles").select("id").eq("client_id", client.id).eq("id", str(form, "profile")).maybeSingle();
+  if (!role) done(client.slug, "Escolha um perfil.");
+  const admin = createAdminClient();
+  const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
+  // Manda o convite por e-mail; a pessoa cria a própria senha pelo link.
+  const { data: invited, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${site}/auth/callback`, data: { full_name: name || null } });
+  let userId = invited?.user?.id;
+  if (error) {
+    const { data: list } = await admin.auth.admin.listUsers({ perPage: 1000 });
+    userId = list?.users.find((u) => u.email === email)?.id;
+  }
+  if (!userId) done(client.slug, "Não foi possível criar o acesso.");
+  const { error: memberError } = await admin.from("members").insert({ user_id: userId, client_id: client.id, role_id: role!.id, name: name || null, email });
+  done(client.slug, memberError ? "Essa pessoa já tem acesso." : error ? `${name || email} já tinha login e agora acessa esta empresa.` : `Convite enviado para ${email}. A pessoa cria a senha pelo link do e-mail.`);
+}
+
+export async function removeUser(form: FormData) {
+  const { supabase, client, userId: me } = await context(form);
+  const userId = str(form, "user_id");
+  if (!userId || userId === me) done(client.slug, "Você não pode remover o seu próprio acesso.");
+  await supabase.from("members").delete().eq("client_id", client.id).eq("user_id", userId);
+  done(client.slug, "Acesso removido.");
+}
+
+// Links de convite (a pessoa faz o próprio cadastro) ------------------------------
+export async function createInvite(form: FormData) {
+  const { supabase, client, who } = await context(form);
+  const days = Number(str(form, "days")) || 0;
+  const max = Number(str(form, "max_uses")) || null;
+  const { error } = await supabase.from("invites").insert({
+    client_id: client.id, role_id: str(form, "profile") || null, label: str(form, "label", 80) || null, max_uses: max && max > 0 ? max : null,
+    expires_at: days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null, created_by_name: who,
+  });
+  done(client.slug, error ? "Não foi possível criar o link." : "Link de convite criado. Copie e mande para a pessoa.");
+}
+
+export async function disableInvite(form: FormData) {
+  const { supabase, client } = await context(form);
+  await supabase.from("invites").update({ active: false }).eq("id", str(form, "id")).eq("client_id", client.id);
+  done(client.slug, "Link desativado.");
+}

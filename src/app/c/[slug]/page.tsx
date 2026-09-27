@@ -21,12 +21,13 @@ export default async function Overview({ params, searchParams }: PageProps<"/c/[
   return (
     <>
       <PageHeader
+        eyebrow={client.name}
         title="Visão geral"
         subtitle={`Comparando com ${period.compare}.`}
         actions={
-          <div className="flex rounded-lg border border-line bg-card p-1 text-sm">
+          <div className="flex rounded-lg border border-line bg-surface p-1 text-sm">
             {PERIODS.map((x) => (
-              <Link key={x.key} href={`${base}?periodo=${x.key}`} className={`rounded-md px-3 py-1.5 ${x.key === period.key ? "bg-brand text-white" : "text-muted hover:text-foreground"}`}>
+              <Link key={x.key} href={`${base}?periodo=${x.key}`} className={`rounded-md px-3 py-1.5 ${x.key === period.key ? "bg-accent text-white" : "text-muted hover:text-ink"}`}>
                 {x.label}
               </Link>
             ))}
@@ -59,7 +60,7 @@ export default async function Overview({ params, searchParams }: PageProps<"/c/[
               {talk.slice(0, 8).map((t) => (
                 <li key={t.contact_id} className="flex items-center justify-between gap-3 py-2.5">
                   <div className="min-w-0">
-                    <Link href={`${base}/clientes/${t.contact_id}`} className="font-medium hover:text-brand">{t.contact_name}</Link>
+                    <Link href={`${base}/clientes/${t.contact_id}`} className="font-medium hover:text-accent">{t.contact_name}</Link>
                     <p className="truncate text-sm text-muted">{t.detail}</p>
                   </div>
                   <Pill tone={t.reason === "insatisfeito" ? "bad" : t.reason === "confirmar" ? "brand" : "warn"}>{TALK_REASON[t.reason]}</Pill>
@@ -76,7 +77,7 @@ export default async function Overview({ params, searchParams }: PageProps<"/c/[
             <ul className="flex flex-col divide-y divide-line">
               {waiting.map((w) => (
                 <li key={w.conversation_id} className="py-2.5">
-                  <Link href={`${base}/conversas?c=${w.conversation_id}`} className="flex items-center justify-between gap-3 hover:text-brand">
+                  <Link href={`${base}/conversas?c=${w.conversation_id}`} className="flex items-center justify-between gap-3 hover:text-accent">
                     <span className="font-medium">{w.contact_name}</span>
                     <span className="flex items-center gap-2 text-xs text-muted"><ChannelBadge kind={w.channel} short /> desde {formatTime(w.since)}</span>
                   </Link>

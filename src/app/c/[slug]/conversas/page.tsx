@@ -52,28 +52,28 @@ export default async function Conversations({ params, searchParams }: PageProps<
 
   return (
     <>
-      <PageHeader title="Conversas" subtitle="Todos os canais numa caixa de entrada só." />
+      <PageHeader eyebrow={client.name} title="Conversas" subtitle="Todos os canais numa caixa de entrada só." />
       <div className="mb-4 flex flex-wrap gap-2">
         {STATUS_FILTERS.map((f) => (
-          <Link key={f.key} href={link({ status: f.key, c: null })} className={`rounded-full border px-3 py-1 text-sm ${status === f.key ? "border-brand bg-brand text-white" : "border-line bg-card"}`}>
+          <Link key={f.key} href={link({ status: f.key, c: null })} className={`rounded-full border px-3 py-1 text-sm ${status === f.key ? "border-accent bg-accent text-white" : "border-line bg-surface"}`}>
             {f.label}{f.key === "espera" && waiting.length ? ` (${waiting.length})` : ""}
           </Link>
         ))}
         <span className="mx-1 hidden w-px bg-line sm:block" />
-        <Link href={link({ canal: null, c: null })} className={`rounded-full border px-3 py-1 text-sm ${!canal ? "border-brand bg-brand-soft text-brand" : "border-line bg-card"}`}>Todos os canais</Link>
+        <Link href={link({ canal: null, c: null })} className={`rounded-full border px-3 py-1 text-sm ${!canal ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>Todos os canais</Link>
         {CHANNELS.map((k) => (
-          <Link key={k} href={link({ canal: k, c: null })} className={`rounded-full border px-3 py-1 text-sm ${canal === k ? "border-brand bg-brand-soft text-brand" : "border-line bg-card"}`}>
+          <Link key={k} href={link({ canal: k, c: null })} className={`rounded-full border px-3 py-1 text-sm ${canal === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>
             <ChannelBadge kind={k} />
           </Link>
         ))}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,340px)_1fr]">
-        <ul className={`flex max-h-[70vh] flex-col overflow-y-auto rounded-2xl border border-line bg-card ${conv ? "hidden lg:flex" : ""}`}>
+        <ul className={`flex max-h-[70vh] flex-col overflow-y-auto rounded-2xl border border-line bg-surface ${conv ? "hidden lg:flex" : ""}`}>
           {rows.length === 0 && <li className="p-4"><Empty>Nenhuma conversa com esse filtro.</Empty></li>}
           {rows.map((r) => (
             <li key={r.id} className="border-b border-line last:border-0">
-              <Link href={link({ c: r.id })} className={`flex flex-col gap-1 px-4 py-3 ${r.id === conv?.id ? "bg-brand-soft" : "hover:bg-brand-soft/50"}`}>
+              <Link href={link({ c: r.id })} className={`flex flex-col gap-1 px-4 py-3 ${r.id === conv?.id ? "bg-accent-soft" : "hover:bg-accent-soft/50"}`}>
                 <span className="flex items-center justify-between gap-2">
                   <span className="truncate font-medium">{r.contacts?.name ?? "Sem nome"}</span>
                   <span className="shrink-0 text-xs text-muted">{formatDay(r.last_message_at)} {formatTime(r.last_message_at)}</span>
@@ -88,11 +88,11 @@ export default async function Conversations({ params, searchParams }: PageProps<
         </ul>
 
         {conv ? (
-          <section className="flex min-h-[60vh] flex-col rounded-2xl border border-line bg-card">
+          <section className="flex min-h-[60vh] flex-col rounded-2xl border border-line bg-surface">
             <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
               <div>
-                <Link href={link({ c: null })} className="mb-1 block text-sm text-brand lg:hidden">← Voltar</Link>
-                <Link href={`/c/${slug}/clientes/${conv.contact_id}`} className="font-display text-lg font-semibold hover:text-brand">{conv.contacts?.name ?? "Sem nome"}</Link>
+                <Link href={link({ c: null })} className="mb-1 block text-sm text-accent lg:hidden">← Voltar</Link>
+                <Link href={`/c/${slug}/clientes/${conv.contact_id}`} className="font-display text-lg font-semibold hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
                 <p className="text-sm text-muted">{CHANNEL_LABEL[conv.channels?.kind ?? ""]} · {CONVERSATION_STATUS[conv.status]}</p>
               </div>
               {canReply && (
@@ -110,7 +110,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                   <li key={m.id} className="self-center rounded-full bg-line px-3 py-1 text-xs text-muted">{m.body}</li>
                 ) : (
                   <li key={m.id} className={`flex max-w-[80%] flex-col gap-1 ${m.direction === "in" ? "self-start" : "self-end items-end"}`}>
-                    <span className={`whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${m.direction === "in" ? "rounded-bl-sm bg-background" : m.author === "equipe" ? "rounded-br-sm bg-accent text-white" : "rounded-br-sm bg-brand text-white"}`}>{m.body}</span>
+                    <span className={`whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${m.direction === "in" ? "rounded-bl-sm border border-line bg-ground" : m.author === "equipe" ? "rounded-br-sm bg-side text-white" : "rounded-br-sm bg-accent text-white"}`}>{m.body}</span>
                     <span className="text-xs text-muted">{m.author === "ia" ? "Naya (IA)" : m.author === "equipe" ? "Equipe" : ""} {formatTime(m.created_at)}</span>
                   </li>
                 ),

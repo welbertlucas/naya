@@ -19,14 +19,14 @@ export default function Home() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icon.svg" alt="" width={32} height={32} />
           <span className="font-display text-xl font-bold">
-            Naya<span className="text-brand">.ia</span>
+            Naya<span className="text-accent">.ia</span>
           </span>
         </span>
-        <Link href="/login" className="rounded-lg border border-line bg-card px-4 py-2 text-sm font-medium hover:border-brand">Entrar</Link>
+        <Link href="/login" className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium hover:border-accent">Entrar</Link>
       </header>
 
       <section className="flex flex-col gap-6">
-        <p className="w-fit rounded-full bg-brand-soft px-3 py-1 text-sm font-medium text-brand">Em construção</p>
+        <p className="w-fit rounded-full bg-accent-soft px-3 py-1 text-sm font-medium text-accent">Em construção</p>
         <h1 className="font-display text-4xl font-bold leading-tight sm:text-5xl">
           A atendente de IA que responde, agenda e vende pelo seu negócio.
         </h1>
@@ -36,7 +36,7 @@ export default function Home() {
         </p>
         <ul className="flex flex-wrap gap-2">
           {CHANNELS.map((c) => (
-            <li key={c} className="rounded-lg border border-line bg-card px-3 py-1.5 text-sm">
+            <li key={c} className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm">
               {c}
             </li>
           ))}
@@ -45,7 +45,7 @@ export default function Home() {
 
       <section className="grid gap-4 sm:grid-cols-2">
         {POINTS.map((p) => (
-          <article key={p.title} className="rounded-2xl border border-line bg-card p-6">
+          <article key={p.title} className="rounded-2xl border border-line bg-surface p-6">
             <h2 className="font-display text-lg font-semibold">{p.title}</h2>
             <p className="mt-2 text-muted">{p.text}</p>
           </article>

@@ -35,12 +35,12 @@ export function AuthCallback() {
   }, [router]);
 
   return (
-    <div className="flex w-full max-w-sm flex-col gap-4 rounded-xl border border-line bg-card p-6">
-      <div className="font-display text-2xl font-bold">Naya<span className="text-brand">.ia</span></div>
+    <div className="flex w-full max-w-sm flex-col gap-4 rounded-xl border border-line bg-surface p-6">
+      <div className="font-display text-2xl font-bold">Naya<span className="text-accent">.ia</span></div>
       {error ? (
         <>
           <p className="text-sm text-bad">{error}</p>
-          <Link href="/login" className="rounded-lg bg-brand px-4 py-2.5 text-center font-medium text-white hover:opacity-90">Voltar para o login</Link>
+          <Link href="/login" className="rounded-lg bg-accent px-4 py-2.5 text-center font-medium text-white hover:bg-accent-ink">Voltar para o login</Link>
         </>
       ) : (
         <p className="animate-pulse text-sm text-muted">Entrando no painel…</p>

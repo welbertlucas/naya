@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 
-export type Client = { id: string; slug: string; name: string; segment: string; timezone: string; plan: string; demo: boolean };
+export type Client = { id: string; slug: string; name: string; segment: string; timezone: string; plan: string; demo: boolean; city: string | null };
 
 export const getUser = cache(async () => {
   const { data } = await (await createClient()).auth.getUser();
@@ -13,7 +13,7 @@ export const getUser = cache(async () => {
 
 // Empresa pelo endereço. As regras de acesso do banco já escondem empresas de outras pessoas.
 export const getClientBySlug = cache(async (slug: string): Promise<Client> => {
-  const { data } = await (await createClient()).from("clients").select("id, slug, name, segment, timezone, plan, demo").eq("slug", slug).maybeSingle();
+  const { data } = await (await createClient()).from("clients").select("id, slug, name, segment, timezone, plan, demo, city").eq("slug", slug).maybeSingle();
   if (!data) notFound();
   return data as Client;
 });

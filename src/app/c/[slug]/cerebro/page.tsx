@@ -24,13 +24,13 @@ export default async function Cerebro({ params }: PageProps<"/c/[slug]/cerebro">
 
   return (
     <>
-      <PageHeader title="Cérebro da Naya" subtitle="Tudo o que a IA sabe sobre a empresa. Ela só responde o que está aqui; o resto vai para a equipe." />
+      <PageHeader eyebrow={client.name} title="Cérebro da Naya" subtitle="Tudo o que a IA sabe sobre a empresa. Ela só responde o que está aqui; o resto vai para a equipe." />
 
       <div className="mb-6 grid gap-4 lg:grid-cols-[260px_1fr]">
         <Card>
           <div className="flex flex-col items-center gap-2 py-2">
-            <div className="grid size-32 place-items-center rounded-full" style={{ background: `conic-gradient(var(--brand) ${m.score * 3.6}deg, var(--brand-soft) 0)` }}>
-              <div className="grid size-24 place-items-center rounded-full bg-card font-display text-3xl font-bold">{m.score}%</div>
+            <div className="grid size-32 place-items-center rounded-full" style={{ background: `conic-gradient(var(--color-accent) ${m.score * 3.6}deg, var(--accent-soft) 0)` }}>
+              <div className="grid size-24 place-items-center rounded-full bg-surface font-display text-3xl font-bold">{m.score}%</div>
             </div>
             <p className="text-center text-sm text-muted">quanto a Naya já conhece a empresa</p>
           </div>

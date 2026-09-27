@@ -139,3 +139,12 @@ describe(`Isolamento entre empresas`, () => {
     expect(ok.rowCount).toBe(1);
   });
 });
+
+describe("Configurações da empresa", () => {
+  it("o dono muda nome e cidade da própria empresa, mas não da outra", async () => {
+    await db.as({ user: A.owner }, "select public.update_client_profile($1, 'Novo nome', 'estetica', 'Campinas, SP', 'America/Sao_Paulo')", [A.id]);
+    await rejects(db.as({ user: A.owner }, "select public.update_client_profile($1, 'Invadido', null, null, null)", [B.id]));
+    await rejects(db.as({ user: A.reception }, "select public.set_ai_budget($1, 99999)", [A.id]));
+    await rejects(db.as({ user: A.owner }, "update clients set plan = 'completo' where id = $1 returning id", [A.id]).then((r) => { if (!r.rowCount) throw new Error("recusado"); }));
+  });
+});

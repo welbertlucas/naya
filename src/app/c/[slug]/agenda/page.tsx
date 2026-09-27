@@ -50,15 +50,15 @@ export default async function Agenda({ params, searchParams }: PageProps<"/c/[sl
 
   return (
     <>
-      <PageHeader title="Agenda" subtitle="Agendamentos feitos pela IA, pela equipe e pelo agendamento online." />
+      <PageHeader eyebrow={client.name} title="Agenda" subtitle="Agendamentos feitos pela IA, pela equipe e pelo agendamento online." />
       <div className="mb-5 flex flex-wrap gap-2">
         {VIEWS.map((v) => (
-          <Link key={v.key} href={qs({ ver: v.key })} className={`rounded-full border px-3 py-1 text-sm ${v.key === view.key ? "border-brand bg-brand text-white" : "border-line bg-card"}`}>{v.label}</Link>
+          <Link key={v.key} href={qs({ ver: v.key })} className={`rounded-full border px-3 py-1 text-sm ${v.key === view.key ? "border-accent bg-accent text-white" : "border-line bg-surface"}`}>{v.label}</Link>
         ))}
         <span className="mx-1 hidden w-px bg-line sm:block" />
-        <Link href={qs({ pro: undefined })} className={`rounded-full border px-3 py-1 text-sm ${!sp.pro ? "border-brand bg-brand-soft text-brand" : "border-line bg-card"}`}>Todos</Link>
+        <Link href={qs({ pro: undefined })} className={`rounded-full border px-3 py-1 text-sm ${!sp.pro ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>Todos</Link>
         {(pros ?? []).map((p) => (
-          <Link key={p.id} href={qs({ pro: p.id })} className={`rounded-full border px-3 py-1 text-sm ${sp.pro === p.id ? "border-brand bg-brand-soft text-brand" : "border-line bg-card"}`}>{p.name}</Link>
+          <Link key={p.id} href={qs({ pro: p.id })} className={`rounded-full border px-3 py-1 text-sm ${sp.pro === p.id ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>{p.name}</Link>
         ))}
       </div>
 
@@ -67,13 +67,13 @@ export default async function Agenda({ params, searchParams }: PageProps<"/c/[sl
         {[...byDay.entries()].map(([day, list]) => (
           <section key={day}>
             <h2 className="mb-2 font-display font-semibold capitalize">{dayTitle(list[0].starts_at)}</h2>
-            <ul className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-card">
+            <ul className="flex flex-col divide-y divide-line rounded-2xl border border-line bg-surface">
               {list.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <div className="flex min-w-0 items-center gap-4">
                     <span className="w-12 shrink-0 font-display font-semibold">{formatTime(a.starts_at)}</span>
                     <div className="min-w-0">
-                      <Link href={`/c/${slug}/clientes/${a.contact_id}`} className="font-medium hover:text-brand">{a.contacts?.name ?? "Sem nome"}</Link>
+                      <Link href={`/c/${slug}/clientes/${a.contact_id}`} className="font-medium hover:text-accent">{a.contacts?.name ?? "Sem nome"}</Link>
                       <p className="text-sm text-muted">
                         {a.offerings?.name ?? "Atendimento"} · {a.professionals?.name ?? "Sem profissional"}
                         {a.offerings?.price ? ` · ${formatBRL(Number(a.offerings.price))}` : ""}
@@ -87,7 +87,7 @@ export default async function Agenda({ params, searchParams }: PageProps<"/c/[sl
                       <div className="flex gap-1">
                         {(new Date(a.starts_at) > now ? ["confirmado", "cancelado"] : ["compareceu", "faltou"]).filter((s) => s !== a.status).map((s) => (
                           <form key={s} action={setAppointmentStatus.bind(null, slug, a.id, s)}>
-                            <button className="rounded-md border border-line px-2 py-1 text-xs hover:bg-brand-soft">
+                            <button className="rounded-md border border-line px-2 py-1 text-xs hover:bg-accent-soft">
                               {s === "confirmado" ? "Confirmar" : s === "cancelado" ? "Cancelar" : s === "compareceu" ? "Compareceu" : "Faltou"}
                             </button>
                           </form>

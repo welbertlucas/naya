@@ -18,7 +18,7 @@ export default async function Painel() {
         <div className="flex flex-col gap-2">
           <h1 className="font-display text-xl font-semibold">Escolha a empresa</h1>
           {clients.map((c) => (
-            <Link key={c.slug} href={`/c/${c.slug}`} className="flex items-center justify-between rounded-xl border border-line bg-card px-4 py-3 hover:border-brand">
+            <Link key={c.slug} href={`/c/${c.slug}`} className="flex items-center justify-between rounded-xl border border-line bg-surface px-4 py-3 hover:border-accent">
               <span className="font-medium">{c.name}</span>
               {c.demo && <span className="text-xs text-muted">exemplo</span>}
             </Link>

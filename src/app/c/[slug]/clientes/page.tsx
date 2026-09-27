@@ -20,19 +20,19 @@ export default async function Clientes({ params, searchParams }: PageProps<"/c/[
 
   return (
     <>
-      <PageHeader title="Clientes" subtitle={`${rows.length} ${rows.length === 1 ? "pessoa" : "pessoas"}${busca ? ` com “${busca}”` : ""}`} />
+      <PageHeader eyebrow={client.name} title="Clientes" subtitle={`${rows.length} ${rows.length === 1 ? "pessoa" : "pessoas"}${busca ? ` com “${busca}”` : ""}`} />
       <form className="mb-4 max-w-md"><input name="busca" defaultValue={busca} placeholder="Buscar por nome ou telefone" className={inputClass} /></form>
       {rows.length === 0 ? <Empty>Ninguém encontrado.</Empty> : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-card">
+        <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full min-w-[640px] text-sm">
             <thead className="border-b border-line text-left text-muted">
               <tr><th className="px-4 py-3 font-normal">Nome</th><th className="px-4 py-3 font-normal">Canais</th><th className="px-4 py-3 font-normal">Origem</th><th className="px-4 py-3 font-normal">Última conversa</th></tr>
             </thead>
             <tbody className="divide-y divide-line">
               {rows.map((r) => (
-                <tr key={r.id} className="hover:bg-brand-soft/40">
+                <tr key={r.id} className="hover:bg-accent-soft/40">
                   <td className="px-4 py-3">
-                    <Link href={`/c/${slug}/clientes/${r.id}`} className="font-medium hover:text-brand">{r.name ?? "Sem nome"}</Link>
+                    <Link href={`/c/${slug}/clientes/${r.id}`} className="font-medium hover:text-accent">{r.name ?? "Sem nome"}</Link>
                     {r.tags.includes("interessado") && <span className="ml-2"><Pill tone="warn">Interessado</Pill></span>}
                   </td>
                   <td className="px-4 py-3"><span className="flex gap-2">{r.contact_identities.map((i) => <ChannelBadge key={i.channel_kind} kind={i.channel_kind} />)}</span></td>
