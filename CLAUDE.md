@@ -13,7 +13,7 @@ Atendente de IA omnicanal (WhatsApp, Instagram, chat do site, Telegram; depois M
 - IA pelo AI SDK da Vercel (Claude, ChatGPT, Gemini), modelos pequenos por padrão.
 - WhatsApp Cloud API e Instagram API direto da Meta; Telegram Bot API; widget de chat próprio; Discord por comandos (Fase 3).
 - E-mail pelo Resend; Google Agenda compartilhada com o e-mail do sistema.
-- Testes com Vitest; verificação automática no GitHub Actions.
+- Testes com Vitest; verificação automática no GitHub Actions. Testes de banco sem Docker local: PGlite (Postgres em processo, com as migrações e as regras de acesso) no computador e Supabase completo (`supabase start`) no GitHub Actions.
 
 ## Arquitetura (obrigatória)
 - **Núcleo independente de canal.** Todo canal é um adaptador com a mesma interface (receber → formato único; formato único → enviar; capacidades: botões, áudio, limite de texto, janelas de 24h/7 dias). O núcleo nunca importa código de canal; se um canal não couber, ajuste a interface do adaptador, não o núcleo.

@@ -197,15 +197,15 @@ Cada etapa termina com lint + testes, lista de arquivos e **parada para aprovaç
 - **Etapa 1 — Contas (uma por vez, esperando confirmação):**
   - Eu faço: repositório no GitHub, ligação com a Vercel (região São Paulo), chave de criptografia.
   - Você faz:
-    - projeto no Supabase (São Paulo; conferir limite de 2 grátis);
-    - Docker Desktop (para os testes de isolamento; destrava também as Etapas 1B/2 do Motriz).
+    - projeto no Supabase (São Paulo; conferir limite de 2 grátis).
+  - Testes de banco **sem Docker**: PGlite (Postgres dentro da ferramenta de testes) no computador + Supabase completo no GitHub Actions a cada envio.
   - Primeiro publicar uma versão mínima; depois:
     - bot no @BotFather;
     - app da Meta com WhatsApp, número de teste e **token permanente** (usuário do sistema);
     - chave de IA com limite de gasto.
   - Chaves só pelo comando `!`, nunca no chat.
 - **Etapa 2A — Lista do que portar do Motriz** → aprovação.
-- **Etapa 2B — Tabelas + testes de isolamento** de cada uma.
+- **Etapa 2B — Tabelas + testes de isolamento** de cada uma (PGlite local + Supabase completo no GitHub Actions).
 - **Etapa 3 — Núcleo + Telegram:**
   - formato único e interface de adaptador;
   - contato, conversa e mensagem, com confirmação rápida e sem repetidas;

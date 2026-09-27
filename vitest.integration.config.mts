@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-// Testes de integração e de isolamento entre empresas, contra o Supabase local (Docker). Ver tests/integration/LEIA-ME.md.
+// Testes de integração e de isolamento entre empresas, no PGlite (local) e no Supabase completo (GitHub Actions). Ver tests/integration/LEIA-ME.md.
 export default defineConfig({
   resolve: {
     alias: {
