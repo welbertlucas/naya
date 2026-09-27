@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # Regras do projeto Naya.ia
 
 Plano completo, fases e decisões: `PLANO_BOT.md`. Leia antes de qualquer tarefa.
