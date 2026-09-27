@@ -159,7 +159,7 @@ describe("Radar (visão do CRM)", () => {
 
   it("calcula compras, etapa do funil e NPS do cliente", async () => {
     const r = (await db.as({ user: A.owner }, "select purchases, revenue, pipeline_stage, nps_category, channel, opt_out from contact_crm where id = $1", [A.ids.contact])).rows[0];
-    expect(r).toMatchObject({ purchases: 1, pipeline_stage: "agendado", nps_category: "promotor", channel: "simulado", opt_out: false });
+    expect({ ...r, purchases: Number(r.purchases) }).toMatchObject({ purchases: 1, pipeline_stage: "agendado", nps_category: "promotor", channel: "simulado", opt_out: false });
     expect(Number(r.revenue)).toBe(180);
   });
 
