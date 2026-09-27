@@ -5,6 +5,8 @@ import { ProfileMenu } from "@/components/profile-menu";
 import { Logo } from "@/components/ui";
 import { WeatherSlot } from "@/components/weather-slot";
 import { OnboardingSlot } from "@/components/onboarding-slot";
+import { AlertsSlot } from "@/components/alerts-slot";
+import { CommandBar } from "@/components/command-bar";
 import { getClientBySlug, getUser, hasPerm, isStaff, myPerms } from "@/lib/data";
 import { waitingReply } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
@@ -19,6 +21,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
     supabase.from("members").select("name").eq("client_id", client.id).eq("user_id", user.id).maybeSingle(),
     supabase.from("client_settings").select("weather_enabled").eq("client_id", client.id).maybeSingle(),
   ]);
+  const bell = (dark?: boolean) => <Suspense fallback={null}><AlertsSlot clientId={client.id} slug={slug} perms={perms} dark={dark} /></Suspense>;
   const weather = (dark?: boolean) => (
     <Suspense fallback={null}>
       <WeatherSlot slug={slug} city={client.city} segment={client.segment} enabled={settings?.weather_enabled ?? true} dark={dark} />
@@ -51,13 +54,13 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
       {/* Celular e tablet: barra no topo com menu recolhido */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 bg-side px-4 py-3 text-side-text lg:hidden">
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 bg-side px-4 py-3 text-side-text lg:hidden">
         <div className="flex min-w-0 items-center gap-3">
           <Logo light />
           <span className="truncate text-sm text-white">{client.name}</span>
         </div>
         <div className="flex items-center gap-2">
-          {weather(true)}
+          {bell(true)}
           <ProfileMenu {...profile} dark />
           <MobileMenu>
             <div className="flex flex-col gap-4">
@@ -66,6 +69,9 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
               <ClientNav slug={slug} perms={perms} badges={badges} />
             </div>
           </MobileMenu>
+        </div>
+        <div className="w-full">
+          <CommandBar slug={slug} placeholder="Peça para a Naya" />
         </div>
       </header>
 
@@ -79,7 +85,9 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="sticky top-0 z-20 hidden border-b border-line bg-ground/90 px-10 py-3 backdrop-blur lg:block">
           <div className="flex items-center justify-end gap-3">
+            <div className="min-w-0 flex-1"><CommandBar slug={slug} placeholder="Peça para a Naya: “agende a Carla terça às 15h com a Ana”" /></div>
             {weather()}
+            {bell()}
             <ProfileMenu {...profile} />
           </div>
         </div>

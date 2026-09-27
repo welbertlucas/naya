@@ -34,3 +34,8 @@ Períodos sempre no fuso da empresa, com início incluído e fim excluído.
 | Indicações: por indicador | Indicações (sem as inválidas), agendaram, foram atendidos, conversão (atendidos ÷ indicações), prêmios liberados e entregues | `referral_stats` |
 | Indicações: resumo | Indicadores com link, indicações, agendaram, atendidos, conversão, prêmios a entregar | `referral_summary` |
 | Indicações: mês a mês | Indicações criadas e atendidos por mês (com indicador opcional) | `referral_monthly` |
+| Painel de atendimento | Conversas com mensagem do cliente no período e por canal; respondidas e %; quem respondeu (IA × equipe); tempo médio da 1ª resposta (IA × equipe); transferências; espera pela equipe (da transferência à 1ª resposta da equipe); tempo de atendimento (transferência ao encerramento); agendamentos pela IA, equipe e página online; por atendente e por setor com NPS | `service_dashboard` |
+| Mapa de calor | Mensagens de clientes por dia da semana × hora (fuso da empresa) e quantas a IA e a equipe responderam | `message_heatmap` |
+| Fora do horário | Mensagens chegadas com a empresa fechada, % respondidas pela IA, tempo médio e as mais recentes | `after_hours` |
+| Sino de alertas | Esperando resposta, notas baixas sem retorno, perguntas pendentes do Cérebro, amanhã sem confirmar, lembretes da equipe, prêmios a entregar, % do teto de IA | `alerts` |
+| Perfil do contato | Última nota, média e nº de respostas; primeiro canal; quem indicou; indicações feitas e quem foi atendido | `contact_profile` |

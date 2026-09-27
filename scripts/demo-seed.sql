@@ -33,7 +33,9 @@ declare
   ch int; i int; j int; t int; d int; p int; k int := 0;
   ct uuid; cv uuid; ap uuid; first text; line text; author text; body text;
   at timestamptz; last_at timestamptz; created timestamptz; st_code text; ad uuid; kind text;
-  status text; start_at timestamptz; o int; phone text; au_nps uuid; sc int; prog uuid; refr uuid; n int := 0; rec record; ref_ids uuid[] := '{}';
+  status text; start_at timestamptz; o int; phone text; au_nps uuid; sc int;
+  u_ju uuid := md5('naya-demo-juliana')::uuid; u_ma uuid := md5('naya-demo-marcos')::uuid; u_be uuid := md5('naya-demo-beatriz')::uuid;
+  d_rec uuid; d_com uuid; d_est uuid; hand_at timestamptz; prog uuid; refr uuid; n int := 0; rec record; ref_ids uuid[] := '{}';
   keep_members jsonb;
 begin
   -- Quem já tinha acesso à empresa de exemplo continua com acesso depois de recriar.
@@ -44,12 +46,26 @@ begin
   insert into clients (slug, name, segment, demo, plan) values ('studio-exemplo', 'Studio Exemplo', 'estetica', true, 'completo') returning id into c;
 
   update client_settings set assistant_name = 'Naya', booking_days = '{1,2,3,4,5,6}', booking_open = '09:00', booking_close = '19:00',
-    pix_key = 'contato@studioexemplo.com.br', pix_name = 'Studio Exemplo', pix_city = 'SAO PAULO', deposit_enabled = true, deposit_type = 'pct', deposit_value = 20,
+    booking_enabled = true, deposit_enabled = false,
     google_review_url = 'https://g.page/r/studio-exemplo/review', review_min_score = 9, agenda_view = 'semana'
   where client_id = c;
   update clients set city = 'São Paulo, SP', cnpj = '11222333000181', cep = '04101000', street = 'Rua das Flores', street_number = '123',
     complement = 'Sala 4', neighborhood = 'Vila Mariana', phone = '1134567890', email = 'contato@studioexemplo.com.br', opened_on = '2019-03-15'
   where id = c;
+
+  -- Equipe de exemplo (sem senha, não entra no painel): três atendentes em setores diferentes.
+  insert into auth.users (id, email, raw_user_meta_data) values
+    (u_ju, 'juliana.demo@naya.invalid', '{"full_name":"Juliana (recepção)"}'),
+    (u_ma, 'marcos.demo@naya.invalid', '{"full_name":"Marcos (comercial)"}'),
+    (u_be, 'beatriz.demo@naya.invalid', '{"full_name":"Beatriz (esteticista)"}')
+  on conflict (id) do nothing;
+  insert into departments (client_id, name) values (c, 'Recepção') returning id into d_rec;
+  insert into departments (client_id, name) values (c, 'Comercial') returning id into d_com;
+  insert into departments (client_id, name) values (c, 'Estética') returning id into d_est;
+  insert into members (client_id, user_id, role_id, name, department_id) values
+    (c, u_ju, (select id from roles where client_id = c and name = 'Recepção'), 'Juliana (recepção)', d_rec),
+    (c, u_ma, (select id from roles where client_id = c and name = 'Atendente'), 'Marcos (comercial)', d_com),
+    (c, u_be, (select id from roles where client_id = c and name = 'Atendente'), 'Beatriz (esteticista)', d_est);
 
   insert into channels (client_id, kind, name, external_id, status) values (c, 'whatsapp', 'WhatsApp (exemplo)', 'demo-wa-' || c, 'conectado') returning id into wa;
   insert into channels (client_id, kind, name, external_id, status) values (c, 'instagram', '@studioexemplo', 'demo-ig-' || c, 'conectado') returning id into ig;
@@ -82,7 +98,7 @@ begin
     (c, 'voice', 'tom', 'Tom de voz', 'Leve e acolhedor, trata por você, frases curtas, pode usar emoji com moderação (😊 💜 ✨).', 'interview'),
     (c, 'voice', 'evitar', 'Palavras e promessas proibidas', 'Nunca usar “garantido”, “milagre” ou falar de outros estúdios.', 'interview'),
     (c, 'operations', 'como_agendar', 'Como funciona o agendamento?', 'Pelo WhatsApp, Instagram ou site, com pelo menos 2 horas de antecedência. Peeling precisa de avaliação antes (gratuita).', 'interview'),
-    (c, 'operations', 'pagamento', 'Formas de pagamento', 'Pix, cartão de crédito em até 3x sem juros e débito. Sinal de 20% por Pix para garantir o horário.', 'interview'),
+    (c, 'operations', 'pagamento', 'Formas de pagamento', 'Pix, cartão de crédito em até 3x sem juros e débito.', 'interview'),
     (c, 'policy', 'cancelamento', 'Cancelamento e remarcação', 'Cancelamento ou remarcação sem custo com 24h de antecedência. Depois disso, o sinal não é devolvido.', 'interview'),
     (c, 'policy', 'atraso', 'Atrasos e faltas', 'Tolerância de 15 minutos. Depois disso o horário pode ser reduzido ou remarcado.', 'interview'),
     (c, 'limit', 'nunca', 'O que a IA nunca deve fazer ou dizer', 'Nunca prometer resultado, nunca fazer diagnóstico, nunca dar desconto fora da tabela.', 'interview'),
@@ -143,8 +159,8 @@ begin
 
     insert into conversations (client_id, contact_id, channel_id, status, handoff_at, summary, window_expires_at, last_message_at, created_at)
     values (c, ct, chans[ch],
-      case when t = 3 then 'humano' when t in (2, 4, 8) and i > 16 then 'encerrada' else 'ia' end,
-      case when t in (3, 7) then last_at - interval '8 minutes' end,
+      case when t in (2, 4, 8) and i > 16 then 'encerrada' else 'ia' end,
+      null,
       case t when 3 then 'Cliente com rosácea pergunta se pode fazer peeling.' when 7 then 'Quer pacote de 10 massagens e pergunta sobre desconto.' end,
       last_at + interval '24 hours', last_at, created)
     returning id into cv;
@@ -155,12 +171,26 @@ begin
       exit when line is null or line = '';
       author := split_part(line, '|', 1);
       body := replace(substr(line, length(author) + 2), '{n}', first);
-      at := at + make_interval(mins => 1 + (j % 3));
+      -- A IA responde em segundos; a equipe, em minutos.
+      at := at + case author when 'ia' then make_interval(secs => 6 + (i * 7) % 35) when 'sistema' then make_interval(secs => 2)
+                              when 'equipe' then make_interval(mins => 4 + (i * 3) % 22) else make_interval(mins => 1 + (j % 3)) end;
       insert into messages (client_id, conversation_id, channel_id, direction, author, author_user, body, delivery_status, created_at)
-      values (c, cv, chans[ch], case when author = 'contato' then 'in' else 'out' end, author, null, body,
+      values (c, cv, chans[ch], case when author = 'contato' then 'in' else 'out' end, author, case when author = 'equipe' then case when ((i - 1) / 8) % 2 = 0 then u_ma else u_ju end end, body,
         case when author = 'contato' then 'enviada' else 'lida' end, at);
     end loop;
     update conversations set last_message_at = at where id = cv;
+    -- Transferências: quando a IA passou para a equipe, quem assumiu e o setor; encerradas guardam quando.
+    if t in (3, 7) then
+      select m.created_at into hand_at from messages m where m.conversation_id = cv and m.author = 'sistema';
+      update conversations set handoff_at = hand_at,
+        department_id = case when t = 7 then d_com else d_est end,
+        assignee = case when t = 7 then case when ((i - 1) / 8) % 2 = 0 then u_ma else u_ju end when i > 20 then u_be end,
+        status = case when t = 7 then 'encerrada' else 'humano' end,
+        closed_at = case when t = 7 then at + interval '12 minutes' end
+      where id = cv;
+    elsif t in (2, 4, 8) and i > 16 then
+      update conversations set closed_at = at + interval '5 minutes' where id = cv;
+    end if;
     update contacts set last_message_at = at where id = ct;
 
     if t not in (3, 5) then eligible := eligible || ct; end if;
@@ -206,6 +236,13 @@ begin
       end if;
     end loop;
   end loop;
+  update nps_responses n set conversation_id = (select v.id from conversations v where v.contact_id = n.contact_id order by v.created_at limit 1) where n.client_id = c;
+  -- Notas de quem foi atendido pela equipe (para o NPS por atendente e por setor).
+  insert into nps_responses (client_id, contact_id, conversation_id, score, comment, channel, created_at)
+  select c, v.contact_id, v.id, (array[10, 9, 8, 10, 7])[(row_number() over (order by v.created_at))::int % 5 + 1],
+    case when (row_number() over (order by v.created_at)) % 2 = 0 then 'Atendimento rápido e atencioso' end,
+    (select ch9.kind from channels ch9 where ch9.id = v.channel_id), v.closed_at + interval '2 hours'
+  from conversations v where v.client_id = c and v.status = 'encerrada' and v.assignee is not null;
   -- Uma nota baixa recente, para aparecer em "Com quem falar hoje".
   insert into nps_responses (client_id, contact_id, score, comment, created_at, channel, professional_id)
   values (c, eligible[2], 5, 'Esperei 20 minutos para ser atendida.', now() - interval '1 day', (select channel_kind from contact_identities where contact_id = eligible[2] limit 1), bru);
@@ -269,9 +306,32 @@ begin
     (c, 'promocao', 'instagram', 'Drenagem linfática', E'Um cuidado especial para você ✨: Drenagem linfática de R$ 150 por R$ 129 até o fim do mês.\n\n👉 Agende pelo link da bio ou pelo WhatsApp\n📍 Rua das Flores, 123, São Paulo\n\n#studioexemplo #drenagemlinfatica', 'Juliana (recepção)'),
     (c, 'agenda', 'whatsapp', 'Horários da semana', E'Oi, {primeiro_nome}! Ainda temos horários livres esta semana para Limpeza de pele 📅.\n\nQuer que eu veja um horário para você? É só responder aqui 😊', 'Juliana (recepção)');
 
+  -- Endereço de alguns contatos (perfil do contato).
+  update contacts set cep = x.cep, street = x.street, street_number = x.num, neighborhood = x.bairro, city = 'São Paulo, SP'
+  from (values ('Carla Mendes', '04101000', 'Rua Domingos de Morais', '1200', 'Vila Mariana'),
+               ('Fernanda Alves', '04014000', 'Rua Machado Bittencourt', '45', 'Vila Clementino'),
+               ('Amanda Ribeiro', '04116000', 'Rua Afonso Celso', '310', 'Vila Mariana')) as x(name, cep, street, num, bairro)
+  where contacts.client_id = c and contacts.name = x.name;
+
+  -- Criador de campanhas: uma campanha na fila (com a arte) e um rascunho.
+  insert into campaigns (client_id, name, objective, message, art_id, audience, status, recipients, queued_at, created_by_name, created_at)
+  values (c, 'Drenagem: quem sumiu', 'reativacao',
+    E'Oi, {primeiro_nome}! Sentimos sua falta 💜 A drenagem linfática está de R$ 150 por R$ 129 até o fim do mês. Quer que eu reserve um horário?',
+    (select id from content_arts where client_id = c and title = 'Drenagem linfática em promoção'), '{"type":"lista","list":"sumiram"}', 'na_fila', 0, now() - interval '3 hours', 'Juliana (recepção)', now() - interval '4 hours')
+  returning id into refr;
+  insert into crm_tasks (client_id, contact_id, kind, reason, message, campaign_id, created_by_name, created_at)
+  select c, ct4.id, 'mensagem_ia', 'Campanha: Drenagem: quem sumiu',
+    'Oi, ' || split_part(ct4.name, ' ', 1) || '! Sentimos sua falta 💜 A drenagem linfática está de R$ 150 por R$ 129 até o fim do mês. Quer que eu reserve um horário?',
+    refr, 'Juliana (recepção)', now() - interval '3 hours'
+  from contacts ct4 where ct4.client_id = c and ct4.opted_out_at is null order by ct4.created_at limit 6;
+  update campaigns set recipients = (select count(*) from crm_tasks where campaign_id = refr) where id = refr;
+  insert into campaigns (client_id, name, objective, message, created_by_name, created_at)
+  values (c, 'Aniversariantes do mês', 'data', E'Feliz aniversário, {primeiro_nome}! 🎉 Preparamos um presente para você: 10% de desconto em qualquer serviço este mês.', 'Juliana (recepção)', now() - interval '1 day');
+
   insert into members (client_id, user_id, role_id, name, email)
   select c, (x ->> 'user_id')::uuid, (select id from roles where client_id = c and (case when (x ->> 'owner')::boolean then is_owner else name = x ->> 'role' end) limit 1), x ->> 'name', x ->> 'email'
-  from jsonb_array_elements(keep_members) x;
+  from jsonb_array_elements(keep_members) x
+  on conflict (client_id, user_id) do nothing;
 
   -- Uso de IA (modo sistema, sem custo) nos últimos dias.
   insert into ai_usage (client_id, task, provider, model, input_tokens, output_tokens, cost_micros, ms, created_at)

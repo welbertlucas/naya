@@ -117,3 +117,25 @@ export async function disableInvite(form: FormData) {
   await supabase.from("invites").update({ active: false }).eq("id", str(form, "id")).eq("client_id", client.id);
   done(client.slug, "Link desativado.");
 }
+
+// Setores (departamentos) ------------------------------------------------------------
+export async function createDepartment(form: FormData) {
+  const { supabase, client } = await context(form);
+  const name = str(form, "name", 60);
+  if (!name) done(client.slug, "Dê um nome ao setor.");
+  const { error } = await supabase.from("departments").insert({ client_id: client.id, name });
+  done(client.slug, error ? "Esse setor já existe." : `Setor “${name}” criado.`);
+}
+
+export async function deleteDepartment(form: FormData) {
+  const { supabase, client } = await context(form);
+  await supabase.from("departments").delete().eq("id", str(form, "id")).eq("client_id", client.id);
+  done(client.slug, "Setor removido. As pessoas dele ficam sem setor.");
+}
+
+export async function setUserDepartment(form: FormData) {
+  const { supabase, client } = await context(form);
+  const dept = str(form, "department_id") || null;
+  await supabase.from("members").update({ department_id: dept }).eq("client_id", client.id).eq("user_id", str(form, "user_id"));
+  done(client.slug, "Setor da pessoa atualizado.");
+}

@@ -6,7 +6,7 @@ import { inputClass } from "@/components/ui";
 type Address = { cep: string; street: string; street_number: string; complement: string; neighborhood: string; city: string };
 
 // Endereço com busca pelo CEP (ViaCEP, grátis): digitou o CEP, rua, bairro e cidade aparecem sozinhos.
-export function AddressFields({ initial, disabled }: { initial: Address; disabled?: boolean }) {
+export function AddressFields({ initial, disabled, cityLabel = "Cidade (usada na previsão do tempo)" }: { initial: Address; disabled?: boolean; cityLabel?: string }) {
   const [a, setA] = useState(initial);
   const [status, setStatus] = useState("");
   const set = (k: keyof Address) => (e: React.ChangeEvent<HTMLInputElement>) => setA({ ...a, [k]: e.target.value });
@@ -40,7 +40,7 @@ export function AddressFields({ initial, disabled }: { initial: Address; disable
       {field("street_number", "Número", {}, "sm:col-span-1")}
       {field("complement", "Complemento", { placeholder: "sala, andar…" }, "sm:col-span-2")}
       {field("neighborhood", "Bairro", {}, "col-span-2 sm:col-span-3")}
-      {field("city", "Cidade (usada na previsão do tempo)", { placeholder: "Cidade, UF" }, "col-span-2 sm:col-span-6")}
+      {field("city", cityLabel, { placeholder: "Cidade, UF" }, "col-span-2 sm:col-span-6")}
       {status && <p className="col-span-2 text-xs text-muted sm:col-span-6" role="status">{status}</p>}
     </div>
   );

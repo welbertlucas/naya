@@ -127,6 +127,26 @@ describe("Métricas do painel", () => {
     }
   });
 
+  it("painel de atendimento: IA x equipe, respondidas, tempos e agendamentos", async () => {
+    const d = (await db.as({ user: A.owner }, "select public.service_dashboard($1, $2, $3) as d", [A.id, FROM, TO])).rows[0].d as Record<string, unknown>;
+    expect(d).toMatchObject({ conversations: 3, answered: 2, by_ai: 2, by_team: 1, handoffs: 1, avg_first_response_s: 120, avg_first_response_ai_s: 60, avg_first_response_team_s: 180, avg_wait_team_s: 60 });
+    expect(Number(d.answered_rate)).toBe(0.6667);
+    expect(d.by_channel).toEqual([{ channel: "simulado", conversations: 3, answered: 2, by_ai: 2 }]);
+    const other = (await db.as({ user: B.owner }, "select public.service_dashboard($1, $2, $3) as d", [A.id, FROM, TO])).rows[0].d as Record<string, unknown>;
+    expect(other.conversations).toBe(0);
+  });
+
+  it("mapa de calor e mensagens fora do horário", async () => {
+    const h = (await db.as({ user: A.owner }, "select dow, hour, inbound, answered_ai, answered_team from public.message_heatmap($1, $2, $3)", [A.id, FROM, TO])).rows.map((r) => [r.dow, r.hour, Number(r.inbound), Number(r.answered_ai), Number(r.answered_team)]);
+    expect(h).toEqual([[0, 10, 1, 0, 0], [4, 10, 1, 1, 0], [6, 10, 2, 0, 1]]);
+    const off = (await db.as({ user: A.owner }, "select public.after_hours($1, $2, $3) as o", [A.id, FROM, TO])).rows[0].o as Record<string, unknown>;
+    expect(off).toMatchObject({ inbound: 1, answered_ai: 0 });
+    await db.query("insert into nps_responses (client_id, score) values ($1, 2)", [A.id]); // nota baixa de hoje
+    const alerts = (await db.as({ user: A.owner }, "select public.alerts($1) as a", [A.id])).rows[0].a as Record<string, number>;
+    expect(alerts.waiting).toBe(1);
+    expect(alerts.detractors).toBeGreaterThanOrEqual(1);
+  });
+
   it("números de um cliente no perfil", async () => {
     const x = (await db.query("select id from contacts where client_id = $1 and name = 'Xavier'", [A.id])).rows[0].id;
     const r = (await db.as({ user: A.owner }, "select public.contact_summary($1) as r", [x])).rows[0].r as Record<string, unknown>;
@@ -149,3 +169,19 @@ describe("Métricas do painel", () => {
     expect(v.conversations).toBe(0);
   });
 });
+
+describe("Perfil do contato", () => {
+  it("mostra quem indicou, as indicações feitas e não mostra nada para outra empresa", async () => {
+    const mine = (await db.as({ user: A.owner }, "select contact_profile($1) as p", [A.ids.contact])).rows[0].p as { referrals: { name: string; attended: boolean }[]; referral_code: string };
+    expect(mine.referrals.map((r) => r.name)).toEqual(["Amiga indicada"]);
+    expect(mine.referrals[0].attended).toBe(false);
+    expect(mine.referral_code).toBeTruthy();
+    const friend = (await db.as({ user: A.owner }, "select contact_profile($1) as p", [A.ids.friend])).rows[0].p as { referred_by: { contact_id: string } };
+    expect(friend.referred_by.contact_id).toBe(A.ids.contact);
+    const other = (await db.as({ user: B.owner }, "select contact_profile($1) as p", [A.ids.contact])).rows[0].p as { referrals: unknown[]; referral_code: string | null; nps_count: number };
+    expect(other.referrals).toEqual([]);
+    expect(other.referral_code).toBeNull();
+    expect(Number(other.nps_count)).toBe(0);
+  });
+});
+

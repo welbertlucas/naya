@@ -62,6 +62,9 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into referral_rewards (client_id, referral_id, beneficiary, contact_id, description) values ($1, $2, 'indicado', $3, '10% de desconto')", [c, ids.referral, ids.friend]);
   await db.query("insert into content_arts (client_id, title) values ($1, 'Promoção')", [c]);
   await db.query("insert into content_copies (client_id, objective, channel, body) values ($1, 'promocao', 'instagram', 'Texto')", [c]);
+  await db.query("insert into departments (client_id, name) values ($1, 'Recepção')", [c]);
+  await db.query("insert into booking_holds (client_id, professional_id, starts_at, ends_at, token) values ($1, $2, now() + interval '1 day', now() + interval '25 hours', 'x')", [c, ids.professional]);
+  await db.query("insert into campaigns (client_id, name) values ($1, 'Primavera')", [c]);
   await db.query("insert into notification_targets (client_id, user_id, kind, address) values ($1, $2, 'email', 'dona@teste.naya')", [c, owner]);
   return { id: c, owner, reception, ids };
 }

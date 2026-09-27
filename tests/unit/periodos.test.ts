@@ -19,3 +19,13 @@ describe("Períodos do painel no fuso de São Paulo", () => {
     expect(yesterday()).toEqual({ from: "2026-09-25T03:00:00.000Z", to: "2026-09-26T03:00:00.000Z" });
   });
 });
+
+import { formatDuration } from "@/lib/format";
+describe("Duração", () => {
+  it("segundos, minutos e horas", () => {
+    expect(formatDuration(20)).toBe("20 s");
+    expect(formatDuration(684)).toBe("11 min");
+    expect(formatDuration(3900)).toBe("1 h 05 min");
+    expect(formatDuration(null)).toBe("—");
+  });
+});

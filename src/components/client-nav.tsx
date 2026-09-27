@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 // Menu lateral do Naya (mesmo desenho do Motriz). "perm" pode ser uma lista; "match" = outros caminhos que acendem o item.
 const LINKS: { href: string; label: string; perm?: string | string[]; match?: string[] }[] = [
   { href: "", label: "Visão geral" },
+  { href: "/atendimento", label: "Painel de atendimento", perm: "conversas" },
   { href: "/conversas", label: "Conversas", perm: "conversas" },
   { href: "/radar", label: "Radar (CRM)", perm: "radar" },
   { href: "/agenda", label: "Agenda", perm: "agenda" },
@@ -21,6 +22,7 @@ const LINKS: { href: string; label: string; perm?: string | string[]; match?: st
 // Telas internas e palavras que também levam a cada menu na busca.
 const PAGES: { href: string; label: string; parent: string; words?: string; perm?: string }[] = [
   { href: "", label: "Visão geral", parent: "Visão geral", words: "inicio dashboard painel resumo numeros" },
+  { href: "/atendimento", label: "Painel de atendimento", parent: "Painel de atendimento", words: "dashboard tempo de resposta espera atendente setor departamento ia equipe mapa de calor horario madrugada respondidas" },
   { href: "/conversas", label: "Conversas", parent: "Conversas", words: "whatsapp instagram telegram site chat mensagens atendimento caixa de entrada transferir humano" },
   { href: "/radar", label: "Com quem falar", parent: "Radar (CRM)", words: "crm listas aniversariantes sumiram faltaram detratores promotores mais frequentes leads quentes filtro" },
   { href: "/radar?aba=funil", label: "Pipeline", parent: "Radar (CRM)", words: "funil etapas novos qualificados agendados" },
@@ -28,6 +30,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/radar?aba=modelos", label: "Modelos de mensagem", parent: "Radar (CRM)", words: "templates textos prontos meta whatsapp aprovado" },
   { href: "/agenda", label: "Agenda", parent: "Agenda", words: "horarios agendamentos marcar remarcar desmarcar confirmar faltas profissionais calendario semana mes grade quem esta livre" },
   { href: "/contatos", label: "Contatos", parent: "Contatos", words: "clientes leads pacientes alunos memoria perfil" },
+  { href: "/campanhas/criador", label: "Criador de campanhas", parent: "Campanhas", words: "campanha disparo envio em massa mensagem lista público etiqueta agendar envio" },
   { href: "/campanhas/indicacoes", label: "Indicações", parent: "Campanhas", words: "indique e ganhe link de afiliado indicador recompensa presente convite amigo" },
   { href: "/campanhas/artes", label: "Criador de artes", parent: "Campanhas", words: "arte post stories feed imagem canva design foto" },
   { href: "/campanhas/legendas", label: "Legendas e copys", parent: "Campanhas", words: "texto legenda copy instagram whatsapp status hashtag" },
@@ -37,7 +40,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/primeiros-passos", label: "Primeiros passos", parent: "Primeiros passos", words: "configurar comecar checklist onboarding", perm: "configuracoes" },
   { href: "/configuracoes", label: "Empresa", parent: "Configurações", words: "nome cidade segmento fuso cnpj cep endereco telefone email inauguracao previsao do tempo clima" },
   { href: "/configuracoes/cadastros", label: "Serviços e profissionais", parent: "Configurações", words: "catalogo precos promocao duracao equipe profissionais" },
-  { href: "/configuracoes/atendimento", label: "Atendimento e agenda", parent: "Configurações", words: "horario de funcionamento agendamento online antecedencia cancelamento horario silencioso sinal pix avaliacao google" },
+  { href: "/configuracoes/atendimento", label: "Atendimento e agenda", parent: "Configurações", words: "horario de funcionamento agendamento online link da agenda antecedencia cancelamento horario silencioso avaliacao google" },
   { href: "/configuracoes/resumo", label: "Resumo diário", parent: "Configurações", words: "email e-mail 8h relatorio diario avisos notificacoes" },
   { href: "/configuracoes/canais", label: "Canais", parent: "Configurações", words: "whatsapp instagram telegram site discord conectar" },
   { href: "/configuracoes/ia", label: "Inteligência artificial", parent: "Configurações", words: "claude chatgpt gemini chave custo teto gasto modo sugestao" },

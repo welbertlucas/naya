@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 // Abas de Campanhas (como o Marketing digital do Motriz).
 const TABS = [
+  { href: "/campanhas/criador", label: "Criador de campanhas" },
   { href: "/campanhas/indicacoes", label: "Indicações" },
   { href: "/campanhas/artes", label: "Criador de artes" },
   { href: "/campanhas/legendas", label: "Legendas e copys" },

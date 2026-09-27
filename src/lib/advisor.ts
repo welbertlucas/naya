@@ -31,7 +31,7 @@ export async function reportSuggestions(clientId: string, p: ReportPeriod): Prom
   const worst = ((pros ?? []) as { name: string; total: number; no_show_rate: number | null }[])
     .filter((r) => Number(r.total) >= 5 && r.no_show_rate !== null).sort((a, b) => Number(b.no_show_rate) - Number(a.no_show_rate))[0];
   if (worst && Number(worst.no_show_rate) >= 0.1) agenda.push(`${worst.name} teve ${pct(Number(worst.no_show_rate))} de faltas: ligue a confirmação 24h antes e o lembrete 2h antes.`);
-  if (s.attendance_rate !== null && s.attendance_rate < 0.85) agenda.push(`Comparecimento de ${pct(s.attendance_rate)}: peça sinal por Pix nos serviços mais longos para reduzir faltas.`);
+  if (s.attendance_rate !== null && s.attendance_rate < 0.85) agenda.push(`Comparecimento de ${pct(s.attendance_rate)}: confirme os horários na véspera e ofereça remarcar em vez de faltar.`);
   if (s.no_show > 0) agenda.push(`Ofereça um novo horário para quem faltou (lista “Faltaram e não remarcaram” no Radar).`);
 
   const ads_: string[] = [];

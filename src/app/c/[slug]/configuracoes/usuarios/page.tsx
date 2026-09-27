@@ -1,4 +1,4 @@
-import { addSuggestedProfiles, createInvite, createProfile, deleteProfile, disableInvite, inviteByEmail, removeUser, saveProfile, setUserProfile } from "./actions";
+import { addSuggestedProfiles, createDepartment, createInvite, createProfile, deleteDepartment, deleteProfile, disableInvite, inviteByEmail, removeUser, saveProfile, setUserDepartment, setUserProfile } from "./actions";
 import { CopyButton } from "@/components/copy-button";
 import { Card, NoAccess, Notice } from "@/components/ui";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
@@ -16,11 +16,12 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "equipe")) return <NoAccess area="Usuários e permissões" />;
   const supabase = await createClient();
-  const [{ data: members }, { data: roles }, { data: invites }, me] = await Promise.all([
-    supabase.from("members").select("user_id, role_id, name, email, created_at").eq("client_id", client.id).order("created_at"),
+  const [{ data: members }, { data: roles }, { data: invites }, me, { data: depts }] = await Promise.all([
+    supabase.from("members").select("user_id, role_id, name, email, created_at, department_id").eq("client_id", client.id).order("created_at"),
     supabase.from("roles").select("id, name, description, perms, is_owner").eq("client_id", client.id).order("is_owner", { ascending: false }).order("name"),
     supabase.from("invites").select("id, token, label, role_id, max_uses, uses, expires_at, created_at, created_by_name").eq("client_id", client.id).eq("active", true).order("created_at", { ascending: false }),
     getUser(),
+    supabase.from("departments").select("id, name").eq("client_id", client.id).order("name"),
   ]);
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
   const nowIso = new Date(new Date().setSeconds(0, 0)).toISOString();
@@ -38,7 +39,7 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
       <Card title="Usuários" note={`${(members ?? []).length} com acesso ao painel`}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs text-muted"><tr><th className="py-2 pr-3 font-medium">Nome</th><th className="py-2 pr-3 font-medium">Perfil</th><th className="py-2 pr-3 font-medium">Desde</th><th className="py-2 font-medium" /></tr></thead>
+            <thead className="text-left text-xs text-muted"><tr><th className="py-2 pr-3 font-medium">Nome</th><th className="py-2 pr-3 font-medium">Perfil</th><th className="py-2 pr-3 font-medium">Setor</th><th className="py-2 pr-3 font-medium">Desde</th><th className="py-2 font-medium" /></tr></thead>
             <tbody>
               {(members ?? []).map((m) => {
                 const mine = m.user_id === me.id;
@@ -54,6 +55,13 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
                         </form>
                       )}
                     </td>
+                    <td className="py-2 pr-3">
+                      <form action={setUserDepartment} className="flex gap-2">
+                        {hidden}<input type="hidden" name="user_id" value={m.user_id} />
+                        <select name="department_id" defaultValue={m.department_id ?? ""} className={input}><option value="">Sem setor</option>{(depts ?? []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+                        <button className="rounded-lg border border-line px-3 text-xs hover:bg-ground">Salvar</button>
+                      </form>
+                    </td>
                     <td className="py-2 pr-3 text-muted">{day(m.created_at)}</td>
                     <td className="py-2 text-right">{!mine && <form action={removeUser}>{hidden}<input type="hidden" name="user_id" value={m.user_id} /><button className="text-xs text-bad hover:underline">Remover</button></form>}</td>
                   </tr>
@@ -68,6 +76,23 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
           <input name="email" type="email" required placeholder="E-mail" className={input} />
           <select name="profile" defaultValue={editable[0]?.id ?? ""} className={input}>{profileOptions}</select>
           <button className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink">Convidar por e-mail</button>
+        </form>
+      </Card>
+
+      <Card title="Setores" note="usados no Painel de atendimento (tempo de espera, duração e NPS por setor)">
+        <ul className="flex flex-wrap gap-2">
+          {(depts ?? []).map((d) => (
+            <li key={d.id} className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-sm">
+              {d.name} <span className="text-xs text-muted">({(members ?? []).filter((m) => m.department_id === d.id).length})</span>
+              <form action={deleteDepartment}>{hidden}<input type="hidden" name="id" value={d.id} /><button className="text-xs text-muted hover:text-bad" aria-label={`Remover ${d.name}`}>✕</button></form>
+            </li>
+          ))}
+          {(depts ?? []).length === 0 && <li className="text-sm text-muted">Nenhum setor ainda. Ex.: Recepção, Comercial, Estética.</li>}
+        </ul>
+        <form action={createDepartment} className="flex gap-2">
+          {hidden}
+          <input name="name" required maxLength={60} placeholder="Nome do setor" className={input} />
+          <button className="rounded-lg border border-accent px-4 py-2 text-sm font-medium text-accent hover:bg-accent-soft">Criar setor</button>
         </form>
       </Card>
 

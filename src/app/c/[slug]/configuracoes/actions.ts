@@ -57,8 +57,6 @@ export async function saveCompany(form: FormData) {
 export async function saveService(form: FormData) {
   const { supabase, client } = await context(form);
   const days = form.getAll("days").map(Number).filter((d) => d >= 0 && d <= 6);
-  const deposit = form.get("deposit_enabled") === "on";
-  const pix = str(form, "pix_key", 120);
   const review = str(form, "google_review_url", 300);
   const { error } = await supabase.from("client_settings").update({
     assistant_name: str(form, "assistant_name", 40) || "Naya",
@@ -71,19 +69,14 @@ export async function saveService(form: FormData) {
     cancel_notice_hours: int(str(form, "cancel_notice_hours"), 0, 168, 24),
     quiet_start: time(str(form, "quiet_start"), "21:00"),
     quiet_end: time(str(form, "quiet_end"), "08:00"),
-    deposit_enabled: deposit && !!pix,
-    deposit_type: str(form, "deposit_type") === "valor" ? "valor" : "pct",
-    deposit_value: Math.max(0, Number(str(form, "deposit_value").replace(",", ".")) || 0),
-    pix_key: pix || null,
-    pix_name: str(form, "pix_name", 25) || null,
-    pix_city: str(form, "pix_city", 15) || null,
+    booking_enabled: form.get("booking_enabled") === "on",
     google_review_url: /^https:\/\//.test(review) ? review : null,
     review_min_score: int(str(form, "review_min_score"), 7, 10, 9),
     agenda_view: ["dia", "semana", "grade", "mes", "profissionais"].includes(str(form, "agenda_view")) ? str(form, "agenda_view") : "semana",
     weather_enabled: form.get("weather_enabled") === "on",
     updated_at: new Date().toISOString(),
   }).eq("client_id", client.id);
-  done(client.slug, "/atendimento", error ? "Não foi possível salvar." : deposit && !pix ? "Salvo. Para cobrar sinal, informe a chave Pix." : "Atendimento e agenda salvos.");
+  done(client.slug, "/atendimento", error ? "Não foi possível salvar." : "Atendimento e agenda salvos.");
 }
 
 export async function saveSummary(form: FormData) {

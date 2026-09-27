@@ -69,6 +69,22 @@ export function change(current: number | null, previous: number | null) {
 
 export type ContactSummary = { visits: number; no_shows: number; sales: number; revenue: number; ticket: number | null; last_visit: string | null; next_appointment: string | null; last_nps: number | null };
 
+export type ReferralLine = { contact_id: string; name: string | null; status: "lead" | "agendou" | "compareceu"; at: string; attended: boolean };
+export type ContactProfile = {
+  nps_last: number | null; nps_last_at: string | null; nps_avg: number | null; nps_count: number;
+  first_channel: string | null;
+  referred_by: { contact_id: string; name: string | null; code: string; status: string; at: string } | null;
+  referrals: ReferralLine[];
+  referral_code: string | null;
+};
+
+// Satisfação, origem e indicações do contato (calculado no banco: contact_profile).
+export async function contactProfile(contactId: string): Promise<ContactProfile> {
+  const { data } = await (await createClient()).rpc("contact_profile", { contact: contactId });
+  const r = (data ?? {}) as Record<string, unknown>;
+  return { ...(r as unknown as ContactProfile), nps_avg: num(r.nps_avg), nps_count: Number(r.nps_count ?? 0), referrals: (r.referrals as ReferralLine[] | null) ?? [] };
+}
+
 export async function contactSummary(contactId: string): Promise<ContactSummary> {
   const { data } = await (await createClient()).rpc("contact_summary", { contact: contactId });
   const r = (data ?? {}) as Record<string, unknown>;
@@ -89,4 +105,41 @@ export async function npsReport(clientId: string, from: string, to: string): Pro
   if (error) throw error;
   const r = data as NpsReport;
   return { ...r, avg: num(r.avg), response_rate: num(r.response_rate), nps: num(r.nps), promoters_rate: num(r.promoters_rate), passives_rate: num(r.passives_rate), detractors_rate: num(r.detractors_rate) };
+}
+
+export type ServiceRow = { name: string; conversations: number; avg_wait_s: number | null; avg_handling_s: number | null; nps: number | null; nps_responses: number | null };
+export type ServiceDashboard = {
+  conversations: number; answered: number; answered_rate: number | null; by_ai: number; by_team: number;
+  avg_first_response_s: number | null; avg_first_response_ai_s: number | null; avg_first_response_team_s: number | null;
+  handoffs: number; avg_wait_team_s: number | null; avg_handling_s: number | null;
+  booked_ai: number; booked_team: number; booked_online: number;
+  by_channel: { channel: string; conversations: number; answered: number; by_ai: number }[];
+  by_attendant: ServiceRow[]; by_department: ServiceRow[]; nps_ai: number | null; nps_ai_responses: number | null;
+};
+
+export async function serviceDashboard(clientId: string, from: string, to: string): Promise<ServiceDashboard> {
+  const { data, error } = await (await createClient()).rpc("service_dashboard", { target: clientId, date_from: from, date_to: to });
+  if (error) throw error;
+  const d = data as ServiceDashboard;
+  return { ...d, answered_rate: num(d.answered_rate) };
+}
+
+export type HeatCell = { dow: number; hour: number; inbound: number; answered_ai: number; answered_team: number };
+export async function messageHeatmap(clientId: string, from: string, to: string): Promise<HeatCell[]> {
+  const { data } = await (await createClient()).rpc("message_heatmap", { target: clientId, date_from: from, date_to: to });
+  return ((data ?? []) as HeatCell[]).map((c) => ({ dow: c.dow, hour: c.hour, inbound: Number(c.inbound), answered_ai: Number(c.answered_ai), answered_team: Number(c.answered_team) }));
+}
+
+export type AfterHours = { inbound: number; answered_ai: number; answered_ai_rate: number | null; avg_ai_s: number | null; latest: { at: string; replied_by: string | null }[] | null };
+export async function afterHours(clientId: string, from: string, to: string): Promise<AfterHours> {
+  const { data } = await (await createClient()).rpc("after_hours", { target: clientId, date_from: from, date_to: to });
+  const d = (data ?? {}) as AfterHours;
+  return { ...d, answered_ai_rate: num(d.answered_ai_rate) };
+}
+
+export type Alerts = { waiting: number; detractors: number; brain_pending: number; unconfirmed_tomorrow: number; team_tasks: number; rewards: number; ai_budget_pct: number | null };
+export async function alerts(clientId: string): Promise<Alerts> {
+  const { data } = await (await createClient()).rpc("alerts", { target: clientId });
+  const d = (data ?? {}) as Alerts;
+  return { ...d, ai_budget_pct: num(d.ai_budget_pct) };
 }

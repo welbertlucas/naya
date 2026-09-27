@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CopyButton } from "@/components/copy-button";
 import { NpsBadge } from "@/components/nps-badge";
 import { buttonClass, Card, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
@@ -77,7 +78,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
 
   const freeFrom = get("livre_de");
   const freeTo = get("livre_ate");
-  const [{ data }, resources, offerings, contacts, free] = await Promise.all([
+  const [{ data }, resources, offerings, contacts, free, holds] = await Promise.all([
     query,
     supabase.from("professionals").select("id, name").eq("client_id", client.id).eq("active", true).order("name"),
     supabase.from("offerings").select("id, name, duration_min, price").eq("client_id", client.id).eq("active", true).eq("bookable", true).order("sort").order("name"),
@@ -89,6 +90,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
           period_end: new Date(stays ? `${freeTo}T12:00:00-03:00` : `${freeTo}:00-03:00`).toISOString(),
         })
       : Promise.resolve({ data: null }),
+    supabase.from("booking_holds").select("id", { count: "exact", head: true }).eq("client_id", client.id).gt("expires_at", new Date().toISOString()),
   ]);
   const rawRows = (data ?? []) as unknown as Row[];
   // Última nota de NPS de cada contato da agenda.
@@ -127,9 +129,11 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
           <Link href={nav(prev)} className={ghostButtonClass} aria-label="Período anterior">‹</Link>
           <Link href={nav(isoDay(new Date()))} className={ghostButtonClass}>Hoje</Link>
           <Link href={nav(next)} className={ghostButtonClass} aria-label="Próximo período">›</Link>
+          <CopyButton text={`${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/agendar/${slug}`} label="Copiar link da agenda" className={ghostButtonClass} />
         </div>
       </PageHeader>
       <Notice message={sp.aviso} />
+      {(holds.count ?? 0) > 0 && <p className="rounded-lg bg-warn-soft px-4 py-2 text-sm text-warn">👀 {holds.count === 1 ? "1 pessoa está" : `${holds.count} pessoas estão`} reservando horário agora pela página de agendamento online. Esses horários ficam guardados por até 5 minutos.</p>}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <nav aria-label="Visualização" className="inline-flex overflow-hidden rounded-lg border border-line bg-surface text-sm">

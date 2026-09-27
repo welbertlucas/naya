@@ -236,7 +236,7 @@ export async function deleteTemplate(form: FormData) {
   back(client.slug, "radar?aba=modelos", "Modelo excluído.");
 }
 
-// Dados de relacionamento do cliente (aniversário, etiquetas, responsável, temperatura, e-mail, recebe mensagens).
+// Dados de relacionamento do cliente (aniversário, endereço, etiquetas, responsável, temperatura, e-mail, recebe mensagens).
 export async function updateContactProfile(form: FormData) {
   const { supabase, client } = await formContext(form, "clientes");
   const id = val(form, "id");
@@ -251,6 +251,9 @@ export async function updateContactProfile(form: FormData) {
     email: email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null,
     temperature: temp && ["quente", "morno", "frio"].includes(temp) ? temp : null,
     notes: val(form, "notes", 1000),
+    cep: (val(form, "cep", 9) ?? "").replace(/\D/g, "").slice(0, 8) || null,
+    street: val(form, "street", 160), street_number: val(form, "street_number", 20), complement: val(form, "complement", 80),
+    neighborhood: val(form, "neighborhood", 80), city: val(form, "city", 80),
     opted_out_at: optOut ? before?.opted_out_at ?? new Date().toISOString() : null,
   }).eq("id", id).eq("client_id", client.id).select("id");
   back(client.slug, `contatos/${id}`, data?.length ? "Cliente atualizado." : "Não foi possível atualizar o cliente.");

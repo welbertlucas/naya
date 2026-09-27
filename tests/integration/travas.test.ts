@@ -165,3 +165,32 @@ describe("Indicações", () => {
     expect(s).toEqual([]);
   });
 });
+
+describe("Reserva de horário da página online", () => {
+  it("horário reservado por alguém some do 'Quem está livre?' até a reserva vencer", async () => {
+    const C = await company(db, "R");
+    const free = async () => (await db.as({ user: C.owner }, "select name from public.free_professionals($1, '2026-12-01 10:00-03', '2026-12-01 11:00-03')", [C.id])).rows;
+    expect(await free()).toEqual([{ name: "Ana" }]);
+    await db.query("insert into booking_holds (client_id, professional_id, starts_at, ends_at, token) values ($1, $2, '2026-12-01 10:00-03', '2026-12-01 11:00-03', 'abc')", [C.id, C.ids.professional]);
+    expect(await free()).toEqual([]);
+    await db.query("update booking_holds set expires_at = now() - interval '1 minute' where token = 'abc'");
+    expect(await free()).toEqual([{ name: "Ana" }]);
+  });
+
+  it("quem cuida de campanhas põe na fila só mensagens de campanha da própria empresa", async () => {
+    const B = await company(db, "U");
+    await db.query("update roles set perms = perms || '{campanhas}' where client_id = $1 and name = 'Recepção'", [A.id]);
+    const camp = String((await db.query("select id from campaigns where client_id = $1", [A.id])).rows[0].id);
+    const campB = String((await db.query("select id from campaigns where client_id = $1", [B.id])).rows[0].id);
+    const ins = (client: string, contact: string, campaign: string | null) =>
+      db.as({ user: A.reception }, "insert into crm_tasks (client_id, contact_id, kind, message, campaign_id, send_after) values ($1, $2, 'mensagem_ia', 'Oi', $3, now() + interval '1 day')", [client, contact, campaign]);
+    await ins(A.id, A.ids.contact, camp);
+    await rejects(ins(A.id, A.ids.contact, null)); // fila do Radar: precisa da permissão do Radar
+    await rejects(ins(B.id, B.ids.contact, campB)); // outra empresa
+    await rejects(ins(A.id, A.ids.contact, campB)); // campanha de outra empresa
+    // (cada comando do teste é desfeito no fim; por isso grava direto e confere o que a pessoa vê e pode cancelar)
+    await db.query("insert into crm_tasks (client_id, contact_id, kind, message, campaign_id) values ($1, $2, 'mensagem_ia', 'Oi', $3), ($1, $2, 'mensagem_ia', 'Radar', null)", [A.id, A.ids.contact, camp]);
+    expect((await db.as({ user: A.reception }, "select count(*)::int as n from crm_tasks")).rows[0].n).toBe(1); // vê só as da campanha
+    expect((await db.as({ user: A.reception }, "update crm_tasks set status = 'cancelada' where client_id = $1 returning id", [A.id])).rowCount).toBe(1);
+  });
+});

@@ -1,4 +1,5 @@
 import { saveService } from "../actions";
+import { CopyButton } from "@/components/copy-button";
 import { Card, Field, Notice, buttonClass, inputClass } from "@/components/ui";
 import { getClientBySlug } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
@@ -12,6 +13,7 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
   const { data: s } = await (await createClient()).from("client_settings").select("*").eq("client_id", client.id).maybeSingle();
   if (!s) return null;
   const t = (v: string) => String(v).slice(0, 5);
+  const link = `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/agendar/${slug}`;
 
   return (
     <form action={saveService} className="flex flex-col gap-5">
@@ -52,14 +54,12 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="weather_enabled" defaultChecked={s.weather_enabled} /> Mostrar a previsão do tempo no topo (usa a cidade da empresa)</label>
         </Card>
 
-        <Card title="Sinal por Pix" note="sem intermediário: o dinheiro cai direto na sua conta">
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="deposit_enabled" defaultChecked={s.deposit_enabled} /> Pedir sinal para confirmar o agendamento</label>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Tipo"><select name="deposit_type" defaultValue={s.deposit_type} className={inputClass}><option value="pct">% do preço</option><option value="valor">Valor fixo (R$)</option></select></Field>
-            <Field label="Valor"><input name="deposit_value" inputMode="decimal" defaultValue={String(s.deposit_value).replace(".", ",")} className={inputClass} /></Field>
-            <Field label="Chave Pix" className="col-span-2"><input name="pix_key" defaultValue={s.pix_key ?? ""} placeholder="CNPJ, e-mail, celular ou chave aleatória" className={inputClass} /></Field>
-            <Field label="Nome do recebedor"><input name="pix_name" defaultValue={s.pix_name ?? ""} maxLength={25} className={inputClass} /></Field>
-            <Field label="Cidade do recebedor"><input name="pix_city" defaultValue={s.pix_city ?? ""} maxLength={15} className={inputClass} /></Field>
+        <Card title="Agendamento online" note="página para os clientes marcarem sozinhos">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="booking_enabled" defaultChecked={s.booking_enabled} /> Ligar a página de agendamento online</label>
+          <p className="text-sm text-muted">Usa os dias, horários, serviços e profissionais daqui. Quem escolhe um horário segura ele por 5 minutos enquanto preenche os dados, para ninguém marcar o mesmo.</p>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="break-all rounded-lg bg-ground px-3 py-2 font-mono text-xs">{link}</span>
+            <CopyButton text={link} />
           </div>
         </Card>
 

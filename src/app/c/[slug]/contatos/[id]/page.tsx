@@ -1,13 +1,25 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Fragment } from "react";
 import { deleteMemory, updateContactProfile } from "../../actions";
+import { AddressFields } from "@/components/address-fields";
+import { NpsBadge } from "@/components/nps-badge";
 import { Card, ChannelBadge, Empty, Field, Kpi, Notice, PageHeader, Pill, buttonClass, inputClass } from "@/components/ui";
-import { APPOINTMENT_STATUS, CONVERSATION_STATUS } from "@/lib/channels";
+import { APPOINTMENT_STATUS, CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt, formatTime } from "@/lib/format";
-import { contactSummary } from "@/lib/metrics";
+import { contactProfile, contactSummary } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
 
+const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico (chegou sozinho)", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
+const REF_STATUS: Record<string, { label: string; tone: "muted" | "brand" | "ok" }> = {
+  lead: { label: "Ainda não agendou", tone: "muted" }, agendou: { label: "Agendou", tone: "brand" }, compareceu: { label: "Foi atendido", tone: "ok" },
+};
+const age = (b: string) => {
+  const [y, m, d] = b.split("-").map(Number);
+  const now = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+  return now.getFullYear() - y - (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d) ? 1 : 0);
+};
 const phoneBR = (p: string) => (p.length === 13 ? `(${p.slice(2, 4)}) ${p.slice(4, 9)}-${p.slice(9)}` : `(${p.slice(2, 4)}) ${p.slice(4, 8)}-${p.slice(8)}`);
 
 export default async function Cliente({ params, searchParams }: PageProps<"/c/[slug]/contatos/[id]">) {
@@ -15,10 +27,10 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const { data: c } = await supabase.from("contacts").select("id, name, phone, email, source, tags, consent_at, opted_out_at, created_at, birthday, assigned_to, temperature, notes, ads:ads!contacts_ad_id_fkey(name)").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data: c } = await supabase.from("contacts").select("id, name, phone, email, source, tags, consent_at, opted_out_at, created_at, birthday, assigned_to, temperature, notes, cep, street, street_number, complement, neighborhood, city, ads:ads!contacts_ad_id_fkey(name)").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!c) notFound();
-  const [s, perms, { data: ids }, { data: appts }, { data: convs }, { data: memory }, { data: nps }] = await Promise.all([
-    contactSummary(id), myPerms(client.id),
+  const [s, p, perms, { data: ids }, { data: appts }, { data: convs }, { data: memory }, { data: nps }] = await Promise.all([
+    contactSummary(id), contactProfile(id), myPerms(client.id),
     supabase.from("contact_identities").select("channel_kind, external_id").eq("contact_id", id),
     supabase.from("appointments").select("id, starts_at, status, offerings:offerings!appointments_offering_id_fkey(name), professionals:professionals!appointments_professional_id_fkey(name)").eq("contact_id", id).order("starts_at", { ascending: false }).limit(20),
     supabase.from("conversations").select("id, status, last_message_at, channels:channels!conversations_channel_id_fkey(kind)").eq("contact_id", id).order("last_message_at", { ascending: false }),
@@ -27,6 +39,9 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
   ]);
   const ad = (c.ads as unknown as { name: string | null } | null)?.name;
   const canEdit = hasPerm(perms, "clientes");
+  const refs = p.referrals;
+  const attended = refs.filter((r) => r.attended);
+  const address = [[c.street, c.street_number].filter(Boolean).join(", "), c.complement, c.neighborhood, c.city].filter(Boolean).join(" · ");
 
   return (
     <>
@@ -41,7 +56,43 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
         <Kpi label="Visitas" value={formatInt(s.visits)} hint={s.last_visit ? `última em ${formatDay(s.last_visit)}` : undefined} />
         <Kpi label="Faltas" value={formatInt(s.no_shows)} />
         <Kpi label="Próximo horário" value={s.next_appointment ? formatDay(s.next_appointment) : "—"} hint={s.next_appointment ? formatTime(s.next_appointment) : undefined} />
-        <Kpi label="Última nota" value={s.last_nps === null ? "—" : String(s.last_nps)} />
+        <Kpi label="Nota de satisfação" value={p.nps_last === null ? "—" : String(p.nps_last)} hint={p.nps_count > 1 ? `média ${String(p.nps_avg).replace(".", ",")} em ${p.nps_count} respostas` : p.nps_last_at ? `em ${formatDay(p.nps_last_at)}` : "ainda não respondeu"} />
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <Card title="Origem">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+            <dt className="text-muted">Como chegou</dt><dd>{SOURCE[c.source] ?? c.source}{ad ? ` · ${ad}` : ""}</dd>
+            <dt className="text-muted">Primeiro canal</dt><dd>{p.first_channel ? CHANNEL_LABEL[p.first_channel] ?? p.first_channel : "—"}</dd>
+            <dt className="text-muted">Indicado por</dt>
+            <dd>{p.referred_by ? <><Link href={`/c/${slug}/contatos/${p.referred_by.contact_id}`} className="text-accent hover:underline">{p.referred_by.name ?? "Sem nome"}</Link> <span className="text-muted">(código {p.referred_by.code}, {formatDay(p.referred_by.at)})</span></> : "Ninguém"}</dd>
+            <dt className="text-muted">Chegou em</dt><dd>{formatDay(c.created_at)}</dd>
+          </dl>
+        </Card>
+        <Card title="Pessoal">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+            <dt className="text-muted">Nascimento</dt><dd>{c.birthday ? `${c.birthday.split("-").reverse().join("/")} (${age(c.birthday)} anos)` : "—"}</dd>
+            <dt className="text-muted">Endereço</dt><dd>{address || "—"}{c.cep ? <span className="block text-xs text-muted">CEP {c.cep.replace(/(\d{5})(\d{3})/, "$1-$2")}</span> : null}</dd>
+            <dt className="text-muted">Satisfação</dt><dd>{p.nps_last === null ? "Ainda não respondeu" : <NpsBadge score={p.nps_last} />}</dd>
+          </dl>
+        </Card>
+        <Card title="Indicações" note={p.referral_code ? `código ${p.referral_code}` : undefined}>
+          <div className="mb-3 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-lg bg-ground py-2"><b className="block text-lg">{refs.length}</b><span className="text-[11px] text-muted">indicou</span></div>
+            <div className="rounded-lg bg-ground py-2"><b className="block text-lg text-ok">{attended.length}</b><span className="text-[11px] text-muted">foram atendidos</span></div>
+            <div className="rounded-lg bg-ground py-2"><b className="block text-lg">{refs.length - attended.length}</b><span className="text-[11px] text-muted">ainda não</span></div>
+          </div>
+          {refs.length ? (
+            <ul className="flex flex-col divide-y divide-line">
+              {refs.map((r) => (
+                <li key={r.contact_id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                  <Link href={`/c/${slug}/contatos/${r.contact_id}`} className="truncate hover:text-accent">{r.name ?? "Sem nome"}</Link>
+                  <Pill tone={REF_STATUS[r.status]?.tone ?? "muted"}>{REF_STATUS[r.status]?.label ?? r.status}</Pill>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sm text-muted">{p.referral_code ? "Ainda não indicou ninguém." : "Não participa do Indique e ganhe."} <Link href={`/c/${slug}/campanhas/indicacoes`} className="text-accent hover:underline">Campanhas → Indicações</Link></p>}
+        </Card>
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
@@ -98,19 +149,18 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
               </select>
             </Field>
             <Field label="Etiquetas (separadas por vírgula)" className="sm:col-span-2"><input name="tags" defaultValue={(c.tags as string[]).join(", ")} placeholder="vip, interessado" disabled={!canEdit} className={inputClass} /></Field>
+            <AddressFields cityLabel="Cidade" disabled={!canEdit} initial={{ cep: c.cep ?? "", street: c.street ?? "", street_number: c.street_number ?? "", complement: c.complement ?? "", neighborhood: c.neighborhood ?? "", city: c.city ?? "" }} />
             <Field label="Observações" className="sm:col-span-2"><textarea name="notes" rows={2} defaultValue={c.notes ?? ""} disabled={!canEdit} className={inputClass} /></Field>
             <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="opt_out" defaultChecked={!!c.opted_out_at} disabled={!canEdit} /> Não quer receber mensagens automáticas</label>
             {canEdit && <div className="sm:col-span-2"><button className={buttonClass}>Salvar</button></div>}
           </form>
         </Card>
 
-        <Card title="Cadastro">
+        <Card title="Cadastro e pesquisas de satisfação">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-            <dt className="text-muted">Chegou em</dt><dd>{formatDay(c.created_at)}</dd>
-            <dt className="text-muted">Origem</dt><dd>{c.source}{ad ? ` · ${ad}` : ""}</dd>
             <dt className="text-muted">Aceitou contato</dt><dd>{c.consent_at ? `Sim, em ${formatDay(c.consent_at)}` : "Não"}</dd>
             <dt className="text-muted">Mensagens automáticas</dt><dd>{c.opted_out_at ? "Pediu para não receber" : "Recebe"}</dd>
-            {nps?.[0]?.comment && <><dt className="text-muted">Comentário</dt><dd>“{nps[0].comment}”</dd></>}
+            {(nps ?? []).map((n, i) => <Fragment key={i}><dt className="text-muted">Nota {n.score} · {formatDay(n.created_at)}</dt><dd>{n.comment ? `“${n.comment}”` : "Sem comentário"}</dd></Fragment>)}
           </dl>
         </Card>
       </div>
