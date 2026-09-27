@@ -247,3 +247,16 @@ describe("Conversas da equipe", () => {
   });
 });
 
+describe("Áudios das conversas", () => {
+  it("só quem atende conversas da empresa grava e ouve; outra empresa não", async () => {
+    const C = await company(db, "S");
+    const other = await company(db, "T2");
+    const path = `${C.id}/${C.ids.conversation}/a.webm`;
+    await db.as({ user: C.reception }, "insert into storage.objects (bucket_id, name) values ('conversas', $1)", [path]);
+    await rejects(db.as({ user: C.reception }, "insert into storage.objects (bucket_id, name) values ('conversas', $1)", [`${other.id}/x/a.webm`]));
+    await db.query("insert into storage.objects (bucket_id, name) values ('conversas', $1)", [path]);
+    expect((await db.as({ user: C.reception }, "select count(*)::int as n from storage.objects where bucket_id = 'conversas' and name = $1", [path])).rows[0].n).toBe(1);
+    expect((await db.as({ user: other.owner }, "select count(*)::int as n from storage.objects where bucket_id = 'conversas' and name = $1", [path])).rows[0].n).toBe(0);
+  });
+});
+

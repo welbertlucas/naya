@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { registerBrainDocument, type SimTurn, simulateReply } from "@/app/c/[slug]/cerebro/actions";
-import { LAYER_LABEL, MENU_OPTIONS } from "@/lib/reply";
+import { LANG_LABEL, LAYER_LABEL, MENU_OPTIONS } from "@/lib/reply";
 import { buttonClass } from "@/components/ui";
 import { createClient } from "@/lib/supabase/browser";
 
@@ -45,7 +45,7 @@ export function BrainDocUpload({ slug, clientId }: { slug: string; clientId: str
 const LAYER_STYLE: Record<string, string> = {
   cerebro: "bg-ok-soft text-ok", dados: "bg-ok-soft text-ok", menu: "bg-accent-soft text-accent-ink", ia: "bg-warn-soft text-warn", equipe: "bg-bad-soft text-bad",
 };
-const STARTERS = ["Oi!", "Vocês atendem sábado?", "Quanto custa a limpeza de pele?", "Aceita Pix?", "Vocês fazem micropigmentação?", "Quero falar com uma pessoa"];
+const STARTERS = ["Oi!", "Vocês atendem sábado?", "Quanto custa a limpeza de pele?", "Aceita Pix?", "Vocês fazem micropigmentação?", "Quero falar com uma pessoa", "Hi! Do you open on Saturday?", "Hola, ¿cuánto cuesta?"];
 
 // Simulador de conversa: o dono conversa como um cliente e vê, em cada resposta, quem respondeu.
 export function ReplySimulator({ slug, hasAI }: { slug: string; hasAI: boolean }) {
@@ -83,6 +83,7 @@ export function ReplySimulator({ slug, hasAI }: { slug: string; hasAI: boolean }
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span className={`rounded-full px-2 py-0.5 font-medium ${LAYER_STYLE[t.layer ?? "ia"]}`}>{LAYER_LABEL[t.layer ?? "ia"]}</span>
               {t.source && <span className="text-[#54656f]">{t.source}</span>}
+              {t.language && <span className="rounded-full bg-white px-2 py-0.5 text-[#54656f]">🌎 {LANG_LABEL[t.language]}</span>}
             </div>
             {t.note && <span className="text-[11px] text-[#54656f]">{t.note}</span>}
             {i === turns.length - 1 && t.menu?.length ? (

@@ -50,6 +50,18 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
               </label>
             ))}
           </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">Idiomas que a Naya atende</span>
+            <div className="flex flex-wrap gap-2">
+              <label className="flex items-center gap-1.5 rounded-lg border border-accent bg-accent-soft px-2.5 py-1.5 text-sm"><input type="checkbox" checked disabled /> Português</label>
+              {[["en", "Inglês"], ["es", "Espanhol"]].map(([k, v]) => (
+                <label key={k} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-sm has-[:checked]:border-accent">
+                  <input type="checkbox" name="languages" value={k} defaultChecked={((ai?.languages as string[] | null) ?? ["pt"]).includes(k)} />{v}
+                </label>
+              ))}
+            </div>
+            <span className="text-xs text-muted">Quando o cliente escreve em inglês ou espanhol, a IA responde no idioma dele usando o Cérebro. Sem IA ligada, o menu e os avisos saem traduzidos e as informações vão em português.</span>
+          </div>
           <Field label="Mensagem de boas-vindas do menu (opcional)"><input name="menu_greeting" defaultValue={ai?.menu_greeting ?? ""} maxLength={300} placeholder="Oi! Eu sou a Naya, do Studio Exemplo. Como posso ajudar?" className={inputClass} /></Field>
         </div>
       </Card>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideReply, matchFaq, type Knowledge, type ReplySettings, type Turn } from "@/lib/reply";
+import { decideReply, detectLanguage, matchFaq, type Knowledge, type ReplySettings, type Turn } from "@/lib/reply";
 
 const k: Knowledge = {
   company: "Studio Exemplo", assistant: "Naya",
@@ -46,3 +46,28 @@ describe("ordem das respostas", () => {
     expect(decideReply("quero falar com uma pessoa", [], k, ia).layer).toBe("equipe");
   });
 });
+
+describe("idiomas", () => {
+  it("reconhece inglês e espanhol; na dúvida, português", () => {
+    expect(detectLanguage("Hi, how much is the facial cleansing?")).toBe("en");
+    expect(detectLanguage("Hola, ¿cuánto cuesta la limpieza?")).toBe("es");
+    expect(detectLanguage("Oi, quanto custa a limpeza?")).toBe("pt");
+    expect(detectLanguage("ok")).toBe("pt");
+  });
+  it("com o idioma liberado: IA responde no idioma; sem IA, menu traduzido e informação em português avisando", () => {
+    const en = { ...s, languages: ["pt", "en"] as ("pt" | "en" | "es")[] };
+    expect(decideReply("Hi, do you open on Saturday?", [], k, en)).toMatchObject({ layer: "ia", language: "en" });
+    const noAi = { ...en, aiAvailable: false };
+    const menu = decideReply("Hello!", [], k, noAi);
+    expect(menu).toMatchObject({ layer: "menu", language: "en" });
+    expect(menu.text).toContain("Book an appointment");
+    const h: Turn[] = [{ from: "naya", text: menu.text, layer: "menu", menu: menu.menu, language: menu.language }];
+    expect(decideReply("3", h, k, noAi).text).toContain("Here is the information (in Portuguese)");
+    expect(decideReply("I want to talk to a person", [], k, noAi)).toMatchObject({ layer: "equipe", language: "en" });
+  });
+  it("idioma não liberado: segue em português como hoje", () => {
+    expect(decideReply("Hello!", [], k, s)).toMatchObject({ layer: "menu" });
+    expect(decideReply("Hello!", [], k, s).language).toBeUndefined();
+  });
+});
+

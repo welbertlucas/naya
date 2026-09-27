@@ -112,6 +112,7 @@ export async function saveAi(form: FormData) {
     menu_enabled: form.get("menu_enabled") === "on",
     menu_options: form.getAll("menu_options").map(String).filter((o) => o in MENU_OPTIONS),
     menu_greeting: str(form, "menu_greeting", 300) || null,
+    languages: ["pt", ...form.getAll("languages").map(String).filter((l) => l === "en" || l === "es")],
     own_key: provider !== "sistema" && (!!key || form.get("keep_key") === "1"), updated_at: new Date().toISOString(),
   }).eq("client_id", client.id);
   await supabase.rpc("set_ai_budget", { target: client.id, cents: Math.round(Number(str(form, "budget").replace(",", ".")) * 100) || 0 });

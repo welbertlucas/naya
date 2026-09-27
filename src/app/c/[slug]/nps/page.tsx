@@ -1,3 +1,4 @@
+import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
 import { NpsReply } from "@/components/nps-reply";
 import { Card, NoAccess, Notice, PageHeader } from "@/components/ui";
@@ -50,6 +51,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
             </Link>
           ))}
         </nav>
+        <ExportButton href={`/c/${slug}/exportar?tipo=satisfacao&dias=${days}`} />
       </PageHeader>
       <Notice message={aviso} />
 

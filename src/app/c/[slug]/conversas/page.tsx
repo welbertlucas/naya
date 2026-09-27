@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { addNote, assumeConversation, closeConversation, deleteNote, replyAsStaff, returnToAi } from "../actions";
+import { addNote, assumeConversation, closeConversation, deleteNote, replyAsStaff, returnToAi, sendStaffAudio } from "../actions";
 import { ConversationComposer } from "@/components/conversation-composer";
 import { CopyButton } from "@/components/copy-button";
+import { ExportButton } from "@/components/export-button";
 import { ChannelBadge, Empty, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
 import { CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
@@ -15,7 +16,7 @@ const STATUS_FILTERS = [
 const CHANNELS = ["whatsapp", "instagram", "site", "telegram"];
 
 type Row = { id: string; status: string; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string; contacts: { name: string | null } | null; channels: { kind: string } | null };
-type Msg = { id: number; direction: string; author: string; body: string; created_at: string; delivery_status: string };
+type Msg = { id: number; direction: string; author: string; body: string; created_at: string; delivery_status: string; kind: string; media_path: string | null; transcript: string | null };
 type Note = { id: string; user_id: string | null; author_name: string | null; body: string; created_at: string };
 
 export default async function Conversations({ params, searchParams }: PageProps<"/c/[slug]/conversas">) {
@@ -45,7 +46,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const conv = (selected ?? (sel as unknown as Row | null));
   const [{ data: msgs }, { data: notes }, { data: quick }, { data: reasons }, { data: me }] = conv
     ? await Promise.all([
-        supabase.from("messages").select("id, direction, author, body, created_at, delivery_status").eq("conversation_id", conv.id).order("created_at").order("id"),
+        supabase.from("messages").select("id, direction, author, body, created_at, delivery_status, kind, media_path, transcript").eq("conversation_id", conv.id).order("created_at").order("id"),
         supabase.from("conversation_notes").select("id, user_id, author_name, body, created_at").eq("conversation_id", conv.id).order("created_at"),
         supabase.from("quick_replies").select("shortcut, title, body").eq("client_id", client.id).order("shortcut"),
         supabase.from("close_reasons").select("name").eq("client_id", client.id).eq("active", true).order("sort"),
@@ -57,6 +58,10 @@ export default async function Conversations({ params, searchParams }: PageProps<
     ...((msgs ?? []) as Msg[]).map((m) => ({ kind: "msg" as const, at: m.created_at, m })),
     ...((notes ?? []) as Note[]).map((n) => ({ kind: "note" as const, at: n.created_at, n })),
   ].sort((a, b) => a.at.localeCompare(b.at));
+  // Áudios: link temporário (1 hora) para ouvir, gerado com as regras de acesso de quem está vendo.
+  const audioPaths = ((msgs ?? []) as Msg[]).filter((m) => m.kind === "audio" && m.media_path).map((m) => m.media_path!);
+  const { data: signed } = audioPaths.length ? await supabase.storage.from("conversas").createSignedUrls(audioPaths, 3600) : { data: [] };
+  const audioUrl = new Map((signed ?? []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl]));
   const meta = (user.user_metadata ?? {}) as { signature?: string; full_name?: string; sign_messages?: boolean };
   const myName = (me as string | null) ?? "";
   const signature = meta.sign_messages === false ? "" : (meta.signature || meta.full_name || myName).trim();
@@ -72,7 +77,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
 
   return (
     <>
-      <PageHeader eyebrow={client.name} title="Conversas" subtitle="Todos os canais numa caixa de entrada só." />
+      <PageHeader eyebrow={client.name} title="Conversas" subtitle="Todos os canais numa caixa de entrada só." actions={<ExportButton href={`/c/${slug}/exportar?tipo=conversas&dias=90`} label="Planilha (90 dias)" />} />
       <div className="mb-4 flex flex-wrap gap-2">
         {STATUS_FILTERS.map((f) => (
           <Link key={f.key} href={link({ status: f.key, c: null })} className={`rounded-full border px-3 py-1 text-sm ${status === f.key ? "border-accent bg-accent text-white" : "border-line bg-surface"}`}>
@@ -154,7 +159,11 @@ export default async function Conversations({ params, searchParams }: PageProps<
                   <li key={m.id} className="self-center rounded-full bg-line px-3 py-1 text-xs text-muted">{m.body}</li>
                 ) : (
                   <li key={m.id} className={`flex max-w-[80%] flex-col gap-1 ${m.direction === "in" ? "self-start" : "self-end items-end"}`}>
-                    <span className={`whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${m.direction === "in" ? "rounded-bl-sm border border-line bg-ground" : m.author === "equipe" ? "rounded-br-sm bg-side text-white" : "rounded-br-sm bg-accent text-white"}`}>{m.body.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>
+                    <span className={`whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${m.direction === "in" ? "rounded-bl-sm border border-line bg-ground" : m.author === "equipe" ? "rounded-br-sm bg-side text-white" : "rounded-br-sm bg-accent text-white"}`}>
+                      {m.kind === "audio" && m.media_path && audioUrl.get(m.media_path) ? (
+                        <span className="flex flex-col gap-1"><audio src={audioUrl.get(m.media_path) ?? undefined} controls preload="none" className="h-9 max-w-[260px]" />{m.transcript && <span className="text-xs opacity-80">“{m.transcript}”</span>}</span>
+                      ) : m.body.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}
+                    </span>
                     <span className="text-xs text-muted">{m.author === "ia" ? "Naya (IA)" : m.author === "equipe" ? "Equipe" : ""} {formatTime(m.created_at)}</span>
                   </li>
                 );
@@ -163,6 +172,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
             {canReply && conv.status !== "encerrada" && (
               <ConversationComposer
                 reply={replyAsStaff.bind(null, slug, conv.id)} note={addNote.bind(null, slug, conv.id)}
+                audio={sendStaffAudio.bind(null, slug, conv.id)} clientId={client.id} conversationId={conv.id}
                 quick={(quick ?? []) as { shortcut: string; title: string; body: string }[]}
                 vars={{ primeiro_nome: (conv.contacts?.name ?? "").split(" ")[0] ?? "", nome: conv.contacts?.name ?? "", atendente: myName, empresa: client.name }}
                 signature={signature} humanMode={conv.status === "humano"}

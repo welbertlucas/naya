@@ -1,3 +1,4 @@
+import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
 import { CopyButton } from "@/components/copy-button";
 import { NpsBadge } from "@/components/nps-badge";
@@ -128,6 +129,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
         <div className="flex flex-wrap gap-2">
           <Link href={nav(prev)} className={ghostButtonClass} aria-label="Período anterior">‹</Link>
           <Link href={nav(isoDay(new Date()))} className={ghostButtonClass}>Hoje</Link>
+          <ExportButton href={`/c/${slug}/exportar?tipo=agendamentos&dias=90`} label="Planilha" />
           <Link href={nav(next)} className={ghostButtonClass} aria-label="Próximo período">›</Link>
           <CopyButton text={`${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/agendar/${slug}`} label="Copiar link da agenda" className={ghostButtonClass} />
         </div>

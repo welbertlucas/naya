@@ -1,3 +1,4 @@
+import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
 import { ChannelBadge, Empty, PageHeader, Pill, inputClass } from "@/components/ui";
 import { getClientBySlug } from "@/lib/data";
@@ -20,7 +21,7 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
 
   return (
     <>
-      <PageHeader eyebrow={client.name} title="Contatos" subtitle={`${rows.length} ${rows.length === 1 ? "pessoa" : "pessoas"}${busca ? ` com “${busca}”` : ""}`} />
+      <PageHeader eyebrow={client.name} title="Contatos" subtitle={`${rows.length} ${rows.length === 1 ? "pessoa" : "pessoas"}${busca ? ` com “${busca}”` : ""}`} actions={<ExportButton href={`/c/${slug}/exportar?tipo=contatos`} />} />
       <form className="mb-4 max-w-md"><input name="busca" defaultValue={busca} placeholder="Buscar por nome ou telefone" className={inputClass} /></form>
       {rows.length === 0 ? <Empty>Ninguém encontrado.</Empty> : (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">

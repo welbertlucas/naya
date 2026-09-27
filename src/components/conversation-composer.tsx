@@ -1,14 +1,16 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { AudioRecorder } from "@/components/audio-recorder";
 import { buttonClass } from "@/components/ui";
 
 export type QuickReply = { shortcut: string; title: string; body: string };
 
 // Caixa de resposta da equipe: "Responder" (vai para o cliente, com assinatura) ou "Nota interna" (só a equipe vê).
 // Digite "/" para usar uma resposta rápida; {primeiro_nome}, {nome}, {atendente} e {empresa} são preenchidos sozinhos.
-export function ConversationComposer({ reply, note, quick, vars, signature, humanMode, manageHref }: {
+export function ConversationComposer({ reply, note, audio, clientId, conversationId, quick, vars, signature, humanMode, manageHref }: {
   reply: (form: FormData) => void; note: (form: FormData) => void; quick: QuickReply[];
+  audio: (path: string, seconds: number) => Promise<{ ok: boolean; error?: string }>; clientId: string; conversationId: string;
   vars: Record<string, string>; signature: string; humanMode: boolean; manageHref: string | null;
 }) {
   const [mode, setMode] = useState<"reply" | "note">("reply");
@@ -62,6 +64,7 @@ export function ConversationComposer({ reply, note, quick, vars, signature, huma
           placeholder={isNote ? "Recado para a equipe (o cliente não vê)…" : humanMode ? "Escreva sua resposta. Digite / para respostas rápidas." : "Responder assume a conversa (a IA para de responder). Digite / para respostas rápidas."}
           className="w-full rounded-lg border border-line bg-ground px-3 py-2 text-sm text-ink" />
       </div>
+      {!isNote && <AudioRecorder clientId={clientId} conversationId={conversationId} onSend={audio} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex flex-wrap items-center gap-3 text-xs text-muted">
           {!isNote && signature && (

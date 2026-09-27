@@ -26,9 +26,11 @@ export type Knowledge = {
   offerings: { name: string; price: string }[]; // preço já escrito ("R$ 150,00", "de R$ 150 por R$ 129")
   bookingUrl: string | null;
 };
-export type ReplySettings = { mode: ReplyMode; menu: boolean; options: MenuOption[]; greeting: string | null; aiAvailable: boolean };
-export type Turn = { from: "cliente" | "naya"; text: string; layer?: ReplyLayer; menu?: MenuOption[] };
-export type Reply = { layer: ReplyLayer; text: string; source?: string; menu?: MenuOption[]; handoff?: boolean; unanswered?: boolean };
+export type Lang = "pt" | "en" | "es";
+export const LANG_LABEL: Record<Lang, string> = { pt: "português", en: "inglês", es: "espanhol" };
+export type ReplySettings = { mode: ReplyMode; menu: boolean; options: MenuOption[]; greeting: string | null; aiAvailable: boolean; languages?: Lang[] };
+export type Turn = { from: "cliente" | "naya"; text: string; layer?: ReplyLayer; menu?: MenuOption[]; language?: "pt" | "en" | "es" };
+export type Reply = { layer: ReplyLayer; text: string; source?: string; menu?: MenuOption[]; handoff?: boolean; unanswered?: boolean; language?: Lang };
 
 type Topic = "endereco" | "horarios" | "pagamento" | "cancelamento" | "convenios" | "promocoes" | "atraso" | "preparo" | "contatos" | "como_agendar" | "garantia";
 const TOPIC_TITLE: Record<Topic, string> = {
@@ -111,7 +113,62 @@ function option(o: MenuOption, k: Knowledge): Reply | null {
   return k.topics.pagamento ? { layer: "cerebro", text: k.topics.pagamento, source: "Cérebro: formas de pagamento" } : null;
 }
 
+// Idioma da mensagem por palavras típicas (sem IA). Na dúvida, português.
+const MARKERS: Record<Lang, RegExp> = {
+  pt: /\b(voce|voces|vc|vcs|quanto|onde|obrigad\w*|quero|queria|posso|bom dia|boa tarde|boa noite|ola|oi|preco|horario|agendar|nao|sim|tem|fica)\b/g,
+  en: /\b(hello|hi|hey|how|much|price|prices|do you|you|open|appointment|book|thanks|thank|please|what|where|when|can i|is there|available|the|and|want|would|like)\b/g,
+  es: /\b(hola|cuanto|cuesta|precio|precios|donde|gracias|quiero|puedo|abren|cita|tienen|usted|ustedes|buenos|buenas|necesito|estan|horarios de atencion|reservar|esta|el|los|las|una)\b/g,
+};
+export function detectLanguage(text: string): Lang {
+  const t = clean(text);
+  const score = (l: Lang) => (t.match(MARKERS[l]) ?? []).length;
+  const pt = score("pt"), en = score("en"), es = score("es");
+  if (en > pt && en >= es && en > 0) return "en";
+  if (es > pt && es > en && es > 0) return "es";
+  return "pt";
+}
+const I18N: Record<Exclude<Lang, "pt">, { options: Record<MenuOption, string>; hello: (a: string, c: string) => string; pick: string; unsure: string; handoff: string; ptNote: string }> = {
+  en: {
+    options: { agendar: "Book an appointment", precos: "Services and prices", endereco: "Address and opening hours", pagamento: "Payment methods", equipe: "Talk to our team" },
+    hello: (a, c) => `Hi! I'm ${a}, from ${c}. How can I help?`, pick: "Just reply with the number.", unsure: "I'm not sure I understood. I can help with:",
+    handoff: "Sure! I'll ask someone from our team to talk to you. We'll reply here as soon as possible. 😊", ptNote: "Here is the information (in Portuguese):",
+  },
+  es: {
+    options: { agendar: "Reservar una cita", precos: "Servicios y precios", endereco: "Dirección y horario", pagamento: "Formas de pago", equipe: "Hablar con el equipo" },
+    hello: (a, c) => `¡Hola! Soy ${a}, de ${c}. ¿Cómo puedo ayudarte?`, pick: "Responde con el número.", unsure: "No estoy segura de haber entendido. Puedo ayudarte con:",
+    handoff: "¡Claro! Voy a pedir a alguien del equipo que hable contigo. Te respondemos aquí lo antes posible. 😊", ptNote: "Aquí está la información (en portugués):",
+  },
+};
+
+// Cliente escrevendo em outro idioma liberado: a IA responde no idioma dele (usando o Cérebro);
+// sem IA, o menu e os avisos saem traduzidos e as informações vão em português, avisando.
+function foreignReply(lang: Exclude<Lang, "pt">, text: string, history: Turn[], k: Knowledge, s: ReplySettings): Reply {
+  const L = I18N[lang];
+  const t = clean(text);
+  const last = [...history].reverse().find((h) => h.from === "naya");
+  const num = t.match(/^(\d)\b/);
+  if (last?.menu?.length && num) {
+    const o = last.menu[Number(num[1]) - 1];
+    if (o === "equipe") return { layer: "equipe", text: L.handoff, handoff: true, language: lang };
+    const r = o ? option(o, k) : null;
+    if (r) return { ...r, text: `${L.ptNote}\n\n${r.text}`, language: lang };
+  }
+  if (HUMAN.test(t) || /\b(human|person|agent|someone|persona|alguien|agente)\b/.test(t)) return { layer: "equipe", text: L.handoff, handoff: true, language: lang };
+  if (s.aiAvailable) return { layer: "ia", text: "", language: lang };
+  const opts = s.options.length ? s.options : (Object.keys(MENU_OPTIONS) as MenuOption[]);
+  if (s.menu && !last?.menu?.length) {
+    const intro = GREETING.test(t) || /^(hello|hi|hey|hola|buenos dias|buenas tardes|buenas noches)\b/.test(t) ? L.hello(k.assistant, k.company) : L.unsure;
+    return { layer: "menu", text: `${intro}\n\n${opts.map((o, i) => `${i + 1}️⃣ ${L.options[o]}`).join("\n")}\n\n${L.pick}`, menu: opts, language: lang };
+  }
+  return { layer: "equipe", text: L.handoff, handoff: true, unanswered: true, language: lang };
+}
+
 export function decideReply(text: string, history: Turn[], k: Knowledge, s: ReplySettings): Reply {
+  // Mensagem sem pistas de idioma ("3", "ok") segue no idioma que a conversa já estava.
+  const previous = [...history].reverse().find((h) => h.from === "naya")?.language;
+  const neutral = !(clean(text).match(MARKERS.pt) ?? []).length;
+  const lang = detectLanguage(text) === "pt" && neutral && previous ? previous : detectLanguage(text);
+  if (lang !== "pt" && s.languages?.includes(lang)) return foreignReply(lang, text, history, k, s);
   const t = clean(text);
   const last = [...history].reverse().find((h) => h.from === "naya");
   const menuShown = !!last?.menu?.length;

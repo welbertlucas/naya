@@ -1,7 +1,7 @@
 import "server-only";
 import { searchKnowledge } from "@/lib/brain";
 import { knowledgeChunks, loadBrain } from "@/lib/brain-data";
-import { type Knowledge, MENU_OPTIONS, type MenuOption, type ReplyMode, type ReplySettings } from "@/lib/reply";
+import { type Knowledge, type Lang, MENU_OPTIONS, type MenuOption, type ReplyMode, type ReplySettings } from "@/lib/reply";
 import { createClient } from "@/lib/supabase/server";
 
 // Dados de cada empresa para a ordem das respostas (sempre com as regras de acesso de quem pede).
@@ -14,7 +14,7 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
   const [brain, { data: cs }, { data: ai }, { data: spend }] = await Promise.all([
     loadBrain(client.id),
     supabase.from("client_settings").select("assistant_name, booking_enabled").eq("client_id", client.id).maybeSingle(),
-    supabase.from("ai_settings").select("chat_provider, reply_mode, menu_enabled, menu_options, menu_greeting").eq("client_id", client.id).maybeSingle(),
+    supabase.from("ai_settings").select("chat_provider, reply_mode, menu_enabled, menu_options, menu_greeting, languages").eq("client_id", client.id).maybeSingle(),
     supabase.rpc("ai_spend_today", { target: client.id }),
   ]);
   const topics: Knowledge["topics"] = {};
@@ -39,6 +39,7 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
     options: ((ai?.menu_options as string[] | null) ?? Object.keys(MENU_OPTIONS)).filter((o): o is MenuOption => o in MENU_OPTIONS),
     greeting: ai?.menu_greeting ?? null,
     aiAvailable: (ai?.chat_provider ?? "sistema") !== "sistema" && underBudget,
+    languages: ((ai?.languages as string[] | null) ?? ["pt"]).filter((l): l is Lang => l === "pt" || l === "en" || l === "es"),
   };
   return { knowledge, settings, chunks: knowledgeChunks(brain), hasAI: (ai?.chat_provider ?? "sistema") !== "sistema" };
 }

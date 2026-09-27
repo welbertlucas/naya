@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { SECTIONS } from "@/lib/brain";
 import { extractText, fetchSiteText } from "@/lib/brain-data";
-import { decideReply, type ReplyLayer, type Turn } from "@/lib/reply";
+import { decideReply, LANG_LABEL, type ReplyLayer, type Turn } from "@/lib/reply";
 import { aiSources, loadReplyContext } from "@/lib/reply-data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -172,20 +172,20 @@ export async function simulateReply(input: { slug: string; history: SimTurn[]; t
   const { knowledge, settings, chunks, hasAI } = await loadReplyContext(client);
   const history = (Array.isArray(input.history) ? input.history : []).slice(-12).map((h) => ({
     from: h.from === "naya" ? "naya" as const : "cliente" as const, text: String(h.text ?? "").slice(0, 2000),
-    layer: h.layer, menu: Array.isArray(h.menu) ? h.menu : undefined,
+    layer: h.layer, menu: Array.isArray(h.menu) ? h.menu : undefined, language: h.language,
   }));
   const r = decideReply(text, history, knowledge, { ...settings, aiAvailable: hasAI ? settings.aiAvailable : input.withAI });
   if (r.layer !== "ia") {
     const note = r.unanswered ? "Nada no Cérebro sobre isso: a pergunta iria para “Ensine a Naya” e a equipe seria avisada." : undefined;
-    return { from: "naya", text: r.text, layer: r.layer as ReplyLayer, menu: r.menu, source: r.source, note };
+    return { from: "naya", text: r.text, layer: r.layer as ReplyLayer, menu: r.menu, source: r.source, note, language: r.language };
   }
   const found = aiSources(chunks, text);
   return {
-    from: "naya", layer: "ia",
+    from: "naya", layer: "ia", language: r.language,
     text: found.length
       ? `✨ A IA escreveria a resposta com base em:\n${found.map((f) => `• ${f.title}: ${f.text.slice(0, 180)}${f.text.length > 180 ? "…" : ""}`).join("\n")}`
       : "✨ A IA tentaria responder, mas não há nada no Cérebro sobre isso. Ela diria que vai confirmar com a equipe, e a pergunta iria para “Ensine a Naya”.",
-    note: hasAI ? undefined : "Simulação: nenhuma IA está ligada nesta empresa, então mostramos o que ela usaria.",
+    note: [r.language ? `A IA responderia em ${LANG_LABEL[r.language]}, usando o Cérebro.` : null, hasAI ? null : "Simulação: nenhuma IA está ligada nesta empresa, então mostramos o que ela usaria."].filter(Boolean).join(" "),
   };
 }
 

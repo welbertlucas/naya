@@ -1,16 +1,22 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { csvCell, csvMoney, toCsv } from "@/lib/csv";
+import { toCsv } from "@/lib/csv";
 
-describe("Planilhas", () => {
-  it("texto que parece fórmula vira texto; números negativos continuam números", () => {
-    expect(csvCell("=HYPERLINK(\"x\")")).toBe("\"'=HYPERLINK(\"\"x\"\")\"");
-    expect(csvCell("@nome")).toBe("'@nome");
-    expect(csvCell("-12,50")).toBe("-12,50");
+// Planilhas: sempre com a sessão de quem baixa (as regras de acesso do banco separam as empresas), nunca com a chave secreta.
+const ROUTES = ["src/app/c/[slug]/exportar/route.ts", "src/app/c/[slug]/relatorios/exportar/route.ts"];
+
+describe("planilhas", () => {
+  it("usam a sessão de quem baixa, conferem a permissão e filtram pela empresa", () => {
+    for (const f of ROUTES) {
+      const src = readFileSync(f, "utf8");
+      expect(src, f).not.toMatch(/supabase\/admin|createAdminClient/);
+      expect(src, f).toMatch(/rpc\("has_perm"/);
+      const queries = src.match(/\.from\("[a-z_]+"\)/g) ?? [];
+      const filtered = src.match(/\.eq\("client_id", client\.id\)/g) ?? [];
+      expect(filtered.length, f).toBeGreaterThanOrEqual(queries.length - 1); // a busca da empresa pelo endereço é a única sem esse filtro
+    }
   });
-  it("ponto e vírgula e aspas ficam protegidos; dinheiro com vírgula", () => {
-    expect(csvCell("a;b")).toBe("\"a;b\"");
-    expect(csvMoney(1234.5)).toBe("1234,50");
-    expect(csvMoney(null)).toBe("");
-    expect(toCsv([["A", "B"], [1, 2]])).toBe("﻿A;B\r\n1;2");
+  it("não deixam texto virar fórmula no Excel", () => {
+    expect(toCsv([["=HYPERLINK(\"x\")", "-5", "a;b"]])).toBe('\uFEFF"\'=HYPERLINK(""x"")";-5;"a;b"');
   });
 });

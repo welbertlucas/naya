@@ -66,6 +66,25 @@ export async function replyAsStaff(slug: string, id: string, form: FormData) {
   revalidatePath(`/c/${slug}`, "layout");
 }
 
+// Áudio gravado pela equipe (o arquivo já está na pasta privada da empresa; aqui só registra a mensagem).
+export async function sendStaffAudio(slug: string, id: string, path: string, seconds: number): Promise<{ ok: boolean; error?: string }> {
+  const [user, client] = await Promise.all([getUser(), getClientBySlug(slug)]);
+  if (!path.startsWith(`${client.id}/${id}/`) || !/^[\w/-]+\.(webm|ogg|m4a)$/.test(path)) return { ok: false, error: "Arquivo inválido." };
+  const supabase = await createClient();
+  const { data: conv } = await supabase.from("conversations").select("id, channel_id").eq("id", id).eq("client_id", client.id).maybeSingle();
+  if (!conv) return { ok: false, error: "Conversa não encontrada." };
+  const secs = Math.max(0, Math.min(600, Math.round(Number(seconds) || 0)));
+  const now = new Date().toISOString();
+  const { error } = await supabase.from("messages").insert({
+    client_id: client.id, conversation_id: id, channel_id: conv.channel_id, direction: "out", author: "equipe", author_user: user.id,
+    kind: "audio", media_path: path, body: `🎤 Áudio (${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")})`, created_at: now,
+  });
+  if (error) return { ok: false, error: "Não foi possível registrar o áudio." };
+  await supabase.from("conversations").update({ last_message_at: now, status: "humano", assignee: user.id }).eq("id", id);
+  revalidatePath(`/c/${slug}`, "layout");
+  return { ok: true };
+}
+
 export async function deleteMemory(slug: string, contactId: string, id: string) {
   const client = await getClientBySlug(slug);
   await (await createClient()).from("contact_memory").delete().eq("id", id).eq("client_id", client.id);
