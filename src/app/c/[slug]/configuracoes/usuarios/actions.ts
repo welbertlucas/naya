@@ -72,7 +72,7 @@ export async function setUserProfile(form: FormData) {
 }
 
 export async function inviteByEmail(form: FormData) {
-  const { supabase, client } = await context(form);
+  const { supabase, client, who } = await context(form);
   const email = str(form, "email").toLowerCase();
   const name = str(form, "name", 80);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) done(client.slug, "Digite um e-mail válido.");
@@ -80,16 +80,30 @@ export async function inviteByEmail(form: FormData) {
   if (!role) done(client.slug, "Escolha um perfil.");
   const admin = createAdminClient();
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
+
+  // Quem já tem login só ganha acesso a esta empresa (sem e-mail).
+  const { data: list } = await admin.auth.admin.listUsers({ perPage: 1000 });
+  const existing = list?.users.find((u) => u.email?.toLowerCase() === email)?.id;
+  if (existing) {
+    const { error: memberError } = await admin.from("members").insert({ user_id: existing, client_id: client.id, role_id: role!.id, name: name || null, email });
+    done(client.slug, memberError ? "Essa pessoa já tem acesso." : `${name || email} já tinha login e agora acessa esta empresa.`);
+  }
+
   // Manda o convite por e-mail; a pessoa cria a própria senha pelo link.
   const { data: invited, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${site}/auth/callback`, data: { full_name: name || null } });
-  let userId = invited?.user?.id;
-  if (error) {
-    const { data: list } = await admin.auth.admin.listUsers({ perPage: 1000 });
-    userId = list?.users.find((u) => u.email === email)?.id;
+  if (!error && invited?.user?.id) {
+    const { error: memberError } = await admin.from("members").insert({ user_id: invited.user.id, client_id: client.id, role_id: role!.id, name: name || null, email });
+    done(client.slug, memberError ? "Essa pessoa já tem acesso." : `Convite enviado para ${email}. A pessoa cria a senha pelo link do e-mail.`);
   }
-  if (!userId) done(client.slug, "Não foi possível criar o acesso.");
-  const { error: memberError } = await admin.from("members").insert({ user_id: userId, client_id: client.id, role_id: role!.id, name: name || null, email });
-  done(client.slug, memberError ? "Essa pessoa já tem acesso." : error ? `${name || email} já tinha login e agora acessa esta empresa.` : `Convite enviado para ${email}. A pessoa cria a senha pelo link do e-mail.`);
+
+  // O e-mail não saiu (o envio grátis tem limite por hora): cria um link de acesso só para essa pessoa, para mandar pelo WhatsApp.
+  const { data: inv } = await supabase.from("invites").insert({
+    client_id: client.id, role_id: role!.id, label: name ? `${name} (${email})` : email, max_uses: 1,
+    expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), created_by_name: who,
+  }).select("token").single();
+  if (!inv) done(client.slug, "Não foi possível criar o acesso.");
+  revalidatePath(`/c/${client.slug}/configuracoes/usuarios`);
+  redirect(`/c/${client.slug}/configuracoes/usuarios?link=${inv.token}&para=${encodeURIComponent(name || email)}`);
 }
 
 export async function removeUser(form: FormData) {

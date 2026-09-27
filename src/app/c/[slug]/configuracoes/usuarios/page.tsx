@@ -12,7 +12,7 @@ const LABEL = new Map<string, string>(PERMISSIONS.map((p) => [p.key, p.label]));
 // Usuários e permissões: quem acessa, com qual perfil, o que cada perfil vê e os links de convite.
 export default async function UsersPage({ params, searchParams }: PageProps<"/c/[slug]/configuracoes/usuarios">) {
   const { slug } = await params;
-  const { aviso } = await searchParams;
+  const { aviso, link, para } = await searchParams;
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "equipe")) return <NoAccess area="Usuários e permissões" />;
   const supabase = await createClient();
@@ -35,6 +35,22 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
   return (
     <div className="flex flex-col gap-5">
       <Notice message={aviso} />
+      {typeof link === "string" && (invites ?? []).some((i) => i.token === link) && (() => {
+        const url = `${site}/convite/${link}`;
+        const who = typeof para === "string" ? para.slice(0, 80) : "a pessoa";
+        const text = `Oi! Criei o seu acesso ao ${client.name} no Naya. Abra o link, confirme o seu e-mail e crie a sua senha: ${url}`;
+        return (
+          <div role="status" className="flex flex-col gap-2 rounded-xl border border-accent bg-accent-soft p-4 text-sm">
+            <b>Acesso criado para {who}. Falta só mandar o link.</b>
+            <span className="text-muted">O e-mail automático não pôde sair agora (o envio grátis tem limite de 2 por hora). Mande este link pelo WhatsApp: a pessoa abre, cria a própria senha e já entra. Ele vale por 7 dias e só pode ser usado uma vez.</span>
+            <code className="break-all rounded-lg bg-surface px-3 py-2 text-xs">{url}</code>
+            <div className="flex flex-wrap gap-3">
+              <CopyButton text={url} label="Copiar link" className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white" />
+              <a href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs hover:border-accent">Enviar pelo WhatsApp</a>
+            </div>
+          </div>
+        );
+      })()}
 
       <Card title="Usuários" note={`${(members ?? []).length} com acesso ao painel`}>
         <div className="overflow-x-auto">

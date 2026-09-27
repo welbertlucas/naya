@@ -36,14 +36,28 @@ declare
   status text; start_at timestamptz; o int; phone text; au_nps uuid; sc int;
   u_ju uuid := md5('naya-demo-juliana')::uuid; u_ma uuid := md5('naya-demo-marcos')::uuid; u_be uuid := md5('naya-demo-beatriz')::uuid;
   d_rec uuid; d_com uuid; d_est uuid; hand_at timestamptz; prog uuid; refr uuid; n int := 0; rec record; ref_ids uuid[] := '{}';
-  keep_members jsonb;
+  keep_members jsonb; keep_roles jsonb; keep_departments jsonb; keep_invites jsonb;
 begin
   -- Quem já tinha acesso à empresa de exemplo continua com acesso depois de recriar.
   select coalesce(jsonb_agg(jsonb_build_object('user_id', m.user_id, 'name', m.name, 'email', m.email, 'owner', coalesce(r.is_owner, false), 'role', r.name)), '[]')
     into keep_members
   from members m join clients cl on cl.id = m.client_id left join roles r on r.id = m.role_id where cl.slug = 'studio-exemplo';
+  -- Perfis, setores e links de convite criados por quem usa a empresa de exemplo também voltam depois de recriar.
+  select coalesce(jsonb_agg(jsonb_build_object('name', r.name, 'description', r.description, 'perms', r.perms, 'owner', r.is_owner)), '[]') into keep_roles
+  from roles r join clients cl on cl.id = r.client_id where cl.slug = 'studio-exemplo';
+  select coalesce(jsonb_agg(d9.name), '[]') into keep_departments
+  from departments d9 join clients cl on cl.id = d9.client_id where cl.slug = 'studio-exemplo';
+  select coalesce(jsonb_agg(jsonb_build_object('token', iv.token, 'role', r.name, 'expires_at', iv.expires_at, 'used_at', iv.used_at, 'label', iv.label,
+      'max_uses', iv.max_uses, 'uses', iv.uses, 'active', iv.active, 'created_by_name', iv.created_by_name, 'created_at', iv.created_at)), '[]') into keep_invites
+  from invites iv join clients cl on cl.id = iv.client_id left join roles r on r.id = iv.role_id where cl.slug = 'studio-exemplo';
   delete from clients where slug = 'studio-exemplo';
   insert into clients (slug, name, segment, demo, plan) values ('studio-exemplo', 'Studio Exemplo', 'estetica', true, 'completo') returning id into c;
+
+  -- Perfis: os padrões recebem as permissões que foram ajustadas; os criados à mão voltam.
+  insert into roles (client_id, name, description, perms, is_owner)
+  select c, x ->> 'name', x ->> 'description', array(select jsonb_array_elements_text(x -> 'perms')), (x ->> 'owner')::boolean
+  from jsonb_array_elements(keep_roles) x
+  on conflict (client_id, name) do update set perms = excluded.perms, description = coalesce(excluded.description, roles.description);
 
   update client_settings set assistant_name = 'Naya', booking_days = '{1,2,3,4,5,6}', booking_open = '09:00', booking_close = '19:00',
     booking_enabled = true, deposit_enabled = false,
@@ -331,6 +345,12 @@ begin
   -- Quem respondeu (ordem das respostas): preços pelos dados, parte pelo Cérebro direto, o resto pela IA.
   update messages mm set reply_layer = case when mm.body ~ 'R\$' then 'dados' when abs(hashtext(mm.id::text)) % 10 < 5 then 'cerebro' else 'ia' end
   where mm.client_id = c and mm.author = 'ia';
+
+  insert into departments (client_id, name) select c, x from jsonb_array_elements_text(keep_departments) x on conflict (client_id, name) do nothing;
+  insert into invites (client_id, role_id, token, expires_at, used_at, label, max_uses, uses, active, created_by_name, created_at)
+  select c, (select id from roles where client_id = c and name = x ->> 'role'), x ->> 'token', (x ->> 'expires_at')::timestamptz, (x ->> 'used_at')::timestamptz,
+    x ->> 'label', (x ->> 'max_uses')::int, (x ->> 'uses')::int, (x ->> 'active')::boolean, x ->> 'created_by_name', (x ->> 'created_at')::timestamptz
+  from jsonb_array_elements(keep_invites) x;
 
   insert into members (client_id, user_id, role_id, name, email)
   select c, (x ->> 'user_id')::uuid, (select id from roles where client_id = c and (case when (x ->> 'owner')::boolean then is_owner else name = x ->> 'role' end) limit 1), x ->> 'name', x ->> 'email'
