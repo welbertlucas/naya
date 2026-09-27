@@ -143,3 +143,26 @@ export async function alerts(clientId: string): Promise<Alerts> {
   const d = (data ?? {}) as Alerts;
   return { ...d, ai_budget_pct: num(d.ai_budget_pct) };
 }
+
+// Painel da equipe Naya: todas as empresas (calculado no banco: staff_overview; vazio para quem não é da equipe).
+export type StaffClientRow = {
+  id: string; slug: string; name: string; segment: string; plan: string; demo: boolean; created_at: string; daily_ai_budget_cents: number;
+  members: number; channels_on: number; channels_error: number; conversations: number; ai_only: number; messages: number; new_contacts: number;
+  booked: number; ai_cost_micros: number; ai_today_micros: number; waiting: number; brain_pending: number; brain_score: number; last_message_at: string | null;
+};
+export type StaffOverview = {
+  totals: { clients: number; paying: number; trial: number; demo: number; conversations: number; ai_only: number; messages: number; new_contacts: number; booked: number; ai_cost_micros: number; waiting: number; channels_error: number };
+  clients: StaffClientRow[];
+  daily: { day: string; messages: number }[];
+};
+export async function staffOverview(from: string, to: string): Promise<StaffOverview> {
+  const { data } = await (await createClient()).rpc("staff_overview", { date_from: from, date_to: to });
+  const r = (data ?? {}) as { totals?: Record<string, unknown>; clients?: Record<string, unknown>[]; daily?: { day: string; messages: unknown }[] };
+  const nums = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v]));
+  return {
+    totals: nums(r.totals ?? {}) as StaffOverview["totals"],
+    clients: (r.clients ?? []).map((c) => ({ ...nums(c), slug: String(c.slug), name: String(c.name), id: String(c.id) }) as StaffClientRow),
+    daily: (r.daily ?? []).map((d) => ({ day: d.day, messages: Number(d.messages) })),
+  };
+}
+

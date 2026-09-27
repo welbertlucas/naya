@@ -185,3 +185,17 @@ describe("Perfil do contato", () => {
   });
 });
 
+describe("Painel da equipe Naya", () => {
+  it("só a equipe Naya vê todas as empresas; dono de empresa não vê nada", async () => {
+    const { staffUser } = await import("./fixtures");
+    const staff = await staffUser(db);
+    const all = (await db.as({ user: staff }, "select staff_overview(now() - interval '30 days', now() + interval '1 day') as o")).rows[0].o as { clients: { id: string }[]; totals: { clients: number } };
+    expect(all.clients.map((c) => c.id)).toEqual(expect.arrayContaining([A.id, B.id]));
+    const owner = (await db.as({ user: A.owner }, "select staff_overview(now() - interval '30 days', now() + interval '1 day') as o")).rows[0].o as { clients: unknown[]; totals: { clients: number } };
+    expect(owner.clients).toEqual([]);
+    expect(Number(owner.totals.clients)).toBe(0);
+    const anon = (await db.as("anon", "select staff_overview(now() - interval '30 days', now()) as o")).rows[0].o as { clients: unknown[] };
+    expect(anon.clients).toEqual([]);
+  });
+});
+

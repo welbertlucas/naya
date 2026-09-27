@@ -37,7 +37,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
     links: {
       settings: hasPerm(perms, "configuracoes") ? `/c/${slug}/configuracoes` : null,
       onboarding: hasPerm(perms, "configuracoes") ? `/c/${slug}/primeiros-passos` : null,
-      switchTo: staff ? { href: "/painel", label: "Trocar de empresa" } : null,
+      switchTo: staff ? { href: "/painel", label: "Painel Naya (todas as empresas)" } : null,
     },
   };
   const onboarding = hasPerm(perms, "configuracoes") ? <Suspense fallback={null}><OnboardingSlot client={client} /></Suspense> : null;
