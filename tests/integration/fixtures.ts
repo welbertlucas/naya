@@ -55,6 +55,13 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
   await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);
+  await add("program", "insert into referral_programs (client_id, name, reward_type, reward_value, trigger) values ($1, 'Indique e ganhe', 'desconto_pct', 10, 'compareceu') returning id");
+  await add("referrer", "insert into referrers (client_id, program_id, contact_id, code) values ($1, $2, $3, $4) returning id", [ids.program, ids.contact, `C${s.replace(/[^a-z0-9]/g, "").toUpperCase().slice(0, 12)}`]);
+  await add("friend", "insert into contacts (client_id, name, source) values ($1, 'Amiga indicada', 'indicacao') returning id");
+  await add("referral", "insert into referrals (client_id, program_id, referrer_id, referred_contact_id) values ($1, $2, $3, $4) returning id", [ids.program, ids.referrer, ids.friend]);
+  await db.query("insert into referral_rewards (client_id, referral_id, beneficiary, contact_id, description) values ($1, $2, 'indicado', $3, '10% de desconto')", [c, ids.referral, ids.friend]);
+  await db.query("insert into content_arts (client_id, title) values ($1, 'Promoção')", [c]);
+  await db.query("insert into content_copies (client_id, objective, channel, body) values ($1, 'promocao', 'instagram', 'Texto')", [c]);
   await db.query("insert into notification_targets (client_id, user_id, kind, address) values ($1, $2, 'email', 'dona@teste.naya')", [c, owner]);
   return { id: c, owner, reception, ids };
 }

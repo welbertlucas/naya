@@ -13,7 +13,7 @@ let tables: string[];
 // Só o servidor lê. Nem o dono enxerga.
 const SERVER_ONLY = ["secrets"];
 // Leitura restrita a quem tem a permissão de configurações ou de equipe.
-const RESTRICTED = ["ai_usage", "ai_settings", "invites", "notification_targets", "crm_tasks"];
+const RESTRICTED = ["ai_usage", "ai_settings", "invites", "notification_targets", "crm_tasks", "referral_programs", "referrers", "referrals", "referral_rewards", "content_arts", "content_copies"];
 
 const count = async (who: { user: string } | "anon", table: string, client: string) => {
   const col = table === "clients" ? "id" : "client_id";

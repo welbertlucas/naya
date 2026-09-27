@@ -1,0 +1,215 @@
+"use client";
+
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { rewriteArt, saveArt, sendArtCampaign } from "@/app/c/[slug]/campanhas/artes/actions";
+import { type ArtContent, CAPTION_LABELS, encodeArt, FORMATS, type FormatKey, PLACEMENTS, type PlacementKey, TEMPLATES, type TemplateKey } from "@/lib/arts";
+import { createClient } from "@/lib/supabase/browser";
+
+const input = "w-full rounded-lg border border-line bg-ground px-3 py-2 text-sm";
+const btn = "rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground disabled:opacity-50";
+
+type Art = { id: string; title: string; prompt: string | null; template: TemplateKey; content: ArtContent; captions: Record<string, string>; hashtags: string[]; placements: PlacementKey[] };
+
+// Editor da arte: textos, modelo, foto e formatos com prévia ao vivo; legendas por canal; e para onde ela vai.
+const artFileUrl = (path: string) => `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/artes/${path}`;
+
+export function ArtEditor({ slug, clientId, art, photos, lists }: {
+  slug: string; clientId: string; art: Art; photos: { path: string; url: string }[]; lists: { key: string; title: string }[];
+}) {
+  const [title, setTitle] = useState(art.title);
+  const [template, setTemplate] = useState<TemplateKey>(art.template);
+  const [c, setC] = useState<ArtContent>(art.content);
+  const [captions, setCaptions] = useState(art.captions);
+  const [hashtags, setHashtags] = useState(art.hashtags.join(" "));
+  const [placements, setPlacements] = useState<PlacementKey[]>(art.placements.length ? art.placements : ["instagram_feed"]);
+  const formats = useMemo(() => [...new Set(placements.map((p) => PLACEMENTS[p].format as FormatKey))], [placements]);
+  const [format, setFormat] = useState<FormatKey>(formats[0] ?? "feed");
+  // Conteúdo "assentado" (meio segundo depois da última tecla): é o que as prévias desenham.
+  const [settled, setSettled] = useState<ArtContent>(art.content);
+  const preview = useMemo(() => encodeArt({ content: settled, template }), [settled, template]);
+  const [dirty, setDirty] = useState(false);
+  const [status, setStatus] = useState("");
+  const [tip, setTip] = useState(false);
+  const [myPhotos, setMyPhotos] = useState(photos);
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const base = `/c/${slug}/campanhas/artes`;
+  const set = (patch: Partial<ArtContent>) => { setC((x) => ({ ...x, ...patch })); setDirty(true); };
+
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(c), 500);
+    return () => clearTimeout(t);
+  }, [c]);
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const save = () => start(async () => {
+    const r = await saveArt(slug, art.id, { title, template, content: c, captions, hashtags: hashtags.split(/\s+/).filter(Boolean), placements });
+    setStatus(r.message);
+    if (r.ok) setDirty(false);
+  });
+  async function upload(file: File | undefined) {
+    if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 8 * 1024 * 1024) return setStatus("Envie uma foto PNG, JPG ou WEBP de até 8 MB.");
+    setStatus("Enviando a foto…");
+    const path = `${clientId}/${crypto.randomUUID()}.${file.type.split("/")[1].replace("jpeg", "jpg")}`;
+    const { error } = await createClient().storage.from("artes").upload(path, file, { contentType: file.type });
+    if (error) return setStatus("Não foi possível enviar a foto.");
+    setMyPhotos((p) => [{ path, url: artFileUrl(path) }, ...p]);
+    set({ photo: path });
+    setStatus("");
+  }
+  // Apaga uma foto enviada no criador de artes.
+  async function removeUpload(path: string) {
+    const { error } = await createClient().storage.from("artes").remove([path]);
+    if (error) return setStatus("Não foi possível apagar a foto.");
+    setMyPhotos((p) => p.filter((x) => x.path !== path));
+    if (c.photo === path) set({ photo: null });
+    setConfirmDel(null);
+    setStatus("Foto apagada.");
+  }
+  const png = (f: FormatKey, dl = false) => (dirty ? `${base}/imagem?d=${preview}&f=${f}${dl ? "&dl=1" : ""}` : `${base}/imagem?id=${art.id}&f=${f}${dl ? "&dl=1" : ""}`);
+  const captionKeys = [...new Set(placements.map((p) => PLACEMENTS[p].caption))];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <a href={base} className={btn}>← Artes</a>
+        <input value={title} onChange={(e) => { setTitle(e.target.value); setDirty(true); }} aria-label="Nome da arte" className="min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 font-display text-xl font-bold hover:border-line focus:border-line" />
+        <span className={`text-xs ${dirty ? "text-warn" : "text-muted"}`} role="status">{pending ? "Salvando…" : dirty ? "Alterações não salvas" : status}</span>
+        <button type="button" onClick={save} disabled={pending || !dirty} className="rounded-lg bg-accent px-4 py-1.5 text-sm font-medium text-white hover:bg-accent-ink disabled:opacity-50">Salvar</button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_460px]">
+        <div className="flex flex-col gap-4">
+          <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
+            <h3 className="text-sm font-semibold">Modelo</h3>
+            <div className="grid grid-cols-5 gap-2">
+              {(Object.keys(TEMPLATES) as TemplateKey[]).map((t) => (
+                <button key={t} type="button" onClick={() => { setTemplate(t); setDirty(true); }} title={TEMPLATES[t].text}
+                  className={`flex flex-col gap-1 rounded-lg border p-1 text-[11px] ${template === t ? "border-accent ring-2 ring-accent/30" : "border-line hover:border-accent"}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`${base}/imagem?d=${encodeArt({ content: settled, template: t })}&f=quadrado`} alt={TEMPLATES[t].label} loading="lazy" className="aspect-square w-full rounded bg-ground object-cover" />
+                  {TEMPLATES[t].label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="grid grid-cols-1 gap-3 rounded-xl border border-line bg-surface p-4 md:grid-cols-2">
+            <h3 className="text-sm font-semibold md:col-span-2">Textos da arte</h3>
+            <label className="flex flex-col gap-1 text-xs text-muted">Selo<input value={c.badge} onChange={(e) => set({ badge: e.target.value })} maxLength={40} placeholder="Ex.: Promoção" className={input} /></label>
+            <label className="flex flex-col gap-1 text-xs text-muted">Chamada (botão)<input value={c.cta} onChange={(e) => set({ cta: e.target.value })} maxLength={60} className={input} /></label>
+            <label className="flex flex-col gap-1 text-xs text-muted md:col-span-2">Título<input value={c.headline} onChange={(e) => set({ headline: e.target.value })} maxLength={120} className={input} /></label>
+            <label className="flex flex-col gap-1 text-xs text-muted md:col-span-2">Subtítulo{template === "depoimento" ? " (nome de quem falou)" : ""}<input value={c.subheadline} onChange={(e) => set({ subheadline: e.target.value })} maxLength={160} className={input} /></label>
+            <label className="flex flex-col gap-1 text-xs text-muted md:col-span-2">Texto de apoio (opcional)<input value={c.body} onChange={(e) => set({ body: e.target.value })} maxLength={300} className={input} /></label>
+            <label className="flex flex-col gap-1 text-xs text-muted">Preço<input value={c.price} onChange={(e) => set({ price: e.target.value })} maxLength={30} placeholder="R$ 149" className={input} /></label>
+            <label className="flex flex-col gap-1 text-xs text-muted">Preço antigo (riscado)<input value={c.oldPrice} onChange={(e) => set({ oldPrice: e.target.value })} maxLength={30} className={input} /></label>
+            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={c.showLogo} onChange={(e) => set({ showLogo: e.target.checked })} /> Mostrar o logo</label>
+            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={c.showContacts} onChange={(e) => set({ showContacts: e.target.checked })} /> Mostrar @ e WhatsApp</label>
+          </section>
+
+          <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Foto</h3>
+              {c.photo && <button type="button" onClick={() => set({ photo: null })} className="rounded-lg border border-line px-3 py-1 text-xs hover:border-bad hover:text-bad">Remover foto da arte</button>}
+            </div>
+            <p className="text-xs text-muted">Aceita <b>PNG, JPG ou WEBP</b> de até <b>8 MB</b>. Tamanho ideal: <b>1080 × 1350 px</b> ou maior (vertical); para stories, 1080 × 1920 px. Fotos de outros tamanhos são recortadas para caber no formato.</p>
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8">
+              <button type="button" onClick={() => set({ photo: null })} className={`grid aspect-square place-items-center rounded-lg border text-[11px] text-muted ${!c.photo ? "border-accent ring-2 ring-accent/30" : "border-line"}`}>Sem foto</button>
+              {myPhotos.map((p) => {
+                const upload = true;
+                return (
+                  <div key={p.path} className="relative">
+                    <button type="button" onClick={() => set({ photo: p.path })} className={`block w-full overflow-hidden rounded-lg border ${c.photo === p.path ? "border-accent ring-2 ring-accent/30" : "border-line"}`} title="Foto enviada no criador de artes">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p.url} alt="Foto" loading="lazy" className="aspect-square w-full object-cover" />
+                    </button>
+                    {upload && (confirmDel === p.path ? (
+                      <span className="absolute inset-x-1 bottom-1 flex justify-between gap-1 rounded-md bg-black/75 px-1 py-0.5 text-[10px] text-white">
+                        <button type="button" onClick={() => removeUpload(p.path)} className="font-semibold text-red-300">Apagar</button>
+                        <button type="button" onClick={() => setConfirmDel(null)}>Não</button>
+                      </span>
+                    ) : (
+                      <button type="button" onClick={() => setConfirmDel(p.path)} aria-label="Apagar foto" className="absolute right-1 top-1 rounded-full bg-black/60 px-1.5 text-xs text-white hover:bg-red-600">✕</button>
+                    ))}
+                  </div>
+                );
+              })}
+              <label className="grid aspect-square cursor-pointer place-items-center rounded-lg border-2 border-dashed border-line text-[11px] text-muted hover:border-accent">
+                + Enviar
+                <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
+              </label>
+            </div>
+            <p className="text-xs text-muted">{myPhotos.length ? "Toque no ✕ para apagar uma foto que não vai mais usar." : "Envie as fotos da empresa aqui: elas ficam disponíveis para todas as artes."}</p>
+          </section>
+
+          <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
+            <h3 className="text-sm font-semibold">Onde vai ser usada</h3>
+            <div className="flex flex-wrap gap-2">
+              {(Object.keys(PLACEMENTS) as PlacementKey[]).map((k) => (
+                <label key={k} className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+                  <input type="checkbox" checked={placements.includes(k)} onChange={() => { setPlacements((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k])); setDirty(true); }} className="accent-accent" />
+                  {PLACEMENTS[k].label}
+                </label>
+              ))}
+            </div>
+            <h3 className="mt-2 text-sm font-semibold">Legendas</h3>
+            {captionKeys.map((k) => (
+              <label key={k} className="flex flex-col gap-1 text-xs text-muted">
+                <span className="flex justify-between">{CAPTION_LABELS[k] ?? k}<button type="button" className="text-accent hover:underline" onClick={() => navigator.clipboard.writeText(captions[k] ?? "")}>Copiar</button></span>
+                <textarea rows={k === "instagram" || k === "facebook" ? 5 : 3} value={captions[k] ?? ""} onChange={(e) => { setCaptions({ ...captions, [k]: e.target.value }); setDirty(true); }} className={input} />
+                {k === "whatsapp" && <span>{"{primeiro_nome}"} vira o nome de cada contato no envio.</span>}
+              </label>
+            ))}
+            <label className="flex flex-col gap-1 text-xs text-muted">Hashtags<input value={hashtags} onChange={(e) => { setHashtags(e.target.value); setDirty(true); }} className={input} /></label>
+          </section>
+
+          <form action={rewriteArt} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-4">
+            <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={art.id} />
+            <h3 className="text-sm font-semibold">Refazer os textos a partir de um novo pedido</h3>
+            <textarea name="prompt" rows={2} defaultValue={art.prompt ?? ""} className={input} />
+            <button disabled={dirty} className={`${btn} self-start`} title={dirty ? "Salve antes" : undefined}>Refazer textos e legendas</button>
+          </form>
+        </div>
+
+        <aside className="flex flex-col gap-3 xl:sticky xl:top-20 xl:self-start">
+          <div className="flex flex-wrap gap-1 rounded-lg bg-ground p-1 text-xs">
+            {(Object.keys(FORMATS) as FormatKey[]).map((f) => (
+              <button key={f} type="button" onClick={() => setFormat(f)} className={`rounded-md px-2.5 py-1 ${format === f ? "bg-surface font-semibold shadow-sm" : "text-muted"} ${formats.includes(f) ? "" : "opacity-60"}`} title={FORMATS[f].hint}>
+                {FORMATS[f].label}
+              </button>
+            ))}
+          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`${base}/imagem?d=${preview}&f=${format}`} alt="Prévia da arte" className="w-full rounded-xl border border-line bg-ground shadow-sm" style={{ aspectRatio: `${FORMATS[format].w} / ${FORMATS[format].h}` }} />
+          <span className="text-center text-[11px] text-muted">{FORMATS[format].w} × {FORMATS[format].h} · {FORMATS[format].hint}</span>
+          <div className="flex flex-wrap gap-2">
+            <a href={png(format, true)} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-ink">Baixar imagem</a>
+            <span className="relative">
+              <button type="button" className={btn} onClick={() => { setTip(true); window.open("https://www.canva.com/", "_blank", "noopener"); window.location.href = png(format, true); }}>Abrir no Canva</button>
+              {tip && (
+                <span role="status" className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-line bg-surface p-3 text-xs shadow-lg">
+                  A imagem foi baixada e o Canva abriu numa aba nova. No Canva: <b>Criar design → Importar arquivo</b> (ou arraste a imagem) para editar.
+                  <button type="button" onClick={() => setTip(false)} className="mt-2 block text-accent hover:underline">Entendi</button>
+                </span>
+              )}
+            </span>
+          </div>
+          <p className="text-[11px] text-muted">Textos, modelo e foto se editam aqui. Para mexer livremente no desenho, use “Abrir no Canva”.</p>
+
+          <form action={sendArtCampaign} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3">
+            <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={art.id} />
+            <h3 className="text-sm font-semibold">Campanha de WhatsApp</h3>
+            <p className="text-xs text-muted">Manda a arte (quadrada) + a mensagem da campanha para uma lista do Radar. Quem pediu para não receber fica de fora. Sai quando os canais estiverem conectados.</p>
+            <select name="list" className={input} defaultValue={lists[0]?.key}>{lists.map((l) => <option key={l.key} value={l.key}>{l.title}</option>)}</select>
+            <button disabled={dirty || !captions.whatsapp} className={`${btn} self-start`} title={!captions.whatsapp ? "Marque “Campanha de WhatsApp” e escreva a mensagem" : undefined}>Colocar na fila de envio</button>
+          </form>
+          {dirty && <p className="text-xs text-warn">Salve antes de mandar a campanha.</p>}
+        </aside>
+      </div>
+    </div>
+  );
+}

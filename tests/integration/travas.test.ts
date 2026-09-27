@@ -140,3 +140,28 @@ describe("Dados da empresa e documentos do Cérebro", () => {
     expect((await db.query("select count(*)::int as n from brain_chunks where document_id = $1", [d])).rows[0].n).toBe(0);
   });
 });
+
+describe("Indicações", () => {
+  it("o indicado agenda, comparece e quem indicou ganha a recompensa (uma vez só)", async () => {
+    const C = await company(db, "I");
+    const status = async () => (await db.query("select status from referrals where id = $1", [C.ids.referral])).rows[0].status;
+    const a = String((await db.query("insert into appointments (client_id, contact_id, starts_at, ends_at) values ($1, $2, '2026-11-10 10:00-03', '2026-11-10 11:00-03') returning id", [C.id, C.ids.friend])).rows[0].id);
+    expect(await status()).toBe("agendou");
+    expect((await db.query("select count(*)::int as n from referral_rewards where referral_id = $1 and beneficiary = 'indicador'", [C.ids.referral])).rows[0].n).toBe(0);
+    await db.query("update appointments set status = 'compareceu' where id = $1", [a]);
+    await db.query("update appointments set status = 'compareceu' where id = $1", [a]);
+    expect(await status()).toBe("compareceu");
+    const r = (await db.query("select contact_id, description from referral_rewards where referral_id = $1 and beneficiary = 'indicador'", [C.ids.referral])).rows;
+    expect(r).toEqual([{ contact_id: C.ids.contact, description: "10% de desconto" }]);
+    const s = (await db.as({ user: C.owner }, "select public.referral_summary($1, '2026-01-01', '2027-01-01') as s", [C.id])).rows[0].s as Record<string, unknown>;
+    expect(s).toMatchObject({ referrals: 1, scheduled: 1, attended: 1, rewards_to_deliver: 2 });
+    expect(Number(s.conversion)).toBe(1);
+  });
+
+  it("a recepção (sem Campanhas) não vê as indicações; outra empresa também não", async () => {
+    expect((await db.as({ user: A.reception }, "select count(*)::int as n from referrals where client_id = $1", [A.id])).rows[0].n).toBe(0);
+    const other = await company(db, "J");
+    const s = (await db.as({ user: other.owner }, "select * from public.referral_stats($1, '2026-01-01', '2027-01-01')", [A.id])).rows;
+    expect(s).toEqual([]);
+  });
+});

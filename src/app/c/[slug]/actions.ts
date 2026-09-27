@@ -166,7 +166,7 @@ export async function queueTasks(form: FormData) {
   const { data: contacts } = await supabase.from("contacts").select("id, opted_out_at").eq("client_id", client.id).in("id", ids);
   const allowed = (contacts ?? []).filter((c) => kind === "contato_equipe" || !c.opted_out_at);
   const { contactVars, renderTemplate } = await import("@/lib/templates");
-  const vars = await contactVars(client.id, allowed.map((c) => c.id));
+  const vars = await contactVars(client.id, allowed.map((c) => c.id), { referral: /\{(link_indicacao|recompensa|presente_amigo|painel_indicacao)\}/.test(template) });
   const who = await myName(supabase, client.id);
   const { error } = await supabase.from("crm_tasks").insert(
     allowed.map((c) => ({ client_id: client.id, contact_id: c.id, kind, reason: val(form, "reason", 120), message: template ? renderTemplate(template, vars.get(c.id) ?? {}) : null, created_by_name: who })),

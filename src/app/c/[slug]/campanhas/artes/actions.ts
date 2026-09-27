@@ -1,0 +1,98 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { artPublicUrl } from "@/lib/art-sign";
+import { writeArt } from "@/lib/art-text";
+import { cleanContent, isTemplate, PLACEMENTS, type PlacementKey } from "@/lib/arts";
+import { getBrand } from "@/lib/brand-kit-data";
+import { listRows, SMART_LISTS } from "@/lib/radar";
+import { createClient } from "@/lib/supabase/server";
+
+// Ações do Criador de artes (portado do Motriz). Permissão "campanhas"; o banco também confere.
+
+const str = (form: FormData, key: string, max = 500) => String(form.get(key) ?? "").trim().slice(0, max);
+async function context(slug: string) {
+  const supabase = await createClient();
+  const { data: client } = await supabase.from("clients").select("id, slug, name").eq("slug", slug).maybeSingle();
+  if (!client) throw new Error("Empresa não encontrada ou sem acesso");
+  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "campanhas" });
+  const { data: me } = await supabase.rpc("my_name", { target: client.id });
+  return { supabase, client, allowed: allowed === true, who: (me as string | null) ?? "Equipe" };
+}
+function done(slug: string, path: string, message: string): never {
+  revalidatePath(`/c/${slug}/campanhas`, "layout");
+  redirect(`/c/${slug}/campanhas/${path}${path.includes("?") ? "&" : "?"}aviso=${encodeURIComponent(message)}`);
+}
+const placementsOf = (form: FormData) => form.getAll("placements").map(String).filter((p): p is PlacementKey => p in PLACEMENTS);
+
+export async function createArt(form: FormData) {
+  const slug = str(form, "slug");
+  const { supabase, client, allowed, who } = await context(slug);
+  if (!allowed) done(slug, "artes", "O seu perfil não tem acesso às campanhas.");
+  const prompt = str(form, "prompt", 1500);
+  const placements = placementsOf(form);
+  if (!prompt) done(slug, "artes", "Conte sobre o que é a arte.");
+  if (!placements.length) done(slug, "artes", "Escolha onde a arte vai ser usada.");
+  const draft = writeArt(prompt, placements, await getBrand(client.id), client.name, str(form, "template"));
+  const { data, error } = await supabase.from("content_arts").insert({
+    client_id: client.id, title: draft.title, prompt, placements, template: draft.template, content: draft.content, captions: draft.captions,
+    hashtags: draft.hashtags, made_by_ai: false, created_by_name: who, updated_by_name: who,
+  }).select("id").single();
+  if (error || !data) done(slug, "artes", "Não foi possível criar a arte.");
+  done(slug, `artes/${data.id}`, "Arte criada a partir do seu pedido. Ajuste os textos, o modelo e a foto como quiser.");
+}
+
+export async function saveArt(slug: string, id: string, input: { title: string; template: string; content: unknown; captions: Record<string, string>; hashtags: string[]; placements: string[] }) {
+  const { supabase, client, allowed, who } = await context(slug);
+  if (!allowed) return { ok: false, message: "Sem acesso às campanhas." };
+  const placements = input.placements.filter((p): p is PlacementKey => p in PLACEMENTS);
+  const captions = Object.fromEntries(Object.entries(input.captions ?? {}).filter(([k, v]) => typeof v === "string" && k.length < 20).map(([k, v]) => [k, v.slice(0, 2200)]));
+  const { error } = await supabase.from("content_arts").update({
+    title: (input.title || "Arte").slice(0, 120), template: isTemplate(input.template) ? input.template : "foto", content: cleanContent(input.content),
+    captions, hashtags: (input.hashtags ?? []).filter((x) => typeof x === "string").map((x) => x.slice(0, 40)).slice(0, 15), placements,
+    updated_by_name: who, updated_at: new Date().toISOString(),
+  }).eq("id", id).eq("client_id", client.id);
+  revalidatePath(`/c/${slug}/campanhas/artes`);
+  return error ? { ok: false, message: "Não foi possível salvar." } : { ok: true, message: "Salvo" };
+}
+
+export async function rewriteArt(form: FormData) {
+  const slug = str(form, "slug"), id = str(form, "id");
+  const { supabase, client, allowed, who } = await context(slug);
+  if (!allowed) done(slug, `artes/${id}`, "Sem acesso às campanhas.");
+  const { data: art } = await supabase.from("content_arts").select("prompt, placements, template, content").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const prompt = str(form, "prompt", 1500) || art?.prompt;
+  if (!art || !prompt) done(slug, `artes/${id}`, "Escreva o pedido para refazer os textos.");
+  const draft = writeArt(prompt!, art!.placements as PlacementKey[], await getBrand(client.id), client.name, art!.template);
+  await supabase.from("content_arts").update({
+    prompt, content: { ...draft.content, photo: (art!.content as { photo?: string | null }).photo ?? null },
+    captions: draft.captions, hashtags: draft.hashtags, updated_by_name: who, updated_at: new Date().toISOString(),
+  }).eq("id", id).eq("client_id", client.id);
+  done(slug, `artes/${id}`, "Textos e legendas refeitos a partir do pedido.");
+}
+
+export async function deleteArt(form: FormData) {
+  const slug = str(form, "slug");
+  const { supabase, client } = await context(slug);
+  await supabase.from("content_arts").delete().eq("id", str(form, "id")).eq("client_id", client.id);
+  done(slug, "artes", "Arte excluída.");
+}
+
+// Campanha de WhatsApp: a arte (quadrada) + a mensagem para uma lista do Radar, na fila de envio.
+export async function sendArtCampaign(form: FormData) {
+  const slug = str(form, "slug"), id = str(form, "id");
+  const { supabase, client, who } = await context(slug);
+  const list = SMART_LISTS.find((l) => l.key === str(form, "list"));
+  if (!list) done(slug, `artes/${id}`, "Escolha a lista do Radar.");
+  const { data: art } = await supabase.from("content_arts").select("title, captions").eq("id", id).eq("client_id", client.id).maybeSingle();
+  if (!art) done(slug, "artes", "Arte não encontrada.");
+  const message = (art!.captions as Record<string, string>).whatsapp || art!.title;
+  const rows = (await listRows(client.id, list!.apply, list!.order, 2000)).filter((r) => !r.opt_out);
+  if (!rows.length) done(slug, `artes/${id}`, `Ninguém em “${list!.title}” agora.`);
+  const media = artPublicUrl(id, "quadrado");
+  const { error } = await supabase.from("crm_tasks").insert(rows.map((r) => ({
+    client_id: client.id, contact_id: r.id, kind: "mensagem_ia", reason: `Campanha: ${art!.title}`, message, media_url: media, created_by_name: who,
+  })));
+  done(slug, `artes/${id}`, error ? "Não foi possível criar a campanha." : `${rows.length} mensagem(ns) com a arte na fila do Radar (“${list!.title}”). Saem quando os canais estiverem conectados.`);
+}

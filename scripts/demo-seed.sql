@@ -33,7 +33,7 @@ declare
   ch int; i int; j int; t int; d int; p int; k int := 0;
   ct uuid; cv uuid; ap uuid; first text; line text; author text; body text;
   at timestamptz; last_at timestamptz; created timestamptz; st_code text; ad uuid; kind text;
-  status text; start_at timestamptz; o int; phone text; au_nps uuid; sc int;
+  status text; start_at timestamptz; o int; phone text; au_nps uuid; sc int; prog uuid; refr uuid; n int := 0; rec record; ref_ids uuid[] := '{}';
   keep_members jsonb;
 begin
   -- Quem já tinha acesso à empresa de exemplo continua com acesso depois de recriar.
@@ -218,6 +218,56 @@ begin
   insert into crm_tasks (client_id, contact_id, kind, reason, message, created_by_name, created_at)
   select c, id, 'contato_equipe', 'Detratores para recuperar', 'Ligar para entender a espera no atendimento.', 'Juliana (recepção)', now() - interval '2 hours'
   from contacts where id = eligible[2];
+
+  -- Campanhas: programa de indicação, indicadores (promotores), indicações e prêmios; artes e legendas.
+  insert into referral_programs (client_id, name, reward_type, reward_value, friend_reward_type, friend_reward_offering_id, trigger, reward_valid_days, invite_message, terms, created_by_name)
+  values (c, 'Indique e ganhe', 'desconto_pct', 15, 'servico', o_aval, 'compareceu', 90,
+    'Oi, {primeiro_nome}! Que bom ter você com a gente 💜 Indique uma amiga para o {empresa}: ela ganha {presente_amigo} e você ganha {recompensa} quando ela for atendida. Seu link: {link_indicacao}',
+    'Válido para quem ainda não é cliente. Não acumula com outras promoções.', 'Juliana (recepção)')
+  returning id into prog;
+  for rec in select distinct n2.contact_id, ct2.name from nps_responses n2 join contacts ct2 on ct2.id = n2.contact_id where n2.client_id = c and n2.score >= 9 limit 5 loop
+    insert into referrers (client_id, program_id, contact_id, code, invited_at, created_by_name)
+    values (c, prog, rec.contact_id, upper(left(translate(split_part(rec.name, ' ', 1), 'áéíóúâêôãõç', 'aeiouaeoaoc'), 5)) || '-STUDIO' || n, now() - interval '20 days', 'Juliana (recepção)')
+    returning id into refr;
+    ref_ids := ref_ids || refr;
+    n := n + 1;
+  end loop;
+  n := 0;
+  for rec in select ct3.id, ct3.name,
+      exists (select 1 from appointments a where a.contact_id = ct3.id and a.status = 'compareceu') as came,
+      exists (select 1 from appointments a where a.contact_id = ct3.id) as booked
+    from contacts ct3 where ct3.client_id = c and ct3.source in ('indicacao', 'organico')
+      and ct3.id not in (select contact_id from referrers where client_id = c) order by ct3.created_at limit 9 loop
+    insert into referrals (client_id, program_id, referrer_id, referred_contact_id, status, source, scheduled_at, converted_at, created_at)
+    values (c, prog, ref_ids[(n % array_length(ref_ids, 1)) + 1], rec.id,
+      case when rec.came then 'compareceu' when rec.booked then 'agendou' else 'lead' end, case when n % 4 = 0 then 'manual' else 'link' end,
+      case when rec.booked then now() - interval '10 days' end, case when rec.came then now() - interval '7 days' end, now() - make_interval(days => 15 + n))
+    returning id into refr;
+    update contacts set source = 'indicacao' where id = rec.id;
+    insert into referral_rewards (client_id, referral_id, beneficiary, contact_id, description, expires_on, created_at)
+    values (c, refr, 'indicado', rec.id, 'Avaliação de pele grátis', (now() + interval '80 days')::date, now() - make_interval(days => 15 + n));
+    if rec.came then
+      insert into referral_rewards (client_id, referral_id, beneficiary, contact_id, description, status, expires_on, redeemed_at, redeemed_by_name, created_at)
+      values (c, refr, 'indicador', (select contact_id from referrers where id = ref_ids[(n % array_length(ref_ids, 1)) + 1]), '15% de desconto',
+        case when n % 3 = 0 then 'resgatado' else 'liberado' end, (now() + interval '83 days')::date,
+        case when n % 3 = 0 then now() - interval '2 days' end, case when n % 3 = 0 then 'Juliana (recepção)' end, now() - interval '7 days');
+    end if;
+    n := n + 1;
+  end loop;
+
+  insert into content_arts (client_id, title, prompt, placements, template, content, captions, hashtags, created_by_name, updated_by_name) values
+    (c, 'Drenagem linfática em promoção', 'Promoção de drenagem linfática de R$ 150 por R$ 129 até o fim do mês. Chamada para agendar pelo WhatsApp.',
+      '{instagram_feed,whatsapp_campanha}', 'destaque',
+      '{"badge":"Promoção","headline":"Drenagem linfática","subheadline":"Só até o fim do mês","body":"","price":"R$ 129","oldPrice":"R$ 150","cta":"Agende pelo WhatsApp","footer":"","photo":null,"showLogo":true,"showContacts":true}',
+      '{"instagram":"Drenagem linfática de R$ 150 por R$ 129 até o fim do mês ✨\n\n👉 Agende pelo WhatsApp\n📍 Rua das Flores, 123 · Vila Mariana\n\n#studioexemplo #drenagem","whatsapp":"Oi, {primeiro_nome}! A drenagem linfática está de R$ 150 por R$ 129 até o fim do mês.\n\nQuer que eu reserve um horário para você? É só responder aqui 😊"}',
+      '{#studioexemplo,#drenagem}', 'Juliana (recepção)', 'Juliana (recepção)'),
+    (c, 'Indique e ganhe', 'Indique uma amiga: quem indica ganha 15% de desconto e a amiga ganha uma avaliação de pele grátis.',
+      '{instagram_stories,whatsapp_status}', 'gradiente',
+      '{"badge":"Indique e ganhe","headline":"Indique uma amiga","subheadline":"Você ganha 15% e ela ganha uma avaliação grátis","body":"","price":"","oldPrice":"","cta":"Peça seu link","footer":"","photo":null,"showLogo":true,"showContacts":true}',
+      '{"stories":"Indique uma amiga 👉 Peça seu link","status":"Indique uma amiga e ganhe 15% 👉 Peça seu link"}', '{#studioexemplo}', 'Juliana (recepção)', 'Juliana (recepção)');
+  insert into content_copies (client_id, objective, channel, title, body, created_by_name) values
+    (c, 'promocao', 'instagram', 'Drenagem linfática', E'Um cuidado especial para você ✨: Drenagem linfática de R$ 150 por R$ 129 até o fim do mês.\n\n👉 Agende pelo link da bio ou pelo WhatsApp\n📍 Rua das Flores, 123, São Paulo\n\n#studioexemplo #drenagemlinfatica', 'Juliana (recepção)'),
+    (c, 'agenda', 'whatsapp', 'Horários da semana', E'Oi, {primeiro_nome}! Ainda temos horários livres esta semana para Limpeza de pele 📅.\n\nQuer que eu veja um horário para você? É só responder aqui 😊', 'Juliana (recepção)');
 
   insert into members (client_id, user_id, role_id, name, email)
   select c, (x ->> 'user_id')::uuid, (select id from roles where client_id = c and (case when (x ->> 'owner')::boolean then is_owner else name = x ->> 'role' end) limit 1), x ->> 'name', x ->> 'email'

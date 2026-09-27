@@ -31,3 +31,6 @@ Períodos sempre no fuso da empresa, com início incluído e fim excluído.
 | Relatórios: profissionais | Horários, comparecimentos, faltas, cancelamentos, % de faltas (faltas ÷ (compareceu + faltou)), faturamento, nota média | `report_professionals` |
 | Relatórios: serviços | Horários, atendimentos, faltas, faturamento, preço médio | `report_offerings` |
 | Relatórios: clientes | Base, novos, ativos (atendidos ou compraram), voltaram (já eram clientes), sumidos (compraram, nada há 90 dias); quem mais comprou | `report_customers`, `report_top_customers` |
+| Indicações: por indicador | Indicações (sem as inválidas), agendaram, foram atendidos, conversão (atendidos ÷ indicações), prêmios liberados e entregues | `referral_stats` |
+| Indicações: resumo | Indicadores com link, indicações, agendaram, atendidos, conversão, prêmios a entregar | `referral_summary` |
+| Indicações: mês a mês | Indicações criadas e atendidos por mês (com indicador opcional) | `referral_monthly` |
