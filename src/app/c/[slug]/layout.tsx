@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { ClientNav, MobileMenu } from "@/components/client-nav";
 import { ProfileMenu } from "@/components/profile-menu";
 import { Logo } from "@/components/ui";
+import { WeatherSlot } from "@/components/weather-slot";
 import { getClientBySlug, getUser, hasPerm, isStaff, myPerms } from "@/lib/data";
 import { waitingReply } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
@@ -10,10 +12,17 @@ import { createClient } from "@/lib/supabase/server";
 export default async function ClientLayout({ children, params }: LayoutProps<"/c/[slug]">) {
   const { slug } = await params;
   const [user, client] = await Promise.all([getUser(), getClientBySlug(slug)]);
-  const [perms, staff, waiting, { data: member }] = await Promise.all([
+  const supabase = await createClient();
+  const [perms, staff, waiting, { data: member }, { data: settings }] = await Promise.all([
     myPerms(client.id), isStaff(), waitingReply(client.id),
-    (await createClient()).from("members").select("name").eq("client_id", client.id).eq("user_id", user.id).maybeSingle(),
+    supabase.from("members").select("name").eq("client_id", client.id).eq("user_id", user.id).maybeSingle(),
+    supabase.from("client_settings").select("weather_enabled").eq("client_id", client.id).maybeSingle(),
   ]);
+  const weather = (dark?: boolean) => (
+    <Suspense fallback={null}>
+      <WeatherSlot slug={slug} city={client.city} segment={client.segment} enabled={settings?.weather_enabled ?? true} dark={dark} />
+    </Suspense>
+  );
   const meta = (user.user_metadata ?? {}) as { full_name?: string; avatar_url?: string };
   const realName = meta.full_name || member?.name || null;
   const profile = {
@@ -46,6 +55,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
           <span className="truncate text-sm text-white">{client.name}</span>
         </div>
         <div className="flex items-center gap-2">
+          {weather(true)}
           <ProfileMenu {...profile} dark />
           <MobileMenu>
             <div className="flex flex-col gap-4">
@@ -65,6 +75,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="sticky top-0 z-20 hidden border-b border-line bg-ground/90 px-10 py-3 backdrop-blur lg:block">
           <div className="flex items-center justify-end gap-3">
+            {weather()}
             <ProfileMenu {...profile} />
           </div>
         </div>

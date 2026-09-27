@@ -84,3 +84,39 @@ describe("Apagar empresa", () => {
     expect((await db.query("select count(*)::int as n from brain_items where client_id = $1", [C.id])).rows[0].n).toBe(0);
   });
 });
+
+describe("Agenda: histórico, remarcar e quem está livre", () => {
+  it("registra quem marcou, remarcou e desmarcou (com motivo)", async () => {
+    const C = await company(db, "H");
+    const a = String((await db.query("insert into appointments (client_id, contact_id, professional_id, starts_at, ends_at, source) values ($1, $2, $3, '2026-11-03 10:00-03', '2026-11-03 11:00-03', 'ia') returning id", [C.id, C.ids.contact, C.ids.professional])).rows[0].id);
+    expect((await db.query("select created_by_name from appointments where id = $1", [a])).rows[0].created_by_name).toBe("Naya (IA)");
+    await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: C.owner })]);
+    await db.query("select public.change_appointment($1, null, '2026-11-04 15:00-03')", [a]);
+    await db.query("select public.change_appointment($1, 'cancelado', null, 'Cliente viajou')", [a]);
+    await db.query("select set_config('request.jwt.claims', '', false)");
+    const h = (await db.query("select action, actor_type, actor_name, detail from appointment_history where appointment_id = $1 order by id", [a])).rows;
+    expect(h).toEqual([
+      { action: "criado", actor_type: "ia", actor_name: "Naya (IA)", detail: null },
+      { action: "remarcado", actor_type: "equipe", actor_name: "Dona", detail: "de 03/11 10:00 para 04/11 15:00" },
+      { action: "cancelado", actor_type: "equipe", actor_name: "Dona", detail: "Cliente viajou" },
+    ]);
+    const end = (await db.query("select to_char(ends_at at time zone 'America/Sao_Paulo', 'HH24:MI') as fim from appointments where id = $1", [a])).rows[0].fim;
+    expect(end).toBe("16:00"); // manteve 1 hora
+  });
+
+  it("remarcar para um horário ocupado é recusado com aviso claro", async () => {
+    const C = await company(db, "O");
+    const b = String((await db.query("insert into appointments (client_id, contact_id, professional_id, starts_at, ends_at) values ($1, $2, $3, '2026-10-01 15:00-03', '2026-10-01 16:00-03') returning id", [C.id, C.ids.contact, C.ids.professional])).rows[0].id);
+    const msg = await rejects(db.as({ user: C.owner }, "select public.change_appointment($1, null, '2026-10-01 13:30-03')", [b]));
+    expect(msg).toContain("HORARIO_OCUPADO");
+    const free = (await db.as({ user: C.owner }, "select name from public.free_professionals($1, '2026-10-01 13:30-03', '2026-10-01 14:30-03')", [C.id])).rows;
+    expect(free).toEqual([]);
+    const later = (await db.as({ user: C.owner }, "select name from public.free_professionals($1, '2026-10-01 17:00-03', '2026-10-01 18:00-03')", [C.id])).rows;
+    expect(later).toEqual([{ name: "Ana" }]);
+  });
+
+  it("ninguém de outra empresa remarca o agendamento", async () => {
+    const msg = await rejects(db.as({ user: A.owner }, "select public.change_appointment($1, 'cancelado')", [(await company(db, "X")).ids.appointment]));
+    expect(msg).toMatch(/NAO_ENCONTRADO|SEM_PERMISSAO/);
+  });
+});

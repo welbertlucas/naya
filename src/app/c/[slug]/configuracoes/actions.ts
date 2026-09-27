@@ -61,6 +61,9 @@ export async function saveService(form: FormData) {
     pix_name: str(form, "pix_name", 25) || null,
     pix_city: str(form, "pix_city", 15) || null,
     google_review_url: /^https:\/\//.test(review) ? review : null,
+    review_min_score: int(str(form, "review_min_score"), 7, 10, 9),
+    agenda_view: ["dia", "semana", "grade", "mes", "profissionais"].includes(str(form, "agenda_view")) ? str(form, "agenda_view") : "semana",
+    weather_enabled: form.get("weather_enabled") === "on",
     updated_at: new Date().toISOString(),
   }).eq("client_id", client.id);
   done(client.slug, "/atendimento", error ? "Não foi possível salvar." : deposit && !pix ? "Salvo. Para cobrar sinal, informe a chave Pix." : "Atendimento e agenda salvos.");

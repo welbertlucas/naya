@@ -43,7 +43,13 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
             <Field label="Antecedência mínima (h)"><input type="number" name="booking_notice_hours" min={0} max={168} defaultValue={s.booking_notice_hours} className={inputClass} /></Field>
             <Field label="Agenda aberta por (dias)"><input type="number" name="booking_max_days" min={1} max={365} defaultValue={s.booking_max_days} className={inputClass} /></Field>
             <Field label="Cancelar sem custo até (h antes)"><input type="number" name="cancel_notice_hours" min={0} max={168} defaultValue={s.cancel_notice_hours} className={inputClass} /></Field>
+            <Field label="Agenda abre na visão">
+              <select name="agenda_view" defaultValue={s.agenda_view} className={inputClass}>
+                <option value="dia">Dia</option><option value="semana">Semana</option><option value="grade">Grade</option><option value="mes">Mês</option><option value="profissionais">Profissionais</option>
+              </select>
+            </Field>
           </div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="weather_enabled" defaultChecked={s.weather_enabled} /> Mostrar a previsão do tempo no topo (usa a cidade da empresa)</label>
         </Card>
 
         <Card title="Sinal por Pix" note="sem intermediário: o dinheiro cai direto na sua conta">
@@ -59,6 +65,11 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
 
         <Card title="Avaliação no Google" note="pedida depois de uma nota alta na pesquisa">
           <Field label="Link para avaliar a empresa no Google"><input name="google_review_url" defaultValue={s.google_review_url ?? ""} placeholder="https://g.page/r/.../review" className={inputClass} /></Field>
+          <Field label="Convidar para avaliar quem der nota">
+            <select name="review_min_score" defaultValue={s.review_min_score} className={inputClass}>
+              <option value={10}>10</option><option value={9}>9 ou 10</option><option value={8}>8 a 10</option><option value={7}>7 a 10</option>
+            </select>
+          </Field>
           <p className="text-xs text-muted">No Google Meu Negócio: Perfil → Pedir avaliações → copie o link.</p>
         </Card>
       </div>

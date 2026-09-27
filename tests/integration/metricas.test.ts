@@ -44,7 +44,10 @@ beforeAll(async () => {
   await appt(y, "2026-09-16 10:00-03", "faltou", "2026-09-12 10:04-03");
   await appt(z, "2026-09-17 10:00-03", "cancelado", "2026-09-13 10:00-03");
   await db.query("insert into sales (client_id, contact_id, ad_id, amount, sold_at) values ($1, $2, $3, 300, '2026-09-15 11:00-03'), ($1, $4, null, 100, '2026-09-18 11:00-03')", [c, x, A.ids.ad, z]);
-  await db.query("insert into nps_responses (client_id, contact_id, score, created_at) values ($1, $2, 10, '2026-09-15 12:00-03'), ($1, $3, 9, '2026-09-15 12:00-03'), ($1, $4, 3, '2026-09-19 12:00-03')", [c, x, y, z]);
+  await db.query("insert into nps_responses (client_id, contact_id, score, created_at, channel, professional_id, review_requested_at, review_clicked_at) values ($1, $2, 10, '2026-09-15 12:00-03', 'whatsapp', $5, now(), now()), ($1, $3, 9, '2026-09-15 12:00-03', 'whatsapp', $5, now(), null), ($1, $4, 3, '2026-09-19 12:00-03', 'site', null, null, null)", [c, x, y, z, A.ids.professional]);
+  const nps = String((await one("insert into automations (client_id, kind, name) values ($1, 'nps', 'Pesquisa') returning id", [c])).id);
+  for (const ct of [x, y, z]) await db.query("insert into automation_runs (client_id, automation_id, contact_id, due_at, status, sent_at) values ($1, $2, $3, '2026-09-15 11:00-03', 'enviado', '2026-09-15 11:00-03')", [c, nps, ct]);
+  await db.query("insert into automation_runs (client_id, automation_id, contact_id, step, due_at, status, sent_at) values ($1, $2, $3, 1, '2026-09-16 11:00-03', 'enviado', '2026-09-16 11:00-03')", [c, nps, x]);
 }, 60000);
 afterAll(async () => db?.close());
 
@@ -89,6 +92,17 @@ describe("Métricas do painel", () => {
     expect(m.score).toBe(21);
     expect(m.next_steps[0]).toBe("Conte o que a empresa faz");
     expect(m.next_steps.length).toBe(5);
+  });
+
+  it("relatório de satisfação: NPS, taxa de resposta, por profissional e Google", async () => {
+    const r = (await db.as({ user: A.owner }, "select public.nps_report($1, $2, $3) as r", [A.id, FROM, TO])).rows[0].r as Record<string, unknown>;
+    expect(r).toMatchObject({ responses: 3, nps: 33, promoters: 2, passives: 0, detractors: 1, sent: 4, unanswered_detractors: 1, google: { eligible: 2, asked: 2, clicked: 1 } });
+    expect(Number(r.response_rate)).toBe(0.75);
+    expect([Number(r.promoters_rate), Number(r.detractors_rate)]).toEqual([0.6667, 0.3333]);
+    expect(r.by_professional).toEqual([{ label: "Ana", n: 2, avg: 9.5, nps: 100 }]);
+    expect((r.by_channel as { label: string }[]).map((c) => c.label)).toEqual(["whatsapp", "site"]);
+    const other = (await db.as({ user: B.owner }, "select public.nps_report($1, $2, $3) as r", [A.id, FROM, TO])).rows[0].r as Record<string, unknown>;
+    expect([other.responses, other.sent, other.nps]).toEqual([0, 0, null]);
   });
 
   it("números de um cliente no perfil", async () => {

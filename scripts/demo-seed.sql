@@ -33,14 +33,21 @@ declare
   ch int; i int; j int; t int; d int; p int; k int := 0;
   ct uuid; cv uuid; ap uuid; first text; line text; author text; body text;
   at timestamptz; last_at timestamptz; created timestamptz; st_code text; ad uuid; kind text;
-  status text; start_at timestamptz; o int; phone text;
+  status text; start_at timestamptz; o int; phone text; au_nps uuid; sc int;
+  keep_members jsonb;
 begin
+  -- Quem já tinha acesso à empresa de exemplo continua com acesso depois de recriar.
+  select coalesce(jsonb_agg(jsonb_build_object('user_id', m.user_id, 'name', m.name, 'email', m.email, 'owner', coalesce(r.is_owner, false), 'role', r.name)), '[]')
+    into keep_members
+  from members m join clients cl on cl.id = m.client_id left join roles r on r.id = m.role_id where cl.slug = 'studio-exemplo';
   delete from clients where slug = 'studio-exemplo';
   insert into clients (slug, name, segment, demo, plan) values ('studio-exemplo', 'Studio Exemplo', 'estetica', true, 'completo') returning id into c;
 
   update client_settings set assistant_name = 'Naya', booking_days = '{1,2,3,4,5,6}', booking_open = '09:00', booking_close = '19:00',
-    pix_key = 'contato@studioexemplo.com.br', pix_name = 'Studio Exemplo', pix_city = 'SAO PAULO', deposit_enabled = true, deposit_type = 'pct', deposit_value = 20
+    pix_key = 'contato@studioexemplo.com.br', pix_name = 'Studio Exemplo', pix_city = 'SAO PAULO', deposit_enabled = true, deposit_type = 'pct', deposit_value = 20,
+    google_review_url = 'https://g.page/r/studio-exemplo/review', review_min_score = 9, agenda_view = 'semana'
   where client_id = c;
+  update clients set city = 'São Paulo, SP' where id = c;
 
   insert into channels (client_id, kind, name, external_id, status) values (c, 'whatsapp', 'WhatsApp (exemplo)', 'demo-wa-' || c, 'conectado') returning id into wa;
   insert into channels (client_id, kind, name, external_id, status) values (c, 'instagram', '@studioexemplo', 'demo-ig-' || c, 'conectado') returning id into ig;
@@ -102,6 +109,7 @@ begin
     (c, 'falta', 'Recuperação de falta', true, '[{"after_hours":3,"text":"Sentimos sua falta hoje. Quer remarcar?"}]'),
     (c, 'lead_sem_agendamento', 'Quem pediu preço e não agendou', true, '[{"after_hours":24,"text":"Oi, {nome}! Ficou alguma dúvida?"},{"after_hours":72,"text":"Ainda temos horários essa semana."},{"after_hours":168,"text":"Posso te ajudar a escolher um horário?"}]'),
     (c, 'nps', 'Pesquisa depois do atendimento', true, '[{"after_hours":3,"text":"De 0 a 10, quanto você recomendaria o Studio Exemplo?"}]');
+  select a.id into au_nps from automations a where a.client_id = c and a.kind = 'nps';
 
   -- Contatos, identidades e conversas.
   for i in 1..array_length(names, 1) loop
@@ -165,25 +173,36 @@ begin
         when (d + p) % 13 = 0 then 'cancelado'
         else 'compareceu' end;
       ct := eligible[(k % array_length(eligible, 1)) + 1];
-      insert into appointments (client_id, contact_id, offering_id, professional_id, starts_at, ends_at, status, source, created_at)
+      insert into appointments (client_id, contact_id, offering_id, professional_id, starts_at, ends_at, status, source, price, created_by_name, created_at)
       values (c, ct, offers[o], pros[p], start_at, start_at + make_interval(mins => (select duration_min from offerings where id = offers[o])),
-        status, case when k % 4 = 0 then 'equipe' else 'ia' end, least(start_at - interval '3 days', now() - interval '1 hour'))
+        status, case when k % 4 = 0 then 'equipe' else 'ia' end, nullif(prices[o], 0), case when k % 4 = 0 then 'Juliana (recepção)' end, least(start_at - interval '3 days', now() - interval '1 hour'))
       returning id into ap;
       if status = 'compareceu' and prices[o] > 0 then
         insert into sales (client_id, contact_id, offering_id, appointment_id, ad_id, amount, sold_at, source)
         values (c, ct, offers[o], ap, (select ad_id from contacts where id = ct), prices[o], start_at + interval '1 hour', 'ia');
       end if;
-      if status = 'compareceu' and k % 3 = 0 then
-        insert into nps_responses (client_id, contact_id, score, comment, created_at)
-        values (c, ct, (array[10, 9, 10, 8, 10, 9, 10, 7, 10, 9])[(k % 10) + 1],
+      -- Pesquisa enviada depois de parte dos atendimentos; parte das pessoas responde.
+      if status = 'compareceu' and k % 3 <> 1 and start_at + interval '3 hours' < now() then
+        insert into automation_runs (client_id, automation_id, contact_id, appointment_id, due_at, status, sent_at)
+        values (c, au_nps, ct, ap, start_at + interval '3 hours', 'enviado', start_at + interval '3 hours');
+      end if;
+      if status = 'compareceu' and k % 3 = 0 and start_at + interval '4 hours' < now() then
+        sc := (array[10, 9, 10, 8, 10, 9, 10, 7, 10, 9])[(k % 10) + 1];
+        insert into nps_responses (client_id, contact_id, score, comment, created_at, channel, professional_id, appointment_id, review_requested_at, review_clicked_at)
+        values (c, ct, sc,
           (array['Amei o atendimento!', null, 'A Ana é maravilhosa', null, 'Voltarei com certeza', null, null, 'Demorou um pouco para começar', null, null])[(k % 10) + 1],
-          start_at + interval '4 hours');
+          start_at + interval '4 hours', (select channel_kind from contact_identities where contact_id = ct limit 1), pros[p], ap,
+          case when sc >= 9 then start_at + interval '4 hours 1 minute' end, case when sc >= 9 and k % 2 = 0 then start_at + interval '5 hours' end);
       end if;
     end loop;
   end loop;
   -- Uma nota baixa recente, para aparecer em "Com quem falar hoje".
-  insert into nps_responses (client_id, contact_id, score, comment, created_at)
-  values (c, eligible[2], 5, 'Esperei 20 minutos para ser atendida.', now() - interval '1 day');
+  insert into nps_responses (client_id, contact_id, score, comment, created_at, channel, professional_id)
+  values (c, eligible[2], 5, 'Esperei 20 minutos para ser atendida.', now() - interval '1 day', (select channel_kind from contact_identities where contact_id = eligible[2] limit 1), bru);
+
+  insert into members (client_id, user_id, role_id, name, email)
+  select c, (x ->> 'user_id')::uuid, (select id from roles where client_id = c and (case when (x ->> 'owner')::boolean then is_owner else name = x ->> 'role' end) limit 1), x ->> 'name', x ->> 'email'
+  from jsonb_array_elements(keep_members) x;
 
   -- Uso de IA (modo sistema, sem custo) nos últimos dias.
   insert into ai_usage (client_id, task, provider, model, input_tokens, output_tokens, cost_micros, ms, created_at)

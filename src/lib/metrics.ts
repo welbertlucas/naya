@@ -74,3 +74,19 @@ export async function contactSummary(contactId: string): Promise<ContactSummary>
   const r = (data ?? {}) as Record<string, unknown>;
   return { ...(r as unknown as ContactSummary), revenue: Number(r.revenue ?? 0), ticket: num(r.ticket) };
 }
+
+export type NpsGroup = { label: string; n: number; avg: number; nps: number };
+export type NpsReport = {
+  responses: number; nps: number | null; avg: number | null; promoters: number; passives: number; detractors: number;
+  promoters_rate: number | null; passives_rate: number | null; detractors_rate: number | null;
+  sent: number; response_rate: number | null; unanswered_detractors: number;
+  by_professional: NpsGroup[]; by_channel: NpsGroup[]; trend: { m: string; n: number; nps: number }[];
+  google: { eligible: number; asked: number; clicked: number };
+};
+
+export async function npsReport(clientId: string, from: string, to: string): Promise<NpsReport> {
+  const { data, error } = await (await createClient()).rpc("nps_report", { target: clientId, date_from: from, date_to: to });
+  if (error) throw error;
+  const r = data as NpsReport;
+  return { ...r, avg: num(r.avg), response_rate: num(r.response_rate), nps: num(r.nps), promoters_rate: num(r.promoters_rate), passives_rate: num(r.passives_rate), detractors_rate: num(r.detractors_rate) };
+}

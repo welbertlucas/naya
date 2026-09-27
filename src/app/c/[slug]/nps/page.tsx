@@ -1,0 +1,175 @@
+import Link from "next/link";
+import { NpsReply } from "@/components/nps-reply";
+import { Card, NoAccess, Notice, PageHeader } from "@/components/ui";
+import { CHANNEL_LABEL } from "@/lib/channels";
+import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
+import { formatDay, formatInt } from "@/lib/format";
+import { type NpsGroup, npsReport } from "@/lib/metrics";
+import { npsCategory, suggestedReply, whatsappNumber } from "@/lib/nps";
+import { dayStart } from "@/lib/period";
+import { createClient } from "@/lib/supabase/server";
+
+// Satisfação (NPS), no desenho do Motriz. Os números vêm da função nps_report do banco.
+const CAT = {
+  promotor: { label: "Promotor", className: "bg-ok-soft text-ok" },
+  passivo: { label: "Passivo", className: "bg-warn-soft text-warn" },
+  detrator: { label: "Detrator", className: "bg-bad-soft text-bad" },
+};
+const zone = (v: number | null) => (v === null ? "—" : v >= 75 ? "Excelência" : v >= 50 ? "Qualidade" : v >= 0 ? "Aperfeiçoamento" : "Crítica");
+const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
+
+export default async function NpsPage({ params, searchParams }: PageProps<"/c/[slug]/nps">) {
+  const { slug } = await params;
+  const { dias, aviso } = await searchParams;
+  const days = [30, 90, 365].includes(Number(dias)) ? Number(dias) : 90;
+  const client = await getClientBySlug(slug);
+  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Satisfação (NPS)" />;
+  const supabase = await createClient();
+  const now = new Date();
+  const from = dayStart(now, -(days - 1)).toISOString();
+  const to = dayStart(now, 1).toISOString();
+
+  const [r, { data: rows }, { data: settings }, { data: me }] = await Promise.all([
+    npsReport(client.id, from, to),
+    supabase.from("nps_responses")
+      .select("id, score, comment, channel, created_at, contact_id, reply_text, reply_channel, replied_at, replied_by_name, contacts:contacts!nps_responses_contact_id_fkey(name, phone, email, opted_out_at), professionals:professionals!nps_responses_professional_id_fkey(name)")
+      .eq("client_id", client.id).gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).limit(30),
+    supabase.from("client_settings").select("google_review_url, review_min_score").eq("client_id", client.id).maybeSingle(),
+    supabase.rpc("my_name", { target: client.id }),
+  ]);
+  const count = { promotor: r.promoters, passivo: r.passives, detrator: r.detractors };
+  const share = { promotor: r.promoters_rate, passivo: r.passives_rate, detrator: r.detractors_rate };
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader eyebrow={client.name} title="Satisfação (NPS)">
+        <nav className="inline-flex overflow-hidden rounded-lg border border-line bg-surface text-sm" aria-label="Período">
+          {[30, 90, 365].map((d) => (
+            <Link key={d} href={`/c/${slug}/nps?dias=${d}`} aria-current={d === days ? "page" : undefined} className={`px-3 py-1.5 ${d === days ? "bg-ink text-white" : "hover:bg-ground"}`}>
+              {d === 365 ? "12 meses" : `${d} dias`}
+            </Link>
+          ))}
+        </nav>
+      </PageHeader>
+      <Notice message={aviso} />
+
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="col-span-2 rounded-xl border border-line bg-surface p-5 lg:col-span-1">
+          <span className="text-sm text-muted">NPS da empresa</span>
+          <div className="font-display text-4xl font-bold tabular-nums">{r.nps ?? "—"}</div>
+          <span className="text-xs text-muted">Zona de {zone(r.nps)}</span>
+        </div>
+        {(["promotor", "passivo", "detrator"] as const).map((c) => (
+          <div key={c} className="rounded-xl border border-line bg-surface p-5">
+            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${CAT[c].className}`}>{CAT[c].label}es</span>
+            <div className="mt-1 font-display text-3xl font-bold tabular-nums">{formatInt(count[c])}</div>
+            <span className="text-xs text-muted">{pct(share[c])} das respostas</span>
+          </div>
+        ))}
+        <div className="rounded-xl border border-line bg-surface p-5">
+          <span className="text-sm text-muted">Taxa de resposta</span>
+          <div className="font-display text-3xl font-bold tabular-nums">{pct(r.response_rate)}</div>
+          <span className="text-xs text-muted">{formatInt(r.responses)} de {formatInt(r.sent)} pesquisas</span>
+        </div>
+      </section>
+
+      {settings?.google_review_url ? (
+        <section className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-surface p-4 lg:grid-cols-4">
+          <div className="col-span-2 flex flex-col gap-1 lg:col-span-1">
+            <span className="text-sm font-semibold">⭐ Avaliações no Google</span>
+            <span className="text-xs text-muted">quem dá nota {settings.review_min_score === 10 ? "10" : `${settings.review_min_score} a 10`} recebe o convite para avaliar</span>
+          </div>
+          <div><span className="text-xs text-muted">Podiam ser convidados</span><div className="font-display text-2xl font-bold tabular-nums">{formatInt(r.google.eligible)}</div></div>
+          <div><span className="text-xs text-muted">Convites enviados</span><div className="font-display text-2xl font-bold tabular-nums">{formatInt(r.google.asked)}</div></div>
+          <div><span className="text-xs text-muted">Clicaram para avaliar</span><div className="font-display text-2xl font-bold tabular-nums">{formatInt(r.google.clicked)}</div></div>
+        </section>
+      ) : (
+        <p className="rounded-xl border border-dashed border-line bg-surface px-4 py-3 text-sm text-muted">
+          ⭐ Transforme notas altas em avaliações no Google: cadastre o link em{" "}
+          <Link href={`/c/${slug}/configuracoes/atendimento`} className="text-accent hover:underline">Configurações → Atendimento e agenda</Link>.
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Card title="Por profissional" note="nota média e NPS de quem atendeu">
+          <ul className="flex flex-col gap-2.5">
+            {r.by_professional.map((g) => <li key={g.label}><ScoreRow g={g} /></li>)}
+            {r.by_professional.length === 0 && <li className="text-sm text-muted">Sem respostas ligadas a profissionais no período.</li>}
+          </ul>
+        </Card>
+        <div className="flex flex-col gap-4">
+          <Card title="Por canal">
+            <ul className="flex flex-col gap-2.5">
+              {r.by_channel.map((g) => <li key={g.label}><ScoreRow g={{ ...g, label: CHANNEL_LABEL[g.label] ?? "Outro" }} /></li>)}
+              {r.by_channel.length === 0 && <li className="text-sm text-muted">Sem dados no período.</li>}
+            </ul>
+          </Card>
+          <Card title="Evolução">
+            <div className="flex items-end gap-2" style={{ height: 120 }}>
+              {r.trend.map((t) => (
+                <div key={t.m} className="flex flex-1 flex-col items-center gap-1">
+                  <span className="font-mono text-xs">{t.nps}</span>
+                  <div className={`w-full rounded-t ${t.nps >= 50 ? "bg-ok" : t.nps >= 0 ? "bg-warn" : "bg-bad"}`} style={{ height: `${Math.max(6, (t.nps + 100) / 2)}%` }} title={`${t.n} respostas`} />
+                  <span className="text-[11px] text-muted">{t.m.split("-").reverse().join("/")}</span>
+                </div>
+              ))}
+              {r.trend.length === 0 && <span className="text-sm text-muted">Sem dados no período.</span>}
+            </div>
+          </Card>
+        </div>
+      </div>
+
+      <Card title="Últimas avaliações" note={r.unanswered_detractors ? `${r.unanswered_detractors} detrator(es) sem resposta` : "responda quem avaliou"}>
+        <ul className="flex flex-col divide-y divide-line">
+          {(rows ?? []).map((row) => {
+            const c = CAT[npsCategory(row.score)];
+            const contact = row.contacts as unknown as { name: string | null; phone: string | null; email: string | null; opted_out_at: string | null } | null;
+            const pro = (row.professionals as unknown as { name: string } | null)?.name;
+            return (
+              <li key={row.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <Link href={`/c/${slug}/clientes/${row.contact_id}`} className="font-medium hover:underline">{contact?.name ?? "Cliente"}</Link>
+                  <span className="text-xs text-muted"> · {CHANNEL_LABEL[row.channel ?? ""] ?? "outro canal"}{pro ? ` · ${pro}` : ""} · {formatDay(row.created_at)}</span>
+                  {row.comment && <p className="text-sm text-muted">“{row.comment}”</p>}
+                  <div className="mt-2">
+                    {row.replied_at ? (
+                      <p className="rounded-lg bg-ok-soft px-3 py-2 text-xs text-ok">
+                        ✓ Respondido por {row.replied_by_name ?? "equipe"} {row.reply_channel === "email" ? "por e-mail" : row.reply_channel === "whatsapp_manual" ? "pelo WhatsApp" : "pelo painel"} em {formatDay(row.replied_at)}
+                        {row.reply_text && <span className="mt-0.5 block text-muted">“{row.reply_text}”</span>}
+                      </p>
+                    ) : (
+                      <NpsReply
+                        slug={slug}
+                        surveyId={row.id}
+                        back={`nps?dias=${days}`}
+                        suggestion={suggestedReply({ score: row.score, name: contact?.name ?? null, company: client.name, attendant: (me as string | null) ?? null })}
+                        phone={whatsappNumber(contact?.phone)}
+                        email={contact?.email ?? null}
+                        company={client.name}
+                        optOut={!!contact?.opted_out_at}
+                      />
+                    )}
+                  </div>
+                </div>
+                <span className={`self-start rounded-full px-2.5 py-0.5 text-xs font-medium ${c.className}`}>{row.score} · {c.label}</span>
+              </li>
+            );
+          })}
+          {(rows ?? []).length === 0 && <li className="py-3 text-sm text-muted">Nenhuma avaliação no período.</li>}
+        </ul>
+      </Card>
+    </div>
+  );
+}
+
+function ScoreRow({ g }: { g: NpsGroup }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_90px_auto] items-center gap-3 text-sm">
+      <span className="truncate">{g.label} <span className="text-xs text-muted">({g.n})</span></span>
+      <div className="h-2.5 rounded bg-ground" aria-hidden>
+        <div className={`h-2.5 rounded ${g.nps >= 50 ? "bg-ok" : g.nps >= 0 ? "bg-warn" : "bg-bad"}`} style={{ width: `${Math.max(4, (g.nps + 100) / 2)}%` }} />
+      </div>
+      <span className="whitespace-nowrap text-right font-mono text-xs tabular-nums">média {Number(g.avg).toFixed(1).replace(".", ",")} · NPS {g.nps}</span>
+    </div>
+  );
+}

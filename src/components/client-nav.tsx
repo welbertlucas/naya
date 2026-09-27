@@ -10,6 +10,7 @@ const LINKS: { href: string; label: string; perm?: string | string[]; match?: st
   { href: "/conversas", label: "Conversas", perm: "conversas" },
   { href: "/agenda", label: "Agenda", perm: "agenda" },
   { href: "/clientes", label: "Clientes", perm: "clientes" },
+  { href: "/nps", label: "Satisfação (NPS)", perm: "nps" },
   { href: "/cerebro", label: "Cérebro da IA", perm: "cerebro" },
   { href: "/configuracoes", label: "Configurações", perm: "configuracoes" },
 ];
@@ -18,10 +19,11 @@ const LINKS: { href: string; label: string; perm?: string | string[]; match?: st
 const PAGES: { href: string; label: string; parent: string; words?: string; perm?: string }[] = [
   { href: "", label: "Visão geral", parent: "Visão geral", words: "inicio dashboard painel resumo numeros" },
   { href: "/conversas", label: "Conversas", parent: "Conversas", words: "whatsapp instagram telegram site chat mensagens atendimento caixa de entrada transferir humano" },
-  { href: "/agenda", label: "Agenda", parent: "Agenda", words: "horarios agendamentos marcar confirmar faltas profissionais" },
+  { href: "/agenda", label: "Agenda", parent: "Agenda", words: "horarios agendamentos marcar remarcar desmarcar confirmar faltas profissionais calendario semana mes grade quem esta livre" },
   { href: "/clientes", label: "Clientes", parent: "Clientes", words: "contatos leads pacientes alunos memoria" },
+  { href: "/nps", label: "Satisfação (NPS)", parent: "Satisfação (NPS)", words: "pesquisa nota avaliacao google promotores detratores responder" },
   { href: "/cerebro", label: "Cérebro da IA", parent: "Cérebro da IA", words: "base de conhecimento questionario faq perguntas ensinar maturidade" },
-  { href: "/configuracoes", label: "Empresa", parent: "Configurações", words: "nome cidade segmento fuso" },
+  { href: "/configuracoes", label: "Empresa", parent: "Configurações", words: "nome cidade segmento fuso previsao do tempo clima" },
   { href: "/configuracoes/atendimento", label: "Atendimento e agenda", parent: "Configurações", words: "horario de funcionamento agendamento online antecedencia cancelamento horario silencioso sinal pix avaliacao google" },
   { href: "/configuracoes/resumo", label: "Resumo diário", parent: "Configurações", words: "email e-mail 8h relatorio diario avisos notificacoes" },
   { href: "/configuracoes/canais", label: "Canais", parent: "Configurações", words: "whatsapp instagram telegram site discord conectar" },
