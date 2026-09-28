@@ -20,16 +20,18 @@ export default async function BrainFaqs({ params, searchParams }: PageProps<"/c/
     <div className="flex flex-col gap-4">
       <Notice message={aviso} />
       {brain.pending.length > 0 && (
-        <Card title="Ensine a Naya" note="perguntas das conversas que ela não soube responder">
+        <Card title="Ensine a Naya" note="o que ela não soube e o que a IA respondeu nas conversas">
           <ul className="flex flex-col divide-y divide-line">
             {brain.pending.map((p) => (
               <li key={p.id} className="flex flex-col gap-2 py-3">
-                <div className="font-medium">“{p.question}” <span className="text-xs font-normal text-muted">· {p.kind === "sugestao_faq" ? "sugestão das conversas" : "sem resposta"} · {day(p.created_at)}</span></div>
+                <div className="font-medium">“{p.question}” <span className="text-xs font-normal text-muted">· {p.kind === "sugestao_faq" ? "a IA respondeu assim: confira e aprove" : "sem resposta"} · {day(p.created_at)}</span></div>
                 {canEdit && (
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <form action={answerPending} className="flex flex-1 flex-col gap-2 sm:flex-row">
                       {hidden}<input type="hidden" name="id" value={p.id} />
-                      <input name="answer" required defaultValue={p.suggested_answer ?? ""} placeholder="Escreva a resposta" className={`${inputClass} flex-1`} />
+                      {p.suggested_answer
+                        ? <textarea name="answer" required rows={3} defaultValue={p.suggested_answer} className={`${inputClass} flex-1`} />
+                        : <input name="answer" required placeholder="Escreva a resposta" className={`${inputClass} flex-1`} />}
                       <button className={buttonClass}>Aprovar resposta</button>
                     </form>
                     <form action={dismissPending}>{hidden}<input type="hidden" name="id" value={p.id} /><button className={ghostButtonClass}>Descartar</button></form>
@@ -38,7 +40,7 @@ export default async function BrainFaqs({ params, searchParams }: PageProps<"/c/
               </li>
             ))}
           </ul>
-          <p className="text-xs text-muted">Responda uma vez e a Naya nunca mais precisa perguntar para a equipe.</p>
+          <p className="text-xs text-muted">Responda uma vez e a Naya nunca mais precisa perguntar para a equipe. As sugestões vêm das respostas que a IA deu nas conversas: confira antes de aprovar (preços e promoções mudam). Aprovada, a Naya responde sozinha, sem IA e sem custo, inclusive no idioma em que foi perguntado.</p>
         </Card>
       )}
 

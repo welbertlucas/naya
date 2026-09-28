@@ -6,6 +6,7 @@ import { SECTIONS } from "@/lib/brain";
 import { extractText, fetchSiteText } from "@/lib/brain-data";
 import { chat } from "@/lib/ai";
 import { buildInstructions, pickContext, PROVIDER_LABEL } from "@/lib/ai-prompt";
+import { learnFromAi } from "@/lib/learning";
 import { decideReply, LANG_LABEL, type ReplyLayer, type Turn } from "@/lib/reply";
 import { aiSources, loadReplyContext } from "@/lib/reply-data";
 import { createClient } from "@/lib/supabase/server";
@@ -166,8 +167,13 @@ export async function deleteDocument(form: FormData) {
 // Teste: "pergunte como se fosse um cliente" ----------------------------------------------------
 
 
+const LEARNED_NOTE: Record<string, string> = {
+  sugestao: " 🧠 Guardei esta resposta como sugestão em Cérebro → Perguntas → Ensine a Naya. Aprovada, a Naya responde sozinha, sem IA.",
+  sem_resposta: " A IA não sabia: a pergunta foi para Ensine a Naya.",
+};
+
 // Simulador: conversa como um cliente e mostra quem respondeu (Cérebro, dados, menu, IA ou equipe). Não grava nada.
-export type SimTurn = Turn & { source?: string; note?: string };
+export type SimTurn = Turn & { source?: string; note?: string; learned?: string };
 export async function simulateReply(input: { slug: string; history: SimTurn[]; text: string; withAI: boolean; realAI?: boolean }): Promise<SimTurn> {
   const text = String(input.text ?? "").trim().slice(0, 500);
   const { client } = await clientFor(input.slug);
@@ -189,7 +195,8 @@ export async function simulateReply(input: { slug: string; history: SimTurn[]; t
       messages: [...history.slice(-6).filter((h) => h.text && !h.text.startsWith("✨")).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: text }],
     });
     if (res.ok) {
-      return { from: "naya", layer: "ia", language: r.language, text: res.text, note: `${res.failed.length ? `Plano B: ${res.failed.join(" ")} ` : ""}Resposta de ${PROVIDER_LABEL[res.provider]} (${res.model}) em ${(res.ms / 1000).toFixed(1).replace(".", ",")} s, custo de US$ ${(res.costMicros / 1_000_000).toFixed(5).replace(".", ",")}.` };
+      const learned = await learnFromAi({ clientId: client.id, question: text, answer: res.text, faqs: knowledge.faqs });
+      return { from: "naya", layer: "ia", language: r.language, text: res.text, learned, note: `${res.failed.length ? `Plano B: ${res.failed.join(" ")} ` : ""}Resposta de ${PROVIDER_LABEL[res.provider]} (${res.model}) em ${(res.ms / 1000).toFixed(1).replace(".", ",")} s, custo de US$ ${(res.costMicros / 1_000_000).toFixed(5).replace(".", ",")}.${LEARNED_NOTE[learned] ?? ""}` };
     }
     return { from: "naya", layer: "equipe", text: "Vou confirmar com a equipe e já te respondo. 😊", note: `A IA falhou: ${res.error} No atendimento real, a conversa iria para a equipe.` };
   }

@@ -4,6 +4,7 @@ import { buildInstructions, pickContext } from "@/lib/ai-prompt";
 import type { ChannelAdapter, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS } from "@/lib/channels/registry";
 import { AI_FAILED_REPLY, isOptOut, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
+import { learnFromAi } from "@/lib/learning";
 import { decideReply, type ReplyLayer } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
 import { decrypt } from "@/lib/secrets";
@@ -97,8 +98,10 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
       instructions: buildInstructions(ctx.knowledge, r.language ?? "pt", pickContext(ctx.chunks, body)),
       messages: [...history.slice(-6).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: body }],
     });
-    if (res.ok && res.text) text = res.text;
-    else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; }
+    if (res.ok && res.text) {
+      text = res.text;
+      await learnFromAi({ clientId: client.id, question: body, answer: text, faqs: ctx.knowledge.faqs, conversationId: conv.id });
+    } else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; }
   }
   await reply(text, { layer, menu: r.menu, language: r.language, source: r.source });
   if (handoff) await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString() }).eq("id", conv.id);

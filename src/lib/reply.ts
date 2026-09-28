@@ -169,7 +169,12 @@ function foreignReply(lang: Exclude<Lang, "pt">, text: string, history: Turn[], 
   if (HUMAN.test(t)) return { layer: "equipe", text: L.handoff, handoff: true, language: lang };
   if (s.aiAvailable) return { layer: "ia", text: "", language: lang };
   // Sem IA: a pergunta é respondida pelo Cérebro, avisando que a informação está em português.
-  if (!GREETING.test(t)) { const r = topicReply(text, k); if (r) return { ...r, text: `${L.ptNote}\n\n${r.text}`, language: lang }; }
+  if (!GREETING.test(t)) {
+    // Pergunta aprovada no Cérebro (inclusive as aprendidas com a IA, que já ficam no idioma em que foram perguntadas).
+    const faq = matchFaq(text, k.faqs);
+    if (faq) return { layer: "cerebro", text: faq.answer, source: `Cérebro: “${faq.question}”`, language: lang };
+    const r = topicReply(text, k); if (r) return { ...r, text: `${L.ptNote}\n\n${r.text}`, language: lang };
+  }
   const opts = s.options.length ? s.options : (Object.keys(MENU_OPTIONS) as MenuOption[]);
   if (s.menu && !last?.menu?.length) {
     const intro = GREETING.test(t) ? L.hello(k.assistant, k.company) : L.unsure;
