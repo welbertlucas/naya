@@ -6,9 +6,10 @@ import type { ChannelAdapter, Inbound, Outbound, SendResult } from "@/lib/channe
 import { ADAPTERS } from "@/lib/channels/registry";
 import { AI_FAILED_REPLY, AUDIO_REPLY, isOptOut, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
 import { learnFromAi } from "@/lib/learning";
-import { decideReply, type Reply, type ReplyLayer } from "@/lib/reply";
+import { decideReply, detectLanguage, type Reply, type ReplyLayer } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
 import { decrypt } from "@/lib/secrets";
+import { synthesize } from "@/lib/speech";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -76,11 +77,23 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
     db.from("contacts").update({ last_message_at: now }).eq("id", contact.id),
   ]);
 
-  const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string; lang_code?: string } = {}, translation: string | null = null) => {
+  // "voice": o cliente mandou áudio e a empresa ligou "responder em áudio": vai mensagem de voz com o texto na legenda.
+  const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string; lang_code?: string } = {}, translation: string | null = null,
+    voice: { lang: string | null; gender: string } | null = null) => {
     const out = contact.isNew ? `${privacyNotice(client.name)}\n\n${text}` : text;
-    const sent = await adapter.send(token, msg.chatId, { text: out });
+    const spoken = voice ? await synthesize({ clientId: client.id, text, lang: voice.lang, gender: voice.gender, conversationId: conv!.id }) : null;
+    let mediaPath: string | null = null;
+    let sent: Awaited<ReturnType<ChannelAdapter["send"]>>;
+    if (spoken) {
+      const path = `${client.id}/${conv!.id}/${randomUUID()}.ogg`;
+      if (!(await db.storage.from("conversas").upload(path, spoken, { contentType: "audio/ogg" })).error) mediaPath = path;
+      const fits = out.length <= 1024;
+      sent = await adapter.send(token, msg.chatId, { text: fits ? out : "", audio: { data: spoken, mime: "audio/ogg", filename: "naya.ogg" } });
+      if (sent.ok && !fits) await adapter.send(token, msg.chatId, { text: out });
+    } else sent = await adapter.send(token, msg.chatId, { text: out });
     await db.from("messages").insert({
       client_id: client.id, conversation_id: conv!.id, channel_id: channel.id, direction: "out", author: "ia", body: out,
+      ...(spoken ? { kind: "audio", media_path: mediaPath, transcript: out } : {}),
       payload: extra, translation, external_id: sent.ok ? sent.externalId : null, delivery_status: sent.ok ? "enviada" : "falhou",
     });
     await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv!.id);
@@ -135,7 +148,8 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
       await learnFromAi({ clientId: client.id, question: said, answer: text, faqs: ctx.knowledge.faqs, conversationId: conv.id });
     } else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; }
   }
-  await reply(text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) }, layer === "ia" ? null : r.ptAnswer ?? null);
+  const voice = msg.kind === "audio" && ai.voiceReply ? { lang: r.langCode ?? r.language ?? (detectLanguage(said) === "pt" ? "pt" : detectLanguage(said)), gender: ai.voiceGender } : null;
+  await reply(text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) }, layer === "ia" ? null : r.ptAnswer ?? null, voice);
   if (handoff) await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString() }).eq("id", conv.id);
   if (unanswered) await db.from("brain_pending").insert({ client_id: client.id, kind: "sem_resposta", question: said.slice(0, 500), conversation_id: conv.id });
   return `respondeu (${layer})`;

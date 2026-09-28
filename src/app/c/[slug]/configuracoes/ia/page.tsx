@@ -4,6 +4,7 @@ import { Card, Field, Notice, Pill, buttonClass, inputClass } from "@/components
 import { aiKeys } from "@/lib/ai";
 import { AI_PROVIDERS, type AiProvider, DEFAULT_MODEL, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { maskSecret } from "@/lib/secrets";
+import { speechConfigured } from "@/lib/speech";
 import { TRANSLATE_MONTHLY_CAP, translationUsedThisMonth, translatorConfigured } from "@/lib/translate";
 import { getClientBySlug } from "@/lib/data";
 import { MENU_OPTIONS } from "@/lib/reply";
@@ -160,6 +161,17 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
                 <span className="text-muted">Ela usa os números do período (sempre calculados pelo sistema) e o que está no Cérebro para dar sugestões mais específicas para a sua empresa. Custa menos de US$ 0,01 por relatório. Desligado ou se a IA falhar, as sugestões saem pelas regras do sistema, sem custo.</span>
               </span>
             </label>
+          </Card>
+          <Card title="Responder em áudio" note="quando o cliente manda áudio">
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" name="voice_reply" defaultChecked={ai?.voice_reply ?? false} className="mt-1" />
+              <span>
+                <b className="block">A Naya responde com mensagem de voz quando o cliente manda áudio</b>
+                <span className="text-muted">O texto vai junto, na legenda. A voz fala no idioma do cliente. Grátis dentro da cota da Naya.</span>
+              </span>
+            </label>
+            <Field label="Voz"><select name="voice_gender" defaultValue={ai?.voice_gender ?? "feminina"} className={inputClass}><option value="feminina">Feminina</option><option value="masculina">Masculina</option></select></Field>
+            <p className="text-xs text-muted">{speechConfigured() ? "Voz da Naya: ligada." : "Voz da Naya: ainda não configurada pela equipe Naya. Enquanto isso, as respostas vão só por escrito."}</p>
           </Card>
           <Card title="Modo sugestão">
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="suggestion_mode" defaultChecked={ai?.suggestion_mode ?? true} className="mt-1" /> <span>Nas primeiras semanas, a IA sugere a resposta e a equipe aprova com um toque antes de enviar. Bom para ganhar confiança e ensinar a Naya.</span></label>

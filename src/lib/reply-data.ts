@@ -58,7 +58,7 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
 export async function aiRuntime(clientId: string, db?: Db) {
   const supabase = db ?? await createClient();
   const [{ data: ai }, { data: spend }, keys] = await Promise.all([
-    supabase.from("ai_settings").select("chat_provider, fallback, provider_models, assistant_ai, report_ai").eq("client_id", clientId).maybeSingle(),
+    supabase.from("ai_settings").select("chat_provider, fallback, provider_models, assistant_ai, report_ai, voice_reply, voice_gender").eq("client_id", clientId).maybeSingle(),
     supabase.rpc("ai_spend_today", { target: clientId }),
     aiKeys(clientId),
   ]);
@@ -66,7 +66,7 @@ export async function aiRuntime(clientId: string, db?: Db) {
   const underBudget = !s?.budget_cents || Number(s.cost_micros ?? 0) < Number(s.budget_cents) * 10000;
   const on = (ai?.chat_provider ?? "sistema") !== "sistema";
   const chain = on ? aiChain(ai?.chat_provider, (ai?.fallback as string[] | null) ?? [], (ai?.provider_models as Record<string, string> | null) ?? {}, keys.map((k) => k.name)) : [];
-  return { chain, underBudget, assistantAI: !!ai?.assistant_ai, reportAI: !!ai?.report_ai };
+  return { chain, underBudget, assistantAI: !!ai?.assistant_ai, reportAI: !!ai?.report_ai, voiceReply: !!ai?.voice_reply, voiceGender: ai?.voice_gender ?? "feminina" };
 }
 
 // Trechos do Cérebro que a IA usaria (a IA de verdade entra quando um provedor estiver ligado).

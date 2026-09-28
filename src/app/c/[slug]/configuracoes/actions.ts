@@ -135,6 +135,8 @@ export async function saveAi(form: FormData) {
     chat_provider: provider, chat_model: null, provider_models: models, fallback, suggestion_mode: form.get("suggestion_mode") === "on",
     assistant_ai: form.get("assistant_ai") === "on",
     report_ai: form.get("report_ai") === "on",
+    voice_reply: form.get("voice_reply") === "on",
+    voice_gender: str(form, "voice_gender") === "masculina" ? "masculina" : "feminina",
     reply_mode: str(form, "reply_mode") === "ia_primeiro" ? "ia_primeiro" : "cerebro_primeiro",
     menu_enabled: form.get("menu_enabled") === "on",
     menu_options: form.getAll("menu_options").map(String).filter((o) => o in MENU_OPTIONS),
