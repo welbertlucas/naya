@@ -11,6 +11,7 @@ export const PERMISSIONS: { key: string; label: string }[] = [
   { key: "cerebro", label: "Cérebro da IA" },
   { key: "catalogo", label: "Serviços e profissionais" },
   { key: "automacoes", label: "Automações" },
+  { key: "conectores", label: "Conectores de IA (usar a Naya pelo Claude ou ChatGPT)" },
   { key: "configuracoes", label: "Configurações" },
   { key: "equipe", label: "Usuários e permissões" },
 ];
@@ -27,7 +28,7 @@ export const PROFILE_PRESETS: { name: string; description: string; perms: string
 export const PERM_GROUPS: { title: string; keys: string[] }[] = [
   { title: "Atendimento", keys: ["conversas", "radar", "agenda", "clientes", "nps"] },
   { title: "Marketing e resultados", keys: ["campanhas", "relatorios"] },
-  { title: "Gestão", keys: ["cerebro", "catalogo", "automacoes", "configuracoes", "equipe"] },
+  { title: "Gestão", keys: ["cerebro", "conectores", "catalogo", "automacoes", "configuracoes", "equipe"] },
 ];
 
 export const SEGMENTS: { key: string; label: string }[] = [

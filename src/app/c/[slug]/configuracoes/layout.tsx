@@ -21,7 +21,6 @@ export default async function SettingsLayout({ children, params }: LayoutProps<"
           { href: "/resumo", label: "Resumo diário" },
           { href: "/canais", label: "Canais" },
           { href: "/ia", label: "Inteligência artificial" },
-          { href: "/conectores", label: "Conectores (Claude e ChatGPT)" },
           ...(hasPerm(perms, "equipe") ? [{ href: "/usuarios", label: "Usuários e permissões" }] : []),
         ]}
       />

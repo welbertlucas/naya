@@ -23,7 +23,8 @@ async function authorize(token: string) {
   if (!row || row.revoked_at) return null;
   const client = row.clients as unknown as { id: string; slug: string; name: string };
 
-  // A pessoa ainda precisa estar na empresa (se sair, o endereço para de funcionar). Permissões do perfil dela.
+  // A pessoa ainda precisa estar na empresa e ter a permissão "Conectores de IA" (senão o endereço para de funcionar).
+  // As ferramentas seguem as permissões do perfil dela.
   const [{ data: member }, { data: staff }] = await Promise.all([
     admin.from("members").select("roles:roles!members_role_id_fkey(is_owner, perms)").eq("client_id", client.id).eq("user_id", row.user_id).maybeSingle(),
     admin.from("naya_staff").select("user_id").eq("user_id", row.user_id).maybeSingle(),
@@ -32,6 +33,7 @@ async function authorize(token: string) {
   const role = member?.roles as unknown as { is_owner: boolean; perms: string[] } | null;
   const all = !!staff || !!role?.is_owner;
   const can = (perm: string | null) => perm === null || all || (role?.perms ?? []).includes(perm);
+  if (!can("conectores")) return null; // sem a permissão "Conectores de IA", o endereço para de funcionar
 
   await admin.from("mcp_tokens").update({ last_used_at: new Date().toISOString() }).eq("id", row.id);
   const ctx: Ctx = { supabase: admin as unknown as Ctx["supabase"], client };

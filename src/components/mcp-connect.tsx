@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { createMcpToken, type McpState } from "@/app/c/[slug]/configuracoes/conectores/actions";
+import { createMcpToken, type McpState } from "@/app/c/[slug]/conectores/actions";
 import { buttonClass, inputClass } from "@/components/ui";
 
 // Gera o endereço do conector e mostra uma única vez, com botão de copiar (como no Motriz).

@@ -16,6 +16,7 @@ const LINKS: { href: string; label: string; perm?: string | string[]; match?: st
   { href: "/nps", label: "Satisfação (NPS)", perm: "nps" },
   { href: "/cerebro", label: "Cérebro da IA", perm: "cerebro" },
   { href: "/relatorios", label: "Relatórios", perm: "relatorios" },
+  { href: "/conectores", label: "Conectores de IA", perm: "conectores" },
   { href: "/configuracoes", label: "Configurações", perm: "configuracoes" },
 ];
 
@@ -37,6 +38,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/nps", label: "Satisfação (NPS)", parent: "Satisfação (NPS)", words: "pesquisa nota avaliacao google promotores detratores responder" },
   { href: "/cerebro", label: "Cérebro da IA", parent: "Cérebro da IA", words: "base de conhecimento questionario faq perguntas ensinar maturidade" },
   { href: "/relatorios", label: "Gerar relatórios e histórico", parent: "Relatórios", words: "apresentacao slides powerpoint canva pdf reuniao dono historico planilha excel" },
+  { href: "/conectores", label: "Conectores de IA", parent: "Conectores de IA", words: "mcp claude chatgpt gemini conector conectar assistente celular endereco", perm: "conectores" },
   { href: "/primeiros-passos", label: "Primeiros passos", parent: "Primeiros passos", words: "configurar comecar checklist onboarding", perm: "configuracoes" },
   { href: "/configuracoes", label: "Empresa", parent: "Configurações", words: "nome cidade segmento fuso cnpj cep endereco telefone email inauguracao previsao do tempo clima" },
   { href: "/configuracoes/cadastros", label: "Serviços e profissionais", parent: "Configurações", words: "catalogo precos promocao duracao equipe profissionais" },

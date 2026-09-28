@@ -18,6 +18,9 @@ export async function createMcpToken(_prev: McpState, form: FormData): Promise<M
     supabase.auth.getUser(),
   ]);
   if (!client || !auth.user) return { error: "Sem acesso a esta empresa." };
+  const { data: perms } = await supabase.rpc("my_perms", { target: client.id });
+  const list = (perms as string[] | null) ?? [];
+  if (!list.includes("*") && !list.includes("conectores")) return { error: "Seu perfil não tem a permissão “Conectores de IA”. Peça ao dono em Configurações → Usuários e permissões." };
   const { count } = await supabase.from("mcp_tokens").select("id", { count: "exact", head: true }).eq("client_id", client.id).eq("user_id", auth.user.id).is("revoked_at", null);
   if ((count ?? 0) >= 10) return { error: "Você já tem 10 conexões ativas. Revogue alguma antes de criar outra." };
   const { data: me } = await supabase.rpc("my_name", { target: client.id });
@@ -30,7 +33,7 @@ export async function createMcpToken(_prev: McpState, form: FormData): Promise<M
   if (error) return { error: "Não foi possível gerar o endereço." };
   const h = await headers();
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "") || `https://${h.get("host")}`;
-  revalidatePath(`/c/${slug}/configuracoes/conectores`);
+  revalidatePath(`/c/${slug}/conectores`);
   return { url: `${site}/api/mcp/${token}` };
 }
 
@@ -38,5 +41,5 @@ export async function revokeMcpToken(form: FormData) {
   const slug = String(form.get("slug") ?? "");
   const supabase = await createClient();
   await supabase.from("mcp_tokens").update({ revoked_at: new Date().toISOString() }).eq("id", String(form.get("id") ?? ""));
-  revalidatePath(`/c/${slug}/configuracoes/conectores`);
+  revalidatePath(`/c/${slug}/conectores`);
 }
