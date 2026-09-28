@@ -1,5 +1,6 @@
 import "server-only";
-import type { AiProvider } from "@/lib/ai-prompt";
+import { aiKeys } from "@/lib/ai";
+import { aiChain } from "@/lib/ai-prompt";
 import { searchKnowledge } from "@/lib/brain";
 import { knowledgeChunks, loadBrain } from "@/lib/brain-data";
 import { type Knowledge, type Lang, MENU_OPTIONS, type MenuOption, type ReplyMode, type ReplySettings } from "@/lib/reply";
@@ -15,7 +16,7 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
   const [brain, { data: cs }, { data: ai }, { data: spend }] = await Promise.all([
     loadBrain(client.id),
     supabase.from("client_settings").select("assistant_name, booking_enabled").eq("client_id", client.id).maybeSingle(),
-    supabase.from("ai_settings").select("chat_provider, chat_model, reply_mode, menu_enabled, menu_options, menu_greeting, languages").eq("client_id", client.id).maybeSingle(),
+    supabase.from("ai_settings").select("chat_provider, fallback, provider_models, reply_mode, menu_enabled, menu_options, menu_greeting, languages").eq("client_id", client.id).maybeSingle(),
     supabase.rpc("ai_spend_today", { target: client.id }),
   ]);
   const topics: Knowledge["topics"] = {};
@@ -44,7 +45,7 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
   };
   return {
     knowledge, settings, chunks: knowledgeChunks(brain), hasAI: (ai?.chat_provider ?? "sistema") !== "sistema",
-    provider: ai?.chat_provider as AiProvider | "sistema" | undefined, model: ai?.chat_model ?? null,
+    chain: aiChain(ai?.chat_provider, (ai?.fallback as string[] | null) ?? [], (ai?.provider_models as Record<string, string> | null) ?? {}, (await aiKeys(client.id)).map((k) => k.name)),
   };
 }
 

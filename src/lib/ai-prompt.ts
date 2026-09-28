@@ -3,18 +3,28 @@ import { searchKnowledge } from "@/lib/brain";
 import type { Knowledge, Lang } from "@/lib/reply";
 
 export type AiProvider = "openai" | "anthropic" | "google";
-export const READY_PROVIDERS: AiProvider[] = ["openai"];
+export const AI_PROVIDERS: AiProvider[] = ["openai", "anthropic", "google"];
+export const PROVIDER_LABEL: Record<AiProvider, string> = { openai: "ChatGPT (OpenAI)", anthropic: "Claude (Anthropic)", google: "Gemini (Google)" };
+export const isProvider = (p: unknown): p is AiProvider => AI_PROVIDERS.includes(p as AiProvider);
 
 // Modelo pequeno e barato de cada provedor (a empresa pode trocar em Configurações → IA).
-export const DEFAULT_MODEL: Record<AiProvider, string> = { openai: "gpt-6-luna", anthropic: "", google: "" };
+export const DEFAULT_MODEL: Record<AiProvider, string> = { openai: "gpt-6-luna", anthropic: "claude-haiku-4-5", google: "gemini-3.5-flash-lite" };
 
-// Dólares por milhão de tokens (entrada, saída). Modelo fora da lista: usa o preço do modelo padrão.
+// Ordem de tentativa: a principal e depois o plano B, só as que têm chave salva, sem repetir.
+export function aiChain(main: string | null | undefined, fallback: string[], models: Record<string, string | null | undefined>, withKey: string[]) {
+  const order = [main, ...fallback].filter(isProvider).filter((p, i, a) => a.indexOf(p) === i && withKey.includes(p));
+  return order.map((provider) => ({ provider, model: models[provider]?.trim() || DEFAULT_MODEL[provider] }));
+}
+
+// Dólares por milhão de tokens (entrada, saída). Modelo fora da lista: usa o preço do modelo padrão do provedor.
 const PRICES: Record<string, [number, number]> = {
+  "claude-haiku-4-5": [1, 5], "claude-sonnet-5": [2, 10], "claude-sonnet-4-6": [3, 15],
+  "gemini-3.5-flash-lite": [0.3, 2.5], "gemini-3.1-flash-lite-preview": [0.25, 1.5], "gemini-3.8-flash": [0.75, 3.75], "gemini-2.5-flash-lite": [0.1, 0.4],
   "gpt-6-luna": [0.1, 0.5], "gpt-6-sol": [2, 10], "gpt-6-astra": [10, 50],
   "gpt-5.6-luna": [0.2, 1.2], "gpt-5-mini": [0.25, 2], "gpt-5-nano": [0.05, 0.4], "gpt-4.1-mini": [0.4, 1.6], "gpt-4o-mini": [0.15, 0.6],
 };
-export function costMicros(model: string, input: number, output: number) {
-  const [i, o] = PRICES[model] ?? PRICES["gpt-6-luna"];
+export function costMicros(model: string, input: number, output: number, provider: AiProvider = "openai") {
+  const [i, o] = PRICES[model] ?? PRICES[DEFAULT_MODEL[provider]];
   return Math.round(input * i + output * o); // tokens × (US$/milhão) = milionésimos de dólar
 }
 

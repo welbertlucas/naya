@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { aiKeys } from "@/lib/ai";
+import { AI_PROVIDERS, type AiProvider, isProvider, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { MENU_OPTIONS } from "@/lib/reply";
 import { encrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -101,29 +103,45 @@ export async function removeSummaryEmail(form: FormData) {
   done(client.slug, "/resumo", "E-mail removido.");
 }
 
-const PROVIDERS = ["sistema", "anthropic", "openai", "google"];
 export async function saveAi(form: FormData) {
   const { supabase, client } = await context(form);
-  const provider = PROVIDERS.includes(str(form, "chat_provider")) ? str(form, "chat_provider") : "sistema";
-  const key = str(form, "api_key", 300);
+  const main = str(form, "chat_provider");
+  const provider = isProvider(main) ? main : "sistema";
+  const admin = createAdminClient();
+  const now = new Date().toISOString();
+
+  // Uma chave por IA: colar troca, marcar "remover" apaga. As chaves vão criptografadas para a tabela que só o servidor lê.
+  const saved = new Set((await aiKeys(client.id)).map((k) => k.name));
+  for (const p of AI_PROVIDERS) {
+    const key = str(form, `key_${p}`, 400);
+    if (form.get(`remove_${p}`) === "on") {
+      await admin.from("secrets").delete().eq("client_id", client.id).eq("owner_kind", "ai").is("owner_id", null).eq("name", p);
+      saved.delete(p);
+    } else if (key) {
+      await admin.from("secrets").upsert(
+        { client_id: client.id, owner_kind: "ai", owner_id: null, name: p, value_enc: encrypt(key), updated_at: now },
+        { onConflict: "client_id,owner_kind,owner_id,name" },
+      );
+      saved.add(p);
+    }
+  }
+  const fallback = AI_PROVIDERS.filter((p) => p !== provider && form.getAll("fallback").includes(p));
+  const models = Object.fromEntries(AI_PROVIDERS.map((p) => [p, str(form, `model_${p}`, 80)]).filter(([, m]) => m));
+
   const { error } = await supabase.from("ai_settings").update({
-    chat_provider: provider, chat_model: str(form, "chat_model", 80) || null, suggestion_mode: form.get("suggestion_mode") === "on",
+    chat_provider: provider, chat_model: null, provider_models: models, fallback, suggestion_mode: form.get("suggestion_mode") === "on",
     reply_mode: str(form, "reply_mode") === "ia_primeiro" ? "ia_primeiro" : "cerebro_primeiro",
     menu_enabled: form.get("menu_enabled") === "on",
     menu_options: form.getAll("menu_options").map(String).filter((o) => o in MENU_OPTIONS),
     menu_greeting: str(form, "menu_greeting", 300) || null,
     languages: ["pt", ...form.getAll("languages").map(String).filter((l) => l === "en" || l === "es")],
-    own_key: provider !== "sistema" && (!!key || form.get("keep_key") === "1"), updated_at: new Date().toISOString(),
+    own_key: provider !== "sistema" && saved.has(provider), updated_at: now,
   }).eq("client_id", client.id);
   await supabase.rpc("set_ai_budget", { target: client.id, cents: Math.round(Number(str(form, "budget").replace(",", ".")) * 100) || 0 });
-  // A chave vai criptografada para a tabela de segredos, que só o servidor lê.
-  if (key && provider !== "sistema") {
-    await createAdminClient().from("secrets").upsert(
-      { client_id: client.id, owner_kind: "ai", owner_id: null, name: provider, value_enc: encrypt(key), updated_at: new Date().toISOString() },
-      { onConflict: "client_id,owner_kind,owner_id,name" },
-    );
-  }
-  done(client.slug, "/ia", error ? "Não foi possível salvar." : "Inteligência artificial salva.");
+  const missing = [provider, ...fallback].filter((p): p is AiProvider => isProvider(p) && !saved.has(p));
+  done(client.slug, "/ia", error ? "Não foi possível salvar."
+    : missing.length ? `Salvo, mas falta a chave de: ${missing.map((p) => PROVIDER_LABEL[p]).join(", ")}. Sem chave, essa IA é pulada.`
+    : "Inteligência artificial salva.");
 }
 
 // Serviços e profissionais ---------------------------------------------------------------

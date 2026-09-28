@@ -1,4 +1,4 @@
-import { Card, Pill } from "@/components/ui";
+import { Card } from "@/components/ui";
 
 // Passo a passo para o cliente conectar a própria IA (chave da API) em Configurações → IA.
 
@@ -6,7 +6,7 @@ const link = (href: string, text: string) => <a href={href} target="_blank" rel=
 
 const GUIDES = [
   {
-    key: "openai", title: "ChatGPT (OpenAI)", ready: true,
+    key: "openai", title: "ChatGPT (OpenAI)",
     steps: [
       <>Entre em {link("https://platform.openai.com/signup", "platform.openai.com")} e crie a conta ou faça login (pode ser com a conta Google). É a área para empresas da OpenAI, diferente do site do ChatGPT.</>,
       <>Clique em {link("https://platform.openai.com/settings/organization/billing/overview", "Settings → Billing")} e em <b>Add payment details</b>. Cadastre um cartão e coloque <b>US$ 5</b> de crédito. Deixe <b>Auto recharge</b> desligado para nunca ser cobrado sem saber.</>,
@@ -22,28 +22,31 @@ const GUIDES = [
         Clique em <b>Create secret key</b> (o botão só acende depois de escolher a expiração).
       </>,
       <>Clique em <b>Copy</b>. A chave começa com <code>sk-</code> e só aparece uma vez: se perder, é só criar outra.</>,
-      <>Volte aqui, marque <b>ChatGPT (OpenAI)</b> em &ldquo;Quem escreve as respostas&rdquo;, cole a chave em <b>Chave da API</b>, deixe <b>Modelo</b> vazio e clique em <b>Salvar inteligência artificial</b>.</>,
+      <>Volte aqui e, no quadro <b>ChatGPT (OpenAI)</b>, cole a chave em <b>Chave da API</b>, deixe <b>Modelo</b> vazio, marque-o como principal (ou como plano B) e clique em <b>Salvar inteligência artificial</b>.</>,
     ],
   },
   {
-    key: "google", title: "Gemini (Google)", ready: false,
+    key: "google", title: "Gemini (Google)",
     steps: [
       <>Entre em {link("https://aistudio.google.com/apikey", "aistudio.google.com/apikey")} com a conta Google da empresa.</>,
       <>Clique em <b>Create API key</b>, escolha um projeto (ou crie um) e copie a chave (começa com <code>AIza</code>).</>,
       <>O Gemini tem uma cota grátis para testes; para uso diário com clientes, ative o faturamento no Google Cloud quando pedir.</>,
+      <>Volte aqui e cole a chave no quadro <b>Gemini (Google)</b>. Marque como principal ou plano B e salve.</>,
     ],
   },
   {
-    key: "anthropic", title: "Claude (Anthropic)", ready: false,
+    key: "anthropic", title: "Claude (Anthropic)",
     steps: [
       <>Entre em {link("https://platform.claude.com", "platform.claude.com")} e crie a conta da empresa.</>,
       <>Em <b>Billing</b>, compre crédito (a partir de US$ 5).</>,
       <>Em <b>API keys</b>, clique em <b>Create key</b>, dê o nome <code>Naya</code> e copie a chave (começa com <code>sk-ant-</code>).</>,
+      <>Volte aqui e cole a chave no quadro <b>Claude (Anthropic)</b>. Marque como principal ou plano B e salve.</>,
     ],
   },
 ];
 
 const FAQ = [
+  ["Posso conectar mais de uma IA?", "Pode e é recomendado. Cole a chave de cada uma no quadro dela, escolha a principal e marque as outras como plano B. Se a principal ficar sem crédito, fora do ar ou com a chave vencida, a próxima responde na hora e o cliente nem percebe."],
   ["Já pago o ChatGPT Plus. Preciso pagar de novo?", "Sim, são coisas separadas. A assinatura do ChatGPT é para você conversar no site ou no app. Para a Naya responder seus clientes sozinha, 24 horas, ela usa a API, que é cobrada por uso, direto pela OpenAI."],
   ["Quanto vou gastar?", "Com o modelo padrão, cada resposta custa cerca de US$ 0,0005. Com US$ 5 dá para umas 10 mil respostas. E, na ordem “Cérebro primeiro”, a IA só entra quando o Cérebro e o menu não resolvem, então o gasto costuma ser bem menor."],
   ["E se gastar demais?", "O “Limite de gasto por dia” desta tela protege você: ao chegar no teto, a Naya volta a responder só pelo Cérebro e avisa. Para ficar ainda mais seguro, em platform.openai.com → Settings → Limits você também pode colocar um limite mensal na própria OpenAI."],
@@ -56,16 +59,15 @@ export function AiConnectGuide({ connected }: { connected: boolean }) {
   return (
     <Card title="Como conectar a inteligência artificial" note="passo a passo, leva uns 5 minutos">
       <p className="mb-3 text-sm text-muted">
-        A Naya funciona sem IA, respondendo pelo Cérebro. Com a IA conectada, ela conversa de forma natural, entende perguntas escritas de qualquer jeito e responde em outros idiomas.
+        A Naya funciona sem IA, respondendo pelo Cérebro. Com uma ou mais IAs conectadas, ela conversa de forma natural, entende perguntas escritas de qualquer jeito e responde em outros idiomas.
         Para isso, a sua empresa cria uma <b>chave da API</b> no site do provedor e cola aqui. O gasto é cobrado pelo provedor direto no seu cartão.
       </p>
       <div className="flex flex-col gap-2">
         {GUIDES.map((g) => (
-          <details key={g.key} open={!connected && g.ready} className="rounded-lg border border-line p-3">
+          <details key={g.key} open={!connected && g.key === "openai"} className="rounded-lg border border-line p-3">
             <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
-              {g.title} {g.ready ? <Pill tone="ok">disponível</Pill> : <Pill>em breve</Pill>}
+              {g.title}
             </summary>
-            {!g.ready && <p className="mt-2 text-xs text-muted">Ainda não dá para escolher aqui. Se quiser, já pode criar a chave e guardar para quando liberarmos.</p>}
             <ol className="mt-3 flex list-decimal flex-col gap-2 pl-5 text-sm">
               {g.steps.map((s, i) => <li key={i}>{s}</li>)}
             </ol>

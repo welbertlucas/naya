@@ -1,49 +1,70 @@
 import "server-only";
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
-import { generateText } from "ai";
-import { type AiProvider, costMicros, DEFAULT_MODEL, READY_PROVIDERS } from "@/lib/ai-prompt";
+import { generateText, type LanguageModel } from "ai";
+import { type AiProvider, costMicros, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { decrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Interface única de IA: o resto do sistema nunca chama o SDK de um provedor direto.
-// Busca a chave da empresa (criptografada), chama o modelo e registra tokens, custo e tempo em ai_usage.
+// Tenta a IA principal e, se falhar, o plano B na ordem; cada tentativa fica registrada em ai_usage.
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
-export type ChatResult = { ok: true; text: string; model: string; costMicros: number; ms: number } | { ok: false; error: string };
+export type ChatResult =
+  | { ok: true; text: string; provider: AiProvider; model: string; costMicros: number; ms: number; failed: string[] }
+  | { ok: false; error: string; failed: string[] };
+
+const MODELS: Record<AiProvider, (apiKey: string, model: string) => LanguageModel> = {
+  openai: (apiKey, model) => createOpenAI({ apiKey })(model),
+  anthropic: (apiKey, model) => createAnthropic({ apiKey })(model),
+  google: (apiKey, model) => createGoogleGenerativeAI({ apiKey })(model),
+};
+
+// Quais IAs têm chave salva (só os nomes, nunca o valor).
+export async function aiKeys(clientId: string) {
+  const { data } = await createAdminClient().from("secrets").select("name, value_enc").eq("client_id", clientId).eq("owner_kind", "ai").is("owner_id", null);
+  return data ?? [];
+}
+
+function explain(provider: AiProvider, model: string, msg: string) {
+  const who = PROVIDER_LABEL[provider];
+  if (/api key|401|403|unauthori[sz]ed|permission/i.test(msg)) return `${who}: a chave foi recusada. Confira se copiou a chave inteira ou se ela venceu.`;
+  if (/quota|billing|credit|429|insufficient|exhausted/i.test(msg)) return `${who}: sem crédito ou limite atingido. Confira o saldo no site do provedor.`;
+  if (/model/i.test(msg)) return `${who}: o modelo “${model}” não foi aceito. Deixe o campo Modelo vazio para usar o padrão.`;
+  return `${who}: não respondeu agora.`;
+}
 
 export async function chat(input: {
-  clientId: string; provider: AiProvider; model?: string | null; instructions: string; messages: ChatMessage[]; conversationId?: string | null;
+  clientId: string; chain: { provider: AiProvider; model: string }[]; instructions: string; messages: ChatMessage[]; conversationId?: string | null;
 }): Promise<ChatResult> {
-  if (!READY_PROVIDERS.includes(input.provider)) return { ok: false, error: "Este provedor de IA ainda não está disponível. Escolha o ChatGPT." };
+  if (!input.chain.length) return { ok: false, error: "Nenhuma IA com chave salva. Cole a chave em Configurações → IA.", failed: [] };
   const admin = createAdminClient();
-  const { data: secret } = await admin.from("secrets").select("value_enc")
-    .eq("client_id", input.clientId).eq("owner_kind", "ai").is("owner_id", null).eq("name", input.provider).maybeSingle();
-  const apiKey = decrypt(secret?.value_enc);
-  if (!apiKey) return { ok: false, error: "Falta a chave da API. Cole a chave em Configurações → IA." };
-
-  const model = input.model?.trim() || DEFAULT_MODEL[input.provider];
-  const started = Date.now();
-  const log = (row: { input_tokens?: number; output_tokens?: number; cost_micros?: number; ok: boolean }) =>
-    admin.from("ai_usage").insert({ client_id: input.clientId, conversation_id: input.conversationId ?? null, task: "chat", provider: input.provider, model, ms: Date.now() - started, ...row });
-  try {
-    const result = await generateText({
-      model: createOpenAI({ apiKey })(model),
-      instructions: input.instructions,
-      messages: input.messages,
-      maxOutputTokens: 600,
-      maxRetries: 1,
-      abortSignal: AbortSignal.timeout(25000),
-    });
-    const inTok = result.usage.inputTokens ?? 0, outTok = result.usage.outputTokens ?? 0;
-    const cost = costMicros(model, inTok, outTok);
-    await log({ input_tokens: inTok, output_tokens: outTok, cost_micros: cost, ok: true });
-    return { ok: true, text: result.text.trim(), model, costMicros: cost, ms: Date.now() - started };
-  } catch (e) {
-    await log({ ok: false });
-    const msg = e instanceof Error ? e.message : String(e);
-    if (/api key|401|unauthori[sz]ed/i.test(msg)) return { ok: false, error: "A chave da API foi recusada pela OpenAI. Confira se copiou a chave inteira." };
-    if (/quota|billing|429|insufficient/i.test(msg)) return { ok: false, error: "A OpenAI recusou por falta de crédito ou limite. Confira o saldo em platform.openai.com → Billing." };
-    if (/model/i.test(msg)) return { ok: false, error: `O modelo “${model}” não foi aceito. Deixe o campo Modelo vazio para usar o padrão.` };
-    return { ok: false, error: "A IA não respondeu agora. Tente de novo em instantes." };
+  const keys = new Map((await aiKeys(input.clientId)).map((k) => [k.name, k.value_enc]));
+  const failed: string[] = [];
+  for (const { provider, model } of input.chain) {
+    const apiKey = decrypt(keys.get(provider));
+    if (!apiKey) { failed.push(`${PROVIDER_LABEL[provider]}: falta a chave.`); continue; }
+    const started = Date.now();
+    const log = (row: { input_tokens?: number; output_tokens?: number; cost_micros?: number; ok: boolean }) =>
+      admin.from("ai_usage").insert({ client_id: input.clientId, conversation_id: input.conversationId ?? null, task: "chat", provider, model, ms: Date.now() - started, ...row });
+    try {
+      const result = await generateText({
+        model: MODELS[provider](apiKey, model),
+        instructions: input.instructions,
+        messages: input.messages,
+        maxOutputTokens: 600,
+        maxRetries: 1,
+        abortSignal: AbortSignal.timeout(25000),
+      });
+      const inTok = result.usage.inputTokens ?? 0, outTok = result.usage.outputTokens ?? 0;
+      const cost = costMicros(model, inTok, outTok, provider);
+      await log({ input_tokens: inTok, output_tokens: outTok, cost_micros: cost, ok: true });
+      return { ok: true, text: result.text.trim(), provider, model, costMicros: cost, ms: Date.now() - started, failed };
+    } catch (e) {
+      await log({ ok: false });
+      failed.push(explain(provider, model, e instanceof Error ? e.message : String(e)));
+    }
   }
+  return { ok: false, error: failed.join(" "), failed };
 }

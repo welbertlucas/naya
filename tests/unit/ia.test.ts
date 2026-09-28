@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildInstructions, costMicros, pickContext } from "@/lib/ai-prompt";
+import { aiChain, buildInstructions, costMicros, pickContext } from "@/lib/ai-prompt";
 import type { Knowledge } from "@/lib/reply";
 
 const k: Knowledge = { company: "Studio Exemplo", assistant: "Naya", topics: {}, faqs: [], offerings: [], bookingUrl: "https://naya.app/agendar/studio" };
@@ -8,6 +8,18 @@ describe("IA", () => {
   it("custo em milionésimos de dólar pelo preço do modelo", () => {
     expect(costMicros("gpt-6-luna", 1000, 200)).toBe(200); // 1000 × 0,10 + 200 × 0,50
     expect(costMicros("modelo-desconhecido", 1000, 200)).toBe(200);
+  });
+  it("várias IAs: principal primeiro, depois o plano B, pulando as que não têm chave", () => {
+    const chain = aiChain("openai", ["google", "anthropic", "openai"], { google: "gemini-2.5-flash-lite" }, ["openai", "anthropic", "google"]);
+    expect(chain).toEqual([
+      { provider: "openai", model: "gpt-6-luna" },
+      { provider: "google", model: "gemini-2.5-flash-lite" },
+      { provider: "anthropic", model: "claude-haiku-4-5" },
+    ]);
+    expect(aiChain("openai", ["anthropic"], {}, ["anthropic"])).toEqual([{ provider: "anthropic", model: "claude-haiku-4-5" }]);
+    expect(aiChain("sistema", ["openai"], {}, ["openai"])).toEqual([{ provider: "openai", model: "gpt-6-luna" }]);
+    expect(aiChain("openai", [], {}, [])).toEqual([]);
+    expect(costMicros("modelo-novo-do-claude", 1000, 200, "anthropic")).toBe(2000);
   });
   it("instruções: idioma do cliente, só informações da empresa e proteção contra ordens escondidas", () => {
     const en = buildInstructions(k, "en", "### Onde fica\nRua das Flores, 123");

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { SECTIONS } from "@/lib/brain";
 import { extractText, fetchSiteText } from "@/lib/brain-data";
 import { chat } from "@/lib/ai";
-import { buildInstructions, pickContext } from "@/lib/ai-prompt";
+import { buildInstructions, pickContext, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { decideReply, LANG_LABEL, type ReplyLayer, type Turn } from "@/lib/reply";
 import { aiSources, loadReplyContext } from "@/lib/reply-data";
 import { createClient } from "@/lib/supabase/server";
@@ -171,7 +171,7 @@ export type SimTurn = Turn & { source?: string; note?: string };
 export async function simulateReply(input: { slug: string; history: SimTurn[]; text: string; withAI: boolean }): Promise<SimTurn> {
   const text = String(input.text ?? "").trim().slice(0, 500);
   const { client } = await clientFor(input.slug);
-  const { knowledge, settings, chunks, hasAI, provider, model } = await loadReplyContext(client);
+  const { knowledge, settings, chunks, hasAI, chain } = await loadReplyContext(client);
   const history = (Array.isArray(input.history) ? input.history : []).slice(-12).map((h) => ({
     from: h.from === "naya" ? "naya" as const : "cliente" as const, text: String(h.text ?? "").slice(0, 2000),
     layer: h.layer, menu: Array.isArray(h.menu) ? h.menu : undefined, language: h.language,
@@ -182,14 +182,14 @@ export async function simulateReply(input: { slug: string; history: SimTurn[]; t
     return { from: "naya", text: r.text, layer: r.layer as ReplyLayer, menu: r.menu, source: r.source, note, language: r.language };
   }
   // IA ligada: resposta de verdade, usando o Cérebro (histórico curto para economizar).
-  if (hasAI && provider && provider !== "sistema") {
+  if (hasAI) {
     const res = await chat({
-      clientId: client.id, provider, model,
+      clientId: client.id, chain,
       instructions: buildInstructions(knowledge, r.language ?? "pt", pickContext(chunks, text)),
       messages: [...history.slice(-6).filter((h) => h.text && !h.text.startsWith("✨")).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: text }],
     });
     if (res.ok) {
-      return { from: "naya", layer: "ia", language: r.language, text: res.text, note: `Resposta da IA (${res.model}) em ${(res.ms / 1000).toFixed(1).replace(".", ",")} s, custo de US$ ${(res.costMicros / 1_000_000).toFixed(5).replace(".", ",")}.` };
+      return { from: "naya", layer: "ia", language: r.language, text: res.text, note: `${res.failed.length ? `Plano B: ${res.failed.join(" ")} ` : ""}Resposta de ${PROVIDER_LABEL[res.provider]} (${res.model}) em ${(res.ms / 1000).toFixed(1).replace(".", ",")} s, custo de US$ ${(res.costMicros / 1_000_000).toFixed(5).replace(".", ",")}.` };
     }
     return { from: "naya", layer: "equipe", text: "Vou confirmar com a equipe e já te respondo. 😊", note: `A IA falhou: ${res.error} No atendimento real, a conversa iria para a equipe.` };
   }
