@@ -101,6 +101,18 @@ export async function createNpsInvite(slug: string, contactId: string) {
   redirect(`/c/${slug}/contatos/${contactId}?${error || !data ? `aviso=${encodeURIComponent("Não foi possível criar o link da pesquisa.")}` : `pesquisa=${data.token}`}`);
 }
 
+// Etiquetas do contato direto da conversa (o banco confere se a pessoa atende conversas desta empresa).
+export async function setConversationTags(slug: string, contactId: string, tags: string[]): Promise<{ ok: true; tags: string[] } | { ok: false }> {
+  const client = await getClientBySlug(slug);
+  const supabase = await createClient();
+  const { data: c } = await supabase.from("contacts").select("id").eq("id", contactId).eq("client_id", client.id).maybeSingle();
+  if (!c) return { ok: false };
+  const { data, error } = await supabase.rpc("set_contact_tags", { contact: contactId, new_tags: (Array.isArray(tags) ? tags : []).map(String).slice(0, 20) });
+  if (error) return { ok: false };
+  revalidatePath(`/c/${slug}/conversas`);
+  return { ok: true, tags: (data as string[] | null) ?? [] };
+}
+
 export async function deleteMemory(slug: string, contactId: string, id: string) {
   const client = await getClientBySlug(slug);
   await (await createClient()).from("contact_memory").delete().eq("id", id).eq("client_id", client.id);

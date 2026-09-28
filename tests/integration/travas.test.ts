@@ -260,3 +260,20 @@ describe("Áudios das conversas", () => {
   });
 });
 
+describe("Etiquetas na conversa", () => {
+  it("quem atende conversas etiqueta o contato da própria empresa; outra empresa não", async () => {
+    const C = await company(db, "E");
+    const other = await company(db, "F");
+    const r = await db.as({ user: C.reception }, "select set_contact_tags($1, array['VIP', ' orçamento ', 'vip', '']) as t", [C.ids.contact]);
+    expect(r.rows[0].t).toEqual(["orçamento", "vip"]);
+    await rejects(db.as({ user: other.owner }, "select set_contact_tags($1, array['x'])", [C.ids.contact]));
+    await rejects(db.as("anon", "select set_contact_tags($1, array['x'])", [C.ids.contact]));
+  });
+
+  it("a Recepção (Satisfação sem Contatos) registra a resposta ao NPS", async () => {
+    const C = await company(db, "G");
+    const r = await db.as({ user: C.reception }, "update nps_responses set reply_text = 'Obrigada!', replied_at = now() where id = $1 returning id", [C.ids.nps]);
+    expect(r.rowCount).toBe(1);
+  });
+});
+

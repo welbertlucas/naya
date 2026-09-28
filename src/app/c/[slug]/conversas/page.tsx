@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { addNote, assumeConversation, closeConversation, deleteNote, replyAsStaff, returnToAi, sendStaffAudio } from "../actions";
 import { ConversationComposer } from "@/components/conversation-composer";
+import { ConversationTags } from "@/components/conversation-tags";
+import { tagsInUse } from "@/lib/campaigns";
 import { CopyButton } from "@/components/copy-button";
 import { ExportButton } from "@/components/export-button";
 import { ChannelBadge, Empty, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
@@ -15,7 +17,7 @@ const STATUS_FILTERS = [
 ];
 const CHANNELS = ["whatsapp", "instagram", "site", "telegram"];
 
-type Row = { id: string; status: string; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string; contacts: { name: string | null } | null; channels: { kind: string } | null };
+type Row = { id: string; status: string; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string; contacts: { name: string | null; tags: string[] } | null; channels: { kind: string } | null };
 type Msg = { id: number; direction: string; author: string; body: string; created_at: string; delivery_status: string; kind: string; media_path: string | null; transcript: string | null };
 type Note = { id: string; user_id: string | null; author_name: string | null; body: string; created_at: string };
 
@@ -26,13 +28,15 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const canal = typeof sp.canal === "string" && CHANNELS.includes(sp.canal) ? sp.canal : null;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const [perms, waiting, user] = await Promise.all([myPerms(client.id), waitingReply(client.id), getUser()]);
+  const [perms, waiting, user, tags] = await Promise.all([myPerms(client.id), waitingReply(client.id), getUser(), tagsInUse(client.id)]);
   const waitingIds = new Set(waiting.map((w) => w.conversation_id));
 
-  let q = supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
+  let q = supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey!inner(name, tags), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
   if (canal) q = q.eq("channels.kind", canal);
   const busca = typeof sp.protocolo === "string" ? sp.protocolo.replace(/[^0-9-]/g, "").slice(0, 13) : "";
   if (busca) q = q.ilike("protocol", `%${busca}%`);
+  const etiqueta = typeof sp.etiqueta === "string" ? sp.etiqueta.slice(0, 30) : "";
+  if (etiqueta) q = q.contains("contacts.tags", [etiqueta]);
   if (["ia", "humano", "encerrada"].includes(status)) q = q.eq("status", status);
   if (status === "espera") q = q.in("id", waitingIds.size ? [...waitingIds] : ["00000000-0000-0000-0000-000000000000"]);
   const { data } = await q;
@@ -41,7 +45,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const selectedId = typeof sp.c === "string" ? sp.c : null;
   const selected = selectedId ? rows.find((r) => r.id === selectedId) ?? null : null;
   const { data: sel } = selectedId && !selected
-    ? await supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
+    ? await supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, tags), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
     : { data: null };
   const conv = (selected ?? (sel as unknown as Row | null));
   const [{ data: msgs }, { data: notes }, { data: quick }, { data: reasons }, { data: me }] = conv
@@ -69,7 +73,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const base = `/c/${slug}/conversas`;
   const link = (over: Record<string, string | null>) => {
     const u = new URLSearchParams();
-    const merged = { status, canal, c: selectedId, ...over };
+    const merged = { status, canal, etiqueta: etiqueta || null, c: selectedId, ...over };
     Object.entries(merged).forEach(([k, v]) => v && !(k === "status" && v === "todas") && u.set(k, v));
     const s = u.toString();
     return s ? `${base}?${s}` : base;
@@ -86,8 +90,20 @@ export default async function Conversations({ params, searchParams }: PageProps<
         ))}
         <form action={base} className="flex items-center">
           {status !== "todas" && <input type="hidden" name="status" value={status} />}
+          {etiqueta && <input type="hidden" name="etiqueta" value={etiqueta} />}
           <input name="protocolo" defaultValue={busca} inputMode="numeric" placeholder="Buscar protocolo" aria-label="Buscar por protocolo" className="w-40 rounded-full border border-line bg-surface px-3 py-1 text-sm" />
         </form>
+        {tags.length > 0 && (
+          <form action={base} className="flex items-center">
+            {status !== "todas" && <input type="hidden" name="status" value={status} />}
+            {canal && <input type="hidden" name="canal" value={canal} />}
+            <select name="etiqueta" defaultValue={etiqueta} aria-label="Filtrar por etiqueta" className="rounded-full border border-line bg-surface px-3 py-1 text-sm">
+              <option value="">Todas as etiquetas</option>
+              {tags.map((t) => <option key={t.tag} value={t.tag}>#{t.tag} ({t.n})</option>)}
+            </select>
+            <button className="ml-1 rounded-full border border-line px-2 py-1 text-xs text-muted hover:text-accent">Filtrar</button>
+          </form>
+        )}
         <span className="mx-1 hidden w-px bg-line sm:block" />
         <Link href={link({ canal: null, c: null })} className={`rounded-full border px-3 py-1 text-sm ${!canal ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>Todos os canais</Link>
         {CHANNELS.map((k) => (
@@ -107,8 +123,9 @@ export default async function Conversations({ params, searchParams }: PageProps<
                   <span className="truncate font-medium">{r.contacts?.name ?? "Sem nome"}</span>
                   <span className="shrink-0 text-xs text-muted">{formatDay(r.last_message_at)} {formatTime(r.last_message_at)}</span>
                 </span>
-                <span className="flex items-center gap-2">
+                <span className="flex flex-wrap items-center gap-2">
                   <ChannelBadge kind={r.channels?.kind ?? ""} short />
+                  {(r.contacts?.tags ?? []).slice(0, 2).map((t) => <span key={t} className="rounded-full bg-ground px-1.5 text-[11px] text-muted">#{t}</span>)}
                   {waitingIds.has(r.id) ? <Pill tone="bad">Esperando</Pill> : <Pill tone={r.status === "humano" ? "warn" : r.status === "ia" ? "brand" : "muted"}>{CONVERSATION_STATUS[r.status]}</Pill>}
                 </span>
               </Link>
@@ -123,6 +140,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 <Link href={link({ c: null })} className="mb-1 block text-sm text-accent lg:hidden">← Voltar</Link>
                 <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="font-display text-lg font-semibold hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
                 <p className="text-sm text-muted">{CHANNEL_LABEL[conv.channels?.kind ?? ""]} · {CONVERSATION_STATUS[conv.status]}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</p>
+                <div className="mt-1.5"><ConversationTags key={conv.contact_id} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.tags ?? []} suggestions={tags.map((t) => t.tag)} canEdit={canReply} /></div>
                 {conv.protocol && <p className="flex items-center gap-2 text-xs text-muted">Protocolo <b className="font-mono text-ink">{conv.protocol}</b> <CopyButton text={conv.protocol} label="copiar" /></p>}
               </div>
               {canReply && (
