@@ -4,8 +4,8 @@ import { chat, transcribe } from "@/lib/ai";
 import { buildInstructions, pickContext } from "@/lib/ai-prompt";
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
-import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
-import { embedPendingChunks, searchBrain } from "@/lib/brain-search";
+import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
+import { type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { learnFromAi } from "@/lib/learning";
 import { decideReply, detectLanguage, type Reply, type ReplyLayer } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
@@ -143,7 +143,15 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   const ordered = (rows ?? []).reverse().slice(0, -1); // sem a mensagem que acabou de chegar
   const history = toTurns(ordered);
   const settings = { ...ctx.settings, aiAvailable: ctx.settings.aiAvailable && ai.chain.length > 0 };
+  // Busca no Cérebro só quando precisa (confirmar uma resposta direta ou dar trechos à IA): economiza a cota de vetores.
+  let hits: BrainHit[] | null = null;
+  const brainHits = async () => (hits ??= await searchBrain(client.id, said));
   let r: Reply & { langCode?: string; ptQuestion?: string; ptAnswer?: string } = decideReply(said, history, ctx.knowledge, settings);
+  // Nível 1 só com muita certeza: a resposta direta achada por palavras precisa concordar com a busca por significado.
+  if (r.layer === "cerebro" && embeddingsConfigured()) {
+    ctx.knowledge.semantic = semanticOf(await brainHits());
+    if (ctx.knowledge.semantic) r = decideReply(said, history, ctx.knowledge, settings);
+  }
   // Outro idioma: traduz a pergunta, responde pelo Cérebro e traduz de volta (sem IA), quando o tradutor está ligado.
   if (translatorConfigured()) {
     const prev = [...ordered].reverse().find((m) => m.direction === "out")?.payload as { lang_code?: string; language?: string } | null | undefined;
@@ -153,21 +161,34 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
     if (t?.ptQuestion) await db.from("messages").update({ translation: t.ptQuestion }).eq("channel_id", channel.id).eq("external_id", msg.externalId);
   }
 
-  let text = r.text, layer: ReplyLayer = r.layer, handoff = !!r.handoff, unanswered = !!r.unanswered;
+  let text = r.text, layer: ReplyLayer = r.layer, handoff = !!r.handoff, unanswered = !!r.unanswered, aiFailed = false;
   if (r.layer === "ia") {
     const res = await chat({
       clientId: client.id, chain: ai.chain, conversationId: conv.id,
-      instructions: buildInstructions(ctx.knowledge, r.langCode ?? r.language ?? "pt", pickContext(ctx.chunks, said, 14000, docHits(await searchBrain(client.id, said)))),
+      instructions: buildInstructions(ctx.knowledge, r.langCode ?? r.language ?? "pt", pickContext(ctx.chunks, said, 14000, docHits(await brainHits()))),
       messages: [...history.slice(-6).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: said }],
     });
     if (res.ok && res.text) {
       text = res.text;
       await learnFromAi({ clientId: client.id, question: said, answer: text, faqs: ctx.knowledge.faqs, conversationId: conv.id });
-    } else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; }
+    } else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; aiFailed = true; }
   }
   const voice = msg.kind === "audio" && ai.voiceReply ? { lang: r.langCode ?? r.language ?? (detectLanguage(said) === "pt" ? "pt" : detectLanguage(said)), gender: ai.voiceGender } : null;
   await reply(text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) }, layer === "ia" ? null : r.ptAnswer ?? null, voice);
-  if (handoff) await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString() }).eq("id", conv.id);
+  if (handoff) {
+    // Nível 3: vai para a equipe com um resumo (pela IA quando disponível; senão, as últimas mensagens do cliente).
+    const reason: HandoffReason = aiFailed ? "ia_falhou" : unanswered ? "sem_resposta" : "pedido";
+    const clientSaid = [...ordered.filter((m) => m.direction === "in").map((m) => m.body), said];
+    let summary = handoffSummary(reason, clientSaid);
+    if (ai.chain.length && ai.underBudget && !aiFailed) {
+      const res = await chat({
+        clientId: client.id, chain: ai.chain, task: "summary", conversationId: conv.id, instructions: summaryInstructions(client.name),
+        messages: [{ role: "user", content: [...ordered.map((m) => `${m.direction === "in" ? "Cliente" : "Naya"}: ${m.body}`), `Cliente: ${said}`].join("\n").slice(-6000) }],
+      });
+      if (res.ok && res.text.trim()) summary = `${handoffSummary(reason, []).trim()} ${res.text.trim().slice(0, 600)}`;
+    }
+    await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString(), summary }).eq("id", conv.id);
+  }
   if (unanswered) await db.from("brain_pending").insert({ client_id: client.id, kind: "sem_resposta", question: said.slice(0, 500), conversation_id: conv.id });
   await embedPendingChunks(client.id, 16); // trechos ainda sem vetor (ex.: antes da chave existir), aos poucos
   return `respondeu (${layer})`;

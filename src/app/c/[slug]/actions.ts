@@ -22,7 +22,7 @@ export async function assumeConversation(slug: string, id: string) {
 
 export async function returnToAi(slug: string, id: string) {
   const client = await getClientBySlug(slug);
-  await (await createClient()).from("conversations").update({ status: "ia", assignee: null }).eq("id", id).eq("client_id", client.id);
+  await (await createClient()).from("conversations").update({ status: "ia", assignee: null, summary: null }).eq("id", id).eq("client_id", client.id); // o resumo da passagem já foi usado
   revalidatePath(`/c/${slug}`, "layout");
 }
 

@@ -29,6 +29,9 @@ export type Knowledge = {
   offerings: { name: string; price: string }[]; // preço já escrito ("R$ 150,00", "de R$ 150 por R$ 129")
   bookingUrl: string | null;
   menuItems?: MenuItem[]; // opções próprias do menu com números
+  // Busca por significado da mensagem atual: parecença (0 a 1) de cada pergunta aprovada achada.
+  // Ausente = sem vetores (sem a chave ou ainda gerando): vale só a busca por palavras.
+  semantic?: Record<string, number>;
 };
 export type Lang = "pt" | "en" | "es";
 export const LANG_LABEL: Record<Lang, string> = { pt: "português", en: "inglês", es: "espanhol" };
@@ -82,6 +85,35 @@ export function matchFaq(text: string, faqs: Knowledge["faqs"]) {
     if (covMsg >= 0.6 && covFaq >= 0.5 && (!best || score > best.score)) best = { faq: f, score };
   }
   return best?.faq ?? null;
+}
+
+// Palavras que mudam o sentido: "aceita Pix?" não pode receber a resposta de "aceita cartão?".
+const CRITICAL: [string, RegExp][] = [
+  ["pix", /\bpix\b/], ["cartao", /\b(cart(ao|oes)|credito|debito|card)\b/], ["boleto", /\bboleto\b/], ["dinheiro", /\b(dinheiro|especie|cash)\b/],
+  ["sabado", /\bsabados?\b/], ["domingo", /\bdomingos?\b/], ["feriado", /\bferiados?\b/],
+  ["crianca", /\b(crianca\w*|infantil|bebe\w*|kids?|menor\w* de idade)\b/], ["gestante", /\b(gestante\w*|gravida\w*|gestacao)\b/],
+  ["homem", /\b(homens?|masculin\w*)\b/], ["mulher", /\b(mulher\w*|feminin\w*)\b/],
+  ["online", /\b(online|on line|virtual|remot\w*)\b/], ["domicilio", /\b(domicilio|em casa|a domicilio)\b/],
+  ["convenio", /\b(convenio\w*|plano de saude)\b/],
+];
+const concepts = (s: string) => {
+  const t = clean(s);
+  return new Set([...CRITICAL.filter(([, re]) => re.test(t)).map(([k]) => k), ...(t.match(/\b\d+\b/g) ?? []).map((n) => `n${n}`)]);
+};
+// Tudo o que muda o sentido na mensagem precisa estar na pergunta cadastrada.
+export function criticalMatch(message: string, faqQuestion: string) {
+  const faq = concepts(faqQuestion);
+  return [...concepts(message)].every((c) => faq.has(c));
+}
+export const FAQ_MIN_SIMILARITY = 0.72;
+
+// Nível 1 (resposta direta, sem IA): só com muita certeza. As palavras cobrem bem, as palavras que mudam o sentido batem
+// e, quando há busca por significado, ela concorda. Senão, a mensagem vai para o nível 2 (IA com os trechos) ou para a equipe.
+export function confidentFaq(text: string, k: Knowledge) {
+  const faq = matchFaq(text, k.faqs);
+  if (!faq || !criticalMatch(text, faq.question)) return null;
+  if (k.semantic && (k.semantic[faq.question] ?? 0) < FAQ_MIN_SIMILARITY) return null;
+  return faq;
 }
 
 // Opções do menu: as prontas escolhidas e depois as criadas pela empresa (no máximo 9, para responder com um número só).
@@ -186,12 +218,12 @@ function foreignReply(lang: Exclude<Lang, "pt">, text: string, history: Turn[], 
   if (HUMAN.test(t)) return { layer: "equipe", text: L.handoff, handoff: true, language: lang };
   // Pergunta aprovada no Cérebro vem antes da IA (sem custo), inclusive as aprendidas com a IA,
   // que já ficam no idioma em que foram perguntadas.
-  const faq = !GREETING.test(t) && s.mode === "cerebro_primeiro" ? matchFaq(text, k.faqs) : null;
+  const faq = !GREETING.test(t) && s.mode === "cerebro_primeiro" ? confidentFaq(text, k) : null;
   if (faq) return { layer: "cerebro", text: faq.answer, source: `Cérebro: “${faq.question}”`, language: lang };
   if (s.aiAvailable) return { layer: "ia", text: "", language: lang };
   // Sem IA: o assunto é respondido pelo Cérebro, avisando que a informação está em português.
   if (!GREETING.test(t)) {
-    if (!faq) { const f = matchFaq(text, k.faqs); if (f) return { layer: "cerebro", text: f.answer, source: `Cérebro: “${f.question}”`, language: lang }; }
+    if (!faq) { const f = confidentFaq(text, k); if (f) return { layer: "cerebro", text: f.answer, source: `Cérebro: “${f.question}”`, language: lang }; }
     const r = topicReply(text, k); if (r) return { ...r, text: `${L.ptNote}\n\n${r.text}`, language: lang };
   }
   const opts = menuKeys(k, s);
@@ -227,7 +259,7 @@ export function decideReply(text: string, history: Turn[], k: Knowledge, s: Repl
     }
     const topic = topicReply(text, k);
     if (topic) return topic;
-    const faq = matchFaq(text, k.faqs);
+    const faq = confidentFaq(text, k);
     if (faq) return { layer: "cerebro", text: faq.answer, source: `Cérebro: “${faq.question}”` };
     if (s.menu && !menuShown) return { layer: "menu", ...menuText(k, s, "Não tenho certeza se entendi. Posso ajudar com uma destas opções:") };
   }

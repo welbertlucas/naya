@@ -66,3 +66,12 @@ export async function searchBrain(clientId: string, query: string, k = 6): Promi
   }
   return (data ?? []) as BrainHit[];
 }
+
+// Parecença por significado de cada pergunta achada, para conferir a resposta direta (nível 1).
+// Sem nenhum trecho com vetor, devolve nada: aí vale só a busca por palavras.
+export function semanticOf(hits: BrainHit[]): Record<string, number> | undefined {
+  if (!hits.some((h) => h.semantic_rank !== null)) return undefined;
+  const out: Record<string, number> = {};
+  for (const h of hits) if (h.item_id && h.title && h.similarity !== null) out[h.title] = Math.max(out[h.title] ?? 0, Number(h.similarity));
+  return out;
+}
