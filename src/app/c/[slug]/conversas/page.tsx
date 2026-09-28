@@ -217,7 +217,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 quick={(quick ?? []) as { shortcut: string; title: string; body: string }[]}
                 vars={{ primeiro_nome: (conv.contacts?.name ?? "").split(" ")[0] ?? "", nome: conv.contacts?.name ?? "", atendente: myName, empresa: client.name }}
                 signature={signature} humanMode={conv.status === "humano"}
-                translateTo={canTranslate && lang !== "auto" ? { code: lang!, name: languageName(lang!) } : null}
+                translateTo={translatorConfigured() ? { default: lang && lang !== "auto" ? lang : null, defaultName: lang && lang !== "auto" ? languageName(lang) : null } : null}
                 manageHref={hasPerm(perms, "configuracoes") ? `/c/${slug}/configuracoes/conversas` : null}
               />
             )}

@@ -4,6 +4,12 @@ import { useMemo, useRef, useState } from "react";
 import { AudioRecorder } from "@/components/audio-recorder";
 import { buttonClass } from "@/components/ui";
 
+// Idiomas para a equipe responder com tradução automática (códigos do Microsoft Translator).
+const SEND_LANGS: [string, string][] = [
+  ["en", "inglês"], ["es", "espanhol"], ["fr", "francês"], ["it", "italiano"], ["de", "alemão"], ["ru", "russo"],
+  ["zh-Hans", "chinês simplificado"], ["zh-Hant", "chinês tradicional"], ["ja", "japonês"], ["ko", "coreano"], ["ar", "árabe"], ["hi", "hindi"],
+];
+
 export type QuickReply = { shortcut: string; title: string; body: string; image_url?: string | null };
 
 // Caixa de resposta da equipe: "Responder" (vai para o cliente, com assinatura) ou "Nota interna" (só a equipe vê).
@@ -12,9 +18,10 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   reply: (form: FormData) => void; note: (form: FormData) => void; quick: QuickReply[];
   audio: (path: string, seconds: number) => Promise<{ ok: boolean; error?: string }>; clientId: string; conversationId: string;
   vars: Record<string, string>; signature: string; humanMode: boolean; manageHref: string | null;
-  translateTo?: { code: string; name: string } | null; // conversa em outro idioma: responder com tradução automática
+  // Tradução automática ligada: a equipe escreve em português e escolhe o idioma em que o cliente recebe.
+  translateTo?: { default: string | null; defaultName: string | null } | null;
 }) {
-  const [translate, setTranslate] = useState(true);
+  const [lang, setLang] = useState(translateTo?.default ?? "");
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const [text, setText] = useState("");
   const [sign, setSign] = useState(true);
@@ -81,9 +88,14 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex flex-wrap items-center gap-3 text-xs text-muted">
           {!isNote && translateTo && (
-            <label className="flex items-center gap-1.5 font-medium text-accent-ink">
-              <input type="checkbox" checked={translate} onChange={(e) => setTranslate(e.target.checked)} /> 🌐 Enviar em {translateTo.name} (escreva em português)
-              {translate && <input type="hidden" name="translate_to" value={translateTo.code} />}
+            <label className={`flex items-center gap-1.5 ${lang ? "font-medium text-accent-ink" : ""}`}>
+              🌐 Enviar em
+              <select name="translate_to" value={lang} onChange={(e) => setLang(e.target.value)} className="rounded-md border border-line bg-surface px-1.5 py-0.5 text-xs text-ink">
+                <option value="">português (sem tradução)</option>
+                {translateTo.default && !SEND_LANGS.some(([c]) => c === translateTo.default) && <option value={translateTo.default}>{translateTo.defaultName}</option>}
+                {SEND_LANGS.map(([c, n]) => <option key={c} value={c}>{n}{c === translateTo.default ? " (idioma da conversa)" : ""}</option>)}
+              </select>
+              {lang && <span className="text-muted">(escreva em português)</span>}
             </label>
           )}
           {!isNote && signature && (
