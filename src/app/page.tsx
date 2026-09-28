@@ -29,6 +29,7 @@ export default function Home() {
           Para clínicas, estéticas, academias, salões e pousadas. Um só atendimento em todos os canais, com o
           conhecimento do seu negócio e sempre dentro das suas regras.
         </p>
+        <Link href="/demo" className="w-fit rounded-lg bg-accent px-5 py-3 font-medium text-white hover:opacity-90">Conversar com a Naya agora →</Link>
         <ul className="flex flex-wrap gap-2">
           {CHANNELS.map((c) => (
             <li key={c} className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm">
