@@ -63,7 +63,7 @@ describe("tradução sem IA", () => {
     expect(await replyWithTranslation("¿Abren los sábados?", [], k, s, async () => null, null)).toBeNull();
   });
   it("russo e chinês (letras fora do alfabeto latino) com “Outros idiomas”; chinês volta no mesmo tipo de escrita", async () => {
-    const outros = { ...s, languages: ["pt", "outros" as "pt"] };
+    const outros: ReplySettings = { ...s, languages: ["pt", "outros" as "pt"] };
     const kk = { ...k, topics: { ...k.topics, endereco: "Rua das Flores, 123" } };
     const zh = fake();
     expect(await replyWithTranslation("它們位於哪裡？", [], kk, outros, zh.tr, "fr")).toMatchObject({ layer: "cerebro", langCode: "zh-Hant", text: "[zh-Hant] Rua das Flores, 123" });
