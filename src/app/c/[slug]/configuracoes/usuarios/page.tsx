@@ -1,4 +1,4 @@
-import { addSuggestedProfiles, createDepartment, createInvite, createProfile, deleteDepartment, deleteProfile, disableInvite, inviteByEmail, removeUser, saveProfile, setUserDepartment, setUserProfile } from "./actions";
+import { addSuggestedProfiles, createDepartment, createInvite, createProfile, deleteDepartment, deleteProfile, disableInvite, inviteByEmail, removeUser, sendMemberPasswordLink, updateMember, saveProfile, setUserDepartment, setUserProfile } from "./actions";
 import { CopyButton } from "@/components/copy-button";
 import { Card, NoAccess, Notice } from "@/components/ui";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
@@ -61,7 +61,27 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
                 const mine = m.user_id === me.id;
                 return (
                   <tr key={m.user_id} className="border-t border-line">
-                    <td className="py-2 pr-3"><b className="block">{m.name ?? m.email ?? "Usuário"}{mine ? " (você)" : ""}</b>{m.name && m.email && <span className="text-xs text-muted">{m.email}</span>}</td>
+                    <td className="py-2 pr-3">
+                      <b className="block">{m.name ?? m.email ?? "Usuário"}{mine ? " (você)" : ""}</b>{m.name && m.email && <span className="text-xs text-muted">{m.email}</span>}
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-xs text-accent">Editar</summary>
+                        <div className="mt-2 flex flex-col gap-2 rounded-lg border border-line bg-ground p-3">
+                          <form action={updateMember} className="flex flex-wrap items-end gap-2">
+                            {hidden}<input type="hidden" name="user_id" value={m.user_id} />
+                            <label className="flex flex-col gap-1 text-xs text-muted">Nome nesta empresa (aparece nas assinaturas)
+                              <input name="name" required maxLength={80} defaultValue={m.name ?? ""} autoComplete="off" className={input} />
+                            </label>
+                            <button className="rounded-lg border border-line bg-surface px-3 py-2 text-xs hover:bg-ground">Salvar nome</button>
+                          </form>
+                          <p className="text-xs text-muted">E-mail de acesso: {m.email ?? "—"}. {mine ? "Foto, assinatura e senha você muda em Minha conta." : "O e-mail de acesso só a própria pessoa troca."}</p>
+                          {!mine && m.email && (
+                            <form action={sendMemberPasswordLink}>{hidden}<input type="hidden" name="user_id" value={m.user_id} />
+                              <button className="text-xs text-accent hover:underline">Enviar e-mail para a pessoa criar uma senha nova</button>
+                            </form>
+                          )}
+                        </div>
+                      </details>
+                    </td>
                     <td className="py-2 pr-3">
                       {mine ? <span className="text-muted">{roleName(m.role_id) ?? "Equipe"}</span> : (
                         <form action={setUserProfile} className="flex gap-2">

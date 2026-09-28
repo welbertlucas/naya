@@ -63,7 +63,7 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
                       <form action={connectTelegram} className="flex flex-wrap items-end gap-2">
                         {hidden}
                         <Field label="Token do bot (do BotFather)" className="min-w-0 flex-1">
-                          <input name="token" required type="password" autoComplete="off" placeholder="123456789:AAH…" className={inputClass} />
+                          <input name="token" required type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" placeholder="123456789:AAH…" className={inputClass} />
                         </Field>
                         <button className={buttonClass}>Conectar</button>
                       </form>

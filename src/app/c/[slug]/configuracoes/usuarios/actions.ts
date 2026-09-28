@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ALL_PERMS, PROFILE_PRESETS } from "@/lib/profiles";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createImplicitClient } from "@/lib/supabase/implicit";
 import { createClient } from "@/lib/supabase/server";
 
 // Usuários e permissões (portado do Motriz): só quem tem a permissão "equipe" (o dono e a equipe Naya).
@@ -152,4 +153,24 @@ export async function setUserDepartment(form: FormData) {
   const dept = str(form, "department_id") || null;
   await supabase.from("members").update({ department_id: dept }).eq("client_id", client.id).eq("user_id", str(form, "user_id"));
   done(client.slug, "Setor da pessoa atualizado.");
+}
+
+// Editar usuário: o nome dele nesta empresa (é o que aparece nas assinaturas e em "quem fez").
+export async function updateMember(form: FormData) {
+  const { supabase, client } = await context(form);
+  const userId = str(form, "user_id");
+  const name = str(form, "name", 80);
+  if (!name) done(client.slug, "Escreva o nome.");
+  const { data } = await supabase.from("members").update({ name }).eq("client_id", client.id).eq("user_id", userId).select("user_id");
+  done(client.slug, data?.length ? `Nome atualizado para ${name}.` : "Não foi possível salvar.");
+}
+
+// Manda para a pessoa o e-mail para criar uma senha nova (o dono nunca vê nem define a senha de ninguém).
+export async function sendMemberPasswordLink(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { data: m } = await supabase.from("members").select("email").eq("client_id", client.id).eq("user_id", str(form, "user_id")).maybeSingle();
+  if (!m?.email) done(client.slug, "Esse usuário não tem e-mail cadastrado.");
+  const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
+  const { error } = await createImplicitClient().auth.resetPasswordForEmail(m.email, { redirectTo: `${site}/auth/callback` });
+  done(client.slug, error ? (error.status === 429 ? "Muitos e-mails em pouco tempo. Tente de novo em uma hora." : "Não foi possível enviar o e-mail.") : `E-mail para criar senha nova enviado para ${m.email}.`);
 }

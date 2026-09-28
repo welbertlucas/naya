@@ -71,7 +71,7 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
             </div>
             <span className="text-xs text-muted">Quando o cliente escreve em inglês ou espanhol, a IA responde no idioma dele usando o Cérebro. Sem IA ligada, a Naya responde pelo Cérebro com as informações em português, avisando no idioma do cliente.</span>
           </div>
-          <Field label="Mensagem de boas-vindas do menu (opcional)"><input name="menu_greeting" defaultValue={ai?.menu_greeting ?? ""} maxLength={300} placeholder="Oi! Eu sou a Naya, do Studio Exemplo. Como posso ajudar?" className={inputClass} /></Field>
+          <Field label="Mensagem de boas-vindas do menu (opcional)"><input name="menu_greeting" autoComplete="off" data-1p-ignore data-lpignore="true" defaultValue={ai?.menu_greeting ?? ""} maxLength={300} placeholder="Oi! Eu sou a Naya, do Studio Exemplo. Como posso ajudar?" className={inputClass} /></Field>
         </div>
       </Card>
       <Card title="Inteligências artificiais conectadas" note="conecte quantas quiser: a principal responde e as outras entram se ela falhar">
@@ -91,9 +91,9 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
               <p className="-mt-1 text-xs text-muted">{NOTES[p]}</p>
               <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                 <Field label={saved.has(p) ? "Chave da API (preencha só para trocar)" : "Chave da API"}>
-                  <input name={`key_${p}`} type="password" autoComplete="off" placeholder={saved.has(p) ? "•••• salva" : "Cole a chave aqui"} className={inputClass} />
+                  <input name={`key_${p}`} type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" placeholder={saved.has(p) ? "•••• salva" : "Cole a chave aqui"} className={inputClass} />
                 </Field>
-                <Field label="Modelo (vazio = o pequeno e barato)"><input name={`model_${p}`} defaultValue={models[p] ?? ""} placeholder={DEFAULT_MODEL[p]} className={inputClass} /></Field>
+                <Field label="Modelo (vazio = o pequeno e barato)"><input name={`model_${p}`} autoComplete="off" defaultValue={models[p] ?? ""} placeholder={DEFAULT_MODEL[p]} className={inputClass} /></Field>
               </div>
               <div className="flex flex-wrap gap-4 text-sm">
                 <label className="flex items-center gap-2"><input type="checkbox" name="fallback" value={p} defaultChecked={fallback.includes(p)} /> Plano B: usar se a principal falhar</label>
