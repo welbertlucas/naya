@@ -2,7 +2,7 @@ import "server-only";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
-import { generateText, type LanguageModel } from "ai";
+import { generateText, isStepCount, type LanguageModel, type ToolSet } from "ai";
 import { type AiProvider, costMicros, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { decrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -37,6 +37,8 @@ function explain(provider: AiProvider, model: string, msg: string) {
 
 export async function chat(input: {
   clientId: string; chain: { provider: AiProvider; model: string }[]; instructions: string; messages: ChatMessage[]; conversationId?: string | null;
+  // Barra "Peça para a Naya": ferramentas que consultam o sistema, em vários passos.
+  task?: "chat" | "assistant"; tools?: ToolSet; maxSteps?: number;
 }): Promise<ChatResult> {
   if (!input.chain.length) return { ok: false, error: "Nenhuma IA com chave salva. Cole a chave em Configurações → IA.", failed: [] };
   const admin = createAdminClient();
@@ -47,17 +49,18 @@ export async function chat(input: {
     if (!apiKey) { failed.push(`${PROVIDER_LABEL[provider]}: falta a chave.`); continue; }
     const started = Date.now();
     const log = (row: { input_tokens?: number; output_tokens?: number; cost_micros?: number; ok: boolean }) =>
-      admin.from("ai_usage").insert({ client_id: input.clientId, conversation_id: input.conversationId ?? null, task: "chat", provider, model, ms: Date.now() - started, ...row });
+      admin.from("ai_usage").insert({ client_id: input.clientId, conversation_id: input.conversationId ?? null, task: input.task ?? "chat", provider, model, ms: Date.now() - started, ...row });
     try {
       const result = await generateText({
         model: MODELS[provider](apiKey, model),
         instructions: input.instructions,
         messages: input.messages,
-        maxOutputTokens: 600,
+        ...(input.tools ? { tools: input.tools, stopWhen: isStepCount(input.maxSteps ?? 6) } : {}),
+        maxOutputTokens: 800,
         maxRetries: 1,
-        abortSignal: AbortSignal.timeout(25000),
+        abortSignal: AbortSignal.timeout(input.tools ? 45000 : 25000),
       });
-      const inTok = result.usage.inputTokens ?? 0, outTok = result.usage.outputTokens ?? 0;
+      const inTok = result.totalUsage.inputTokens ?? 0, outTok = result.totalUsage.outputTokens ?? 0;
       const cost = costMicros(model, inTok, outTok, provider);
       await log({ input_tokens: inTok, output_tokens: outTok, cost_micros: cost, ok: true });
       return { ok: true, text: result.text.trim(), provider, model, costMicros: cost, ms: Date.now() - started, failed };

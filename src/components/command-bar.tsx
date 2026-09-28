@@ -1,8 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
-import { askAssistant, type AssistantState } from "@/app/c/[slug]/assistant-actions";
+import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
+import { askAssistant, type AssistantState, confirmAssistantAction } from "@/app/c/[slug]/assistant-actions";
+import type { PendingAction } from "@/lib/assistant-ai";
+
+// Ação preparada pela IA: só acontece quando a pessoa clica em Confirmar.
+function PendingButtons({ slug, action }: { slug: string; action: PendingAction }) {
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [busy, start] = useTransition();
+  if (result) return <p className={`text-xs ${result.ok ? "text-ok" : "text-bad"}`}>{result.ok ? "✓ " : ""}{result.message}</p>;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-accent bg-accent-soft px-2.5 py-2 text-xs">
+      <span className="min-w-0 flex-1">{action.label}</span>
+      <button type="button" disabled={busy} onClick={() => start(async () => setResult(await confirmAssistantAction(slug, action)))} className="rounded-md bg-accent px-2.5 py-1 font-medium text-white disabled:opacity-50">{busy ? "Confirmando…" : "Confirmar"}</button>
+      <button type="button" disabled={busy} onClick={() => setResult({ ok: false, message: "Cancelado: nada foi alterado." })} className="rounded-md border border-line bg-surface px-2.5 py-1">Cancelar</button>
+    </div>
+  );
+}
 
 // Reconhecimento de voz do navegador (Chrome, Edge, Safari). Tipos mínimos, pois não fazem parte do TypeScript.
 type Recognition = {
@@ -163,9 +178,10 @@ export function CommandBar({ slug, placeholder }: { slug: string; placeholder: s
               <li key={h.at} className="flex flex-col gap-1.5 border-b border-line pb-3 last:border-0 last:pb-0">
                 <span className="self-end rounded-xl rounded-br-sm bg-accent-soft px-3 py-1.5 text-sm">{h.command}</span>
                 <div className="rounded-xl rounded-bl-sm bg-ground px-3 py-2 text-sm">
-                  <span className="mb-0.5 block text-xs font-semibold text-muted">Naya · dados do sistema</span>
+                  <span className="mb-0.5 block text-xs font-semibold text-muted">{h.by ? `Naya · IA (${h.by})` : "Naya · dados do sistema"}</span>
                   <p className="whitespace-pre-wrap">{h.answer}</p>
                   {h.link && <Link href={h.link.href} onClick={() => setOpen(false)} className="mt-1 inline-block font-medium text-accent underline">{h.link.label}</Link>}
+                  {h.pending && h.pending.length > 0 && <div className="mt-2 flex flex-col gap-1.5">{h.pending.map((a, i) => <PendingButtons key={i} slug={slug} action={a} />)}</div>}
                   {h.actions.length > 0 && (
                     <ul className="mt-2 flex flex-col gap-0.5 border-t border-line pt-2 text-xs text-ok">
                       {h.actions.map((a, i) => <li key={i}>✓ {a}</li>)}

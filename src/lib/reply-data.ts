@@ -49,6 +49,22 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
   };
 }
 
+// IA disponível agora para a empresa: IAs com chave na ordem (principal → plano B), dentro do teto do dia,
+// e se a barra "Peça para a Naya" pode usar a IA.
+export async function aiRuntime(clientId: string) {
+  const supabase = await createClient();
+  const [{ data: ai }, { data: spend }, keys] = await Promise.all([
+    supabase.from("ai_settings").select("chat_provider, fallback, provider_models, assistant_ai").eq("client_id", clientId).maybeSingle(),
+    supabase.rpc("ai_spend_today", { target: clientId }),
+    aiKeys(clientId),
+  ]);
+  const s = spend as { cost_micros?: number; budget_cents?: number } | null;
+  const underBudget = !s?.budget_cents || Number(s.cost_micros ?? 0) < Number(s.budget_cents) * 10000;
+  const on = (ai?.chat_provider ?? "sistema") !== "sistema";
+  const chain = on ? aiChain(ai?.chat_provider, (ai?.fallback as string[] | null) ?? [], (ai?.provider_models as Record<string, string> | null) ?? {}, keys.map((k) => k.name)) : [];
+  return { chain, underBudget, assistantAI: !!ai?.assistant_ai };
+}
+
 // Trechos do Cérebro que a IA usaria (a IA de verdade entra quando um provedor estiver ligado).
 export function aiSources(chunks: { title: string; text: string }[], text: string) {
   return searchKnowledge(chunks, text, 3);

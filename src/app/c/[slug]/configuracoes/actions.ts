@@ -130,6 +130,7 @@ export async function saveAi(form: FormData) {
 
   const { error } = await supabase.from("ai_settings").update({
     chat_provider: provider, chat_model: null, provider_models: models, fallback, suggestion_mode: form.get("suggestion_mode") === "on",
+    assistant_ai: form.get("assistant_ai") === "on",
     reply_mode: str(form, "reply_mode") === "ia_primeiro" ? "ia_primeiro" : "cerebro_primeiro",
     menu_enabled: form.get("menu_enabled") === "on",
     menu_options: form.getAll("menu_options").map(String).filter((o) => o in MENU_OPTIONS),

@@ -17,15 +17,15 @@ const spIso = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00-03:00`)
 const nextDay = (day: string) => new Date(Date.parse(`${day}T12:00:00-03:00`) + 86400000).toLocaleDateString("sv-SE", { timeZone: TZ });
 const LABEL: Record<string, string> = { agenda: "Agenda", conversas: "Conversas", radar: "Radar", contatos: "Contatos", nps: "Satisfação", cerebro: "Cérebro da IA", campanhas: "Campanhas", relatorios: "Relatórios", configuracoes: "Configurações", atendimento: "Dashboard" };
 
-export async function runCommand(client: { id: string; slug: string; name: string }, command: string): Promise<AssistantResult> {
-  const supabase = await createClient();
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: TZ });
-  const intent = parseIntent(command, today);
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+export type Ctx = { supabase: Supabase; client: { id: string; slug: string; name: string } };
+export const todaySP = () => new Date().toLocaleDateString("sv-SE", { timeZone: TZ });
+
+// Consultas usadas tanto pelos pedidos reconhecidos (sem IA) quanto pelas ferramentas da IA.
+export async function agendaOf({ supabase, client }: Ctx, day: string): Promise<AssistantResult> {
   const base = `/c/${client.slug}`;
-
-  if (intent.kind === "abrir") return { answer: `Abrindo ${LABEL[intent.target]}.`, actions: [], link: { href: `${base}/${intent.target}`, label: `Abrir ${LABEL[intent.target]}` } };
-
-  if (intent.kind === "agenda") {
+  const intent = { day };
+  {
     const { data } = await supabase.from("appointments")
       .select("starts_at, status, contacts:contacts!appointments_contact_id_fkey(name), offerings:offerings!appointments_offering_id_fkey(name), professionals:professionals!appointments_professional_id_fkey(name)")
       .eq("client_id", client.id).neq("status", "cancelado").gte("starts_at", spIso(intent.day, "00:00")).lt("starts_at", spIso(nextDay(intent.day), "00:00")).order("starts_at");
@@ -37,7 +37,11 @@ export async function runCommand(client: { id: string; slug: string; name: strin
     };
   }
 
-  if (intent.kind === "livres") {
+}
+
+export async function freeAt({ supabase, client }: Ctx, day: string, hhmm: string | null): Promise<AssistantResult> {
+  const intent = { day, time: hhmm };
+  {
     const start = intent.time ? spIso(intent.day, intent.time) : spIso(intent.day, "00:00");
     const end = intent.time ? new Date(Date.parse(start) + 3600000).toISOString() : spIso(nextDay(intent.day), "00:00");
     const { data } = await supabase.rpc("free_professionals", { target: client.id, period_start: start, period_end: end });
@@ -46,24 +50,41 @@ export async function runCommand(client: { id: string; slug: string; name: strin
     return { answer: names.length ? `Livres ${when}: ${names.join(", ")}.` : `Ninguém livre ${when}.`, actions: [] };
   }
 
-  if (intent.kind === "espera") {
+}
+
+export async function waiting({ client }: Ctx): Promise<AssistantResult> {
+  const base = `/c/${client.slug}`;
+  {
     const w = await waitingReply(client.id);
     return { answer: w.length ? `${w.length} pessoa(s) esperando a equipe:\n` + w.map((x) => `• ${x.contact_name}: “${x.last_text.slice(0, 80)}”`).join("\n") : "Ninguém esperando resposta agora. 🎉", actions: [], link: w.length ? { href: `${base}/conversas?status=espera`, label: "Responder agora" } : undefined };
   }
 
-  if (intent.kind === "faltas") {
+}
+
+export async function noShows({ supabase, client }: Ctx): Promise<AssistantResult> {
+  const base = `/c/${client.slug}`;
+  {
     const { data } = await supabase.from("appointments").select("starts_at, contacts:contacts!appointments_contact_id_fkey(name)").eq("client_id", client.id).eq("status", "faltou").gte("starts_at", dayStart(new Date(), -6).toISOString()).order("starts_at", { ascending: false });
     const rows = (data ?? []) as unknown as { starts_at: string; contacts: { name: string | null } | null }[];
     return { answer: rows.length ? `Faltas nos últimos 7 dias:\n` + rows.map((r) => `• ${r.contacts?.name ?? "Sem nome"} (${new Date(r.starts_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: TZ })})`).join("\n") : "Ninguém faltou nos últimos 7 dias.", actions: [], link: { href: `${base}/radar?lista=faltaram`, label: "Ver no Radar" } };
   }
 
-  if (intent.kind === "aniversarios") {
+}
+
+export async function birthdays({ supabase, client }: Ctx): Promise<AssistantResult> {
+  const base = `/c/${client.slug}`;
+  {
     const { data } = await supabase.from("contact_crm").select("name, days_to_birthday").eq("client_id", client.id).gte("days_to_birthday", 0).lte("days_to_birthday", 7).order("days_to_birthday");
     const rows = (data ?? []) as { name: string | null; days_to_birthday: number }[];
     return { answer: rows.length ? "Aniversários nos próximos 7 dias:\n" + rows.map((r) => `• ${r.name ?? "Sem nome"}: ${r.days_to_birthday === 0 ? "hoje 🎉" : `em ${r.days_to_birthday} dia(s)`}`).join("\n") : "Nenhum aniversário nos próximos 7 dias.", actions: [], link: { href: `${base}/radar?lista=aniversarios`, label: "Ver no Radar" } };
   }
 
-  if (intent.kind === "resumo") {
+}
+
+export async function summary({ client }: Ctx, period: "hoje" | "7d" | "30d"): Promise<AssistantResult> {
+  const base = `/c/${client.slug}`;
+  const intent = { period };
+  {
     const from = intent.period === "hoje" ? dayStart(new Date()) : dayStart(new Date(), intent.period === "7d" ? -6 : -29);
     const s = await panelSummary(client.id, from.toISOString(), dayStart(new Date(), 1).toISOString());
     const label = intent.period === "hoje" ? "Hoje" : intent.period === "7d" ? "Últimos 7 dias" : "Últimos 30 dias";
@@ -72,6 +93,25 @@ export async function runCommand(client: { id: string; slug: string; name: strin
       actions: [], link: { href: `${base}?periodo=${intent.period === "hoje" ? "hoje" : intent.period}`, label: "Abrir o Dashboard" },
     };
   }
+
+}
+
+// Pedido escrito na barra, reconhecido por palavras (sem IA, sem custo). "understood: false" quando não entendeu.
+export async function runCommand(client: Ctx["client"], command: string): Promise<AssistantResult & { understood?: boolean }> {
+  const ctx: Ctx = { supabase: await createClient(), client };
+  const { supabase } = ctx;
+  const today = todaySP();
+  const intent = parseIntent(command, today);
+  const base = `/c/${client.slug}`;
+  const ok = (r: AssistantResult) => ({ ...r, understood: true });
+
+  if (intent.kind === "abrir") return ok({ answer: `Abrindo ${LABEL[intent.target]}.`, actions: [], link: { href: `${base}/${intent.target}`, label: `Abrir ${LABEL[intent.target]}` } });
+  if (intent.kind === "agenda") return ok(await agendaOf(ctx, intent.day));
+  if (intent.kind === "livres") return ok(await freeAt(ctx, intent.day, intent.time));
+  if (intent.kind === "espera") return ok(await waiting(ctx));
+  if (intent.kind === "faltas") return ok(await noShows(ctx));
+  if (intent.kind === "aniversarios") return ok(await birthdays(ctx));
+  if (intent.kind === "resumo") return ok(await summary(ctx, intent.period));
 
   if (intent.kind === "relatorio") return { answer: "Escolha o período e as seções e clique em Gerar: o relatório fica no histórico.", actions: [], link: { href: `${base}/relatorios?modelo=${intent.model}`, label: "Abrir o gerador de relatórios" } };
 
@@ -107,9 +147,9 @@ export async function runCommand(client: { id: string; slug: string; name: strin
     return { answer: `Agendado: ${contact.name}${offer ? ` · ${offer.name}` : ""} em ${dayLabel(intent.day)} às ${intent.time}${pro ? ` com ${pro.name}` : ""}.`, actions: ["Agendamento criado"], link: { href: `${base}/agenda?dia=${intent.day}&visao=dia`, label: "Ver na agenda" } };
   }
 
-  // Pergunta sobre a empresa: o que a Naya responderia com o Cérebro.
+  // Pergunta livre (sem IA): o que a Naya responderia com o Cérebro. Com a IA ligada, quem responde é a IA.
   const found = searchKnowledge(knowledgeChunks(await loadBrain(client.id)), command, 1);
   return found.length
-    ? { answer: `Pelo Cérebro, a Naya responderia com:\n${found.map((f) => `• ${f.title}: ${f.text.slice(0, 220)}`).join("\n")}`, actions: [] }
-    : { answer: "Não entendi o pedido. Tente: “agenda de amanhã”, “quem está livre sexta às 10h?”, “agende a Carla terça às 15h com a Ana”, “resumo da semana”, “quem está esperando resposta?”.", actions: [] };
+    ? { answer: `Pelo Cérebro, a Naya responderia com:\n${found.map((f) => `• ${f.title}: ${f.text.slice(0, 220)}`).join("\n")}`, actions: [], understood: false }
+    : { understood: false, answer: "Não entendi o pedido. Tente: “agenda de amanhã”, “quem está livre sexta às 10h?”, “agende a Carla terça às 15h com a Ana”, “resumo da semana”, “quem está esperando resposta?”.", actions: [] };
 }

@@ -109,6 +109,15 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
             <Field label="Teto diário (em dólares)"><input name="budget" inputMode="decimal" defaultValue={budget.toFixed(2).replace(".", ",")} className={inputClass} /></Field>
             <p className="text-sm text-muted">Hoje: {today.calls} respostas, US$ {(today.cost_micros / 1_000_000).toFixed(2).replace(".", ",")} de US$ {budget.toFixed(2).replace(".", ",")}. O teto vale para todas as IAs juntas. Ao chegar nele, a Naya passa a responder só pelo Cérebro e avisa você.</p>
           </Card>
+          <Card title="IA na barra “Peça para a Naya”" note="a barra de pedidos no topo do painel">
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" name="assistant_ai" defaultChecked={ai?.assistant_ai ?? false} className="mt-1" />
+              <span>
+                <b className="block">Usar a IA quando a Naya não entender o pedido</b>
+                <span className="text-muted">Pedidos comuns (“agenda de amanhã”, “resumo da semana”) continuam sem IA e sem custo. A IA entra só no resto, consultando o sistema, e usa as IAs conectadas acima (principal e plano B). Agendar e desmarcar pela IA sempre pedem um clique em Confirmar. Desligado: nenhum pedido da barra gasta crédito.</span>
+              </span>
+            </label>
+          </Card>
           <Card title="Modo sugestão">
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="suggestion_mode" defaultChecked={ai?.suggestion_mode ?? true} className="mt-1" /> <span>Nas primeiras semanas, a IA sugere a resposta e a equipe aprova com um toque antes de enviar. Bom para ganhar confiança e ensinar a Naya.</span></label>
           </Card>

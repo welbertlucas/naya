@@ -21,6 +21,15 @@ describe("Travas do banco", () => {
     expect((await db.query("select assistant_name from client_settings where client_id = $1", [A.id])).rows[0].assistant_name).toBe("Naya");
   });
 
+  it("IA: barra “Peça para a Naya” nasce sem IA; plano B só com provedores conhecidos; uso da barra registrado", async () => {
+    const ai = (await db.query("select assistant_ai, fallback, provider_models from ai_settings where client_id = $1", [A.id])).rows[0];
+    expect(ai.assistant_ai).toBe(false);
+    expect(ai.fallback).toEqual([]);
+    await rejects(db.query("update ai_settings set fallback = '{outra}' where client_id = $1", [A.id]));
+    await db.query("insert into ai_usage (client_id, task, provider, model) values ($1, 'assistant', 'openai', 'gpt-6-luna')", [A.id]);
+    await rejects(db.query("insert into ai_usage (client_id, task, provider, model) values ($1, 'outra', 'openai', 'gpt-6-luna')", [A.id]));
+  });
+
   it("nunca dois atendimentos ao mesmo tempo com o mesmo profissional", async () => {
     const ins = (start: string, end: string) =>
       db.query("insert into appointments (client_id, contact_id, professional_id, starts_at, ends_at) values ($1, $2, $3, $4, $5)", [A.id, A.ids.contact, A.ids.professional, start, end]);
