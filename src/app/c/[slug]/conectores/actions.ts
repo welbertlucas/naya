@@ -20,7 +20,7 @@ export async function createMcpToken(_prev: McpState, form: FormData): Promise<M
   if (!client || !auth.user) return { error: "Sem acesso a esta empresa." };
   const { data: perms } = await supabase.rpc("my_perms", { target: client.id });
   const list = (perms as string[] | null) ?? [];
-  if (!list.includes("*") && !list.includes("conectores")) return { error: "Seu perfil não tem a permissão “Conectores de IA”. Peça ao dono em Configurações → Usuários e permissões." };
+  if (!list.includes("*") && !list.includes("conectores")) return { error: "Seu perfil não tem a permissão “Naya no Claude e ChatGPT”. Peça ao dono em Configurações → Usuários e permissões." };
   const { count } = await supabase.from("mcp_tokens").select("id", { count: "exact", head: true }).eq("client_id", client.id).eq("user_id", auth.user.id).is("revoked_at", null);
   if ((count ?? 0) >= 10) return { error: "Você já tem 10 conexões ativas. Revogue alguma antes de criar outra." };
   const { data: me } = await supabase.rpc("my_name", { target: client.id });

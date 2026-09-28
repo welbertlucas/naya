@@ -11,7 +11,7 @@ export const PERMISSIONS: { key: string; label: string }[] = [
   { key: "cerebro", label: "Cérebro da IA" },
   { key: "catalogo", label: "Serviços e profissionais" },
   { key: "automacoes", label: "Automações" },
-  { key: "conectores", label: "Conectores de IA (usar a Naya pelo Claude ou ChatGPT)" },
+  { key: "conectores", label: "Naya no Claude e ChatGPT (conector)" },
   { key: "configuracoes", label: "Configurações" },
   { key: "equipe", label: "Usuários e permissões" },
 ];
