@@ -45,7 +45,7 @@ const GUIDES = [
 export default async function Connectors({ params }: PageProps<"/c/[slug]/conectores">) {
   const { slug } = await params;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "conectores")) return <NoAccess area="Naya no Claude e ChatGPT" />;
+  if (!hasPerm(await myPerms(client.id), "conectores")) return <NoAccess area="Naya via MCP" />;
   const supabase = await createClient();
   const [{ data: tokens }, { data: auth }] = await Promise.all([
     supabase.from("mcp_tokens").select("id, name, user_id, user_name, created_at, last_used_at, revoked_at").eq("client_id", client.id).order("created_at", { ascending: false }),
@@ -56,7 +56,7 @@ export default async function Connectors({ params }: PageProps<"/c/[slug]/conect
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader eyebrow={client.name} title="Naya no Claude e ChatGPT" subtitle="Converse com a Naya de dentro do seu Claude ou ChatGPT, no computador ou no celular" />
+      <PageHeader eyebrow={client.name} title="Naya via MCP" subtitle="Converse com a Naya de dentro do seu Claude ou ChatGPT, no computador ou no celular" />
       <Card title="Use a Naya pelo seu Claude ou ChatGPT" note="conector MCP">
         <p className="mb-4 text-sm text-muted">
           Com o conector, você conversa com a Naya de dentro do Claude ou do ChatGPT, no computador ou no celular, sem abrir o painel:
