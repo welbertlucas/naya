@@ -8,8 +8,10 @@ import { interviewInstructions, nextQuestion, parseInterview, type Proposal, toP
 import { brainMaturity } from "@/lib/metrics";
 import { extractText, fetchSiteText } from "@/lib/brain-data";
 import { chat, transcribe } from "@/lib/ai";
-import { buildInstructions, pickContext, PROVIDER_LABEL } from "@/lib/ai-prompt";
+import { aiChain, type AiProvider, buildInstructions, isProvider, pickContext, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { learnFromAi } from "@/lib/learning";
+import { examFor, examScore, gradeAnswer, type ExamResult } from "@/lib/brain-exam";
+import { aiKeys } from "@/lib/ai";
 import { decideReply, LANG_LABEL, type Reply, type ReplyLayer, type Turn } from "@/lib/reply";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
@@ -250,15 +252,24 @@ const LEARNED_NOTE: Record<string, string> = {
 
 // Simulador: conversa como um cliente e mostra quem respondeu (Cérebro, dados, menu, IA ou equipe). Não grava nada.
 export type SimTurn = Turn & { source?: string; note?: string; learned?: string; langCode?: string; heard?: string | null; audioUrl?: string };
-export async function simulateReply(input: { slug: string; history: SimTurn[]; text: string; withAI: boolean; realAI?: boolean }): Promise<SimTurn> {
-  const text = String(input.text ?? "").trim().slice(0, 500);
+type SimInput = { slug: string; history: SimTurn[]; text: string; withAI: boolean; realAI?: boolean };
+export async function simulateReply(input: SimInput): Promise<SimTurn> {
   const { client } = await clientFor(input.slug);
-  const { knowledge, settings, chunks, hasAI, chain } = await loadReplyContext(client);
+  return simulate(client, input);
+}
+
+// Núcleo do simulador. A Prova do Cérebro usa o mesmo caminho, com a IA escolhida e sem aprender com as respostas.
+async function simulate(client: { id: string; slug: string; name: string }, input: SimInput, opts: { chain?: { provider: AiProvider; model: string }[]; exam?: boolean } = {}): Promise<SimTurn> {
+  const text = String(input.text ?? "").trim().slice(0, 500);
+  const ctx = await loadReplyContext(client);
+  const { knowledge, settings, chunks } = ctx;
+  const chain = opts.chain ?? ctx.chain;
+  const hasAI = opts.chain ? opts.chain.length > 0 : ctx.hasAI;
   const history = (Array.isArray(input.history) ? input.history : []).slice(-12).map((h) => ({
     from: h.from === "naya" ? "naya" as const : "cliente" as const, text: String(h.text ?? "").slice(0, 2000),
     layer: h.layer, menu: Array.isArray(h.menu) ? h.menu : undefined, language: h.language,
   }));
-  const useAI = hasAI ? settings.aiAvailable : input.withAI;
+  const useAI = opts.chain ? hasAI : hasAI ? settings.aiAvailable : input.withAI;
   let r: Reply & { langCode?: string } = decideReply(text, history, knowledge, { ...settings, aiAvailable: useAI });
   // Nível 1 só com muita certeza: a resposta direta precisa concordar com a busca por significado (quando há vetores).
   let rejected: string | null = null;
@@ -303,7 +314,7 @@ export async function simulateReply(input: { slug: string; history: SimTurn[]; t
       messages: [...history.slice(-6).filter((h) => h.text && !h.text.startsWith("✨")).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: text }],
     });
     if (res.ok) {
-      const learned = await learnFromAi({ clientId: client.id, question: text, answer: res.text, faqs: knowledge.faqs });
+      const learned = opts.exam ? "ignorar" : await learnFromAi({ clientId: client.id, question: text, answer: res.text, faqs: knowledge.faqs });
       return { from: "naya", layer: "ia", language: r.language, text: res.text, learned, note: `${res.failed.length ? `Plano B: ${res.failed.join(" ")} ` : ""}Resposta de ${PROVIDER_LABEL[res.provider]} (${res.model}) em ${(res.ms / 1000).toFixed(1).replace(".", ",")} s, custo de US$ ${(res.costMicros / 1_000_000).toFixed(5).replace(".", ",")}.${LEARNED_NOTE[learned] ?? ""}` };
     }
     return { from: "naya", layer: "equipe", text: "Vou confirmar com a equipe e já te respondo. 😊", note: `A IA falhou: ${res.error} No atendimento real, a conversa iria para a equipe.` };
@@ -343,4 +354,55 @@ export async function simulateAudio(input: { slug: string; history: SimTurn[]; p
   if (!ai?.voice_reply) return { ...reply, heard };
   const voice = await synthesize({ clientId: client.id, text: reply.text, lang: reply.langCode ?? reply.language ?? "pt", gender: ai.voice_gender ?? "feminina" });
   return { ...reply, heard, ...(voice ? { audioUrl: `data:audio/ogg;base64,${Buffer.from(voice).toString("base64")}` } : {}) };
+}
+
+// Prova do Cérebro ----------------------------------------------------------------------------
+// Roda as perguntas fixas do segmento com a IA escolhida (uma das que têm chave), corrige por regras e guarda a rodada.
+export async function runBrainExam(input: { slug: string; provider?: string }): Promise<{ id?: string; error?: string }> {
+  const { supabase, client } = await clientFor(input.slug);
+  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "cerebro" });
+  if (!allowed) return { error: "O seu perfil pode consultar o Cérebro, mas não rodar a prova." };
+  const [ai, { data: info }, { data: settings }, keys, { data: me }] = await Promise.all([
+    aiRuntime(client.id),
+    supabase.from("clients").select("segment").eq("id", client.id).single(),
+    supabase.from("ai_settings").select("provider_models").eq("client_id", client.id).maybeSingle(),
+    aiKeys(client.id),
+    supabase.rpc("my_name", { target: client.id }),
+  ]);
+  if (!ai.underBudget) return { error: "O teto de gasto de IA de hoje foi atingido. Rode a prova amanhã ou aumente o teto em Configurações → IA." };
+  const chain = isProvider(input.provider)
+    ? aiChain(input.provider, [], (settings?.provider_models as Record<string, string> | null) ?? {}, keys.map((k) => k.name))
+    : ai.chain.slice(0, 1);
+  if (!chain.length) return { error: "Ligue uma IA (com chave) em Configurações → IA para rodar a prova." };
+
+  const { data: items } = await supabase.from("brain_items").select("key, answer").eq("client_id", client.id).not("key", "is", null);
+  const { data: offers } = await supabase.from("offerings").select("name, price, promo_price").eq("client_id", client.id).eq("active", true).order("sort");
+  const topics = new Set((items ?? []).filter((i) => (i.answer ?? "").trim().length >= 3).map((i) => i.key as string));
+  const prices = (offers ?? []).flatMap((o) => [o.price, o.promo_price]).filter((p) => p !== null).map((p) => Math.round(Number(p) * 100));
+  const questions = examFor(info?.segment ?? "outro", offers?.[0]?.name?.toLowerCase() ?? null);
+  const since = new Date().toISOString();
+
+  // Poucas ao mesmo tempo, para não estourar o limite do provedor.
+  const results: ExamResult[] = new Array(questions.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (next < questions.length) {
+      const i = next++;
+      const q = questions[i];
+      const reply = await simulate(client, { slug: client.slug, history: [], text: q.text, withAI: true, realAI: true }, { chain, exam: true })
+        .catch(() => ({ text: "(falhou ao responder)", layer: "equipe" } as SimTurn));
+      const g = gradeAnswer(q, { text: reply.text, layer: reply.layer ?? "ia" }, { topics, prices });
+      results[i] = { id: q.id, question: q.text, kind: q.kind, answer: reply.text.slice(0, 1500), layer: reply.layer ?? "ia", ...g };
+    }
+  }));
+  const { data: spent } = await createAdminClient().from("ai_usage").select("cost_micros").eq("client_id", client.id).gte("created_at", since);
+  const sc = examScore(results);
+  const { data: saved } = await createAdminClient().from("brain_exams").insert({
+    client_id: client.id, provider: chain[0].provider, model: chain[0].model, segment: info?.segment ?? "outro",
+    total: sc.total, ok: sc.ok, gaps: sc.gaps, errors: sc.errors, score: sc.score, results,
+    cost_micros: (spent ?? []).reduce((a, r) => a + Number(r.cost_micros ?? 0), 0),
+    run_by: (await supabase.auth.getUser()).data.user?.id ?? null, run_by_name: (me as string | null) ?? null,
+  }).select("id").single();
+  revalidatePath(`/c/${client.slug}/cerebro/prova`);
+  return { id: saved?.id };
 }

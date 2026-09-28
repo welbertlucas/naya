@@ -19,6 +19,7 @@ export default async function BrainLayout({ children, params }: LayoutProps<"/c/
           { href: "/questionario", label: "Questionário" },
           { href: "/documentos", label: "Documentos" },
           { href: "/perguntas", label: "Perguntas e respostas" },
+          { href: "/prova", label: "Prova" },
         ]}
       />
       {!canEdit && <p className="rounded-lg bg-ground px-3 py-2 text-sm text-muted">Você pode consultar e testar o Cérebro. Para editar, o seu perfil precisa da permissão “Cérebro da IA”.</p>}

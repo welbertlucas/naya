@@ -40,6 +40,7 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into brain_chunks (client_id, item_id, content) values ($1, $2, 'Atendemos de segunda a sábado')", [c, ids.item]);
   await db.query("insert into brain_pending (client_id, kind, question) values ($1, 'sem_resposta', 'Tem estacionamento?')", [c]);
   await db.query("insert into brain_history (client_id, item_id, action) values ($1, $2, 'criou')", [c, ids.item]);
+  await db.query("insert into brain_exams (client_id, provider, model, segment, total, ok, gaps, errors, score) values ($1, 'google', 'gemini-2.5-flash', 'estetica', 30, 24, 4, 2, 80)", [c]);
   await add("ad", "insert into ads (client_id, external_id, name) values ($1, $2, 'Promo Setembro') returning id", [`ad-${s}`]);
   await add("contact", "insert into contacts (client_id, name, phone, ad_id, source) values ($1, 'Carla', '5511987654321', $2, 'anuncio') returning id", [ids.ad]);
   await db.query("insert into contact_identities (client_id, contact_id, channel_kind, external_id) values ($1, $2, 'simulado', 'carla')", [c, ids.contact]);

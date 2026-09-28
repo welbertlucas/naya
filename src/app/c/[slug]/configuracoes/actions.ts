@@ -131,6 +131,9 @@ export async function saveAi(form: FormData) {
   }
   const fallback = AI_PROVIDERS.filter((p) => p !== provider && form.getAll("fallback").includes(p));
   const models = Object.fromEntries(AI_PROVIDERS.map((p) => [p, str(form, `model_${p}`, 80)]).filter(([, m]) => m));
+  const { data: before } = await supabase.from("ai_settings").select("chat_provider, provider_models").eq("client_id", client.id).maybeSingle();
+  // Trocou a IA principal ou o modelo dela: vale rodar a Prova do Cérebro.
+  const changedAi = provider !== "sistema" && (before?.chat_provider !== provider || (before?.provider_models as Record<string, string> | null)?.[provider] !== models[provider]);
 
   const { error } = await supabase.from("ai_settings").update({
     chat_provider: provider, chat_model: null, provider_models: models, fallback, suggestion_mode: form.get("suggestion_mode") === "on",
@@ -150,6 +153,7 @@ export async function saveAi(form: FormData) {
   const missing = [provider, ...fallback].filter((p): p is AiProvider => isProvider(p) && !saved.has(p));
   done(client.slug, "/ia", error ? "Não foi possível salvar."
     : missing.length ? `Salvo, mas falta a chave de: ${missing.map((p) => PROVIDER_LABEL[p]).join(", ")}. Sem chave, essa IA é pulada.`
+    : changedAi ? "Inteligência artificial salva. Você trocou a IA: rode a Prova do Cérebro (Cérebro → Prova) para conferir as respostas."
     : "Inteligência artificial salva.");
 }
 
