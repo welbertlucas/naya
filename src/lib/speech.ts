@@ -72,3 +72,28 @@ export async function synthesize(input: { clientId: string; text: string; lang: 
     await createAdminClient().from("speech_usage").insert({ client_id: input.clientId, conversation_id: input.conversationId ?? null, chars: text.length, lang: voice.locale, ok });
   }
 }
+
+// A Naya ouve: Azure Speech converte o áudio em texto (voz do Telegram em OGG/Opus, ou WAV do simulador).
+// Não usa IA nem tokens; cota grátis própria (5 horas de áudio por mês). Precisa saber o idioma: o da conversa ou português.
+export async function recognize(input: { clientId: string; audio: Uint8Array; mime: string; lang: string | null; conversationId?: string | null }): Promise<string | null> {
+  const locale = voiceFor(input.lang, "feminina")?.locale ?? "pt-BR";
+  const type = input.mime.includes("wav") ? "audio/wav; codecs=audio/pcm; samplerate=16000" : input.mime.includes("ogg") ? "audio/ogg; codecs=opus" : null;
+  if (!speechConfigured() || !type) return null; // outros formatos: fica para o Gemini
+  let ok = false;
+  try {
+    const res = await fetch(`https://${process.env.AZURE_SPEECH_REGION}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=${locale}&format=simple`, {
+      method: "POST",
+      headers: { "Ocp-Apim-Subscription-Key": process.env.AZURE_SPEECH_KEY!, "Content-Type": type, Accept: "application/json" },
+      body: input.audio as BodyInit,
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { RecognitionStatus?: string; DisplayText?: string };
+    ok = data.RecognitionStatus === "Success";
+    return ok ? data.DisplayText?.trim() || null : null;
+  } catch {
+    return null;
+  } finally {
+    await createAdminClient().from("speech_usage").insert({ client_id: input.clientId, conversation_id: input.conversationId ?? null, chars: 0, lang: `ouvir:${locale}`, ok });
+  }
+}

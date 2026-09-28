@@ -9,7 +9,7 @@ import { learnFromAi } from "@/lib/learning";
 import { decideReply, detectLanguage, type Reply, type ReplyLayer } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
 import { decrypt } from "@/lib/secrets";
-import { synthesize } from "@/lib/speech";
+import { recognize, synthesize } from "@/lib/speech";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -115,10 +115,15 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
     aiRuntime(client.id, db as unknown as Db),
     db.from("messages").select("direction, body, payload").eq("conversation_id", conv.id).order("created_at", { ascending: false }).limit(13),
   ]);
-  // Áudio: com a IA ligada (e chave do Gemini), transcreve e segue como se fosse texto; sem isso, pede para escrever.
+  // Áudio: primeiro o Azure Speech (sem IA, cota grátis própria, no idioma da conversa); se falhar e a IA estiver ligada,
+  // o Gemini. Sem nenhum dos dois, pede para escrever.
   let said = body;
   if (msg.kind === "audio") {
-    const heard = audio && ai.chain.length > 0 && ai.underBudget ? await transcribe({ clientId: client.id, audio: audio.data, mime: audio.mime, conversationId: conv.id }) : null;
+    const prevLang = ([...(rows ?? [])].find((m) => m.direction === "out")?.payload as { lang_code?: string; language?: string } | null)?.lang_code
+      ?? ([...(rows ?? [])].find((m) => m.direction === "out")?.payload as { language?: string } | null)?.language ?? null;
+    const heard = !audio ? null
+      : (await recognize({ clientId: client.id, audio: audio.data, mime: audio.mime, lang: prevLang, conversationId: conv.id }))
+        ?? (ai.chain.length > 0 && ai.underBudget ? await transcribe({ clientId: client.id, audio: audio.data, mime: audio.mime, conversationId: conv.id }) : null);
     if (!heard) { await reply(AUDIO_REPLY); return "áudio sem transcrição"; }
     said = heard;
     await db.from("messages").update({ transcript: heard }).eq("channel_id", channel.id).eq("external_id", msg.externalId);
