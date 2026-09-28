@@ -1,7 +1,6 @@
 import "server-only";
 import { aiKeys } from "@/lib/ai";
 import { aiChain } from "@/lib/ai-prompt";
-import { searchKnowledge } from "@/lib/brain";
 import { knowledgeChunks, loadBrain } from "@/lib/brain-data";
 import { type Knowledge, type Lang, MENU_OPTIONS, type MenuOption, type ReplyMode, type ReplySettings } from "@/lib/reply";
 import { createClient } from "@/lib/supabase/server";
@@ -69,7 +68,3 @@ export async function aiRuntime(clientId: string, db?: Db) {
   return { chain, underBudget, assistantAI: !!ai?.assistant_ai, reportAI: !!ai?.report_ai, voiceReply: !!ai?.voice_reply, voiceGender: ai?.voice_gender ?? "feminina" };
 }
 
-// Trechos do Cérebro que a IA usaria (a IA de verdade entra quando um provedor estiver ligado).
-export function aiSources(chunks: { title: string; text: string }[], text: string) {
-  return searchKnowledge(chunks, text, 3);
-}

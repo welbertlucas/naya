@@ -1,0 +1,68 @@
+import "server-only";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { embed, embedMany } from "ai";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+// Busca híbrida do Cérebro: palavras (sempre, grátis, funciona mesmo sem IA) + significado (vetores).
+// Um modelo de vetores fixo para todo o sistema, com a chave da Naya (GOOGLE_EMBEDDING_KEY, cota grátis do Gemini).
+// Sem a chave, os trechos ficam sem vetor e a busca usa só palavras.
+
+export const EMBEDDING_MODEL = "gemini-embedding-001";
+const DIMENSIONS = 1536;
+
+export const embeddingsConfigured = () => !!process.env.GOOGLE_EMBEDDING_KEY;
+
+const model = () => createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_EMBEDDING_KEY }).embeddingModel(EMBEDDING_MODEL);
+const options = (taskType: "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY") => ({ google: { outputDimensionality: DIMENSIONS, taskType } });
+const asVector = (v: number[]) => `[${v.join(",")}]`;
+
+async function logUsage(clientId: string, tokens: number, ms: number, ok: boolean) {
+  await createAdminClient().from("ai_usage").insert({ client_id: clientId, task: "embed", provider: "google", model: EMBEDDING_MODEL, input_tokens: tokens, cost_micros: 0, ms, ok });
+}
+
+// Gera o vetor dos trechos que ainda não têm (depois de salvar algo no Cérebro). Pouco por vez, para caber na cota grátis.
+export async function embedPendingChunks(clientId: string, limit = 64): Promise<number> {
+  if (!embeddingsConfigured()) return 0;
+  const db = createAdminClient();
+  const { data: rows } = await db.from("brain_chunks").select("id, content").eq("client_id", clientId).is("embedding", null).order("id").limit(limit);
+  if (!rows?.length) return 0;
+  const started = Date.now();
+  try {
+    const { embeddings, usage } = await embedMany({ model: model(), values: rows.map((r) => r.content.slice(0, 8000)), providerOptions: options("RETRIEVAL_DOCUMENT"), maxRetries: 1 });
+    await Promise.all(rows.map((r, i) => db.from("brain_chunks").update({ embedding: asVector(embeddings[i]) }).eq("id", r.id).eq("client_id", clientId)));
+    await logUsage(clientId, usage?.tokens ?? 0, Date.now() - started, true);
+    return rows.length;
+  } catch (e) {
+    console.error("vetores: falha ao gerar", clientId, e instanceof Error ? e.message : e);
+    await logUsage(clientId, 0, Date.now() - started, false);
+    return 0;
+  }
+}
+
+export type BrainHit = {
+  chunk_id: number; item_id: string | null; document_id: string | null; title: string | null; content: string;
+  keyword_rank: number | null; semantic_rank: number | null; similarity: number | null; score: number;
+};
+
+// Busca no Cérebro da empresa. Se o vetor da pergunta falhar (sem chave, sem cota), segue só com palavras.
+export async function searchBrain(clientId: string, query: string, k = 6): Promise<BrainHit[]> {
+  const q = query.trim().slice(0, 1000);
+  if (!q) return [];
+  let vector: string | null = null;
+  if (embeddingsConfigured()) {
+    const started = Date.now();
+    try {
+      const r = await embed({ model: model(), value: q, providerOptions: options("RETRIEVAL_QUERY"), maxRetries: 0, abortSignal: AbortSignal.timeout(4000) });
+      vector = asVector(r.embedding);
+      await logUsage(clientId, r.usage?.tokens ?? 0, Date.now() - started, true);
+    } catch {
+      await logUsage(clientId, 0, Date.now() - started, false);
+    }
+  }
+  const { data, error } = await createAdminClient().rpc("brain_search", { target: clientId, q, q_embedding: vector, k });
+  if (error) {
+    console.error("busca do Cérebro falhou", clientId, error.message);
+    return [];
+  }
+  return (data ?? []) as BrainHit[];
+}

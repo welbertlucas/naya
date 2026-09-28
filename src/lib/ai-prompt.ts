@@ -35,10 +35,11 @@ const LANG_NAME: Record<Lang, string> = { pt: "português do Brasil", en: "ingl�
 
 // Trechos do Cérebro para a IA: o questionário, perguntas aprovadas, catálogo e equipe vão sempre (são curtos);
 // dos documentos, só os que combinam com a pergunta.
-export function pickContext(chunks: { title: string; text: string }[], text: string, max = 14000) {
+// "hits": trechos de documento achados pela busca híbrida do banco; sem eles, busca por palavras aqui mesmo.
+export function pickContext(chunks: { title: string; text: string }[], text: string, max = 14000, hits?: { title: string; text: string }[]) {
   const docs = chunks.filter((c) => c.title.startsWith("Documento:"));
   const base = chunks.filter((c) => !c.title.startsWith("Documento:"));
-  const found = searchKnowledge(docs, text, 3).map((d) => ({ title: d.title, text: d.text.slice(0, 3000) }));
+  const found = (hits?.length ? hits.slice(0, 5) : searchKnowledge(docs, text, 3)).map((d) => ({ title: d.title, text: d.text.slice(0, 3000) }));
   let out = "";
   for (const c of [...base, ...found]) {
     const piece = `### ${c.title}\n${c.text}\n\n`;

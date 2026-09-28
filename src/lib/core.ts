@@ -5,6 +5,7 @@ import { buildInstructions, pickContext } from "@/lib/ai-prompt";
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
 import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
+import { embedPendingChunks, searchBrain } from "@/lib/brain-search";
 import { learnFromAi } from "@/lib/learning";
 import { decideReply, detectLanguage, type Reply, type ReplyLayer } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
@@ -156,7 +157,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   if (r.layer === "ia") {
     const res = await chat({
       clientId: client.id, chain: ai.chain, conversationId: conv.id,
-      instructions: buildInstructions(ctx.knowledge, r.langCode ?? r.language ?? "pt", pickContext(ctx.chunks, said)),
+      instructions: buildInstructions(ctx.knowledge, r.langCode ?? r.language ?? "pt", pickContext(ctx.chunks, said, 14000, docHits(await searchBrain(client.id, said)))),
       messages: [...history.slice(-6).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: said }],
     });
     if (res.ok && res.text) {
@@ -168,8 +169,13 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   await reply(text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) }, layer === "ia" ? null : r.ptAnswer ?? null, voice);
   if (handoff) await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString() }).eq("id", conv.id);
   if (unanswered) await db.from("brain_pending").insert({ client_id: client.id, kind: "sem_resposta", question: said.slice(0, 500), conversation_id: conv.id });
+  await embedPendingChunks(client.id, 16); // trechos ainda sem vetor (ex.: antes da chave existir), aos poucos
   return `respondeu (${layer})`;
 }
+
+// Trechos de documento achados pela busca híbrida, no formato do contexto da IA.
+export const docHits = (hits: { document_id: string | null; title: string | null; content: string }[]) =>
+  hits.filter((h) => h.document_id).map((h) => ({ title: `Documento: ${h.title ?? ""}`, text: h.content }));
 
 // Resposta da equipe pelo painel: sai de verdade no canal (quando o canal está conectado de verdade).
 export async function deliverToChannel(clientId: string, conversationId: string, msg: Outbound): Promise<SendResult | null> {

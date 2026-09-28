@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { QUESTIONS, SECTIONS } from "@/lib/brain";
 import { interviewInstructions, nextQuestion, parseInterview, type Proposal, toProposals } from "@/lib/interview";
@@ -12,7 +13,9 @@ import { learnFromAi } from "@/lib/learning";
 import { decideReply, LANG_LABEL, type Reply, type ReplyLayer, type Turn } from "@/lib/reply";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
-import { aiRuntime, aiSources, loadReplyContext } from "@/lib/reply-data";
+import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
+import { embedPendingChunks, searchBrain } from "@/lib/brain-search";
+import { docHits } from "@/lib/core";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { recognize, speechConfigured, synthesize } from "@/lib/speech";
@@ -37,6 +40,7 @@ async function context(form: FormData) {
   const back = str(form, "back") ?? "cerebro";
   const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "cerebro" });
   if (!allowed) done(client.slug, back, "O seu perfil pode consultar o Cérebro, mas não editar.");
+  after(() => embedPendingChunks(client.id)); // depois de salvar: vetores dos trechos novos (busca por significado)
   const { data: auth } = await supabase.auth.getUser();
   return { supabase, client, back, userId: auth.user?.id ?? null };
 }
@@ -76,6 +80,7 @@ async function interviewContext(slug: string) {
   const { supabase, client } = await clientFor(slug);
   const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "cerebro" });
   if (!allowed) throw new Error("O seu perfil pode consultar o Cérebro, mas não editar.");
+  after(() => embedPendingChunks(client.id));
   const { data: items } = await supabase.from("brain_items").select("key, answer").eq("client_id", client.id).in("key", QUESTIONS.map((q) => q.key));
   const answered = (items ?? []).filter((i) => (i.answer ?? "").trim().length >= 3).map((i) => i.key as string);
   return { supabase, client, answered };
@@ -179,6 +184,7 @@ export async function registerBrainDocument(input: { slug: string; path: string;
   const { supabase, client } = await clientFor(input.slug);
   const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "cerebro" });
   if (!allowed || !input.path.startsWith(`${client.id}/`)) return { error: "Sem permissão para editar o Cérebro." };
+  after(() => embedPendingChunks(client.id));
   const { data: me } = await supabase.rpc("my_name", { target: client.id });
   const lower = input.name.toLowerCase();
   const kind = lower.endsWith(".pdf") ? "pdf" : lower.endsWith(".docx") ? "docx" : "texto";
@@ -282,7 +288,7 @@ export async function simulateReply(input: { slug: string; history: SimTurn[]; t
   if (hasAI && input.realAI === true) {
     const res = await chat({
       clientId: client.id, chain,
-      instructions: buildInstructions(knowledge, r.langCode ?? r.language ?? "pt", pickContext(chunks, text)),
+      instructions: buildInstructions(knowledge, r.langCode ?? r.language ?? "pt", pickContext(chunks, text, 14000, docHits(await searchBrain(client.id, text)))),
       messages: [...history.slice(-6).filter((h) => h.text && !h.text.startsWith("✨")).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: text }],
     });
     if (res.ok) {
@@ -291,11 +297,15 @@ export async function simulateReply(input: { slug: string; history: SimTurn[]; t
     }
     return { from: "naya", layer: "equipe", text: "Vou confirmar com a equipe e já te respondo. 😊", note: `A IA falhou: ${res.error} No atendimento real, a conversa iria para a equipe.` };
   }
-  const found = aiSources(chunks, text);
+  // Fontes pela busca híbrida do banco (mostra se achou por palavras, por significado ou pelos dois).
+  const found = (await searchBrain(client.id, text, 4)).map((h) => ({
+    title: h.title ?? "Cérebro", text: h.content,
+    how: h.keyword_rank && h.semantic_rank ? "palavras + significado" : h.semantic_rank ? "significado" : "palavras",
+  }));
   return {
     from: "naya", layer: "ia", language: r.language,
     text: found.length
-      ? `✨ A IA escreveria a resposta com base em:\n${found.map((f) => `• ${f.title}: ${f.text.slice(0, 180)}${f.text.length > 180 ? "…" : ""}`).join("\n")}`
+      ? `✨ A IA escreveria a resposta com base em:\n${found.map((f) => `• ${f.title} (${f.how}): ${f.text.slice(0, 180)}${f.text.length > 180 ? "…" : ""}`).join("\n")}`
       : "✨ A IA tentaria responder, mas não há nada no Cérebro sobre isso. Ela diria que vai confirmar com a equipe, e a pergunta iria para “Ensine a Naya”.",
     note: [r.language ? `A IA responderia em ${LANG_LABEL[r.language]}, usando o Cérebro.` : null, hasAI ? "Simulação grátis: ligue “Chamar a IA de verdade” para ver a resposta real (gasta crédito)." : "Simulação: nenhuma IA está ligada nesta empresa, então mostramos o que ela usaria."].filter(Boolean).join(" "),
   };
