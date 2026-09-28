@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { aiKeys } from "@/lib/ai";
 import { AI_PROVIDERS, type AiProvider, isProvider, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { telegramDeleteWebhook, telegramGetMe, telegramSetWebhook, validTelegramToken } from "@/lib/channels/telegram";
+import { validWhatsAppId, validWhatsAppToken, whatsappPhoneInfo, whatsappSubscribe } from "@/lib/channels/whatsapp";
 import { ownMediaUrl } from "@/lib/media";
 import { MENU_OPTIONS } from "@/lib/reply";
 import { decrypt, encrypt } from "@/lib/secrets";
@@ -294,6 +295,48 @@ export async function disconnectTelegram(form: FormData) {
   await admin.from("secrets").delete().eq("client_id", client.id).eq("owner_kind", "channel").eq("owner_id", channel.id);
   await admin.from("channels").update({ status: "desconectado" }).eq("id", channel.id);
   done(client.slug, "/canais", "Telegram desconectado. As conversas continuam guardadas.");
+}
+
+// Canais: WhatsApp (Cloud API oficial) -------------------------------------------------------
+// O token do usuário do sistema vai criptografado; o Phone Number ID identifica o canal nos avisos da Meta.
+export async function connectWhatsApp(form: FormData) {
+  const { client } = await context(form);
+  const phoneId = str(form, "phone_number_id", 30).replace(/\D/g, "");
+  const wabaId = str(form, "waba_id", 30).replace(/\D/g, "");
+  const token = str(form, "token", 1000).replace(/\s/g, "");
+  if (!validWhatsAppId(phoneId) || !validWhatsAppId(wabaId)) done(client.slug, "/canais", "Confira os dois números de identificação (só dígitos), copiados da tela Configuração da API da Meta.");
+  if (!validWhatsAppToken(token)) done(client.slug, "/canais", "Esse token não parece da Meta. Ele começa com EAA e é bem comprido: copie inteiro.");
+  const info = await whatsappPhoneInfo(token, phoneId);
+  if (!info.ok) done(client.slug, "/canais", `A Meta recusou (${info.error}). Confira o Phone Number ID e se o token tem as permissões do WhatsApp.`);
+
+  const admin = createAdminClient();
+  const { data: existing } = await admin.from("channels").select("id, client_id").eq("kind", "whatsapp").eq("external_id", phoneId).maybeSingle();
+  if (existing && existing.client_id !== client.id) done(client.slug, "/canais", "Esse número de WhatsApp já está conectado em outra empresa.");
+  const row = { name: info.data.display_phone_number ?? "WhatsApp", status: "conectado", active: true, settings: { waba_id: wabaId, verified_name: info.data.verified_name ?? null } };
+  const channelId = existing?.id
+    ?? (await admin.from("channels").insert({ client_id: client.id, kind: "whatsapp", external_id: phoneId, ...row }).select("id").single()).data?.id;
+  if (!channelId) done(client.slug, "/canais", "Não foi possível salvar o canal.");
+  if (existing) await admin.from("channels").update(row).eq("id", channelId);
+  await admin.from("secrets").upsert(
+    { client_id: client.id, owner_kind: "channel", owner_id: channelId, name: "bot_token", value_enc: encrypt(token), updated_at: new Date().toISOString() },
+    { onConflict: "client_id,owner_kind,owner_id,name" },
+  );
+  const sub = await whatsappSubscribe(token, wabaId);
+  if (!sub.ok) {
+    await admin.from("channels").update({ status: "erro" }).eq("id", channelId);
+    done(client.slug, "/canais", `O número foi salvo, mas a Meta não ligou os avisos de mensagem (${sub.error}). Confira o ID da conta do WhatsApp Business.`);
+  }
+  done(client.slug, "/canais", `WhatsApp ${row.name} conectado. Falta um passo na Meta: cadastrar o endereço da Naya em Webhooks (veja no cartão do WhatsApp).`);
+}
+
+export async function disconnectWhatsApp(form: FormData) {
+  const { client } = await context(form);
+  const admin = createAdminClient();
+  const { data: channel } = await admin.from("channels").select("id").eq("id", str(form, "id", 40)).eq("client_id", client.id).eq("kind", "whatsapp").maybeSingle();
+  if (!channel) done(client.slug, "/canais", "Canal não encontrado.");
+  await admin.from("secrets").delete().eq("client_id", client.id).eq("owner_kind", "channel").eq("owner_id", channel.id);
+  await admin.from("channels").update({ status: "desconectado" }).eq("id", channel.id);
+  done(client.slug, "/canais", "WhatsApp desconectado. A Naya para de responder por ele; as conversas continuam guardadas.");
 }
 
 // Opções próprias do menu com números -----------------------------------------------------

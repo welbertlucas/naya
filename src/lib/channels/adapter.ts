@@ -3,7 +3,7 @@
 
 export type Inbound = {
   externalId: string; // id da mensagem no canal (evita gravar a mesma duas vezes)
-  from: { id: string; name: string | null };
+  from: { id: string; name: string | null; phone?: string | null }; // phone: telefone padronizado, quando o canal informa (WhatsApp)
   chatId: string; // para onde responder
   kind: "texto" | "audio" | "imagem" | "arquivo";
   text: string;
@@ -12,13 +12,16 @@ export type Inbound = {
 export type Outbound = { text: string; imageUrl?: string | null; audio?: { data: Uint8Array; mime: string; filename: string } | null };
 export type SendResult = { ok: true; externalId: string | null } | { ok: false; error: string };
 
+// Acesso ao canal: o token (criptografado no banco) e a conta no canal (channels.external_id; no WhatsApp, o Phone Number ID).
+export type ChannelAuth = { token: string; account: string | null };
+
 export type ChannelAdapter = {
   kind: string;
   capabilities: { maxText: number; buttons: boolean; audio: boolean };
   parse(body: unknown): Inbound | null;
-  send(token: string, chatId: string, msg: Outbound): Promise<SendResult>;
-  typing(token: string, chatId: string): Promise<void>;
-  download?(token: string, fileId: string): Promise<{ data: Uint8Array; mime: string } | null>;
+  send(auth: ChannelAuth, chatId: string, msg: Outbound): Promise<SendResult>;
+  typing(auth: ChannelAuth, chatId: string): Promise<void>;
+  download?(auth: ChannelAuth, fileId: string): Promise<{ data: Uint8Array; mime: string } | null>;
 };
 
 // Parte um texto longo em pedaços que o canal aceita, quebrando de preferência em parágrafo, linha ou espaço.

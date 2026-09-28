@@ -21,7 +21,7 @@ const STATUS_FILTERS = [
 const CHANNELS = ["whatsapp", "instagram", "site", "telegram"];
 
 type Row = { id: string; status: string; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string; contacts: { name: string | null; tags: string[] } | null; channels: { kind: string } | null };
-type Msg = { id: number; direction: string; author: string; body: string; created_at: string; delivery_status: string; kind: string; media_path: string | null; transcript: string | null; translation: string | null; payload: { lang_code?: string; language?: string } | null };
+type Msg = { id: number; direction: string; author: string; body: string; created_at: string; delivery_status: string; kind: string; media_path: string | null; transcript: string | null; translation: string | null; payload: { lang_code?: string; language?: string; delivery_error?: string } | null };
 type Note = { id: string; user_id: string | null; author_name: string | null; body: string; created_at: string };
 
 export default async function Conversations({ params, searchParams }: PageProps<"/c/[slug]/conversas">) {
@@ -205,7 +205,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                       ) : m.body.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}
                     </span>
                     {m.translation && <span className="max-w-full whitespace-pre-wrap rounded-xl border border-dashed border-line px-3 py-1.5 text-xs text-muted">🇧🇷 {m.translation.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>}
-                    <span className="text-xs text-muted">{m.author === "ia" ? "Naya (IA)" : m.author === "equipe" ? "Equipe" : ""} {formatTime(m.created_at)}</span>
+                    <span className="text-xs text-muted">{m.author === "ia" ? "Naya (IA)" : m.author === "equipe" ? "Equipe" : ""} {formatTime(m.created_at)}{m.direction === "out" && <DeliveryMark status={m.delivery_status} error={m.payload?.delivery_error} />}</span>
                   </li>
                 );
               })}
@@ -229,4 +229,12 @@ export default async function Conversations({ params, searchParams }: PageProps<
       </div>
     </>
   );
+}
+
+// Situação da entrega avisada pelo canal (WhatsApp): ✓ enviada, ✓✓ entregue, ✓✓ azul lida, ⚠️ não entregue.
+function DeliveryMark({ status, error }: { status: string; error?: string }) {
+  if (status === "falhou") return <span className="ml-1 text-bad" title={error ?? "O canal não entregou a mensagem"}>· ⚠️ não entregue</span>;
+  if (status === "lida") return <span className="ml-1 text-accent" title="Lida">✓✓</span>;
+  if (status === "entregue") return <span className="ml-1" title="Entregue">✓✓</span>;
+  return null;
 }

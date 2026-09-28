@@ -9,7 +9,7 @@ export const maxDuration = 60;
 
 async function channelOf(channelId: string) {
   if (!/^[0-9a-f-]{36}$/.test(channelId)) return null;
-  const { data } = await createAdminClient().from("channels").select("id, client_id, kind, status, active").eq("id", channelId).eq("kind", "site").maybeSingle();
+  const { data } = await createAdminClient().from("channels").select("id, client_id, kind, status, active, external_id").eq("id", channelId).eq("kind", "site").maybeSingle();
   return data && data.active && data.status === "conectado" ? data : null;
 }
 
@@ -20,7 +20,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/chat/[chann
   if (!msg) return Response.json({ ok: false, error: "Mensagem inválida." }, { status: 400 });
   after(async () => {
     try {
-      await handleInbound(channel, site, "", msg);
+      await handleInbound(channel, site, { token: "", account: null }, msg);
     } catch (e) {
       console.error("site: falha ao processar", channel.id, e instanceof Error ? e.message : e);
     }

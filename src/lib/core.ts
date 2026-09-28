@@ -2,9 +2,9 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { chat, transcribe } from "@/lib/ai";
 import { buildInstructions, pickContext } from "@/lib/ai-prompt";
-import type { ChannelAdapter, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
+import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
-import { AI_FAILED_REPLY, AUDIO_REPLY, isOptOut, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
+import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
 import { learnFromAi } from "@/lib/learning";
 import { decideReply, detectLanguage, type Reply, type ReplyLayer } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
@@ -20,31 +20,42 @@ import type { createClient } from "@/lib/supabase/server";
 // Roda sem ninguém logado: usa o acesso do servidor, sempre filtrando pela empresa do canal.
 
 type Db = Awaited<ReturnType<typeof createClient>>;
-export type Channel = { id: string; client_id: string; kind: string };
+export type Channel = { id: string; client_id: string; kind: string; external_id: string | null };
 
-export async function channelToken(channelId: string) {
+// Token do canal (criptografado no banco) + a conta no canal (no WhatsApp, o Phone Number ID).
+export async function channelAuth(channel: { id: string; external_id: string | null }): Promise<ChannelAuth | null> {
   const { data } = await createAdminClient().from("secrets").select("value_enc")
-    .eq("owner_kind", "channel").eq("owner_id", channelId).eq("name", "bot_token").maybeSingle();
-  return decrypt(data?.value_enc);
+    .eq("owner_kind", "channel").eq("owner_id", channel.id).eq("name", "bot_token").maybeSingle();
+  const token = decrypt(data?.value_enc);
+  return token ? { token, account: channel.external_id } : null;
 }
 
 async function findContact(db: ReturnType<typeof createAdminClient>, clientId: string, kind: string, msg: Inbound) {
   const find = () => db.from("contact_identities").select("contact_id").eq("client_id", clientId).eq("channel_kind", kind).eq("external_id", msg.from.id).maybeSingle();
   const { data: found } = await find();
   if (found) return { id: found.contact_id as string, isNew: false };
-  const now = new Date().toISOString();
-  const { data: contact } = await db.from("contacts").insert({ client_id: clientId, name: msg.from.name, source: "organico", consent_at: now, consent_channel: kind }).select("id").single();
-  const { error } = await db.from("contact_identities").insert({ client_id: clientId, contact_id: contact!.id, channel_kind: kind, external_id: msg.from.id });
+  // Telefone já cadastrado (com ou sem o 9, já padronizado pelo canal): é o mesmo cliente, ganha só a identidade nova.
+  const phone = msg.from.phone ?? null;
+  const byPhone = async () => phone ? (await db.from("contacts").select("id").eq("client_id", clientId).eq("phone", phone).maybeSingle()).data?.id as string | undefined : undefined;
+  let contactId = await byPhone(), created = false;
+  if (!contactId) {
+    const { data: contact } = await db.from("contacts").insert({ client_id: clientId, name: msg.from.name, phone, source: "organico", consent_at: new Date().toISOString(), consent_channel: kind }).select("id").maybeSingle();
+    contactId = contact?.id ?? await byPhone(); // outra mensagem criou o mesmo telefone ao mesmo tempo
+    created = !!contact;
+  }
+  if (!contactId) throw new Error("não foi possível criar o contato");
+  const { error } = await db.from("contact_identities").insert({ client_id: clientId, contact_id: contactId, channel_kind: kind, external_id: msg.from.id });
   if (error) {
     // Duas mensagens chegaram juntas: a outra já criou o contato. Fica com o dela.
-    await db.from("contacts").delete().eq("id", contact!.id);
+    if (created) await db.from("contacts").delete().eq("id", contactId);
     const { data: again } = await find();
     return { id: again!.contact_id as string, isNew: false };
   }
-  return { id: contact!.id as string, isNew: true };
+  // Primeira conversa neste canal: recebe o aviso de privacidade.
+  return { id: contactId, isNew: true };
 }
 
-export async function handleInbound(channel: Channel, adapter: ChannelAdapter, token: string, msg: Inbound): Promise<string> {
+export async function handleInbound(channel: Channel, adapter: ChannelAdapter, auth: ChannelAuth, msg: Inbound): Promise<string> {
   const db = createAdminClient();
   const { data: client } = await db.from("clients").select("id, slug, name").eq("id", channel.client_id).single();
   if (!client) return "empresa não encontrada";
@@ -58,7 +69,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
   // Áudio do cliente: baixa do canal e guarda na pasta privada da empresa (a equipe ouve no painel).
   let audio: { data: Uint8Array; mime: string } | null = null, mediaPath: string | null = null;
   if (msg.kind === "audio" && msg.media && adapter.download) {
-    audio = await adapter.download(token, msg.media.fileId);
+    audio = await adapter.download(auth, msg.media.fileId);
     if (audio) {
       const path = `${client.id}/${conv.id}/${randomUUID()}.${audio.mime.includes("mpeg") ? "mp3" : audio.mime.includes("mp4") ? "m4a" : "ogg"}`;
       const { error } = await db.storage.from("conversas").upload(path, audio.data, { contentType: audio.mime });
@@ -88,9 +99,9 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
       const path = `${client.id}/${conv!.id}/${randomUUID()}.ogg`;
       if (!(await db.storage.from("conversas").upload(path, spoken, { contentType: "audio/ogg" })).error) mediaPath = path;
       const fits = out.length <= 1024;
-      sent = await adapter.send(token, msg.chatId, { text: fits ? out : "", audio: { data: spoken, mime: "audio/ogg", filename: "naya.ogg" } });
-      if (sent.ok && !fits) await adapter.send(token, msg.chatId, { text: out });
-    } else sent = await adapter.send(token, msg.chatId, { text: out });
+      sent = await adapter.send(auth, msg.chatId, { text: fits ? out : "", audio: { data: spoken, mime: "audio/ogg", filename: "naya.ogg" } });
+      if (sent.ok && !fits) await adapter.send(auth, msg.chatId, { text: out });
+    } else sent = await adapter.send(auth, msg.chatId, { text: out });
     await db.from("messages").insert({
       client_id: client.id, conversation_id: conv!.id, channel_id: channel.id, direction: "out", author: "ia", body: out,
       ...(spoken ? { kind: "audio", media_path: mediaPath, transcript: out } : {}),
@@ -109,7 +120,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
   if (rateLimited(count ?? 0)) return "limite por minuto";
   if (msg.kind !== "texto" && msg.kind !== "audio") { await reply(NOT_TEXT_REPLY); return "não é texto"; }
 
-  await adapter.typing(token, msg.chatId);
+  await adapter.typing(auth, msg.chatId);
   const [ctx, ai, { data: rows }] = await Promise.all([
     loadReplyContext(client, db as unknown as Db),
     aiRuntime(client.id, db as unknown as Db),
@@ -164,14 +175,25 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
 export async function deliverToChannel(clientId: string, conversationId: string, msg: Outbound): Promise<SendResult | null> {
   const db = createAdminClient();
   const { data: conv } = await db.from("conversations")
-    .select("contact_id, channels:channels!conversations_channel_id_fkey(id, kind, status)").eq("id", conversationId).eq("client_id", clientId).maybeSingle();
-  const channel = conv?.channels as unknown as { id: string; kind: string; status: string } | null;
+    .select("contact_id, channels:channels!conversations_channel_id_fkey(id, kind, status, external_id)").eq("id", conversationId).eq("client_id", clientId).maybeSingle();
+  const channel = conv?.channels as unknown as { id: string; kind: string; status: string; external_id: string | null } | null;
   const adapter = channel ? ADAPTERS[channel.kind] : undefined;
   if (!conv || !channel || !adapter || channel.status !== "conectado") return null; // canal de exemplo ou ainda sem conexão
-  const [{ data: ident }, token] = await Promise.all([
-    db.from("contact_identities").select("external_id").eq("client_id", clientId).eq("contact_id", conv.contact_id).eq("channel_kind", channel.kind).maybeSingle(),
-    channelToken(channel.id),
+  const [{ data: ident }, auth] = await Promise.all([
+    db.from("contact_identities").select("external_id").eq("client_id", clientId).eq("contact_id", conv.contact_id).eq("channel_kind", channel.kind)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    channelAuth(channel),
   ]);
-  if (!ident || (!token && !TOKENLESS.has(channel.kind))) return null;
-  return adapter.send(token ?? "", ident.external_id, msg);
+  if (!ident || (!auth && !TOKENLESS.has(channel.kind))) return null;
+  return adapter.send(auth ?? { token: "", account: channel.external_id }, ident.external_id, msg);
+}
+
+// Aviso do canal sobre uma mensagem enviada (entregue, lida, falhou). Só anda para frente; o motivo da falha fica guardado.
+export async function recordDelivery(channelId: string, update: { externalId: string; status: DeliveryStatus; error: string | null }) {
+  const db = createAdminClient();
+  const { data: m } = await db.from("messages").select("id, delivery_status, payload").eq("channel_id", channelId).eq("external_id", update.externalId).maybeSingle();
+  const next = m ? nextDeliveryStatus(m.delivery_status, update.status) : null;
+  if (update.error) console.error("entrega falhou", channelId, update.externalId, update.error);
+  if (!m || !next) return;
+  await db.from("messages").update({ delivery_status: next, ...(update.error ? { payload: { ...((m.payload as object | null) ?? {}), delivery_error: update.error } } : {}) }).eq("id", m.id);
 }

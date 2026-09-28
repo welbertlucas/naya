@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
 import { telegram } from "@/lib/channels/telegram";
-import { channelToken, handleInbound } from "@/lib/core";
+import { channelAuth, handleInbound } from "@/lib/core";
 import { decrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -16,7 +16,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/webhooks/te
   if (!/^[0-9a-f-]{36}$/.test(channelId)) return new Response(null, { status: 404 });
   const db = createAdminClient();
   const [{ data: channel }, { data: secret }] = await Promise.all([
-    db.from("channels").select("id, client_id, kind, status, active").eq("id", channelId).eq("kind", "telegram").maybeSingle(),
+    db.from("channels").select("id, client_id, kind, status, active, external_id").eq("id", channelId).eq("kind", "telegram").maybeSingle(),
     db.from("secrets").select("value_enc").eq("owner_kind", "channel").eq("owner_id", channelId).eq("name", "webhook_secret").maybeSingle(),
   ]);
   const expected = decrypt(secret?.value_enc);
@@ -27,10 +27,10 @@ export async function POST(request: Request, ctx: RouteContext<"/api/webhooks/te
   const msg = telegram.parse(body);
   if (!msg) return Response.json({ ok: true }); // outros tipos de atualização: nada a fazer
   after(async () => {
-    const token = await channelToken(channel.id);
-    if (!token) return;
+    const auth = await channelAuth(channel);
+    if (!auth) return;
     try {
-      await handleInbound(channel, telegram, token, msg);
+      await handleInbound(channel, telegram, auth, msg);
     } catch (e) {
       console.error("telegram: falha ao processar", channel.id, e instanceof Error ? e.message : e);
     }

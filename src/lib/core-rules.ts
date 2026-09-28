@@ -21,3 +21,13 @@ export function toTurns(rows: Row[], limit = 12): Turn[] {
     ? { from: "cliente", text: m.body }
     : { from: "naya", text: m.body, layer: m.payload?.layer, menu: m.payload?.menu, language: m.payload?.language });
 }
+
+// Situação da entrega (avisada pelo canal): só anda para frente (enviada → entregue → lida); um aviso atrasado não volta atrás.
+// "Falhou" só vale enquanto a mensagem ainda não foi entregue.
+export type DeliveryStatus = "pendente" | "enviada" | "entregue" | "lida" | "falhou";
+const STEP: Record<string, number> = { pendente: 0, enviada: 1, entregue: 2, lida: 3 };
+export function nextDeliveryStatus(current: string, incoming: DeliveryStatus): DeliveryStatus | null {
+  if (current === "falhou") return null;
+  if (incoming === "falhou") return (STEP[current] ?? 0) <= 1 ? "falhou" : null;
+  return STEP[incoming] > (STEP[current] ?? 0) ? incoming : null;
+}

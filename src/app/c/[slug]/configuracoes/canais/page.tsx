@@ -1,7 +1,8 @@
-import { connectTelegram, disableSiteChat, disconnectTelegram, enableSiteChat, saveSiteChat } from "../actions";
+import { connectTelegram, connectWhatsApp, disableSiteChat, disconnectTelegram, disconnectWhatsApp, enableSiteChat, saveSiteChat } from "../actions";
 import { CopyButton } from "@/components/copy-button";
 import { Card, ChannelBadge, Field, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
+import { whatsappVerifyToken } from "@/lib/channels/whatsapp";
 import { getClientBySlug } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,6 +23,19 @@ const TELEGRAM_STEPS = [
   "Clique em Conectar e mande um “oi” para o seu bot no Telegram: a Naya responde.",
 ];
 
+const WHATSAPP_STEPS = [
+  "Em developers.facebook.com, abra o app da Meta → Conectar no WhatsApp → Etapa 1. Experimente (ou Configuração da API).",
+  "Copie o Phone Number ID e o ID da conta do WhatsApp Business que aparecem ao lado do número.",
+  "Em business.facebook.com → Configurações → Usuários do sistema, gere um token que nunca vence, com as permissões whatsapp_business_messaging e whatsapp_business_management.",
+  "Cole os três aqui embaixo e clique em Conectar.",
+];
+const WEBHOOK_STEPS = [
+  "No app da Meta: Conectar no WhatsApp → Configuração (ou Webhooks) → Editar.",
+  "Em URL de callback, cole o endereço abaixo. Em Verificar token, cole a senha abaixo. Clique em Verificar e salvar.",
+  "Na lista de campos do webhook, assine “messages”.",
+  "Mande um “oi” do seu WhatsApp para o número: a Naya responde.",
+];
+
 export default async function ChannelSettings({ params, searchParams }: PageProps<"/c/[slug]/configuracoes/canais">) {
   const { slug } = await params;
   const { aviso } = await searchParams;
@@ -33,6 +47,11 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
   const hidden = <input type="hidden" name="slug" value={slug} />;
   // Chat do site de verdade (e não o canal de exemplo).
   const web = (data ?? []).find((c) => c.kind === "site" && c.external_id?.startsWith("site-")) ?? null;
+  // WhatsApp de verdade (Phone Number ID da Meta, só dígitos), e não o canal de exemplo.
+  const wa = (data ?? []).filter((c) => c.kind === "whatsapp" && /^\d+$/.test(c.external_id ?? "")).at(-1) ?? null;
+  const hookUrl = `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/api/webhooks/whatsapp`;
+  const verifyToken = wa ? whatsappVerifyToken() : null;
+  const appSecretReady = !!process.env.META_APP_SECRET;
   const webSettings = (web?.settings ?? {}) as { allowed_sites?: string[]; color?: string; title?: string | null };
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
   const snippet = web ? `<script src="${site}/widget.js?c=${web.id}" async></script>` : "";
@@ -42,8 +61,8 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
       <Notice message={aviso} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {["whatsapp", "instagram", "site", "telegram", "messenger"].map((k) => {
-          const c = k === "telegram" ? tg ?? byKind.get(k) : k === "site" ? web ?? byKind.get(k) : byKind.get(k);
-          const real = (k === "telegram" && tg) || (k === "site" && web);
+          const c = k === "telegram" ? tg ?? byKind.get(k) : k === "site" ? web ?? byKind.get(k) : k === "whatsapp" ? wa ?? byKind.get(k) : byKind.get(k);
+          const real = (k === "telegram" && tg) || (k === "site" && web) || (k === "whatsapp" && wa);
           return (
             <Card key={k} title={CHANNEL_LABEL[k]}>
               <div className="flex flex-wrap items-center gap-3">
@@ -80,7 +99,43 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
                   <form action={enableSiteChat}>{hidden}<button className={buttonClass}>Ligar o chat do site</button></form>
                 )
               )}
-              {k !== "telegram" && k !== "site" && <p className="text-xs text-muted">{k === "messenger" ? "Disponível em breve." : "A conexão fica disponível na próxima fase."}</p>}
+              {k === "whatsapp" && (
+                <div className="flex flex-col gap-3">
+                  {wa && wa.status !== "desconectado" && (
+                    <div className="flex flex-col gap-2 rounded-lg border border-line p-3">
+                      <span className="text-sm font-semibold">Avisos de mensagem (webhook) na Meta</span>
+                      <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm">{WEBHOOK_STEPS.map((s) => <li key={s}>{s}</li>)}</ol>
+                      <span className="text-xs font-medium">URL de callback</span>
+                      <span className="flex flex-wrap items-center gap-2"><code className="break-all rounded-lg bg-ground px-3 py-2 font-mono text-xs">{hookUrl}</code><CopyButton text={hookUrl} label="Copiar" /></span>
+                      <span className="text-xs font-medium">Verificar token</span>
+                      <span className="flex flex-wrap items-center gap-2"><code className="break-all rounded-lg bg-ground px-3 py-2 font-mono text-xs">{verifyToken}</code><CopyButton text={verifyToken ?? ""} label="Copiar" /></span>
+                      {!appSecretReady && <p className="text-xs text-bad">Falta a chave secreta do app da Meta no servidor (META_APP_SECRET). Sem ela a Naya recusa os avisos. Fale com a equipe Naya.</p>}
+                      <form action={disconnectWhatsApp}>{hidden}<input type="hidden" name="id" value={wa.id} /><button className={`${ghostButtonClass} text-bad`}>Desconectar</button></form>
+                    </div>
+                  )}
+                  {(!wa || wa.status !== "conectado") && (
+                    <>
+                      <details open={!wa} className="rounded-lg border border-line p-3">
+                        <summary className="cursor-pointer text-sm font-semibold">Onde achar os dados</summary>
+                        <ol className="mt-2 flex list-decimal flex-col gap-1.5 pl-5 text-sm">{WHATSAPP_STEPS.map((s) => <li key={s}>{s}</li>)}</ol>
+                      </details>
+                      <form action={connectWhatsApp} className="flex flex-col gap-2">
+                        {hidden}
+                        <div className="flex flex-wrap gap-2">
+                          <Field label="Phone Number ID" className="min-w-0 flex-1"><input name="phone_number_id" required inputMode="numeric" autoComplete="off" placeholder="1333516293179938" className={inputClass} /></Field>
+                          <Field label="ID da conta do WhatsApp Business" className="min-w-0 flex-1"><input name="waba_id" required inputMode="numeric" autoComplete="off" placeholder="2188574968759610" className={inputClass} /></Field>
+                        </div>
+                        <Field label="Token do usuário do sistema (começa com EAA)">
+                          <input name="token" required type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" placeholder="EAA…" className={inputClass} />
+                        </Field>
+                        <button className={`${buttonClass} self-start`}>Conectar</button>
+                      </form>
+                      <p className="text-xs text-muted">O token fica criptografado e nunca aparece na tela de novo. Só a API oficial da Meta: nada de QR Code.</p>
+                    </>
+                  )}
+                </div>
+              )}
+              {k !== "telegram" && k !== "site" && k !== "whatsapp" && <p className="text-xs text-muted">{k === "messenger" ? "Disponível em breve." : "A conexão fica disponível na próxima fase."}</p>}
               {k === "telegram" && (
                 <div className="flex flex-col gap-3">
                   {tg?.status === "conectado" ? (

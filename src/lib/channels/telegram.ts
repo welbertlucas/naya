@@ -37,7 +37,7 @@ export const telegram: ChannelAdapter = {
   kind: "telegram",
   capabilities: { maxText: 4096, buttons: true, audio: true },
   parse: parseTelegram,
-  async send(token, chatId, msg) {
+  async send({ token }, chatId, msg) {
     let first: number | null = null;
     if (msg.audio) {
       // Voz do Telegram aceita OGG/Opus, MP3 e M4A; outros formatos (webm do Chrome) vão como arquivo de áudio.
@@ -65,7 +65,7 @@ export const telegram: ChannelAdapter = {
     }
     return { ok: true, externalId: first === null ? null : `${chatId}:${first}` };
   },
-  async download(token, fileId) {
+  async download({ token }, fileId) {
     const f = await call<{ file_path?: string; file_size?: number }>(token, "getFile", { file_id: fileId });
     if (!f.ok || !f.result?.file_path || (f.result.file_size ?? 0) > 10 * 1024 * 1024) return null; // até 10 MB
     const res = await fetch(`${API}/file/bot${token}/${f.result.file_path}`, { signal: AbortSignal.timeout(20000) });
@@ -74,7 +74,7 @@ export const telegram: ChannelAdapter = {
     const mime = ext === "oga" || ext === "ogg" ? "audio/ogg" : ext === "mp3" ? "audio/mpeg" : ext === "m4a" ? "audio/mp4" : res.headers.get("content-type") ?? "audio/ogg";
     return { data: new Uint8Array(await res.arrayBuffer()), mime };
   },
-  async typing(token, chatId) {
+  async typing({ token }, chatId) {
     await call(token, "sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => undefined);
   },
 };
