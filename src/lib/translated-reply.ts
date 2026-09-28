@@ -9,8 +9,12 @@ const PT_HINT = /\b(voce|voces|vc|quanto|onde|obrigad\w*|quero|queria|posso|bom 
 const base = (code: string) => code.toLowerCase().split("-")[0];
 
 // Vale tentar traduzir? en/es liberados pelas palavras; "outros" liberado: texto sem cara de português.
+// Letras fora do alfabeto latino (russo, chinês, árabe, japonês…): certamente outro idioma.
+const NON_LATIN = /[^\u0000-\u024F\u1E00-\u1EFF\s\d\p{P}\p{S}]/u;
+
 function candidate(text: string, s: ReplySettings, prevLang: string | null) {
   const allowed = s.languages ?? ["pt"];
+  if (NON_LATIN.test(text)) return allowed.includes("outros" as Lang) ? { neutral: false } : null;
   const t = clean(text);
   if (/^\d+$/.test(t) || t.length < 2) return prevLang && prevLang !== "pt" ? { neutral: true } : null; // "3" no menu, na conversa em outro idioma
   const lang = detectLanguage(text);
@@ -33,16 +37,18 @@ export async function replyWithTranslation(
   if (!c.neutral) {
     const q = await tr([text], "pt");
     if (!q?.detected) return null;
-    lang = base(q.detected);
+    lang = q.detected; // código completo (ex.: zh-Hant), que o tradutor precisa para responder no mesmo idioma
+    const b = base(lang);
     const allowed = s.languages ?? ["pt"];
-    if (lang === "pt" || !(allowed.includes(lang as Lang) || (!["en", "es"].includes(lang) && allowed.includes("outros" as Lang)))) return null;
+    if (b === "pt" || !(allowed.includes(b as Lang) || (!["en", "es"].includes(b) && allowed.includes("outros" as Lang)))) return null;
     ptText = q.texts[0] || text;
   }
-  if (!lang || lang === "pt") return null;
+  if (!lang || base(lang) === "pt") return null;
+  const short = base(lang);
 
   const pt = decideReply(ptText, history, k, { ...s, languages: ["pt"] });
-  if (pt.layer === "ia") return { ...pt, language: (["en", "es"].includes(lang) ? lang : undefined) as Lang | undefined, langCode: lang };
+  if (pt.layer === "ia") return { ...pt, language: (["en", "es"].includes(short) ? short : undefined) as Lang | undefined, langCode: lang };
   const back = await tr([pt.text], lang, "pt");
   if (!back?.texts[0]) return null;
-  return { ...pt, text: back.texts[0], language: (["en", "es"].includes(lang) ? lang : undefined) as Lang | undefined, langCode: lang, source: pt.source ? `${pt.source} · traduzido` : "Traduzido do português" };
+  return { ...pt, text: back.texts[0], language: (["en", "es"].includes(short) ? short : undefined) as Lang | undefined, langCode: lang, source: pt.source ? `${pt.source} · traduzido` : "Traduzido do português" };
 }

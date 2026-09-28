@@ -7,6 +7,9 @@ const DICT: Record<string, { pt: string; lang: string }> = {
   "¿Abren los sábados?": { pt: "Vocês abrem aos sábados?", lang: "es" },
   "Ouvrez-vous le samedi ?": { pt: "Vocês abrem no sábado?", lang: "fr" },
   "Do you open on Saturday?": { pt: "Vocês abrem no sábado?", lang: "en" },
+  "它們位於哪裡？": { pt: "Onde eles estão localizados?", lang: "zh-Hant" },
+  "Где они расположены?": { pt: "Onde eles estão?", lang: "ru" },
+  "Où se trouvent-ils ?": { pt: "Onde eles estão?", lang: "fr" },
 };
 function fake() {
   const calls: string[] = [];
@@ -58,5 +61,17 @@ describe("tradução sem IA", () => {
   });
   it("tradutor fora do ar: segue como antes (sem tradução)", async () => {
     expect(await replyWithTranslation("¿Abren los sábados?", [], k, s, async () => null, null)).toBeNull();
+  });
+  it("russo e chinês (letras fora do alfabeto latino) com “Outros idiomas”; chinês volta no mesmo tipo de escrita", async () => {
+    const outros = { ...s, languages: ["pt", "outros" as "pt"] };
+    const kk = { ...k, topics: { ...k.topics, endereco: "Rua das Flores, 123" } };
+    const zh = fake();
+    expect(await replyWithTranslation("它們位於哪裡？", [], kk, outros, zh.tr, "fr")).toMatchObject({ layer: "cerebro", langCode: "zh-Hant", text: "[zh-Hant] Rua das Flores, 123" });
+    const ru = fake();
+    expect(await replyWithTranslation("Где они расположены?", [], kk, outros, ru.tr, null)).toMatchObject({ langCode: "ru", text: "[ru] Rua das Flores, 123" });
+    const fr = fake();
+    expect(await replyWithTranslation("Où se trouvent-ils ?", [], kk, outros, fr.tr, null)).toMatchObject({ layer: "cerebro", text: "[fr] Rua das Flores, 123" });
+    // Sem “Outros idiomas”, não tenta traduzir.
+    expect(await replyWithTranslation("它們位於哪裡？", [], kk, s, zh.tr, null)).toBeNull();
   });
 });
