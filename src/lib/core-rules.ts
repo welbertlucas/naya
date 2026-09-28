@@ -1,0 +1,22 @@
+// Regras do núcleo que não dependem do servidor (para poder testar).
+import { clean, type Lang, type MenuOption, type ReplyLayer, type Turn } from "@/lib/reply";
+
+// LGPD: aviso curto na primeira resposta a um contato novo, e "SAIR" para não receber mais mensagens automáticas.
+export const privacyNotice = (company: string) =>
+  `🔒 ${company} usa seus dados só para te atender. Para não receber mais mensagens automáticas, envie SAIR.`;
+export const isOptOut = (text: string) => /^(sair|parar|pare|stop|descadastrar|cancelar mensagens)$/.test(clean(text));
+export const OPT_OUT_REPLY = "Pronto, você não vai mais receber mensagens automáticas. Se precisar, é só escrever aqui que a equipe responde. 🙂";
+export const NOT_TEXT_REPLY = "Por enquanto eu entendo só mensagens de texto. Pode escrever para mim? 🙂";
+export const AI_FAILED_REPLY = "Vou confirmar isso com a equipe e já te respondo por aqui. 😊";
+
+// Proteção de custo: mais de 6 mensagens do mesmo contato num minuto = a Naya espera (não responde a cada uma).
+export const RATE_LIMIT_PER_MINUTE = 6;
+export const rateLimited = (lastMinute: number) => lastMinute > RATE_LIMIT_PER_MINUTE;
+
+// Histórico curto da conversa no formato da ordem das respostas (a resposta guarda camada, menu e idioma em "payload").
+type Row = { direction: string; body: string; payload: { layer?: ReplyLayer; menu?: MenuOption[]; language?: Lang } | null };
+export function toTurns(rows: Row[], limit = 12): Turn[] {
+  return rows.slice(-limit).map((m) => m.direction === "in"
+    ? { from: "cliente", text: m.body }
+    : { from: "naya", text: m.body, layer: m.payload?.layer, menu: m.payload?.menu, language: m.payload?.language });
+}

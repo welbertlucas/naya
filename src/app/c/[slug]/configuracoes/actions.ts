@@ -1,12 +1,14 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { aiKeys } from "@/lib/ai";
 import { AI_PROVIDERS, type AiProvider, isProvider, PROVIDER_LABEL } from "@/lib/ai-prompt";
+import { telegramDeleteWebhook, telegramGetMe, telegramSetWebhook, validTelegramToken } from "@/lib/channels/telegram";
 import { ownMediaUrl } from "@/lib/media";
 import { MENU_OPTIONS } from "@/lib/reply";
-import { encrypt } from "@/lib/secrets";
+import { decrypt, encrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -241,3 +243,52 @@ export async function toggleTouchpoint(form: FormData) {
   done(client.slug, "/atendimento", "Pontos de contato atualizados.");
 }
 
+
+// Canais: Telegram ------------------------------------------------------------------------
+// O token do bot vai criptografado para a tabela que só o servidor lê; a senha do webhook é gerada aqui.
+export async function connectTelegram(form: FormData) {
+  const { client } = await context(form);
+  const token = str(form, "token", 100).replace(/\s/g, "");
+  if (!validTelegramToken(token)) done(client.slug, "/canais", "Esse token não parece do BotFather. Copie a linha inteira, no formato 123456789:ABC…");
+  const me = await telegramGetMe(token);
+  if (!me.ok || !me.result) done(client.slug, "/canais", "O Telegram recusou o token. Confira se copiou certo ou gere outro no BotFather (/token).");
+  const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
+  if (!site.startsWith("https://")) done(client.slug, "/canais", "O endereço do sistema precisa ser https para o Telegram. Fale com a equipe Naya.");
+
+  const admin = createAdminClient();
+  const external = `tg-${me.result.id}`;
+  const { data: existing } = await admin.from("channels").select("id, client_id").eq("kind", "telegram").eq("external_id", external).maybeSingle();
+  if (existing && existing.client_id !== client.id) done(client.slug, "/canais", "Esse bot já está conectado em outra empresa. Crie um bot novo no BotFather para esta.");
+  const row = { name: `@${me.result.username}`, status: "conectado", active: true };
+  const channelId = existing?.id
+    ?? (await admin.from("channels").insert({ client_id: client.id, kind: "telegram", external_id: external, ...row }).select("id").single()).data?.id;
+  if (!channelId) done(client.slug, "/canais", "Não foi possível salvar o canal.");
+  if (existing) await admin.from("channels").update(row).eq("id", channelId);
+
+  const secret = randomBytes(32).toString("hex");
+  const now = new Date().toISOString();
+  await admin.from("secrets").upsert([
+    { client_id: client.id, owner_kind: "channel", owner_id: channelId, name: "bot_token", value_enc: encrypt(token), updated_at: now },
+    { client_id: client.id, owner_kind: "channel", owner_id: channelId, name: "webhook_secret", value_enc: encrypt(secret), updated_at: now },
+  ], { onConflict: "client_id,owner_kind,owner_id,name" });
+  const hook = await telegramSetWebhook(token, `${site}/api/webhooks/telegram/${channelId}`, secret);
+  if (!hook.ok) {
+    await admin.from("channels").update({ status: "erro" }).eq("id", channelId);
+    done(client.slug, "/canais", `O Telegram não aceitou o endereço da Naya (${hook.description ?? "erro"}). Tente de novo em instantes.`);
+  }
+  done(client.slug, "/canais", `Telegram conectado: @${me.result.username}. Mande um “oi” para o bot para testar.`);
+}
+
+export async function disconnectTelegram(form: FormData) {
+  const { client } = await context(form);
+  const admin = createAdminClient();
+  const id = str(form, "id", 40);
+  const { data: channel } = await admin.from("channels").select("id").eq("id", id).eq("client_id", client.id).eq("kind", "telegram").maybeSingle();
+  if (!channel) done(client.slug, "/canais", "Canal não encontrado.");
+  const { data: tok } = await admin.from("secrets").select("value_enc").eq("owner_kind", "channel").eq("owner_id", channel.id).eq("name", "bot_token").maybeSingle();
+  const token = decrypt(tok?.value_enc);
+  if (token) await telegramDeleteWebhook(token).catch(() => undefined);
+  await admin.from("secrets").delete().eq("client_id", client.id).eq("owner_kind", "channel").eq("owner_id", channel.id);
+  await admin.from("channels").update({ status: "desconectado" }).eq("id", channel.id);
+  done(client.slug, "/canais", "Telegram desconectado. As conversas continuam guardadas.");
+}

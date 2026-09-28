@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { deliverToChannel } from "@/lib/core";
 import { getClientBySlug, getUser } from "@/lib/data";
 import { ownMediaUrl } from "@/lib/media";
 import { normalizeBrPhone } from "@/lib/phone";
@@ -49,7 +50,7 @@ export async function deleteNote(slug: string, noteId: string) {
   revalidatePath(`/c/${slug}/conversas`);
 }
 
-// Resposta da equipe, com a assinatura de quem respondeu (se ligada). Por enquanto fica só no painel (os canais de verdade entram depois).
+// Resposta da equipe, com a assinatura de quem respondeu (se ligada). Sai pelo canal quando ele está conectado de verdade.
 export async function replyAsStaff(slug: string, id: string, form: FormData) {
   const text = str(form, "body").slice(0, 4000);
   if (!text) return;
@@ -64,10 +65,13 @@ export async function replyAsStaff(slug: string, id: string, form: FormData) {
   const now = new Date().toISOString();
   // Imagem de resposta rápida: só link da pasta da própria empresa.
   const image = ownMediaUrl(str(form, "image_url"), client.id);
-  await supabase.from("messages").insert({
+  const { data: saved } = await supabase.from("messages").insert({
     client_id: client.id, conversation_id: id, channel_id: conv.channel_id, direction: "out", author: "equipe", author_user: user.id, body, created_at: now,
     ...(image ? { kind: "imagem", media_path: image } : {}),
-  });
+  }).select("id").single();
+  // Canal conectado de verdade (ex.: Telegram): a resposta sai para o cliente. Canal de exemplo: fica só no painel.
+  const sent = await deliverToChannel(client.id, id, { text: body, imageUrl: image });
+  if (sent && saved) await supabase.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", saved.id);
   await supabase.from("conversations").update({ last_message_at: now, status: "humano", assignee: user.id }).eq("id", id);
   revalidatePath(`/c/${slug}`, "layout");
 }

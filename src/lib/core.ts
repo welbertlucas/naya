@@ -1,0 +1,123 @@
+import "server-only";
+import { chat } from "@/lib/ai";
+import { buildInstructions, pickContext } from "@/lib/ai-prompt";
+import type { ChannelAdapter, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
+import { ADAPTERS } from "@/lib/channels/registry";
+import { AI_FAILED_REPLY, isOptOut, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
+import { decideReply, type ReplyLayer } from "@/lib/reply";
+import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
+import { decrypt } from "@/lib/secrets";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { createClient } from "@/lib/supabase/server";
+
+// Núcleo da Naya, independente de canal: recebe a mensagem no formato único, encontra (ou cria) o contato e a conversa,
+// grava sem repetir, decide a resposta (Cérebro → menu → IA, igual ao simulador) e responde pelo adaptador do canal.
+// Roda sem ninguém logado: usa o acesso do servidor, sempre filtrando pela empresa do canal.
+
+type Db = Awaited<ReturnType<typeof createClient>>;
+export type Channel = { id: string; client_id: string; kind: string };
+
+export async function channelToken(channelId: string) {
+  const { data } = await createAdminClient().from("secrets").select("value_enc")
+    .eq("owner_kind", "channel").eq("owner_id", channelId).eq("name", "bot_token").maybeSingle();
+  return decrypt(data?.value_enc);
+}
+
+async function findContact(db: ReturnType<typeof createAdminClient>, clientId: string, kind: string, msg: Inbound) {
+  const find = () => db.from("contact_identities").select("contact_id").eq("client_id", clientId).eq("channel_kind", kind).eq("external_id", msg.from.id).maybeSingle();
+  const { data: found } = await find();
+  if (found) return { id: found.contact_id as string, isNew: false };
+  const now = new Date().toISOString();
+  const { data: contact } = await db.from("contacts").insert({ client_id: clientId, name: msg.from.name, source: "organico", consent_at: now, consent_channel: kind }).select("id").single();
+  const { error } = await db.from("contact_identities").insert({ client_id: clientId, contact_id: contact!.id, channel_kind: kind, external_id: msg.from.id });
+  if (error) {
+    // Duas mensagens chegaram juntas: a outra já criou o contato. Fica com o dela.
+    await db.from("contacts").delete().eq("id", contact!.id);
+    const { data: again } = await find();
+    return { id: again!.contact_id as string, isNew: false };
+  }
+  return { id: contact!.id as string, isNew: true };
+}
+
+export async function handleInbound(channel: Channel, adapter: ChannelAdapter, token: string, msg: Inbound): Promise<string> {
+  const db = createAdminClient();
+  const { data: client } = await db.from("clients").select("id, slug, name").eq("id", channel.client_id).single();
+  if (!client) return "empresa não encontrada";
+  const contact = await findContact(db, client.id, adapter.kind, msg);
+
+  let { data: conv } = await db.from("conversations").select("id, status").eq("client_id", client.id).eq("contact_id", contact.id).eq("channel_id", channel.id)
+    .neq("status", "encerrada").order("last_message_at", { ascending: false }).limit(1).maybeSingle();
+  conv ??= (await db.from("conversations").insert({ client_id: client.id, contact_id: contact.id, channel_id: channel.id, status: "ia" }).select("id, status").single()).data;
+  if (!conv) return "sem conversa";
+
+  const now = new Date().toISOString();
+  const body = msg.text || (msg.kind === "audio" ? "🎤 Áudio" : msg.kind === "imagem" ? "🖼️ Imagem" : "📎 Arquivo");
+  const { error: dup } = await db.from("messages").insert({
+    client_id: client.id, conversation_id: conv.id, channel_id: channel.id, direction: "in", author: "contato", kind: msg.kind, body, external_id: msg.externalId, created_at: now,
+  });
+  if (dup) return dup.code === "23505" ? "repetida" : `erro ao gravar: ${dup.message}`;
+  await Promise.all([
+    db.from("conversations").update({ last_message_at: now }).eq("id", conv.id),
+    db.from("contacts").update({ last_message_at: now }).eq("id", contact.id),
+  ]);
+
+  const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string } = {}) => {
+    const out = contact.isNew ? `${privacyNotice(client.name)}\n\n${text}` : text;
+    const sent = await adapter.send(token, msg.chatId, { text: out });
+    await db.from("messages").insert({
+      client_id: client.id, conversation_id: conv!.id, channel_id: channel.id, direction: "out", author: "ia", body: out,
+      payload: extra, external_id: sent.ok ? sent.externalId : null, delivery_status: sent.ok ? "enviada" : "falhou",
+    });
+    await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv!.id);
+  };
+
+  if (isOptOut(body)) {
+    await db.from("contacts").update({ opted_out_at: now }).eq("id", contact.id);
+    await reply(OPT_OUT_REPLY);
+    return "saiu";
+  }
+  if (conv.status === "humano") return "com a equipe"; // a equipe está atendendo: a Naya não se mete
+  const { count } = await db.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", conv.id).eq("direction", "in").gte("created_at", new Date(Date.now() - 60000).toISOString());
+  if (rateLimited(count ?? 0)) return "limite por minuto";
+  if (msg.kind !== "texto") { await reply(NOT_TEXT_REPLY); return "não é texto"; }
+
+  await adapter.typing(token, msg.chatId);
+  const [ctx, ai, { data: rows }] = await Promise.all([
+    loadReplyContext(client, db as unknown as Db),
+    aiRuntime(client.id, db as unknown as Db),
+    db.from("messages").select("direction, body, payload").eq("conversation_id", conv.id).order("created_at", { ascending: false }).limit(13),
+  ]);
+  const history = toTurns((rows ?? []).reverse().slice(0, -1)); // sem a mensagem que acabou de chegar
+  const r = decideReply(body, history, ctx.knowledge, { ...ctx.settings, aiAvailable: ctx.settings.aiAvailable && ai.chain.length > 0 });
+
+  let text = r.text, layer: ReplyLayer = r.layer, handoff = !!r.handoff, unanswered = !!r.unanswered;
+  if (r.layer === "ia") {
+    const res = await chat({
+      clientId: client.id, chain: ai.chain, conversationId: conv.id,
+      instructions: buildInstructions(ctx.knowledge, r.language ?? "pt", pickContext(ctx.chunks, body)),
+      messages: [...history.slice(-6).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: body }],
+    });
+    if (res.ok && res.text) text = res.text;
+    else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; }
+  }
+  await reply(text, { layer, menu: r.menu, language: r.language, source: r.source });
+  if (handoff) await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString() }).eq("id", conv.id);
+  if (unanswered) await db.from("brain_pending").insert({ client_id: client.id, kind: "sem_resposta", question: body.slice(0, 500), conversation_id: conv.id });
+  return `respondeu (${layer})`;
+}
+
+// Resposta da equipe pelo painel: sai de verdade no canal (quando o canal está conectado de verdade).
+export async function deliverToChannel(clientId: string, conversationId: string, msg: Outbound): Promise<SendResult | null> {
+  const db = createAdminClient();
+  const { data: conv } = await db.from("conversations")
+    .select("contact_id, channels:channels!conversations_channel_id_fkey(id, kind, status)").eq("id", conversationId).eq("client_id", clientId).maybeSingle();
+  const channel = conv?.channels as unknown as { id: string; kind: string; status: string } | null;
+  const adapter = channel ? ADAPTERS[channel.kind] : undefined;
+  if (!conv || !channel || !adapter || channel.status !== "conectado") return null; // canal de exemplo ou ainda sem conexão
+  const [{ data: ident }, token] = await Promise.all([
+    db.from("contact_identities").select("external_id").eq("client_id", clientId).eq("contact_id", conv.contact_id).eq("channel_kind", channel.kind).maybeSingle(),
+    channelToken(channel.id),
+  ]);
+  if (!ident || !token) return null;
+  return adapter.send(token, ident.external_id, msg);
+}

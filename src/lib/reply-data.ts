@@ -11,10 +11,12 @@ import { createClient } from "@/lib/supabase/server";
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const TOPICS = ["endereco", "horarios", "pagamento", "cancelamento", "convenios", "promocoes", "atraso", "preparo", "contatos", "como_agendar", "garantia"] as const;
 
-export async function loadReplyContext(client: { id: string; slug: string; name: string }) {
-  const supabase = await createClient();
+// "db": acesso já restrito à empresa (canais, sem ninguém logado); sem ele, a sessão de quem está logado.
+type Db = Awaited<ReturnType<typeof createClient>>;
+export async function loadReplyContext(client: { id: string; slug: string; name: string }, db?: Db) {
+  const supabase = db ?? await createClient();
   const [brain, { data: cs }, { data: ai }, { data: spend }] = await Promise.all([
-    loadBrain(client.id),
+    loadBrain(client.id, supabase),
     supabase.from("client_settings").select("assistant_name, booking_enabled").eq("client_id", client.id).maybeSingle(),
     supabase.from("ai_settings").select("chat_provider, fallback, provider_models, reply_mode, menu_enabled, menu_options, menu_greeting, languages").eq("client_id", client.id).maybeSingle(),
     supabase.rpc("ai_spend_today", { target: client.id }),
@@ -51,8 +53,8 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
 
 // IA disponível agora para a empresa: IAs com chave na ordem (principal → plano B), dentro do teto do dia,
 // e se a barra "Peça para a Naya" pode usar a IA.
-export async function aiRuntime(clientId: string) {
-  const supabase = await createClient();
+export async function aiRuntime(clientId: string, db?: Db) {
+  const supabase = db ?? await createClient();
   const [{ data: ai }, { data: spend }, keys] = await Promise.all([
     supabase.from("ai_settings").select("chat_provider, fallback, provider_models, assistant_ai, report_ai").eq("client_id", clientId).maybeSingle(),
     supabase.rpc("ai_spend_today", { target: clientId }),
