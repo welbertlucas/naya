@@ -65,16 +65,16 @@ const FAQ = [
   ["A IA pode inventar preço ou prometer coisas?", "Ela é instruída a usar só o que está no Cérebro e nunca inventar preços, descontos ou horários. Quando não sabe, diz que vai confirmar com a equipe. Quanto mais completo o Cérebro, melhores as respostas."],
 ];
 
-export function AiConnectGuide({ connected }: { connected: boolean }) {
+export function AiConnectGuide() {
   return (
-    <Card title="Como conectar a inteligência artificial" note="passo a passo, leva uns 5 minutos">
+    <Card title="Como conectar a inteligência artificial" note="clique na IA que quer conectar para ver o passo a passo">
       <p className="mb-3 text-sm text-muted">
         A Naya funciona sem IA, respondendo pelo Cérebro. Com uma ou mais IAs conectadas, ela conversa de forma natural, entende perguntas escritas de qualquer jeito e responde em outros idiomas.
         Para isso, a sua empresa cria uma <b>chave da API</b> no site do provedor e cola aqui. O gasto é cobrado pelo provedor direto no seu cartão.
       </p>
       <div className="flex flex-col gap-2">
         {GUIDES.map((g) => (
-          <details key={g.key} open={!connected && g.key === "openai"} className="rounded-lg border border-line p-3">
+          <details key={g.key} className="rounded-lg border border-line p-3">
             <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
               {g.title}
             </summary>

@@ -56,14 +56,8 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
       {/* Celular e tablet: barra no topo com menu recolhido */}
-      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 bg-side px-4 py-3 text-side-text lg:hidden">
-        <div className="flex min-w-0 items-center gap-3">
-          <Logo light />
-          <span className="truncate text-sm text-white">{client.name}</span>
-        </div>
-        <div className="flex items-center gap-2">
-          {bell(true)}
-          <ProfileMenu {...profile} dark />
+      <header className="sticky top-0 z-30 flex flex-col gap-3 bg-side px-4 py-3 text-side-text lg:hidden">
+        <div className="flex items-center gap-3">
           <MobileMenu>
             <div className="flex flex-col gap-4">
               {clientBox}
@@ -71,6 +65,14 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
               <ClientNav slug={slug} perms={perms} badges={badges} />
             </div>
           </MobileMenu>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Logo light />
+            <span className="truncate text-sm text-white">{client.name}</span>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {bell(true)}
+            <ProfileMenu {...profile} dark />
+          </div>
         </div>
         <div className="w-full">
           <CommandBar slug={slug} placeholder="Peça para a Naya" />

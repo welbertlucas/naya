@@ -13,7 +13,8 @@ import { waitingReply } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
 
 const STATUS_FILTERS = [
-  { key: "todas", label: "Todas" }, { key: "espera", label: "Esperando" }, { key: "ia", label: "Com a IA" }, { key: "encerrada", label: "Encerradas" },
+  { key: "todas", label: "Todas" }, { key: "minhas", label: "Minhas conversas" }, { key: "espera", label: "Esperando" },
+  { key: "humano", label: "Com a equipe" }, { key: "ia", label: "Com a IA" }, { key: "encerrada", label: "Encerradas" },
 ];
 const CHANNELS = ["whatsapp", "instagram", "site", "telegram"];
 
@@ -38,6 +39,8 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const etiqueta = typeof sp.etiqueta === "string" ? sp.etiqueta.slice(0, 30) : "";
   if (etiqueta) q = q.contains("contacts.tags", [etiqueta]);
   if (["ia", "humano", "encerrada"].includes(status)) q = q.eq("status", status);
+  // Minhas: as que eu assumi (ou respondi) e ainda não foram encerradas.
+  if (status === "minhas") q = q.eq("assignee", user.id).neq("status", "encerrada");
   if (status === "espera") q = q.in("id", waitingIds.size ? [...waitingIds] : ["00000000-0000-0000-0000-000000000000"]);
   const { data } = await q;
   const rows = (data ?? []) as unknown as Row[];
@@ -90,6 +93,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
         ))}
         <form action={base} className="flex items-center">
           {status !== "todas" && <input type="hidden" name="status" value={status} />}
+          {canal && <input type="hidden" name="canal" value={canal} />}
           {etiqueta && <input type="hidden" name="etiqueta" value={etiqueta} />}
           <input name="protocolo" defaultValue={busca} inputMode="numeric" placeholder="Buscar protocolo" aria-label="Buscar por protocolo" className="w-40 rounded-full border border-line bg-surface px-3 py-1 text-sm" />
         </form>

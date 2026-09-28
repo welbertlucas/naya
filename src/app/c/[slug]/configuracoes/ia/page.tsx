@@ -33,13 +33,11 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
   const models = (ai?.provider_models as Record<string, string> | null) ?? {};
   const today = (spend ?? { cost_micros: 0, calls: 0 }) as { cost_micros: number; calls: number };
   const budget = (c?.daily_ai_budget_cents ?? 200) / 100;
-  const connected = main !== "sistema" && saved.has(main);
 
   return (
     <form action={saveAi} className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={slug} />
       <Notice message={aviso} />
-      {!connected && <AiConnectGuide connected={false} />}
       <Card title="Ordem das respostas" note="teste no Cérebro da IA → Simulador">
         <fieldset className="grid grid-cols-1 gap-2 lg:grid-cols-2">
           {[
@@ -139,7 +137,7 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
           </Card>
       </div>
       <div><button className={buttonClass}>Salvar inteligência artificial</button></div>
-      {connected && <AiConnectGuide connected />}
+      <AiConnectGuide />
     </form>
   );
 }
