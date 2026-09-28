@@ -183,6 +183,15 @@ export async function simulateReply(input: { slug: string; history: SimTurn[]; t
     layer: h.layer, menu: Array.isArray(h.menu) ? h.menu : undefined, language: h.language,
   }));
   const r = decideReply(text, history, knowledge, { ...settings, aiAvailable: hasAI ? settings.aiAvailable : input.withAI });
+  // IA conectada mas "Chamar a IA de verdade" desmarcado: mostra exatamente o que a Naya responde sem IA (grátis),
+  // e avisa que ali a IA entraria.
+  if (r.layer === "ia" && hasAI && input.realAI !== true) {
+    const free = decideReply(text, history, knowledge, { ...settings, aiAvailable: false });
+    return {
+      from: "naya", text: free.text, layer: free.layer as ReplyLayer, menu: free.menu, source: free.source, language: free.language,
+      note: "Resposta sem IA (grátis). Com “Chamar a IA de verdade” marcado, aqui quem responderia é a IA.",
+    };
+  }
   if (r.layer !== "ia") {
     const note = r.unanswered ? "Nada no Cérebro sobre isso: a pergunta iria para “Ensine a Naya” e a equipe seria avisada." : undefined;
     return { from: "naya", text: r.text, layer: r.layer as ReplyLayer, menu: r.menu, source: r.source, note, language: r.language };

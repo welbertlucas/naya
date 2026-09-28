@@ -26,4 +26,16 @@ describe("a Naya aprende com as respostas da IA", () => {
     const s: ReplySettings = { mode: "cerebro_primeiro", menu: true, options: [], greeting: null, aiAvailable: false, languages: ["pt", "es"] };
     expect(decideReply("Hola, ¿tienen estacionamiento cerca?", [], k, s)).toMatchObject({ layer: "cerebro", language: "es", text: "Sí, hay un estacionamiento al lado del estudio." });
   });
+  it("com a IA ligada, a resposta aprovada vem antes da IA (sem custo)", () => {
+    const k: Knowledge = {
+      company: "Studio", assistant: "Naya", topics: { horarios: "Segunda a sábado, 9h às 18h." }, offerings: [], bookingUrl: null,
+      faqs: [{ question: "Hi! Do you open on Saturday?", answer: "Yes! We are open on Saturdays from 9am to 6pm." }],
+    };
+    const on: ReplySettings = { mode: "cerebro_primeiro", menu: true, options: [], greeting: null, aiAvailable: true, languages: ["pt", "en"] };
+    expect(decideReply("Do you open on Saturday?", [], k, on)).toMatchObject({ layer: "cerebro", text: "Yes! We are open on Saturdays from 9am to 6pm." });
+    expect(decideReply("Do you have gift cards?", [], k, on).layer).toBe("ia");
+    // Sem a resposta aprovada e sem IA: o assunto sai do Cérebro, avisando que está em português.
+    const off = { ...on, aiAvailable: false };
+    expect(decideReply("Do you open on Saturday?", [], { ...k, faqs: [] }, off).text).toContain("Segunda a sábado");
+  });
 });
