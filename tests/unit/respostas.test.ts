@@ -65,9 +65,24 @@ describe("idiomas", () => {
     expect(decideReply("3", h, k, noAi).text).toContain("Here is the information (in Portuguese)");
     expect(decideReply("I want to talk to a person", [], k, noAi)).toMatchObject({ layer: "equipe", language: "en" });
   });
+  it("sem IA: responde a pergunta em inglês ou espanhol pelo Cérebro, avisando que está em português", () => {
+    const noAi = { ...s, aiAvailable: false, languages: ["pt", "en", "es"] as ("pt" | "en" | "es")[] };
+    expect(decideReply("How much is the lymphatic drainage?", [], k, noAi)).toMatchObject({ layer: "dados", language: "en" });
+    expect(decideReply("How much is the lymphatic drainage?", [], k, noAi).text).toContain("Drenagem linfática");
+    expect(decideReply("Where are you located?", [], k, noAi).text).toContain("Rua das Flores, 123");
+    expect(decideReply("Do you accept credit cards?", [], k, noAi)).toMatchObject({ layer: "cerebro", language: "en" });
+    expect(decideReply("¿Dónde están ubicados?", [], k, noAi)).toMatchObject({ language: "es", text: expect.stringContaining("Aquí está la información") });
+    expect(decideReply("¿A qué hora abren el sábado?", [], k, noAi).text).toContain(k.topics.horarios);
+    expect(decideReply("Can I book an appointment?", [], k, noAi)).toMatchObject({ layer: "dados", language: "en" });
+  });
+  it("palavras de outros idiomas não confundem o português", () => {
+    expect(decideReply("massagem nas costas", [], k, s).layer).not.toBe("dados");
+  });
   it("idioma não liberado: segue em português como hoje", () => {
     expect(decideReply("Hello!", [], k, s)).toMatchObject({ layer: "menu" });
     expect(decideReply("Hello!", [], k, s).language).toBeUndefined();
+    // Mesmo assim, a pergunta é entendida e respondida (em português).
+    expect(decideReply("What are your opening hours?", [], k, { ...s, aiAvailable: false })).toMatchObject({ layer: "cerebro", text: k.topics.horarios });
   });
 });
 

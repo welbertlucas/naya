@@ -41,23 +41,23 @@ const TOPIC_TITLE: Record<Topic, string> = {
 
 export const clean = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 
-// Assuntos reconhecidos por palavras (a ordem importa: o primeiro que bater vence).
+// Assuntos reconhecidos por palavras em português, inglês e espanhol (a ordem importa: o primeiro que bater vence).
 const RULES: { topic: Topic | "agendar" | "precos"; re: RegExp }[] = [
-  { topic: "cancelamento", re: /\b(cancel\w*|remarc\w*|desmarc\w*)\b/ },
-  { topic: "agendar", re: /\b(agend\w*|marcar|marco|horarios? (livres?|disponive\w*)|tem (vaga|horario)|vaga\w*)\b/ },
-  { topic: "precos", re: /\b(preco\w*|valor\w*|quanto (custa|e|fica|sai|cobra\w*)|tabela)\b/ },
-  { topic: "pagamento", re: /\b(pix|cartao|cartoes|credito|debito|parcel\w*|dinheiro|boleto|forma\w* de pagamento|pagar|pagamento)\b/ },
-  { topic: "convenios", re: /\b(convenio\w*|plano de saude|planos)\b/ },
-  { topic: "promocoes", re: /\b(promo\w*|desconto\w*|oferta\w*|cupom)\b/ },
-  { topic: "horarios", re: /\b(horario de funcionamento|que horas (abre|fecha|abrem|fecham)|abre\w*|fecha\w*|funciona\w*|aberto\w*|atende\w* (no |de |aos? )?(sabado|domingo|feriado)\w*|sabado|domingo|feriado)\b/ },
-  { topic: "endereco", re: /\b(onde fica\w*|endereco|localiza\w*|como chego|como chegar|estaciona\w*|fica onde)\b/ },
-  { topic: "atraso", re: /\b(atras\w*|tolerancia)\b/ },
-  { topic: "preparo", re: /\b(antes d[oa]|depois d[oa]|cuidados?|preparo|preparar)\b/ },
-  { topic: "garantia", re: /\b(garantia|reembols\w*|devolu\w*|troca)\b/ },
-  { topic: "contatos", re: /\b(instagram|insta|telefone|site|email|e mail|redes sociais)\b/ },
+  { topic: "cancelamento", re: /\b(cancel\w*|remarc\w*|desmarc\w*|reschedul\w*|reprogram\w*)\b/ },
+  { topic: "agendar", re: /\b(agend\w*|marcar|marco|horarios? (livres?|disponive\w*)|tem (vaga|horario)|vaga\w*|book\w*|appointment\w*|schedul\w*|availab\w*|reserv\w*|cita\w*|turnos?|disponib\w*)\b/ },
+  { topic: "precos", re: /\b(preco\w*|valor\w*|quanto (custa|e|fica|sai|cobra\w*)|tabela|price\w*|pricing|costs?|how much|fees?|precio\w*|cuanto (cuesta|vale|sale|cobra\w*|es)|tarifa\w*)\b/ },
+  { topic: "pagamento", re: /\b(pix|cartao|cartoes|credito|debito|parcel\w*|dinheiro|boleto|forma\w* de pagamento|pagar|pagamento|pay\w*|cards?|credit|debit|cash|installments?|pago\w*|tarjeta\w*|efectivo|cuotas)\b/ },
+  { topic: "convenios", re: /\b(convenio\w*|plano de saude|planos|insurance|seguro medico|obra social)\b/ },
+  { topic: "promocoes", re: /\b(promo\w*|desconto\w*|oferta\w*|cupom|discount\w*|deals?|offers?|coupons?|descuento\w*|cupon\w*)\b/ },
+  { topic: "horarios", re: /\b(horario de funcionamento|que horas (abre|fecha|abrem|fecham)|abre\w*|fecha\w*|funciona\w*|aberto\w*|atende\w* (no |de |aos? )?(sabado|domingo|feriado)\w*|sabado|domingo|feriado|opening hours|business hours|hours|open\w*|clos\w*|weekends?|saturdays?|sundays?|holidays?|horario de atencion|horarios?|cierra\w*|a que hora)\b/ },
+  { topic: "endereco", re: /\b(onde fica\w*|endereco|localiza\w*|como chego|como chegar|estaciona\w*|fica onde|address|where are you|where is|located|location|directions|how do i get|parking|direccion|ubicac\w*|ubicad\w*|donde (estan|queda\w*|se encuentra\w*)|como llego|como llegar)\b/ },
+  { topic: "atraso", re: /\b(atras\w*|tolerancia|running late|be late|delay\w*|retras\w*)\b/ },
+  { topic: "preparo", re: /\b(antes d[oa]|depois d[oa]|cuidados?|preparo|preparar|aftercare|before the|after the|prepare|antes del|antes de la|despues del?|despues de la)\b/ },
+  { topic: "garantia", re: /\b(garantia|reembols\w*|devolu\w*|troca|refund\w*|warranty|guarantee)\b/ },
+  { topic: "contatos", re: /\b(instagram|insta|telefone|site|email|e mail|redes sociais|phone|website|social media|telefono|correo|redes)\b/ },
 ];
-const HUMAN = /\b(atendente|humano|pessoa|alguem da equipe|falar com (alguem|a equipe|uma pessoa|o dono|a dona|gerente)|gerente|reclama\w*)\b/;
-const GREETING = /^(oi+|ola|opa|e ai|bom dia|boa tarde|boa noite|tudo bem|oi tudo bem|hello|hi)( [a-z]+)?$/;
+const HUMAN = /\b(atendente|humano|pessoa|alguem da equipe|falar com (alguem|a equipe|uma pessoa|o dono|a dona|gerente)|gerente|reclama\w*|human|person|agent|someone|staff|manager|complain\w*|persona|alguien|agente|encargado|queja\w*)\b/;
+const GREETING = /^(oi+|ola|opa|e ai|bom dia|boa tarde|boa noite|tudo bem|oi tudo bem|hello|hi|hey|good (morning|afternoon|evening)|hola|buenos dias|buenas (tardes|noches))( [a-z]+)?$/;
 
 const STOP = new Set("a o e de da do das dos em no na nos nas um uma para por com que qual quais como quando onde se eu voce voces vc vcs tem ter ser sao os as ao mais pra pro meu minha seu sua ja nao sim isso esse essa este esta posso pode quero queria gostaria preciso vou vai oi ola bom boa dia tarde noite favor obrigado obrigada tudo aqui ta esta estou fazer faz e ai".split(" "));
 const words = (s: string) => [...new Set(clean(s).split(" ").filter((w) => w.length > 2 && !STOP.has(w)))];
@@ -113,6 +113,19 @@ function option(o: MenuOption, k: Knowledge): Reply | null {
   return k.topics.pagamento ? { layer: "cerebro", text: k.topics.pagamento, source: "Cérebro: formas de pagamento" } : null;
 }
 
+// Assunto reconhecido → resposta do Cérebro ou dos dados da empresa (sem IA).
+function topicReply(text: string, k: Knowledge): Reply | null {
+  const t = clean(text);
+  for (const r of RULES) {
+    if (!r.re.test(t)) continue;
+    if (r.topic === "precos") { const p = prices(k, text); if (p) return { layer: "dados", text: p, source: "Catálogo de serviços" }; continue; }
+    if (r.topic === "agendar") { const b = booking(k); if (b) return { layer: "dados", text: b, source: "Agenda" }; continue; }
+    const a = k.topics[r.topic]?.trim();
+    if (a) return { layer: "cerebro", text: a, source: `Cérebro: ${TOPIC_TITLE[r.topic]}` };
+  }
+  return null;
+}
+
 // Idioma da mensagem por palavras típicas (sem IA). Na dúvida, português.
 const MARKERS: Record<Lang, RegExp> = {
   pt: /\b(voce|voces|vc|vcs|quanto|onde|obrigad\w*|quero|queria|posso|bom dia|boa tarde|boa noite|ola|oi|preco|horario|agendar|nao|sim|tem|fica)\b/g,
@@ -141,7 +154,7 @@ const I18N: Record<Exclude<Lang, "pt">, { options: Record<MenuOption, string>; h
 };
 
 // Cliente escrevendo em outro idioma liberado: a IA responde no idioma dele (usando o Cérebro);
-// sem IA, o menu e os avisos saem traduzidos e as informações vão em português, avisando.
+// sem IA, o assunto é respondido pelo Cérebro (em português, avisando) e o menu e os avisos saem traduzidos.
 function foreignReply(lang: Exclude<Lang, "pt">, text: string, history: Turn[], k: Knowledge, s: ReplySettings): Reply {
   const L = I18N[lang];
   const t = clean(text);
@@ -153,11 +166,13 @@ function foreignReply(lang: Exclude<Lang, "pt">, text: string, history: Turn[], 
     const r = o ? option(o, k) : null;
     if (r) return { ...r, text: `${L.ptNote}\n\n${r.text}`, language: lang };
   }
-  if (HUMAN.test(t) || /\b(human|person|agent|someone|persona|alguien|agente)\b/.test(t)) return { layer: "equipe", text: L.handoff, handoff: true, language: lang };
+  if (HUMAN.test(t)) return { layer: "equipe", text: L.handoff, handoff: true, language: lang };
   if (s.aiAvailable) return { layer: "ia", text: "", language: lang };
+  // Sem IA: a pergunta é respondida pelo Cérebro, avisando que a informação está em português.
+  if (!GREETING.test(t)) { const r = topicReply(text, k); if (r) return { ...r, text: `${L.ptNote}\n\n${r.text}`, language: lang }; }
   const opts = s.options.length ? s.options : (Object.keys(MENU_OPTIONS) as MenuOption[]);
   if (s.menu && !last?.menu?.length) {
-    const intro = GREETING.test(t) || /^(hello|hi|hey|hola|buenos dias|buenas tardes|buenas noches)\b/.test(t) ? L.hello(k.assistant, k.company) : L.unsure;
+    const intro = GREETING.test(t) ? L.hello(k.assistant, k.company) : L.unsure;
     return { layer: "menu", text: `${intro}\n\n${opts.map((o, i) => `${i + 1}️⃣ ${L.options[o]}`).join("\n")}\n\n${L.pick}`, menu: opts, language: lang };
   }
   return { layer: "equipe", text: L.handoff, handoff: true, unanswered: true, language: lang };
@@ -186,13 +201,8 @@ export function decideReply(text: string, history: Turn[], k: Knowledge, s: Repl
       const intro = s.greeting?.trim() || `Oi! Eu sou a ${k.assistant}, do ${k.company}. Como posso ajudar?`;
       return { layer: "menu", ...menuText(k, s, intro) };
     }
-    for (const r of RULES) {
-      if (!r.re.test(t)) continue;
-      if (r.topic === "precos") { const p = prices(k, text); if (p) return { layer: "dados", text: p, source: "Catálogo de serviços" }; continue; }
-      if (r.topic === "agendar") { const b = booking(k); if (b) return { layer: "dados", text: b, source: "Agenda" }; continue; }
-      const a = k.topics[r.topic]?.trim();
-      if (a) return { layer: "cerebro", text: a, source: `Cérebro: ${TOPIC_TITLE[r.topic]}` };
-    }
+    const topic = topicReply(text, k);
+    if (topic) return topic;
     const faq = matchFaq(text, k.faqs);
     if (faq) return { layer: "cerebro", text: faq.answer, source: `Cérebro: “${faq.question}”` };
     if (s.menu && !menuShown) return { layer: "menu", ...menuText(k, s, "Não tenho certeza se entendi. Posso ajudar com uma destas opções:") };
