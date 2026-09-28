@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/auth", "/api/health", "/convite", "/indicacao", "/minhas-indicacoes", "/arte/", "/agendar", "/pesquisa"];
+const PUBLIC_PATHS = ["/login", "/auth", "/api/health", "/convite", "/indicacao", "/minhas-indicacoes", "/arte/", "/agendar", "/pesquisa", "/chat/", "/widget.js", "/api/chat/", "/demo"];
 
 // Renova a sessão a cada navegação e manda para o login quem não está logado.
 export async function proxy(request: NextRequest) {

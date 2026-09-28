@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { chat, transcribe } from "@/lib/ai";
 import { buildInstructions, pickContext } from "@/lib/ai-prompt";
 import type { ChannelAdapter, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
-import { ADAPTERS } from "@/lib/channels/registry";
+import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
 import { AI_FAILED_REPLY, AUDIO_REPLY, isOptOut, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
 import { learnFromAi } from "@/lib/learning";
 import { decideReply, detectLanguage, type Reply, type ReplyLayer } from "@/lib/reply";
@@ -172,6 +172,6 @@ export async function deliverToChannel(clientId: string, conversationId: string,
     db.from("contact_identities").select("external_id").eq("client_id", clientId).eq("contact_id", conv.contact_id).eq("channel_kind", channel.kind).maybeSingle(),
     channelToken(channel.id),
   ]);
-  if (!ident || !token) return null;
-  return adapter.send(token, ident.external_id, msg);
+  if (!ident || (!token && !TOKENLESS.has(channel.kind))) return null;
+  return adapter.send(token ?? "", ident.external_id, msg);
 }
