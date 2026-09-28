@@ -11,7 +11,7 @@ import { waitingReply } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
 
 const STATUS_FILTERS = [
-  { key: "todas", label: "Todas" }, { key: "espera", label: "Esperando" }, { key: "ia", label: "Com a IA" }, { key: "humano", label: "Com a equipe" }, { key: "encerrada", label: "Encerradas" },
+  { key: "todas", label: "Todas" }, { key: "espera", label: "Esperando" }, { key: "ia", label: "Com a IA" }, { key: "encerrada", label: "Encerradas" },
 ];
 const CHANNELS = ["whatsapp", "instagram", "site", "telegram"];
 

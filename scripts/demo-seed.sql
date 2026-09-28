@@ -366,6 +366,17 @@ begin
   select c, cv8.id, u_ju, 'Juliana (recepção)', 'Cliente prefere horários depois das 17h. Já avisei a Beatriz.', cv8.last_message_at - interval '5 minutes'
   from conversations cv8 where cv8.client_id = c and cv8.status = 'humano' order by cv8.last_message_at desc limit 2;
 
+  -- Satisfação por ponto de contato: cada avaliação também dá nota à recepção, ao profissional, à limpeza...
+  insert into nps_answers (client_id, response_id, touchpoint_id, label, score)
+  select c, nr.id, tp.id, case when tp.asks_professional then pr.name else tp.name end,
+    greatest(0, least(10, nr.score + (abs(hashtext(nr.id::text || tp.name)) % 3) - 1))
+  from nps_responses nr join nps_touchpoints tp on tp.client_id = c and tp.active
+  left join professionals pr on pr.id = nr.professional_id
+  where nr.client_id = c and (not tp.asks_professional or pr.id is not null) and abs(hashtext(nr.id::text || tp.name)) % 4 <> 0;
+  -- Agendamentos marcados pela equipe ficam no nome de quem marcou (principais números de cada atendente).
+  update appointments ap9 set created_by_name = (array['Juliana (recepção)', 'Marcos (comercial)', 'Juliana (recepção)', 'Beatriz (esteticista)'])[1 + abs(hashtext(ap9.id::text)) % 4]
+  where ap9.client_id = c and ap9.source = 'equipe';
+
   -- Quem respondeu (ordem das respostas): preços pelos dados, parte pelo Cérebro direto, o resto pela IA.
   update messages mm set reply_layer = case when mm.body ~ 'R\$' then 'dados' when abs(hashtext(mm.id::text)) % 10 < 5 then 'cerebro' else 'ia' end
   where mm.client_id = c and mm.author = 'ia';

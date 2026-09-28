@@ -1,3 +1,4 @@
+import type React from "react";
 import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
 import { NpsReply } from "@/components/nps-reply";
@@ -93,11 +94,25 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
       )}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card title="Por profissional" note="nota média e NPS de quem atendeu">
+        <Card title="Por ponto de contato" note="nota média e NPS de cada parte do atendimento">
           <ul className="flex flex-col gap-2.5">
-            {r.by_professional.map((g) => <li key={g.label}><ScoreRow g={g} /></li>)}
-            {r.by_professional.length === 0 && <li className="text-sm text-muted">Sem respostas ligadas a profissionais no período.</li>}
+            {[...r.by_touchpoint.map((g) => ({ g, items: null as NpsGroup[] | null })), ...(r.professionals ? [{ g: r.professionals as NpsGroup, items: r.professionals.items }] : [])]
+              .sort((a, b) => b.g.nps - a.g.nps)
+              .map(({ g, items }) => items ? (
+                <li key="profissionais">
+                  <details className="group">
+                    <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                      <ScoreRow g={g} label={<>Profissionais <span className="text-xs text-muted">({items.length}) · ver cada um</span> <span className="inline-block text-accent transition-transform group-open:rotate-90">›</span></>} />
+                    </summary>
+                    <ul className="mt-2 flex flex-col gap-2 border-l-2 border-accent-soft pl-3">
+                      {items.map((c) => <li key={c.label}><ScoreRow g={c} /></li>)}
+                    </ul>
+                  </details>
+                </li>
+              ) : <li key={g.label}><ScoreRow g={g} /></li>)}
+            {!r.by_touchpoint.length && !r.professionals && <li className="text-sm text-muted">Sem respostas por ponto de contato no período. Elas chegam pela pesquisa enviada ao cliente (link da pesquisa).</li>}
           </ul>
+          <p className="mt-3 text-xs text-muted">Os pontos avaliados (recepção, limpeza, profissional…) são ajustados em Configurações → Atendimento e agenda.</p>
         </Card>
         <div className="flex flex-col gap-4">
           <Card title="Por canal">
@@ -164,10 +179,10 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
   );
 }
 
-function ScoreRow({ g }: { g: NpsGroup }) {
+function ScoreRow({ g, label }: { g: NpsGroup; label?: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_90px_auto] items-center gap-3 text-sm">
-      <span className="truncate">{g.label} <span className="text-xs text-muted">({g.n})</span></span>
+      <span className="truncate">{label ?? <>{g.label} <span className="text-xs text-muted">({g.n})</span></>}</span>
       <div className="h-2.5 rounded bg-ground" aria-hidden>
         <div className={`h-2.5 rounded ${g.nps >= 50 ? "bg-ok" : g.nps >= 0 ? "bg-warn" : "bg-bad"}`} style={{ width: `${Math.max(4, (g.nps + 100) / 2)}%` }} />
       </div>

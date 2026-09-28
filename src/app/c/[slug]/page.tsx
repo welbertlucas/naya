@@ -8,6 +8,7 @@ import { PERIODS, panelPeriod } from "@/lib/period";
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 const DOW = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const share = (part: number, total: number) => (total > 0 ? `${Math.round((part / total) * 100)}%` : "—");
 
 // Dashboard: atendimento (IA × equipe), agenda e clientes numa tela só, sem número repetido.
 // Tudo calculado no banco (panel_summary, service_dashboard, message_heatmap, after_hours, reply_layers, ads_return).
@@ -53,7 +54,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Atendimento</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
           <Kpi label="Conversas" value={formatInt(s.conversations)} delta={change(s.conversations, p.conversations)} hint={`${formatInt(d.answered)} respondidas (${pct(d.answered_rate)})`} />
-          <Kpi label="Resolvidas só pela IA" value={pct(s.ai_only_rate)} hint={`${formatInt(s.ai_only)} de ${formatInt(s.conversations)} · ${formatInt(d.by_team)} com a equipe`} />
+          <Kpi label="Resolvidas só pela IA" value={pct(s.ai_only_rate)} hint={`${formatInt(s.ai_only)} de ${formatInt(s.conversations)} · equipe ${share(d.by_team, d.by_ai + d.by_team)}`} />
           <Kpi label="1ª resposta da IA" value={formatDuration(d.avg_first_response_ai_s)} hint="tempo médio" />
           <Kpi label="Espera pela equipe" value={formatDuration(d.avg_wait_team_s)} hint={`${formatInt(s.handoffs)} transferência(s)`} />
           <Kpi label="Atendimento da equipe" value={formatDuration(d.avg_handling_s)} hint="da transferência ao encerramento" />
@@ -64,13 +65,54 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
       <section className="flex flex-col gap-3">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Agenda e clientes</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-          <Kpi label="Agendamentos" value={formatInt(s.booked)} delta={change(s.booked, p.booked)} hint={`IA ${formatInt(d.booked_ai)} · equipe ${formatInt(d.booked_team)} · online ${formatInt(d.booked_online)}`} />
+          <Kpi label="Agendamentos" value={formatInt(s.booked)} delta={change(s.booked, p.booked)} hint={`IA ${share(d.booked_ai, d.booked_ai + d.booked_team + d.booked_online)} · equipe ${share(d.booked_team, d.booked_ai + d.booked_team + d.booked_online)} · online ${share(d.booked_online, d.booked_ai + d.booked_team + d.booked_online)}`} />
           <Kpi label="Comparecimento" value={pct(s.attendance_rate)} hint={`${formatInt(s.attended)} compareceram`} />
           <Kpi label="Faltas" value={formatInt(s.no_show)} delta={change(s.no_show, p.no_show)} invert />
           <Kpi label="Novos contatos" value={formatInt(s.new_contacts)} delta={change(s.new_contacts, p.new_contacts)} />
-          <Kpi label="NPS" value={s.nps === null ? "—" : String(s.nps)} hint={`${formatInt(s.nps_responses)} respostas · IA ${d.nps_ai ?? "—"}`} />
+          <Kpi label="NPS" value={s.nps === null ? "—" : String(s.nps)} hint={`${formatInt(s.nps_responses)} respostas · IA ${d.nps_ai ?? "—"} · equipe ${d.nps_team ?? "—"}`} />
         </div>
       </section>
+
+      <Card title="Naya (IA) × equipe" note="quem fez o quê no período">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead className="text-left text-xs text-muted">
+              <tr><th className="py-1.5 font-medium">Indicador</th><th className="py-1.5 font-medium text-accent">Naya (IA)</th><th className="py-1.5 font-medium">Equipe</th><th className="w-1/3 py-1.5 font-medium">Divisão</th></tr>
+            </thead>
+            <tbody>
+              {[
+                { label: "Conversas atendidas", ai: d.by_ai, team: d.by_team, fmt: formatInt },
+                { label: "Agendamentos feitos", ai: d.booked_ai, team: d.booked_team, fmt: formatInt },
+              ].map((r) => (
+                <tr key={r.label} className="border-t border-line">
+                  <td className="py-2">{r.label}</td>
+                  <td className="py-2 tabular-nums">{r.fmt(r.ai)} <span className="text-xs text-muted">({share(r.ai, r.ai + r.team)})</span></td>
+                  <td className="py-2 tabular-nums">{r.fmt(r.team)} <span className="text-xs text-muted">({share(r.team, r.ai + r.team)})</span></td>
+                  <td className="py-2">
+                    <div className="flex h-2.5 overflow-hidden rounded-full bg-ground" aria-hidden>
+                      <span className="bg-accent" style={{ width: share(r.ai, r.ai + r.team) === "—" ? "0%" : share(r.ai, r.ai + r.team) }} />
+                      <span className="bg-side" style={{ width: share(r.team, r.ai + r.team) === "—" ? "0%" : share(r.team, r.ai + r.team) }} />
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              <tr className="border-t border-line">
+                <td className="py-2">1ª resposta (tempo médio)</td>
+                <td className="py-2 tabular-nums">{formatDuration(d.avg_first_response_ai_s)}</td>
+                <td className="py-2 tabular-nums">{formatDuration(d.avg_first_response_team_s)}</td>
+                <td className="py-2 text-xs text-muted">{d.avg_first_response_ai_s && d.avg_first_response_team_s ? `a IA responde ${Math.max(1, Math.round(d.avg_first_response_team_s / Math.max(1, d.avg_first_response_ai_s)))}× mais rápido` : ""}</td>
+              </tr>
+              <tr className="border-t border-line">
+                <td className="py-2">NPS</td>
+                <td className="py-2 tabular-nums">{d.nps_ai ?? "—"} <span className="text-xs text-muted">({formatInt(d.nps_ai_responses ?? 0)} resp.)</span></td>
+                <td className="py-2 tabular-nums">{d.nps_team ?? "—"} <span className="text-xs text-muted">({formatInt(d.nps_team_responses ?? 0)} resp.)</span></td>
+                <td className="py-2" />
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 flex gap-4 text-xs text-muted"><span><span className="mr-1 inline-block size-2 rounded-full bg-accent" />Naya (IA)</span><span><span className="mr-1 inline-block size-2 rounded-full bg-side" />Equipe</span></p>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Com quem falar hoje">
@@ -205,10 +247,11 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
         </Card>
       </div>
 
+      <Card title="Principais números de cada atendente" note="conversas que passaram para a equipe">
+        <AttendantTable rows={d.by_attendant} teamTotal={d.by_team} ai={{ conversations: d.by_ai, firstResponse: d.avg_first_response_ai_s, booked: d.booked_ai, nps: d.nps_ai, npsN: d.nps_ai_responses }} />
+      </Card>
+
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <Card title="Por atendente">
-          <ServiceTable rows={d.by_attendant} empty="Nenhuma conversa com a equipe no período." ai={{ nps: d.nps_ai, conversations: d.by_ai }} />
-        </Card>
         <Card title="Motivos de encerramento" note="escolhidos pela equipe ao encerrar">
           {reasons.length ? <Bars rows={reasons.map((r) => ({ label: r.reason, value: r.total }))} /> : <Empty>Nenhuma conversa encerrada no período.</Empty>}
         </Card>
@@ -249,3 +292,42 @@ function ServiceTable({ rows, empty, ai }: { rows: ServiceRow[]; empty: string; 
     </div>
   );
 }
+
+function AttendantTable({ rows, teamTotal, ai }: { rows: ServiceRow[]; teamTotal: number; ai: { conversations: number; firstResponse: number | null; booked: number; nps: number | null; npsN: number | null } }) {
+  const th = "py-1.5 text-right font-medium";
+  const td = "py-2 text-right tabular-nums";
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[820px] text-sm">
+        <thead className="text-left text-xs text-muted">
+          <tr>
+            <th className="py-1.5 font-medium">Quem</th><th className={th}>Conversas</th><th className={th}>% da equipe</th><th className={th}>1ª resposta</th>
+            <th className={th}>Espera</th><th className={th}>Duração</th><th className={th}>Encerradas</th><th className={th}>Agendamentos</th><th className={th}>NPS</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="border-t border-line bg-accent-soft/40">
+            <td className="py-2 font-medium">Naya (IA)</td><td className={td}>{formatInt(ai.conversations)}</td><td className={td}>—</td><td className={td}>{formatDuration(ai.firstResponse)}</td>
+            <td className={td}>na hora</td><td className={td}>—</td><td className={td}>—</td><td className={td}>{formatInt(ai.booked)}</td>
+            <td className={td}>{ai.nps ?? "—"}{ai.npsN ? <span className="text-xs text-muted"> ({ai.npsN})</span> : null}</td>
+          </tr>
+          {rows.map((r) => (
+            <tr key={r.name} className="border-t border-line">
+              <td className="py-2">{r.name}</td>
+              <td className={td}>{formatInt(r.conversations)}</td>
+              <td className={td}>{teamTotal > 0 ? `${Math.round((r.conversations / teamTotal) * 100)}%` : "—"}</td>
+              <td className={td}>{formatDuration(r.avg_first_response_s ?? null)}</td>
+              <td className={td}>{formatDuration(r.avg_wait_s)}</td>
+              <td className={td}>{formatDuration(r.avg_handling_s)}</td>
+              <td className={td}>{formatInt(r.closed ?? 0)}</td>
+              <td className={td}>{formatInt(r.booked ?? 0)}</td>
+              <td className={td}>{r.nps ?? "—"}{r.nps_responses ? <span className="text-xs text-muted"> ({r.nps_responses})</span> : null}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!rows.length && <p className="pt-2 text-xs text-muted">Nenhuma conversa com a equipe no período.</p>}
+    </div>
+  );
+}
+

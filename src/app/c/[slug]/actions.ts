@@ -85,6 +85,22 @@ export async function sendStaffAudio(slug: string, id: string, path: string, sec
   return { ok: true };
 }
 
+// Link da pesquisa de satisfação para um contato (ligado ao último atendimento e à última conversa dele).
+export async function createNpsInvite(slug: string, contactId: string) {
+  const client = await getClientBySlug(slug);
+  const supabase = await createClient();
+  const [{ data: appt }, { data: conv }, { data: me }] = await Promise.all([
+    supabase.from("appointments").select("id, professional_id").eq("client_id", client.id).eq("contact_id", contactId).eq("status", "compareceu").order("starts_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("conversations").select("id, channels:channels!conversations_channel_id_fkey(kind)").eq("client_id", client.id).eq("contact_id", contactId).order("last_message_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.rpc("my_name", { target: client.id }),
+  ]);
+  const { data, error } = await supabase.from("nps_invites").insert({
+    client_id: client.id, contact_id: contactId, appointment_id: appt?.id ?? null, professional_id: appt?.professional_id ?? null,
+    conversation_id: conv?.id ?? null, channel: (conv?.channels as unknown as { kind: string } | null)?.kind ?? null, created_by_name: (me as string | null) ?? "Equipe",
+  }).select("token").single();
+  redirect(`/c/${slug}/contatos/${contactId}?${error || !data ? `aviso=${encodeURIComponent("Não foi possível criar o link da pesquisa.")}` : `pesquisa=${data.token}`}`);
+}
+
 export async function deleteMemory(slug: string, contactId: string, id: string) {
   const client = await getClientBySlug(slug);
   await (await createClient()).from("contact_memory").delete().eq("id", id).eq("client_id", client.id);
@@ -175,6 +191,14 @@ export async function replyNps(form: FormData) {
   const message = val(form, "message", 2000);
   if (!message) back(client.slug, to, "Escreva a mensagem.");
   const { data: me } = await supabase.rpc("my_name", { target: client.id });
+  // Telefone ou e-mail digitados na hora ficam salvos no contato de quem avaliou.
+  const newPhone = normalizeBrPhone(val(form, "new_phone"));
+  const newEmail = val(form, "new_email", 120)?.toLowerCase() ?? null;
+  if (newPhone || (newEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail))) {
+    const { data: resp } = await supabase.from("nps_responses").select("contact_id").eq("id", val(form, "survey_id")).eq("client_id", client.id).maybeSingle();
+    if (resp?.contact_id) await createAdminClient().from("contacts").update({ ...(newPhone ? { phone: newPhone } : {}), ...(newEmail ? { email: newEmail } : {}) })
+      .eq("id", resp.contact_id).eq("client_id", client.id);
+  }
   const { error } = await supabase.from("nps_responses").update({
     reply_text: message, reply_channel: mode === "email" ? "email" : mode === "whatsapp_manual" ? "whatsapp_manual" : "painel",
     replied_at: new Date().toISOString(), replied_by_name: (me as string | null) ?? "Equipe",

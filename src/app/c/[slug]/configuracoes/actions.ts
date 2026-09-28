@@ -203,3 +203,20 @@ export async function toggleCloseReason(form: FormData) {
   done(client.slug, "/conversas", "Motivos atualizados.");
 }
 
+// Pontos de contato da pesquisa de satisfação ---------------------------------------------
+export async function addTouchpoint(form: FormData) {
+  const { supabase, client } = await context(form);
+  const name = str(form, "name", 60);
+  const kind = ["canal", "pessoa", "ambiente", "servico"].includes(str(form, "kind")) ? str(form, "kind") : "ambiente";
+  if (!name) done(client.slug, "/atendimento", "Escreva o ponto de contato.");
+  const { data: last } = await supabase.from("nps_touchpoints").select("sort").eq("client_id", client.id).order("sort", { ascending: false }).limit(1).maybeSingle();
+  const { error } = await supabase.from("nps_touchpoints").insert({ client_id: client.id, name, kind, sort: (last?.sort ?? 0) + 1 });
+  done(client.slug, "/atendimento", error ? (error.code === "23505" ? "Esse ponto de contato já existe." : "Não foi possível salvar.") : `“${name}” incluído na pesquisa.`);
+}
+
+export async function toggleTouchpoint(form: FormData) {
+  const { supabase, client } = await context(form);
+  await supabase.from("nps_touchpoints").update({ active: str(form, "active") === "1" }).eq("id", str(form, "id", 40)).eq("client_id", client.id);
+  done(client.slug, "/atendimento", "Pontos de contato atualizados.");
+}
+

@@ -213,3 +213,16 @@ describe("Quem respondeu (ordem das respostas)", () => {
   });
 });
 
+describe("Satisfação por ponto de contato", () => {
+  it("pontos de contato separados e profissionais juntos numa linha, só da própria empresa", async () => {
+    const mine = (await db.as({ user: A.owner }, "select nps_report($1, now() - interval '30 days', now() + interval '1 day') as r", [A.id])).rows[0].r as {
+      by_touchpoint: { label: string; avg: number }[]; professionals: { n: number; items: { label: string; avg: number }[] } | null };
+    expect(mine.by_touchpoint.map((t) => t.label)).toEqual(["Recepção"]);
+    expect(mine.professionals?.items.map((p) => [p.label, Number(p.avg)])).toEqual([["Ana", 10]]);
+    const other = (await db.as({ user: B.owner }, "select nps_report($1, now() - interval '30 days', now() + interval '1 day') as r", [A.id])).rows[0].r as { by_touchpoint: unknown[]; professionals: unknown };
+    expect(other.by_touchpoint).toEqual([]);
+    expect(other.professionals).toBeNull();
+    expect((await db.as({ user: B.owner }, "select count(*)::int as n from nps_invites where client_id = $1", [A.id])).rows[0].n).toBe(0);
+  });
+});
+

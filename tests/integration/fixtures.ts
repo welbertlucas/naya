@@ -51,7 +51,11 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into message_templates (client_id, name, body) values ($1, 'lembrete', 'Oi {{1}}, lembrete do seu horário')", [c]);
   await add("automation", "insert into automations (client_id, kind, name) values ($1, 'lembrete', 'Lembrete 2h antes') returning id");
   await db.query("insert into automation_runs (client_id, automation_id, contact_id, appointment_id, due_at) values ($1, $2, $3, $4, now())", [c, ids.automation, ids.contact, ids.appointment]);
-  await db.query("insert into nps_responses (client_id, contact_id, score) values ($1, $2, 10)", [c, ids.contact]);
+  await add("nps", "insert into nps_responses (client_id, contact_id, score, professional_id) values ($1, $2, 10, $3) returning id", [ids.contact, ids.professional]);
+  const point = (name: string) => one(db, "select id from nps_touchpoints where client_id = $1 and name = $2", [c, name]);
+  await db.query("insert into nps_answers (client_id, response_id, touchpoint_id, label, score) values ($1, $2, $3, 'Recepção', 9), ($1, $2, $4, 'Ana', 10)",
+    [c, ids.nps, await point("Recepção"), await point("Profissional que te atendeu")]);
+  await db.query("insert into nps_invites (client_id, contact_id, professional_id) values ($1, $2, $3)", [c, ids.contact, ids.professional]);
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
   await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);

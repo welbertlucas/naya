@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Fragment } from "react";
-import { deleteMemory, updateContactProfile } from "../../actions";
+import { createNpsInvite, deleteMemory, updateContactProfile } from "../../actions";
+import { CopyButton } from "@/components/copy-button";
 import { AddressFields } from "@/components/address-fields";
 import { NpsBadge } from "@/components/nps-badge";
 import { Card, ChannelBadge, Empty, Field, Kpi, Notice, PageHeader, Pill, buttonClass, inputClass } from "@/components/ui";
@@ -24,7 +25,7 @@ const phoneBR = (p: string) => (p.length === 13 ? `(${p.slice(2, 4)}) ${p.slice(
 
 export default async function Cliente({ params, searchParams }: PageProps<"/c/[slug]/contatos/[id]">) {
   const { slug, id } = await params;
-  const { aviso } = await searchParams;
+  const { aviso, pesquisa } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
   const { data: c } = await supabase.from("contacts").select("id, name, phone, email, source, tags, consent_at, opted_out_at, created_at, birthday, assigned_to, temperature, notes, cep, street, street_number, complement, neighborhood, city, ads:ads!contacts_ad_id_fkey(name)").eq("id", id).eq("client_id", client.id).maybeSingle();
@@ -52,6 +53,23 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
         subtitle={<span className="flex flex-wrap items-center gap-3">{(ids ?? []).map((i) => <ChannelBadge key={i.channel_kind} kind={i.channel_kind} />)}{c.phone && <span>{phoneBR(c.phone)}</span>}{c.email && <span>{c.email}</span>}</span>}
       />
       <Notice message={aviso} />
+      {typeof pesquisa === "string" && /^[0-9a-f]{64}$/.test(pesquisa) && (() => {
+        const url = `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/pesquisa/${pesquisa}`;
+        const first = (c.name ?? "").split(" ")[0];
+        const text = `Oi${first ? `, ${first}` : ""}! Aqui é da ${client.name}. Como foi o seu atendimento? Leva menos de 1 minuto: ${url}`;
+        const wa = c.phone ? `https://wa.me/${c.phone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
+        return (
+          <div role="status" className="mb-4 flex flex-col gap-2 rounded-xl border border-accent bg-accent-soft p-4 text-sm">
+            <b>Link da pesquisa de satisfação criado.</b>
+            <code className="break-all rounded-lg bg-surface px-3 py-2 text-xs">{url}</code>
+            <div className="flex flex-wrap gap-3">
+              <CopyButton text={url} label="Copiar link" className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white" />
+              <a href={wa} target="_blank" rel="noreferrer" className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs hover:border-accent">Enviar pelo WhatsApp</a>
+              {c.email && <a href={`mailto:${c.email}?subject=${encodeURIComponent(`Como foi seu atendimento na ${client.name}?`)}&body=${encodeURIComponent(text)}`} className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs hover:border-accent">Enviar por e-mail</a>}
+            </div>
+          </div>
+        );
+      })()}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Visitas" value={formatInt(s.visits)} hint={s.last_visit ? `última em ${formatDay(s.last_visit)}` : undefined} />
         <Kpi label="Faltas" value={formatInt(s.no_shows)} />
@@ -69,7 +87,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
             <dt className="text-muted">Chegou em</dt><dd>{formatDay(c.created_at)}</dd>
           </dl>
         </Card>
-        <Card title="Pessoal">
+        <Card title="Pessoal" actions={<form action={createNpsInvite.bind(null, slug, id)}><button className="text-xs font-medium text-accent hover:underline">Enviar pesquisa de satisfação</button></form>}>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted">Nascimento</dt><dd>{c.birthday ? `${c.birthday.split("-").reverse().join("/")} (${age(c.birthday)} anos)` : "—"}</dd>
             <dt className="text-muted">Endereço</dt><dd>{address || "—"}{c.cep ? <span className="block text-xs text-muted">CEP {c.cep.replace(/(\d{5})(\d{3})/, "$1-$2")}</span> : null}</dd>

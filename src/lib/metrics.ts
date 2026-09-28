@@ -97,6 +97,7 @@ export type NpsReport = {
   promoters_rate: number | null; passives_rate: number | null; detractors_rate: number | null;
   sent: number; response_rate: number | null; unanswered_detractors: number;
   by_professional: NpsGroup[]; by_channel: NpsGroup[]; trend: { m: string; n: number; nps: number }[];
+  by_touchpoint: NpsGroup[]; professionals: (NpsGroup & { items: NpsGroup[] }) | null;
   google: { eligible: number; asked: number; clicked: number };
 };
 
@@ -104,10 +105,13 @@ export async function npsReport(clientId: string, from: string, to: string): Pro
   const { data, error } = await (await createClient()).rpc("nps_report", { target: clientId, date_from: from, date_to: to });
   if (error) throw error;
   const r = data as NpsReport;
-  return { ...r, avg: num(r.avg), response_rate: num(r.response_rate), nps: num(r.nps), promoters_rate: num(r.promoters_rate), passives_rate: num(r.passives_rate), detractors_rate: num(r.detractors_rate) };
+  return { ...r, by_touchpoint: r.by_touchpoint ?? [], professionals: r.professionals ? { ...r.professionals, label: "Profissionais" } : null, avg: num(r.avg), response_rate: num(r.response_rate), nps: num(r.nps), promoters_rate: num(r.promoters_rate), passives_rate: num(r.passives_rate), detractors_rate: num(r.detractors_rate) };
 }
 
-export type ServiceRow = { name: string; conversations: number; avg_wait_s: number | null; avg_handling_s: number | null; nps: number | null; nps_responses: number | null };
+export type ServiceRow = {
+  name: string; conversations: number; avg_wait_s: number | null; avg_handling_s: number | null; nps: number | null; nps_responses: number | null;
+  avg_first_response_s?: number | null; closed?: number; booked?: number;
+};
 export type ServiceDashboard = {
   conversations: number; answered: number; answered_rate: number | null; by_ai: number; by_team: number;
   avg_first_response_s: number | null; avg_first_response_ai_s: number | null; avg_first_response_team_s: number | null;
@@ -115,6 +119,7 @@ export type ServiceDashboard = {
   booked_ai: number; booked_team: number; booked_online: number;
   by_channel: { channel: string; conversations: number; answered: number; by_ai: number }[];
   by_attendant: ServiceRow[]; by_department: ServiceRow[]; nps_ai: number | null; nps_ai_responses: number | null;
+  nps_team: number | null; nps_team_responses: number | null;
 };
 
 export async function serviceDashboard(clientId: string, from: string, to: string): Promise<ServiceDashboard> {

@@ -1,4 +1,4 @@
-import { saveService } from "../actions";
+import { addTouchpoint, saveService, toggleTouchpoint } from "../actions";
 import { CopyButton } from "@/components/copy-button";
 import { Card, Field, Notice, buttonClass, inputClass } from "@/components/ui";
 import { getClientBySlug } from "@/lib/data";
@@ -6,16 +6,23 @@ import { createClient } from "@/lib/supabase/server";
 
 const DAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
+const KIND: Record<string, string> = { canal: "Canal", pessoa: "Pessoa", ambiente: "Ambiente", servico: "Serviço" };
+
 export default async function ServiceSettings({ params, searchParams }: PageProps<"/c/[slug]/configuracoes/atendimento">) {
   const { slug } = await params;
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
-  const { data: s } = await (await createClient()).from("client_settings").select("*").eq("client_id", client.id).maybeSingle();
+  const supabase = await createClient();
+  const [{ data: s }, { data: points }] = await Promise.all([
+    supabase.from("client_settings").select("*").eq("client_id", client.id).maybeSingle(),
+    supabase.from("nps_touchpoints").select("id, name, kind, asks_professional, active").eq("client_id", client.id).order("sort"),
+  ]);
   if (!s) return null;
   const t = (v: string) => String(v).slice(0, 5);
   const link = `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/agendar/${slug}`;
 
   return (
+    <div className="flex flex-col gap-5">
     <form action={saveService} className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={slug} />
       <Notice message={aviso} />
@@ -75,5 +82,28 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
       </div>
       <div><button className={buttonClass}>Salvar atendimento e agenda</button></div>
     </form>
+
+    <Card title="Pontos de contato da pesquisa de satisfação" note="cada um recebe uma nota na pesquisa">
+      <ul className="flex flex-col divide-y divide-line">
+        {(points ?? []).map((p) => (
+          <li key={p.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+            <span className={p.active ? "" : "text-muted line-through"}>
+              {p.name} <span className="text-xs text-muted">· {KIND[p.kind] ?? p.kind}{p.asks_professional ? " · mostra o nome do profissional que atendeu" : ""}</span>
+            </span>
+            <form action={toggleTouchpoint}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={p.id} /><input type="hidden" name="active" value={p.active ? "0" : "1"} />
+              <button className="text-xs text-muted hover:text-accent">{p.active ? "Desativar" : "Reativar"}</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+      <form action={addTouchpoint} className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_160px_auto]">
+        <input type="hidden" name="slug" value={slug} />
+        <input name="name" required maxLength={60} placeholder="Ex.: Café e água, Música ambiente" className={inputClass} />
+        <select name="kind" className={inputClass}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        <button className={buttonClass}>Incluir</button>
+      </form>
+      <p className="mt-2 text-xs text-muted">Na tela de Satisfação, os profissionais aparecem juntos numa linha, com a nota de cada um ao abrir.</p>
+    </Card>
+    </div>
   );
 }
