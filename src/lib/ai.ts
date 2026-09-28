@@ -3,7 +3,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, isStepCount, type LanguageModel, type ToolSet } from "ai";
-import { type AiProvider, costMicros, DEFAULT_MODEL, PROVIDER_LABEL } from "@/lib/ai-prompt";
+import { type AiProvider, BACKUP_MODEL, costMicros, DEFAULT_MODEL, overloaded, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { decrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -44,7 +44,12 @@ export async function chat(input: {
   const admin = createAdminClient();
   const keys = new Map((await aiKeys(input.clientId)).map((k) => [k.name, k.value_enc]));
   const failed: string[] = [];
-  for (const { provider, model } of input.chain) {
+  // Cada IA da ordem, e dentro dela o modelo reserva se o escolhido estiver sobrecarregado.
+  const attempts = input.chain.flatMap(({ provider, model }) => [{ provider, model, backup: false }, ...(BACKUP_MODEL[provider] && BACKUP_MODEL[provider] !== model ? [{ provider, model: BACKUP_MODEL[provider]!, backup: true }] : [])]);
+  let skipBackupOf: AiProvider | null = null;
+  for (const { provider, model, backup } of attempts) {
+    if (backup && skipBackupOf !== provider) continue; // o principal respondeu ou falhou por outro motivo
+    skipBackupOf = null;
     const apiKey = decrypt(keys.get(provider));
     if (!apiKey) { failed.push(`${PROVIDER_LABEL[provider]}: falta a chave.`); continue; }
     const started = Date.now();
@@ -66,7 +71,9 @@ export async function chat(input: {
       return { ok: true, text: result.text.trim(), provider, model, costMicros: cost, ms: Date.now() - started, failed };
     } catch (e) {
       await log({ ok: false });
-      failed.push(explain(provider, model, e instanceof Error ? e.message : String(e)));
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!backup && overloaded(msg)) skipBackupOf = provider; // tenta o modelo reserva do mesmo provedor
+      failed.push(overloaded(msg) ? `${PROVIDER_LABEL[provider]} (${model}): sobrecarregado.` : explain(provider, model, msg));
     }
   }
   return { ok: false, error: failed.join(" "), failed };
@@ -77,7 +84,15 @@ export async function chat(input: {
 export async function transcribe(input: { clientId: string; audio: Uint8Array; mime: string; conversationId?: string | null }): Promise<string | null> {
   const key = decrypt((await aiKeys(input.clientId)).find((k) => k.name === "google")?.value_enc);
   if (!key) return null;
-  const model = DEFAULT_MODEL.google;
+  for (const model of [DEFAULT_MODEL.google, BACKUP_MODEL.google!]) {
+    const text = await transcribeWith(key, model, input);
+    if (text !== undefined) return text;
+  }
+  return null;
+}
+
+// undefined = falhou (tenta o próximo modelo); null = não havia fala.
+async function transcribeWith(key: string, model: string, input: { clientId: string; audio: Uint8Array; mime: string; conversationId?: string | null }): Promise<string | null | undefined> {
   const started = Date.now();
   const log = (row: { input_tokens?: number; output_tokens?: number; cost_micros?: number; ok: boolean }) =>
     createAdminClient().from("ai_usage").insert({ client_id: input.clientId, conversation_id: input.conversationId ?? null, task: "transcribe", provider: "google", model, ms: Date.now() - started, ...row });
@@ -97,6 +112,6 @@ export async function transcribe(input: { clientId: string; audio: Uint8Array; m
     return result.text.trim() || null;
   } catch {
     await log({ ok: false });
-    return null;
+    return undefined;
   }
 }

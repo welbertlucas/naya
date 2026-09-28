@@ -9,6 +9,9 @@ export const isProvider = (p: unknown): p is AiProvider => AI_PROVIDERS.includes
 
 // Modelo pequeno e barato de cada provedor (a empresa pode trocar em Configurações → IA).
 export const DEFAULT_MODEL: Record<AiProvider, string> = { openai: "gpt-6-luna", anthropic: "claude-haiku-4-5", google: "gemini-3.5-flash-lite" };
+// Modelo reserva do mesmo provedor quando o escolhido está sobrecarregado (acontece no Gemini grátis).
+export const BACKUP_MODEL: Partial<Record<AiProvider, string>> = { google: "gemini-3.8-flash" };
+export const overloaded = (msg: string) => /high demand|overloaded|unavailable|503|try again later|resource.?exhausted/i.test(msg);
 
 // Ordem de tentativa: a principal e depois o plano B, só as que têm chave salva, sem repetir.
 export function aiChain(main: string | null | undefined, fallback: string[], models: Record<string, string | null | undefined>, withKey: string[]) {
