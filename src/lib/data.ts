@@ -1,4 +1,5 @@
 import "server-only";
+import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
@@ -22,10 +23,25 @@ export const getClientBySlug = cache(async (slug: string): Promise<Client> => {
   return data as Client;
 });
 
-export const myPerms = cache(async (clientId: string): Promise<string[]> => {
+// Permissões de verdade de quem está logado (o banco decide).
+export const realPerms = cache(async (clientId: string): Promise<string[]> => {
   const { data } = await (await createClient()).rpc("my_perms", { target: clientId });
   return (data as string[] | null) ?? [];
 });
+
+// "Ver como": o dono (ou a equipe Naya) escolhe um perfil para ver o sistema como ele.
+// Muda só o que aparece (menus, telas, alertas); salvar e apagar seguem as permissões de verdade.
+export const VIEW_AS_COOKIE = "naya_ver_como";
+export const viewAs = cache(async (clientId: string): Promise<{ roleId: string; name: string; perms: string[] } | null> => {
+  const raw = (await cookies()).get(VIEW_AS_COOKIE)?.value ?? "";
+  const [cid, roleId] = raw.split(":");
+  if (cid !== clientId || !roleId || !(await realPerms(clientId)).includes("*")) return null;
+  const { data } = await (await createClient()).from("roles").select("id, name, perms, is_owner").eq("client_id", clientId).eq("id", roleId).maybeSingle();
+  return data ? { roleId: data.id, name: data.name, perms: data.is_owner ? ["*"] : ((data.perms as string[] | null) ?? []) } : null;
+});
+
+// Permissões para decidir o que aparece na tela (as do perfil escolhido em "Ver como", se houver).
+export const myPerms = cache(async (clientId: string): Promise<string[]> => (await viewAs(clientId))?.perms ?? realPerms(clientId));
 
 export const hasPerm = (perms: string[], perm: string) => perms.includes("*") || perms.includes(perm);
 

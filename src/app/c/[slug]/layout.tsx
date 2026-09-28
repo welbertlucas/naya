@@ -2,12 +2,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ClientNav, MobileMenu } from "@/components/client-nav";
 import { ProfileMenu } from "@/components/profile-menu";
+import { setViewAs } from "./view-as-actions";
 import { Logo } from "@/components/ui";
 import { WeatherSlot } from "@/components/weather-slot";
 import { OnboardingSlot } from "@/components/onboarding-slot";
 import { AlertsSlot } from "@/components/alerts-slot";
 import { CommandBar } from "@/components/command-bar";
-import { getClientBySlug, getUser, hasPerm, isStaff, myPerms } from "@/lib/data";
+import { getClientBySlug, getUser, hasPerm, isStaff, myPerms, realPerms, viewAs } from "@/lib/data";
 import { waitingReply } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,12 +17,15 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   const { slug } = await params;
   const [user, client] = await Promise.all([getUser(), getClientBySlug(slug)]);
   const supabase = await createClient();
-  const [perms, staff, waiting, { data: member }, { data: settings }, { data: unread }] = await Promise.all([
+  const [perms, staff, waiting, { data: member }, { data: settings }, { data: unread }, real, viewing] = await Promise.all([
     myPerms(client.id), isStaff(), waitingReply(client.id),
     supabase.from("members").select("name").eq("client_id", client.id).eq("user_id", user.id).maybeSingle(),
     supabase.from("client_settings").select("weather_enabled").eq("client_id", client.id).maybeSingle(),
     supabase.rpc("team_unread", { target: client.id }),
+    realPerms(client.id), viewAs(client.id),
   ]);
+  // "Ver como": só para o dono (ou equipe Naya), com os perfis da empresa.
+  const { data: roles } = real.includes("*") ? await supabase.from("roles").select("id, name").eq("client_id", client.id).order("name") : { data: null };
   const bell = (dark?: boolean) => <Suspense fallback={null}><AlertsSlot clientId={client.id} slug={slug} perms={perms} dark={dark} /></Suspense>;
   const weather = (dark?: boolean) => (
     <Suspense fallback={null}>
@@ -33,7 +37,8 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   const profile = {
     name: realName ?? "Defina seu nome",
     hasName: !!realName,
-    role: staff ? "Equipe Naya" : perms.includes("*") ? "Dono do negócio" : "Equipe",
+    role: viewing ? `Vendo como: ${viewing.name}` : staff ? "Equipe Naya" : real.includes("*") ? "Dono do negócio" : "Equipe",
+    viewAs: roles ? { slug, roles, current: viewing?.roleId ?? null } : null,
     avatar: meta.avatar_url ?? null,
     links: {
       settings: hasPerm(perms, "configuracoes") ? `/c/${slug}/configuracoes` : null,
@@ -53,7 +58,16 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
     <div className="px-2.5 font-medium text-white">{client.name}</div>
   );
 
+  const viewBar = viewing ? (
+    <form action={setViewAs} className="flex flex-wrap items-center justify-center gap-2 bg-warn px-4 py-1.5 text-sm text-white">
+      <input type="hidden" name="slug" value={slug} />
+      <span>👁️ Você está vendo o sistema como <b>{viewing.name}</b>. Menus, telas e alertas seguem esse perfil; salvar e apagar seguem as suas permissões.</span>
+      <button className="rounded-full bg-white/20 px-3 py-0.5 font-medium hover:bg-white/30">Voltar para a minha visão</button>
+    </form>
+  ) : null;
   return (
+    <>
+    {viewBar}
     <div className="flex min-h-screen flex-col lg:flex-row">
       {/* Celular e tablet: barra no topo com menu recolhido */}
       <header className="sticky top-0 z-30 flex flex-col gap-3 bg-side px-4 py-3 text-side-text lg:hidden">
@@ -103,5 +117,6 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
         <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-10 lg:py-8">{children}</main>
       </div>
     </div>
+    </>
   );
 }

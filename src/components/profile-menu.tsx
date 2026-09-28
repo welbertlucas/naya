@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { setViewAs } from "@/app/c/[slug]/view-as-actions";
 import { signOut } from "@/app/login/actions";
 
 function Avatar({ src, initials, size }: { src: string | null; initials: string; size: string }) {
@@ -14,7 +15,11 @@ function Avatar({ src, initials, size }: { src: string | null; initials: string;
 export type ProfileLinks = { settings: string | null; onboarding: string | null; switchTo: { href: string; label: string } | null };
 
 // Perfil no canto de cima: foto (ou iniciais) e o menu da conta.
-export function ProfileMenu({ name, hasName, role, avatar, links, dark }: { name: string; hasName: boolean; role: string; avatar: string | null; links: ProfileLinks; dark?: boolean }) {
+export type ViewAsOptions = { slug: string; roles: { id: string; name: string }[]; current: string | null };
+
+export function ProfileMenu({ name, hasName, role, avatar, links, dark, viewAs }: {
+  name: string; hasName: boolean; role: string; avatar: string | null; links: ProfileLinks; dark?: boolean; viewAs?: ViewAsOptions | null;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -48,6 +53,19 @@ export function ProfileMenu({ name, hasName, role, avatar, links, dark }: { name
             {links.onboarding && <Link href={links.onboarding} className={item}>🚀 Primeiros passos</Link>}
             {links.switchTo && <Link href={links.switchTo.href} className={item}>🔁 {links.switchTo.label}</Link>}
           </nav>
+          {viewAs && (
+            <form action={setViewAs} className="flex flex-col gap-1.5 border-t border-line px-2 py-2">
+              <input type="hidden" name="slug" value={viewAs.slug} />
+              <label className="text-xs text-muted" htmlFor="ver-como">👁️ Ver o sistema como (para testar os perfis)</label>
+              <div className="flex gap-2">
+                <select id="ver-como" name="role_id" defaultValue={viewAs.current ?? ""} className="min-w-0 flex-1 rounded-lg border border-line bg-ground px-2 py-1.5 text-sm">
+                  <option value="">Eu mesmo (dono)</option>
+                  {viewAs.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                </select>
+                <button className="rounded-lg bg-accent px-3 text-sm font-medium text-white">Ver</button>
+              </div>
+            </form>
+          )}
           <form action={signOut} className="border-t border-line pt-1">
             <button className={`${item} w-full text-left text-bad`}>↩ Sair</button>
           </form>
