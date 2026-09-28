@@ -39,7 +39,8 @@ const GUIDES = [
     steps: [
       <>Entre em {link("https://platform.claude.com", "platform.claude.com")} e crie a conta da empresa.</>,
       <>Em <b>Billing</b>, compre crédito (a partir de US$ 5).</>,
-      <>Em <b>API keys</b>, clique em <b>Create key</b>, dê o nome <code>Naya</code> e copie a chave (começa com <code>sk-ant-</code>).</>,
+      <>Em <b>API keys</b>, clique em <b>Create key</b>. Se aparecer a tela &ldquo;Com a federação de identidade, você não precisa de uma chave de API&rdquo;, clique em <b>Continuar com uma chave de API</b> (a federação é para servidores em nuvem, não para a Naya).</>,
+      <>Dê o nome <code>Naya</code> e copie a chave (começa com <code>sk-ant-</code>). Ela só aparece uma vez.</>,
       <>Volte aqui e cole a chave no quadro <b>Claude (Anthropic)</b>. Marque como principal ou plano B e salve.</>,
     ],
   },
