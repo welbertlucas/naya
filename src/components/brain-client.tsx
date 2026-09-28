@@ -52,6 +52,7 @@ export function ReplySimulator({ slug, hasAI }: { slug: string; hasAI: boolean }
   const [turns, setTurns] = useState<SimTurn[]>([]);
   const [text, setText] = useState("");
   const [withAI, setWithAI] = useState(true);
+  const [realAI, setRealAI] = useState(false); // testes internos não gastam crédito, a não ser que a pessoa ligue
   const [pending, start] = useTransition();
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [turns]);
@@ -63,7 +64,7 @@ export function ReplySimulator({ slug, hasAI }: { slug: string; hasAI: boolean }
     setTurns(history);
     setText("");
     start(async () => {
-      const reply = await simulateReply({ slug, history: turns, text: m, withAI });
+      const reply = await simulateReply({ slug, history: turns, text: m, withAI, realAI });
       setTurns((t) => [...t, reply]);
     });
   }
@@ -106,6 +107,11 @@ export function ReplySimulator({ slug, hasAI }: { slug: string; hasAI: boolean }
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
         {answered ? <span>{free} de {answered} respostas sem usar IA ({Math.round((free / answered) * 100)}%)</span> : <span />}
         <span className="flex items-center gap-3">
+          {hasAI && (
+            <label className={`flex items-center gap-1.5 ${realAI ? "font-medium text-warn" : ""}`} title="Desligado: mostra o que a IA usaria do Cérebro, sem custo. Ligado: a IA responde de verdade e gasta crédito da sua chave.">
+              <input type="checkbox" checked={realAI} onChange={(e) => setRealAI(e.target.checked)} /> Chamar a IA de verdade (gasta crédito)
+            </label>
+          )}
           {!hasAI && <label className="flex items-center gap-1.5"><input type="checkbox" checked={withAI} onChange={(e) => setWithAI(e.target.checked)} /> Simular com a IA ligada</label>}
           {turns.length > 0 && <button type="button" onClick={() => setTurns([])} className="hover:text-accent">Recomeçar</button>}
         </span>

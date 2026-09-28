@@ -168,7 +168,7 @@ export async function deleteDocument(form: FormData) {
 
 // Simulador: conversa como um cliente e mostra quem respondeu (Cérebro, dados, menu, IA ou equipe). Não grava nada.
 export type SimTurn = Turn & { source?: string; note?: string };
-export async function simulateReply(input: { slug: string; history: SimTurn[]; text: string; withAI: boolean }): Promise<SimTurn> {
+export async function simulateReply(input: { slug: string; history: SimTurn[]; text: string; withAI: boolean; realAI?: boolean }): Promise<SimTurn> {
   const text = String(input.text ?? "").trim().slice(0, 500);
   const { client } = await clientFor(input.slug);
   const { knowledge, settings, chunks, hasAI, chain } = await loadReplyContext(client);
@@ -182,7 +182,7 @@ export async function simulateReply(input: { slug: string; history: SimTurn[]; t
     return { from: "naya", text: r.text, layer: r.layer as ReplyLayer, menu: r.menu, source: r.source, note, language: r.language };
   }
   // IA ligada: resposta de verdade, usando o Cérebro (histórico curto para economizar).
-  if (hasAI) {
+  if (hasAI && input.realAI === true) {
     const res = await chat({
       clientId: client.id, chain,
       instructions: buildInstructions(knowledge, r.language ?? "pt", pickContext(chunks, text)),
@@ -199,7 +199,7 @@ export async function simulateReply(input: { slug: string; history: SimTurn[]; t
     text: found.length
       ? `✨ A IA escreveria a resposta com base em:\n${found.map((f) => `• ${f.title}: ${f.text.slice(0, 180)}${f.text.length > 180 ? "…" : ""}`).join("\n")}`
       : "✨ A IA tentaria responder, mas não há nada no Cérebro sobre isso. Ela diria que vai confirmar com a equipe, e a pergunta iria para “Ensine a Naya”.",
-    note: [r.language ? `A IA responderia em ${LANG_LABEL[r.language]}, usando o Cérebro.` : null, hasAI ? null : "Simulação: nenhuma IA está ligada nesta empresa, então mostramos o que ela usaria."].filter(Boolean).join(" "),
+    note: [r.language ? `A IA responderia em ${LANG_LABEL[r.language]}, usando o Cérebro.` : null, hasAI ? "Simulação grátis: ligue “Chamar a IA de verdade” para ver a resposta real (gasta crédito)." : "Simulação: nenhuma IA está ligada nesta empresa, então mostramos o que ela usaria."].filter(Boolean).join(" "),
   };
 }
 
