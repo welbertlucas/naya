@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { addNote, assumeConversation, closeConversation, deleteNote, replyAsStaff, returnToAi, sendStaffAudio } from "../actions";
+import { addNote, assumeConversation, closeConversation, deleteNote, replyAsStaff, returnToAi, sendStaffAudio, translateConversation } from "../actions";
 import { ConversationComposer } from "@/components/conversation-composer";
 import { ConversationTags } from "@/components/conversation-tags";
 import { tagsInUse } from "@/lib/campaigns";
@@ -7,10 +7,12 @@ import { CopyButton } from "@/components/copy-button";
 import { ExportButton } from "@/components/export-button";
 import { ChannelBadge, Empty, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
 import { CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
+import { conversationLang, languageName } from "@/lib/conversation-lang";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatTime } from "@/lib/format";
 import { waitingReply } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
+import { translatorConfigured } from "@/lib/translate";
 
 const STATUS_FILTERS = [
   { key: "todas", label: "Todas" }, { key: "minhas", label: "Minhas conversas" }, { key: "espera", label: "Esperando" },
@@ -19,7 +21,7 @@ const STATUS_FILTERS = [
 const CHANNELS = ["whatsapp", "instagram", "site", "telegram"];
 
 type Row = { id: string; status: string; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string; contacts: { name: string | null; tags: string[] } | null; channels: { kind: string } | null };
-type Msg = { id: number; direction: string; author: string; body: string; created_at: string; delivery_status: string; kind: string; media_path: string | null; transcript: string | null };
+type Msg = { id: number; direction: string; author: string; body: string; created_at: string; delivery_status: string; kind: string; media_path: string | null; transcript: string | null; translation: string | null; payload: { lang_code?: string; language?: string } | null };
 type Note = { id: string; user_id: string | null; author_name: string | null; body: string; created_at: string };
 
 export default async function Conversations({ params, searchParams }: PageProps<"/c/[slug]/conversas">) {
@@ -53,7 +55,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const conv = (selected ?? (sel as unknown as Row | null));
   const [{ data: msgs }, { data: notes }, { data: quick }, { data: reasons }, { data: me }] = conv
     ? await Promise.all([
-        supabase.from("messages").select("id, direction, author, body, created_at, delivery_status, kind, media_path, transcript").eq("conversation_id", conv.id).order("created_at").order("id"),
+        supabase.from("messages").select("id, direction, author, body, created_at, delivery_status, kind, media_path, transcript, translation, payload").eq("conversation_id", conv.id).order("created_at").order("id"),
         supabase.from("conversation_notes").select("id, user_id, author_name, body, created_at").eq("conversation_id", conv.id).order("created_at"),
         supabase.from("quick_replies").select("shortcut, title, body, image_url").eq("client_id", client.id).order("shortcut"),
         supabase.from("close_reasons").select("name").eq("client_id", client.id).eq("active", true).order("sort"),
@@ -61,6 +63,10 @@ export default async function Conversations({ params, searchParams }: PageProps<
       ])
     : [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }];
   const canReply = hasPerm(perms, "conversas");
+  // Conversa em outro idioma: a equipe vê o português e pode responder com tradução automática.
+  const lang = conv ? conversationLang((msgs ?? []) as Msg[]) : null;
+  const canTranslate = !!lang && translatorConfigured();
+  const untranslated = ((msgs ?? []) as Msg[]).some((m) => m.translation === null && m.author !== "sistema");
   const timeline = [
     ...((msgs ?? []) as Msg[]).map((m) => ({ kind: "msg" as const, at: m.created_at, m })),
     ...((notes ?? []) as Note[]).map((n) => ({ kind: "note" as const, at: n.created_at, n })),
@@ -164,6 +170,12 @@ export default async function Conversations({ params, searchParams }: PageProps<
               )}
             </header>
             {conv.summary && <p className="mx-5 mt-4 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn"><strong>Resumo para a equipe:</strong> {conv.summary}</p>}
+            {canTranslate && untranslated && (
+              <form action={translateConversation.bind(null, slug, conv.id)} className="mx-5 mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-accent-soft px-3 py-2 text-sm">
+                <span className="flex-1">🌐 Conversa em {languageName(lang!)}.</span>
+                <button className="rounded-lg bg-accent px-3 py-1 text-xs font-medium text-white">Traduzir conversa para o português</button>
+              </form>
+            )}
             <ol className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
               {timeline.map((t) => {
                 if (t.kind === "note") {
@@ -192,6 +204,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                         </span>
                       ) : m.body.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}
                     </span>
+                    {m.translation && <span className="max-w-full whitespace-pre-wrap rounded-xl border border-dashed border-line px-3 py-1.5 text-xs text-muted">🇧🇷 {m.translation.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>}
                     <span className="text-xs text-muted">{m.author === "ia" ? "Naya (IA)" : m.author === "equipe" ? "Equipe" : ""} {formatTime(m.created_at)}</span>
                   </li>
                 );
@@ -204,6 +217,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 quick={(quick ?? []) as { shortcut: string; title: string; body: string }[]}
                 vars={{ primeiro_nome: (conv.contacts?.name ?? "").split(" ")[0] ?? "", nome: conv.contacts?.name ?? "", atendente: myName, empresa: client.name }}
                 signature={signature} humanMode={conv.status === "humano"}
+                translateTo={canTranslate && lang !== "auto" ? { code: lang!, name: languageName(lang!) } : null}
                 manageHref={hasPerm(perms, "configuracoes") ? `/c/${slug}/configuracoes/conversas` : null}
               />
             )}

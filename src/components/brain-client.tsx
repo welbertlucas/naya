@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { registerBrainDocument, type SimTurn, simulateReply } from "@/app/c/[slug]/cerebro/actions";
-import { LANG_LABEL, LAYER_LABEL, MENU_OPTIONS } from "@/lib/reply";
+import { LANG_LABEL, LAYER_LABEL, MENU_OPTIONS, type MenuOption } from "@/lib/reply";
 import { buttonClass } from "@/components/ui";
 import { createClient } from "@/lib/supabase/browser";
 
@@ -89,7 +89,7 @@ export function ReplySimulator({ slug, hasAI }: { slug: string; hasAI: boolean }
             {t.note && <span className="text-[11px] text-[#54656f]">{t.note}</span>}
             {i === turns.length - 1 && t.menu?.length ? (
               <div className="flex flex-wrap gap-1.5">
-                {t.menu.map((o, n) => <button key={o} type="button" onClick={() => send(String(n + 1))} className="rounded-full border border-line bg-white px-2.5 py-1 text-xs hover:border-accent">{n + 1}. {MENU_OPTIONS[o]}</button>)}
+                {t.menu.map((o, n) => <button key={o} type="button" onClick={() => send(String(n + 1))} className="rounded-full border border-line bg-white px-2.5 py-1 text-xs hover:border-accent">{n + 1}. {t.text.split("\n").find((l) => l.startsWith(`${n + 1}️⃣`))?.replace(/^\d️⃣\s*/, "") ?? MENU_OPTIONS[o as MenuOption]}</button>)}
               </div>
             ) : null}
           </div>

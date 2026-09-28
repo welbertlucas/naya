@@ -3,7 +3,7 @@
 import { clean, decideReply, detectLanguage, type Knowledge, type Lang, type Reply, type ReplySettings, type Turn } from "@/lib/reply";
 
 export type TranslateFn = (texts: string[], to: string, from?: string) => Promise<{ texts: string[]; detected: string | null } | null>;
-export type TranslatedReply = Reply & { langCode: string };
+export type TranslatedReply = Reply & { langCode: string; ptQuestion?: string; ptAnswer?: string };
 
 const PT_HINT = /\b(voce|voces|vc|quanto|onde|obrigad\w*|quero|queria|posso|bom dia|boa tarde|boa noite|ola|oi|nao|sim|tem|fica|qual|como|que|de|para|com|uma?)\b/;
 const base = (code: string) => code.toLowerCase().split("-")[0];
@@ -47,8 +47,12 @@ export async function replyWithTranslation(
   const short = base(lang);
 
   const pt = decideReply(ptText, history, k, { ...s, languages: ["pt"] });
-  if (pt.layer === "ia") return { ...pt, language: (["en", "es"].includes(short) ? short : undefined) as Lang | undefined, langCode: lang };
+  const ptQuestion = c.neutral ? undefined : ptText;
+  if (pt.layer === "ia") return { ...pt, language: (["en", "es"].includes(short) ? short : undefined) as Lang | undefined, langCode: lang, ptQuestion };
   const back = await tr([pt.text], lang, "pt");
   if (!back?.texts[0]) return null;
-  return { ...pt, text: back.texts[0], language: (["en", "es"].includes(short) ? short : undefined) as Lang | undefined, langCode: lang, source: pt.source ? `${pt.source} · traduzido` : "Traduzido do português" };
+  return {
+    ...pt, text: back.texts[0], language: (["en", "es"].includes(short) ? short : undefined) as Lang | undefined, langCode: lang,
+    source: pt.source ? `${pt.source} · traduzido` : "Traduzido do português", ptQuestion, ptAnswer: pt.text,
+  };
 }

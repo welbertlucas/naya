@@ -1,4 +1,4 @@
-import { saveAi } from "../actions";
+import { deleteMenuItem, saveAi, saveMenuItem } from "../actions";
 import { AiConnectGuide } from "@/components/ai-connect-guide";
 import { Card, Field, Notice, Pill, buttonClass, inputClass } from "@/components/ui";
 import { aiKeys } from "@/lib/ai";
@@ -27,6 +27,7 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
     aiKeys(client.id),
     translatorConfigured() ? translationUsedThisMonth() : Promise.resolve(0),
   ]);
+  const { data: items } = await supabase.from("menu_items").select("id, label, answer").eq("client_id", client.id).order("sort").order("created_at");
   const saved = new Map(keys.map((k) => [k.name, maskSecret(k.value_enc)]));
   const main = ai?.chat_provider ?? "sistema";
   const fallback = (ai?.fallback as string[] | null) ?? [];
@@ -35,6 +36,14 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
   const budget = (c?.daily_ai_budget_cents ?? 200) / 100;
 
   return (
+    <>
+    <form id="menu-novo" action={saveMenuItem}><input type="hidden" name="slug" value={slug} /></form>
+    {(items ?? []).map((m) => (
+      <span key={m.id} hidden>
+        <form id={`menu-${m.id}`} action={saveMenuItem}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={m.id} /></form>
+        <form id={`menu-del-${m.id}`} action={deleteMenuItem}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={m.id} /></form>
+      </span>
+    ))}
     <form action={saveAi} className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={slug} />
       <Notice message={aviso} />
@@ -58,6 +67,26 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
                 <input type="checkbox" name="menu_options" value={k} defaultChecked={((ai?.menu_options as string[] | null) ?? Object.keys(MENU_OPTIONS)).includes(k)} />{v}
               </label>
             ))}
+          </div>
+          {/* Opções próprias: cada uma com o próprio formulário (atributo "form"), salvas na hora. */}
+          <div className="flex flex-col gap-2 rounded-lg border border-line p-3">
+            <span className="text-sm font-medium">Opções próprias do menu</span>
+            <span className="text-xs text-muted">Crie opções com o texto que a Naya responde quando o cliente escolher o número (ex.: “Planos da academia”). Aparecem depois das opções acima.</span>
+            {(items ?? []).map((m) => (
+              <div key={m.id} className="flex flex-col gap-1.5 border-t border-line pt-2 sm:flex-row sm:items-start">
+                <input form={`menu-${m.id}`} name="label" defaultValue={m.label} maxLength={60} required autoComplete="off" className={`${inputClass} sm:w-48`} />
+                <textarea form={`menu-${m.id}`} name="answer" defaultValue={m.answer} maxLength={2000} required rows={2} className={`${inputClass} flex-1`} />
+                <span className="flex gap-2">
+                  <button form={`menu-${m.id}`} className="rounded-lg border border-line px-3 py-2 text-xs hover:bg-ground">Salvar</button>
+                  <button form={`menu-del-${m.id}`} className="rounded-lg px-2 py-2 text-xs text-muted hover:text-bad">Remover</button>
+                </span>
+              </div>
+            ))}
+            <div className="flex flex-col gap-1.5 border-t border-line pt-2 sm:flex-row sm:items-start">
+              <input form="menu-novo" name="label" maxLength={60} placeholder="Nome da opção" autoComplete="off" className={`${inputClass} sm:w-48`} />
+              <textarea form="menu-novo" name="answer" maxLength={2000} rows={2} placeholder="O que a Naya responde quando o cliente escolher esta opção" className={`${inputClass} flex-1`} />
+              <button form="menu-novo" className="rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white">Adicionar opção</button>
+            </div>
           </div>
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">Idiomas que a Naya atende</span>
@@ -139,5 +168,6 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
       <div><button className={buttonClass}>Salvar inteligência artificial</button></div>
       <AiConnectGuide />
     </form>
+    </>
   );
 }

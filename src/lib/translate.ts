@@ -21,7 +21,7 @@ export async function translationUsedThisMonth() {
 // Traduz os textos para "to". Sem "from", o Translator descobre o idioma (vem em "detected").
 export async function translate(
   input: { clientId: string; texts: string[]; to: string; from?: string; conversationId?: string | null },
-): Promise<{ texts: string[]; detected: string | null } | null> {
+): Promise<{ texts: string[]; detected: string | null; detectedAll: (string | null)[] } | null> {
   const texts = input.texts.map((t) => t.slice(0, 4000));
   const chars = texts.reduce((n, t) => n + t.length, 0);
   if (!translatorConfigured() || !chars) return null;
@@ -43,7 +43,8 @@ export async function translate(
     if (!res.ok) return null;
     const data = (await res.json()) as { detectedLanguage?: { language: string }; translations: { text: string }[] }[];
     ok = true;
-    return { texts: data.map((d) => d.translations[0]?.text ?? ""), detected: data[0]?.detectedLanguage?.language ?? input.from ?? null };
+    const detectedAll = data.map((d) => d.detectedLanguage?.language ?? input.from ?? null);
+    return { texts: data.map((d) => d.translations[0]?.text ?? ""), detected: detectedAll[0] ?? null, detectedAll };
   } catch {
     return null;
   } finally {

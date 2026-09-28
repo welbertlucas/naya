@@ -47,6 +47,22 @@ describe("ordem das respostas", () => {
   });
 });
 
+describe("opções próprias do menu", () => {
+  it("aparecem depois das prontas e respondem o texto cadastrado", () => {
+    const kk: Knowledge = { ...k, menuItems: [{ id: "p1", label: "Planos da academia", answer: "Mensal R$ 99 ou anual R$ 999." }] };
+    const menu = decideReply("Oi!", [], kk, s);
+    expect(menu.text).toContain("6️⃣ Planos da academia");
+    const h: Turn[] = [{ from: "naya", text: menu.text, layer: "menu", menu: menu.menu }];
+    expect(decideReply("6", h, kk, s)).toMatchObject({ layer: "cerebro", text: "Mensal R$ 99 ou anual R$ 999.", source: "Menu: Planos da academia" });
+  });
+  it("sem opções prontas marcadas, só as próprias aparecem; no máximo 9", () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: `x${i}`, label: `Opção ${i}`, answer: "ok" }));
+    const menu = decideReply("Oi!", [], { ...k, menuItems: many }, { ...s, options: [] });
+    expect(menu.menu).toHaveLength(9);
+    expect(menu.text).toContain("1️⃣ Opção 0");
+  });
+});
+
 describe("idiomas", () => {
   it("reconhece inglês e espanhol; na dúvida, português", () => {
     expect(detectLanguage("Hi, how much is the facial cleansing?")).toBe("en");

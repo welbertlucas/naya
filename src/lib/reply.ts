@@ -7,6 +7,9 @@
 export type ReplyLayer = "cerebro" | "dados" | "menu" | "ia" | "equipe";
 export type ReplyMode = "cerebro_primeiro" | "ia_primeiro";
 export type MenuOption = "agendar" | "precos" | "endereco" | "pagamento" | "equipe";
+// Opção criada pela empresa: "c:<id>" (o texto de resposta vem do cadastro).
+export type MenuKey = MenuOption | `c:${string}`;
+export type MenuItem = { id: string; label: string; answer: string };
 export const MENU_OPTIONS: Record<MenuOption, string> = {
   agendar: "Agendar um horário",
   precos: "Serviços e preços",
@@ -25,12 +28,13 @@ export type Knowledge = {
   faqs: { question: string; answer: string }[]; // perguntas e respostas aprovadas
   offerings: { name: string; price: string }[]; // preço já escrito ("R$ 150,00", "de R$ 150 por R$ 129")
   bookingUrl: string | null;
+  menuItems?: MenuItem[]; // opções próprias do menu com números
 };
 export type Lang = "pt" | "en" | "es";
 export const LANG_LABEL: Record<Lang, string> = { pt: "português", en: "inglês", es: "espanhol" };
 export type ReplySettings = { mode: ReplyMode; menu: boolean; options: MenuOption[]; greeting: string | null; aiAvailable: boolean; languages?: Lang[] };
-export type Turn = { from: "cliente" | "naya"; text: string; layer?: ReplyLayer; menu?: MenuOption[]; language?: "pt" | "en" | "es" };
-export type Reply = { layer: ReplyLayer; text: string; source?: string; menu?: MenuOption[]; handoff?: boolean; unanswered?: boolean; language?: Lang };
+export type Turn = { from: "cliente" | "naya"; text: string; layer?: ReplyLayer; menu?: MenuKey[]; language?: "pt" | "en" | "es" };
+export type Reply = { layer: ReplyLayer; text: string; source?: string; menu?: MenuKey[]; handoff?: boolean; unanswered?: boolean; language?: Lang };
 
 type Topic = "endereco" | "horarios" | "pagamento" | "cancelamento" | "convenios" | "promocoes" | "atraso" | "preparo" | "contatos" | "como_agendar" | "garantia";
 const TOPIC_TITLE: Record<Topic, string> = {
@@ -80,9 +84,18 @@ export function matchFaq(text: string, faqs: Knowledge["faqs"]) {
   return best?.faq ?? null;
 }
 
+// Opções do menu: as prontas escolhidas e depois as criadas pela empresa (no máximo 9, para responder com um número só).
+export function menuKeys(k: Knowledge, s: ReplySettings): MenuKey[] {
+  const own = (k.menuItems ?? []).map((m) => `c:${m.id}` as MenuKey);
+  const ready = s.options.length || own.length ? s.options : (Object.keys(MENU_OPTIONS) as MenuOption[]);
+  return [...ready, ...own].slice(0, 9);
+}
+const menuLabel = (o: MenuKey, k: Knowledge, labels: Record<MenuOption, string> = MENU_OPTIONS) =>
+  o.startsWith("c:") ? (k.menuItems ?? []).find((m) => `c:${m.id}` === o)?.label ?? "" : labels[o as MenuOption];
+
 function menuText(k: Knowledge, s: ReplySettings, intro: string) {
-  const opts = s.options.length ? s.options : (Object.keys(MENU_OPTIONS) as MenuOption[]);
-  return { text: `${intro}\n\n${opts.map((o, i) => `${i + 1}️⃣ ${MENU_OPTIONS[o]}`).join("\n")}\n\nÉ só responder com o número.`, menu: opts };
+  const opts = menuKeys(k, s);
+  return { text: `${intro}\n\n${opts.map((o, i) => `${i + 1}️⃣ ${menuLabel(o, k)}`).join("\n")}\n\nÉ só responder com o número.`, menu: opts };
 }
 
 function prices(k: Knowledge, text: string) {
@@ -102,7 +115,11 @@ function booking(k: Knowledge) {
 }
 const handoff = (): Reply => ({ layer: "equipe", text: "Certo! Vou chamar alguém da equipe para falar com você. Assim que possível, respondemos por aqui. 😊", handoff: true });
 
-function option(o: MenuOption, k: Knowledge): Reply | null {
+function option(o: MenuKey, k: Knowledge): Reply | null {
+  if (o.startsWith("c:")) {
+    const item = (k.menuItems ?? []).find((m) => `c:${m.id}` === o);
+    return item ? { layer: "cerebro", text: item.answer, source: `Menu: ${item.label}` } : null;
+  }
   if (o === "equipe") return handoff();
   if (o === "agendar") { const t = booking(k); return t ? { layer: "dados", text: t, source: "Agenda" } : null; }
   if (o === "precos") { const t = prices(k, ""); return t ? { layer: "dados", text: t, source: "Catálogo de serviços" } : null; }
@@ -177,10 +194,10 @@ function foreignReply(lang: Exclude<Lang, "pt">, text: string, history: Turn[], 
     if (!faq) { const f = matchFaq(text, k.faqs); if (f) return { layer: "cerebro", text: f.answer, source: `Cérebro: “${f.question}”`, language: lang }; }
     const r = topicReply(text, k); if (r) return { ...r, text: `${L.ptNote}\n\n${r.text}`, language: lang };
   }
-  const opts = s.options.length ? s.options : (Object.keys(MENU_OPTIONS) as MenuOption[]);
+  const opts = menuKeys(k, s);
   if (s.menu && !last?.menu?.length) {
     const intro = GREETING.test(t) ? L.hello(k.assistant, k.company) : L.unsure;
-    return { layer: "menu", text: `${intro}\n\n${opts.map((o, i) => `${i + 1}️⃣ ${L.options[o]}`).join("\n")}\n\n${L.pick}`, menu: opts, language: lang };
+    return { layer: "menu", text: `${intro}\n\n${opts.map((o, i) => `${i + 1}️⃣ ${menuLabel(o, k, L.options)}`).join("\n")}\n\n${L.pick}`, menu: opts, language: lang };
   }
   return { layer: "equipe", text: L.handoff, handoff: true, unanswered: true, language: lang };
 }

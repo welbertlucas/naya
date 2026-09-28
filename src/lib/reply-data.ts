@@ -15,11 +15,12 @@ const TOPICS = ["endereco", "horarios", "pagamento", "cancelamento", "convenios"
 type Db = Awaited<ReturnType<typeof createClient>>;
 export async function loadReplyContext(client: { id: string; slug: string; name: string }, db?: Db) {
   const supabase = db ?? await createClient();
-  const [brain, { data: cs }, { data: ai }, { data: spend }] = await Promise.all([
+  const [brain, { data: cs }, { data: ai }, { data: spend }, { data: items }] = await Promise.all([
     loadBrain(client.id, supabase),
     supabase.from("client_settings").select("assistant_name, booking_enabled").eq("client_id", client.id).maybeSingle(),
     supabase.from("ai_settings").select("chat_provider, fallback, provider_models, reply_mode, menu_enabled, menu_options, menu_greeting, languages").eq("client_id", client.id).maybeSingle(),
     supabase.rpc("ai_spend_today", { target: client.id }),
+    supabase.from("menu_items").select("id, label, answer").eq("client_id", client.id).eq("active", true).order("sort").order("created_at"),
   ]);
   const topics: Knowledge["topics"] = {};
   for (const key of TOPICS) { const a = brain.answers.get(key)?.answer?.trim(); if (a) topics[key] = a; }
@@ -34,6 +35,7 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
       price: o.promo_price !== null && o.price !== null ? `de ${brl(Number(o.price))} por ${brl(Number(o.promo_price))}` : o.price === null ? "sob consulta" : Number(o.price) === 0 ? "gratuito" : brl(Number(o.price)),
     })),
     bookingUrl: cs?.booking_enabled && site ? `${site}/agendar/${client.slug}` : null,
+    menuItems: (items ?? []) as { id: string; label: string; answer: string }[],
   };
   const s = spend as { cost_micros?: number; budget_cents?: number } | null;
   const underBudget = !s?.budget_cents || Number(s.cost_micros ?? 0) < Number(s.budget_cents) * 10000;

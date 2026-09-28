@@ -293,3 +293,25 @@ export async function disconnectTelegram(form: FormData) {
   await admin.from("channels").update({ status: "desconectado" }).eq("id", channel.id);
   done(client.slug, "/canais", "Telegram desconectado. As conversas continuam guardadas.");
 }
+
+// Opções próprias do menu com números -----------------------------------------------------
+export async function saveMenuItem(form: FormData) {
+  const { supabase, client } = await context(form);
+  const id = str(form, "id", 40);
+  const label = str(form, "label", 60), answer = str(form, "answer", 2000);
+  if (!label || !answer) done(client.slug, "/ia", "Escreva o nome da opção e o texto que a Naya responde.");
+  if (!id) {
+    const { count } = await supabase.from("menu_items").select("id", { count: "exact", head: true }).eq("client_id", client.id);
+    if ((count ?? 0) >= 8) done(client.slug, "/ia", "O menu aceita até 9 opções no total (para o cliente responder com um número só).");
+  }
+  const { error } = id
+    ? await supabase.from("menu_items").update({ label, answer }).eq("id", id).eq("client_id", client.id)
+    : await supabase.from("menu_items").insert({ client_id: client.id, label, answer, sort: Date.now() % 1_000_000_000 });
+  done(client.slug, "/ia", error ? "Não foi possível salvar a opção." : `Opção “${label}” salva no menu.`);
+}
+
+export async function deleteMenuItem(form: FormData) {
+  const { supabase, client } = await context(form);
+  await supabase.from("menu_items").delete().eq("id", str(form, "id", 40)).eq("client_id", client.id);
+  done(client.slug, "/ia", "Opção removida do menu.");
+}

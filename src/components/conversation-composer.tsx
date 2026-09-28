@@ -8,11 +8,13 @@ export type QuickReply = { shortcut: string; title: string; body: string; image_
 
 // Caixa de resposta da equipe: "Responder" (vai para o cliente, com assinatura) ou "Nota interna" (só a equipe vê).
 // Digite "/" para usar uma resposta rápida; {primeiro_nome}, {nome}, {atendente} e {empresa} são preenchidos sozinhos.
-export function ConversationComposer({ reply, note, audio, clientId, conversationId, quick, vars, signature, humanMode, manageHref }: {
+export function ConversationComposer({ reply, note, audio, clientId, conversationId, quick, vars, signature, humanMode, manageHref, translateTo }: {
   reply: (form: FormData) => void; note: (form: FormData) => void; quick: QuickReply[];
   audio: (path: string, seconds: number) => Promise<{ ok: boolean; error?: string }>; clientId: string; conversationId: string;
   vars: Record<string, string>; signature: string; humanMode: boolean; manageHref: string | null;
+  translateTo?: { code: string; name: string } | null; // conversa em outro idioma: responder com tradução automática
 }) {
+  const [translate, setTranslate] = useState(true);
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const [text, setText] = useState("");
   const [sign, setSign] = useState(true);
@@ -78,6 +80,12 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
       {!isNote && <AudioRecorder clientId={clientId} conversationId={conversationId} onSend={audio} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex flex-wrap items-center gap-3 text-xs text-muted">
+          {!isNote && translateTo && (
+            <label className="flex items-center gap-1.5 font-medium text-accent-ink">
+              <input type="checkbox" checked={translate} onChange={(e) => setTranslate(e.target.checked)} /> 🌐 Enviar em {translateTo.name} (escreva em português)
+              {translate && <input type="hidden" name="translate_to" value={translateTo.code} />}
+            </label>
+          )}
           {!isNote && signature && (
             <label className="flex items-center gap-1.5"><input type="checkbox" name="sign" checked={sign} onChange={(e) => setSign(e.target.checked)} /> Assinar como <b className="text-ink">{signature}</b></label>
           )}

@@ -140,6 +140,13 @@ describe(`Isolamento entre empresas`, () => {
     expect((await db.as({ user: A.owner }, "select id from mcp_tokens where client_id = $1", [B.id])).rows).toEqual([]);
   });
 
+  it("opções próprias do menu: a recepção vê, mas só quem cuida das configurações cria", async () => {
+    expect(await count({ user: A.reception }, "menu_items", A.id)).toBeGreaterThan(0);
+    await rejects(db.as({ user: A.reception }, "insert into menu_items (client_id, label, answer) values ($1, 'x', 'y')", [A.id]));
+    const ok = await db.as({ user: A.owner }, "insert into menu_items (client_id, label, answer) values ($1, 'Planos', 'Mensal e anual')", [A.id]);
+    expect(ok.rowCount).toBe(1);
+  });
+
   it("permissões por módulo: a recepção lê o Cérebro mas não altera", async () => {
     expect(await count({ user: A.reception }, "brain_items", A.id)).toBeGreaterThan(0);
     await rejects(db.as({ user: A.reception }, "insert into brain_items (client_id, layer, answer) values ($1, 'faq', 'x')", [A.id]));

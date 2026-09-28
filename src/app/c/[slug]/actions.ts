@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { deliverToChannel } from "@/lib/core";
 import { getClientBySlug, getUser } from "@/lib/data";
 import { ownMediaUrl } from "@/lib/media";
+import { translate } from "@/lib/translate";
 import { normalizeBrPhone } from "@/lib/phone";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -61,13 +62,19 @@ export async function replyAsStaff(slug: string, id: string, form: FormData) {
   const meta = (user.user_metadata ?? {}) as { signature?: string; full_name?: string };
   const { data: me } = await supabase.rpc("my_name", { target: client.id });
   const signature = (meta.signature || meta.full_name || (me as string | null) || "").trim();
-  const body = form.get("sign") === "on" && signature ? `*${signature}:*\n${text}` : text;
+  // Conversa em outro idioma: a equipe escreve em português e o cliente recebe traduzido (o painel guarda o original).
+  const to = str(form, "translate_to").slice(0, 12);
+  const translated = to && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$|^auto$/.test(to) && to !== "auto"
+    ? (await translate({ clientId: client.id, conversationId: id, texts: [text], to, from: "pt" }))?.texts[0] ?? null
+    : null;
+  const sign = (t: string) => (form.get("sign") === "on" && signature ? `*${signature}:*\n${t}` : t);
+  const body = sign(translated ?? text);
   const now = new Date().toISOString();
   // Imagem de resposta rápida: só link da pasta da própria empresa.
   const image = ownMediaUrl(str(form, "image_url"), client.id);
   const { data: saved } = await supabase.from("messages").insert({
     client_id: client.id, conversation_id: id, channel_id: conv.channel_id, direction: "out", author: "equipe", author_user: user.id, body, created_at: now,
-    ...(image ? { kind: "imagem", media_path: image } : {}),
+    ...(image ? { kind: "imagem", media_path: image } : {}), ...(translated ? { translation: sign(text), payload: { lang_code: to } } : {}),
   }).select("id").single();
   // Canal conectado de verdade (ex.: Telegram): a resposta sai para o cliente. Canal de exemplo: fica só no painel.
   const sent = await deliverToChannel(client.id, id, { text: body, imageUrl: image });
@@ -352,4 +359,20 @@ export async function updateContactProfile(form: FormData) {
     opted_out_at: optOut ? before?.opted_out_at ?? new Date().toISOString() : null,
   }).eq("id", id).eq("client_id", client.id).select("id");
   back(client.slug, `contatos/${id}`, data?.length ? "Cliente atualizado." : "Não foi possível atualizar o cliente.");
+}
+
+// Conversa em outro idioma: traduz para o português as mensagens que ainda não têm tradução (para a equipe entender).
+// "" marca as que já estavam em português (não traduz de novo).
+export async function translateConversation(slug: string, id: string) {
+  const client = await getClientBySlug(slug);
+  const supabase = await createClient();
+  const { data: rows } = await supabase.from("messages").select("id, body, transcript").eq("client_id", client.id).eq("conversation_id", id)
+    .is("translation", null).neq("author", "sistema").order("created_at", { ascending: false }).limit(60);
+  const list = (rows ?? []).filter((m) => (m.transcript ?? m.body).trim());
+  if (!list.length) return;
+  const res = await translate({ clientId: client.id, conversationId: id, to: "pt", texts: list.map((m) => (m.transcript ?? m.body).replace(/^\*[^*\n]{1,80}:\*\n/, "")) });
+  if (!res) return;
+  await Promise.all(list.map((m, i) => supabase.from("messages")
+    .update({ translation: (res.detectedAll[i] ?? "").toLowerCase().startsWith("pt") ? "" : res.texts[i] }).eq("id", m.id).eq("client_id", client.id)));
+  revalidatePath(`/c/${slug}/conversas`);
 }
