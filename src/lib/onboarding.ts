@@ -29,7 +29,7 @@ export async function getOnboarding(client: Client) {
     { key: "equipe", title: "Convidar a equipe", text: "Recepção e profissionais com o perfil certo de acesso.", done: members > 1, href: `${b}/configuracoes/usuarios` },
     { key: "google", title: "Avaliações no Google", text: "Link para quem der nota alta avaliar a empresa.", done: !!s?.google_review_url, href: `${b}/configuracoes/atendimento` },
     { key: "agendamento", title: "Agendamento online", text: "Página para os clientes marcarem sozinhos, com o link para divulgar.", done: !!s?.booking_enabled, href: `${b}/configuracoes/atendimento` },
-    { key: "ia", title: "Escolher a inteligência artificial", text: "Sem IA a Naya responde pelo Cérebro; com IA, conversa livremente.", done: !!ai && ai.chat_provider !== "sistema", href: `${b}/configuracoes/ia` },
+    { key: "ia", title: "Escolher a inteligência artificial", text: "Sem IA a Naya responde pelo Cérebro; com IA, conversa livremente. O passo a passo está na tela.", done: !!ai && ai.chat_provider !== "sistema", href: `${b}/configuracoes/ia` },
     { key: "canal", title: "Conectar um canal", text: "WhatsApp, Instagram, site, Telegram, Google Chat ou ClickUp. Em breve.", done: connected > 0 && !client.demo, href: `${b}/configuracoes/canais`, soon: true },
   ];
   const counted = steps.filter((x) => !x.soon);

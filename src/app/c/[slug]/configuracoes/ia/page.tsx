@@ -1,4 +1,5 @@
 import { saveAi } from "../actions";
+import { AiConnectGuide } from "@/components/ai-connect-guide";
 import { Card, Field, Notice, buttonClass, inputClass } from "@/components/ui";
 import { getClientBySlug } from "@/lib/data";
 import { MENU_OPTIONS } from "@/lib/reply";
@@ -23,12 +24,14 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
   ]);
   const today = (spend ?? { cost_micros: 0, calls: 0 }) as { cost_micros: number; calls: number };
   const budget = (c?.daily_ai_budget_cents ?? 200) / 100;
+  const connected = (ai?.chat_provider ?? "sistema") !== "sistema" && !!ai?.own_key;
 
   return (
     <form action={saveAi} className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="keep_key" value={ai?.own_key ? "1" : "0"} />
       <Notice message={aviso} />
+      {!connected && <AiConnectGuide connected={false} />}
       <Card title="Ordem das respostas" note="teste no Cérebro da IA → Simulador">
         <fieldset className="grid grid-cols-1 gap-2 lg:grid-cols-2">
           {[
@@ -93,6 +96,7 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
         </div>
       </div>
       <div><button className={buttonClass}>Salvar inteligência artificial</button></div>
+      {connected && <AiConnectGuide connected />}
     </form>
   );
 }
