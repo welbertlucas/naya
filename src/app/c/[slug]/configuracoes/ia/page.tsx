@@ -4,6 +4,7 @@ import { Card, Field, Notice, Pill, buttonClass, inputClass } from "@/components
 import { aiKeys } from "@/lib/ai";
 import { AI_PROVIDERS, type AiProvider, DEFAULT_MODEL, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { maskSecret } from "@/lib/secrets";
+import { TRANSLATE_MONTHLY_CAP, translationUsedThisMonth, translatorConfigured } from "@/lib/translate";
 import { getClientBySlug } from "@/lib/data";
 import { MENU_OPTIONS } from "@/lib/reply";
 import { createClient } from "@/lib/supabase/server";
@@ -19,11 +20,12 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const [{ data: ai }, { data: spend }, { data: c }, keys] = await Promise.all([
+  const [{ data: ai }, { data: spend }, { data: c }, keys, translated] = await Promise.all([
     supabase.from("ai_settings").select("*").eq("client_id", client.id).maybeSingle(),
     supabase.rpc("ai_spend_today", { target: client.id }),
     supabase.from("clients").select("daily_ai_budget_cents").eq("id", client.id).maybeSingle(),
     aiKeys(client.id),
+    translatorConfigured() ? translationUsedThisMonth() : Promise.resolve(0),
   ]);
   const saved = new Map(keys.map((k) => [k.name, maskSecret(k.value_enc)]));
   const main = ai?.chat_provider ?? "sistema";
@@ -63,13 +65,18 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
             <span className="text-sm font-medium">Idiomas que a Naya atende</span>
             <div className="flex flex-wrap gap-2">
               <label className="flex items-center gap-1.5 rounded-lg border border-accent bg-accent-soft px-2.5 py-1.5 text-sm"><input type="checkbox" checked disabled /> Português</label>
-              {[["en", "Inglês"], ["es", "Espanhol"]].map(([k, v]) => (
+              {[["en", "Inglês"], ["es", "Espanhol"], ["outros", "Outros idiomas (tradução automática)"]].map(([k, v]) => (
                 <label key={k} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-sm has-[:checked]:border-accent">
                   <input type="checkbox" name="languages" value={k} defaultChecked={((ai?.languages as string[] | null) ?? ["pt"]).includes(k)} />{v}
                 </label>
               ))}
             </div>
-            <span className="text-xs text-muted">Quando o cliente escreve em inglês ou espanhol, a IA responde no idioma dele usando o Cérebro. Sem IA ligada, a Naya responde pelo Cérebro com as informações em português, avisando no idioma do cliente.</span>
+            <span className="text-xs text-muted">Quando o cliente escreve em outro idioma, a IA responde no idioma dele usando o Cérebro. Sem IA, a tradução automática passa a pergunta para o português, responde pelo Cérebro e traduz a resposta de volta, sem gastar crédito de IA.</span>
+            <span className="text-xs text-muted">
+              {translatorConfigured()
+                ? <>Tradução automática: <b className="text-ok">ligada</b> (Microsoft Translator). Usado este mês, somando todas as empresas da Naya: {Math.round(translated / 1000).toLocaleString("pt-BR")} mil de {(TRANSLATE_MONTHLY_CAP / 1_000_000).toLocaleString("pt-BR")} milhão de caracteres.</>
+                : <>Tradução automática: <b>desligada</b>. Sem ela, a Naya responde pelo Cérebro com as informações em português, avisando no idioma do cliente.</>}
+            </span>
           </div>
           <Field label="Mensagem de boas-vindas do menu (opcional)"><input name="menu_greeting" autoComplete="off" data-1p-ignore data-lpignore="true" defaultValue={ai?.menu_greeting ?? ""} maxLength={300} placeholder="Oi! Eu sou a Naya, do Studio Exemplo. Como posso ajudar?" className={inputClass} /></Field>
         </div>

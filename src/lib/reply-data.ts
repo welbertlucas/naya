@@ -43,7 +43,7 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
     options: ((ai?.menu_options as string[] | null) ?? Object.keys(MENU_OPTIONS)).filter((o): o is MenuOption => o in MENU_OPTIONS),
     greeting: ai?.menu_greeting ?? null,
     aiAvailable: (ai?.chat_provider ?? "sistema") !== "sistema" && underBudget,
-    languages: ((ai?.languages as string[] | null) ?? ["pt"]).filter((l): l is Lang => l === "pt" || l === "en" || l === "es"),
+    languages: ((ai?.languages as string[] | null) ?? ["pt"]).filter((l): l is Lang => l === "pt" || l === "en" || l === "es" || l === "outros"),
   };
   return {
     knowledge, settings, chunks: knowledgeChunks(brain), hasAI: (ai?.chat_provider ?? "sistema") !== "sistema",

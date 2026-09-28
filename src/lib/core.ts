@@ -5,9 +5,11 @@ import type { ChannelAdapter, Inbound, Outbound, SendResult } from "@/lib/channe
 import { ADAPTERS } from "@/lib/channels/registry";
 import { AI_FAILED_REPLY, isOptOut, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
 import { learnFromAi } from "@/lib/learning";
-import { decideReply, type ReplyLayer } from "@/lib/reply";
+import { decideReply, type Reply, type ReplyLayer } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
 import { decrypt } from "@/lib/secrets";
+import { translatorConfigured, translatorFor } from "@/lib/translate";
+import { replyWithTranslation } from "@/lib/translated-reply";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -62,7 +64,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
     db.from("contacts").update({ last_message_at: now }).eq("id", contact.id),
   ]);
 
-  const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string } = {}) => {
+  const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string; lang_code?: string } = {}) => {
     const out = contact.isNew ? `${privacyNotice(client.name)}\n\n${text}` : text;
     const sent = await adapter.send(token, msg.chatId, { text: out });
     await db.from("messages").insert({
@@ -88,14 +90,22 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
     aiRuntime(client.id, db as unknown as Db),
     db.from("messages").select("direction, body, payload").eq("conversation_id", conv.id).order("created_at", { ascending: false }).limit(13),
   ]);
-  const history = toTurns((rows ?? []).reverse().slice(0, -1)); // sem a mensagem que acabou de chegar
-  const r = decideReply(body, history, ctx.knowledge, { ...ctx.settings, aiAvailable: ctx.settings.aiAvailable && ai.chain.length > 0 });
+  const ordered = (rows ?? []).reverse().slice(0, -1); // sem a mensagem que acabou de chegar
+  const history = toTurns(ordered);
+  const settings = { ...ctx.settings, aiAvailable: ctx.settings.aiAvailable && ai.chain.length > 0 };
+  let r: Reply & { langCode?: string } = decideReply(body, history, ctx.knowledge, settings);
+  // Outro idioma: traduz a pergunta, responde pelo Cérebro e traduz de volta (sem IA), quando o tradutor está ligado.
+  if (translatorConfigured()) {
+    const prev = [...ordered].reverse().find((m) => m.direction === "out")?.payload as { lang_code?: string; language?: string } | null | undefined;
+    const t = await replyWithTranslation(body, history, ctx.knowledge, settings, translatorFor(client.id, conv.id), prev?.lang_code ?? prev?.language ?? null);
+    if (t) r = t;
+  }
 
   let text = r.text, layer: ReplyLayer = r.layer, handoff = !!r.handoff, unanswered = !!r.unanswered;
   if (r.layer === "ia") {
     const res = await chat({
       clientId: client.id, chain: ai.chain, conversationId: conv.id,
-      instructions: buildInstructions(ctx.knowledge, r.language ?? "pt", pickContext(ctx.chunks, body)),
+      instructions: buildInstructions(ctx.knowledge, r.langCode ?? r.language ?? "pt", pickContext(ctx.chunks, body)),
       messages: [...history.slice(-6).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: body }],
     });
     if (res.ok && res.text) {
@@ -103,7 +113,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
       await learnFromAi({ clientId: client.id, question: body, answer: text, faqs: ctx.knowledge.faqs, conversationId: conv.id });
     } else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; }
   }
-  await reply(text, { layer, menu: r.menu, language: r.language, source: r.source });
+  await reply(text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) });
   if (handoff) await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString() }).eq("id", conv.id);
   if (unanswered) await db.from("brain_pending").insert({ client_id: client.id, kind: "sem_resposta", question: body.slice(0, 500), conversation_id: conv.id });
   return `respondeu (${layer})`;

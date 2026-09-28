@@ -7,7 +7,9 @@ import { extractText, fetchSiteText } from "@/lib/brain-data";
 import { chat } from "@/lib/ai";
 import { buildInstructions, pickContext, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { learnFromAi } from "@/lib/learning";
-import { decideReply, LANG_LABEL, type ReplyLayer, type Turn } from "@/lib/reply";
+import { decideReply, LANG_LABEL, type Reply, type ReplyLayer, type Turn } from "@/lib/reply";
+import { translatorConfigured, translatorFor } from "@/lib/translate";
+import { replyWithTranslation } from "@/lib/translated-reply";
 import { aiSources, loadReplyContext } from "@/lib/reply-data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -173,7 +175,7 @@ const LEARNED_NOTE: Record<string, string> = {
 };
 
 // Simulador: conversa como um cliente e mostra quem respondeu (Cérebro, dados, menu, IA ou equipe). Não grava nada.
-export type SimTurn = Turn & { source?: string; note?: string; learned?: string };
+export type SimTurn = Turn & { source?: string; note?: string; learned?: string; langCode?: string };
 export async function simulateReply(input: { slug: string; history: SimTurn[]; text: string; withAI: boolean; realAI?: boolean }): Promise<SimTurn> {
   const text = String(input.text ?? "").trim().slice(0, 500);
   const { client } = await clientFor(input.slug);
@@ -182,7 +184,19 @@ export async function simulateReply(input: { slug: string; history: SimTurn[]; t
     from: h.from === "naya" ? "naya" as const : "cliente" as const, text: String(h.text ?? "").slice(0, 2000),
     layer: h.layer, menu: Array.isArray(h.menu) ? h.menu : undefined, language: h.language,
   }));
-  const r = decideReply(text, history, knowledge, { ...settings, aiAvailable: hasAI ? settings.aiAvailable : input.withAI });
+  const useAI = hasAI ? settings.aiAvailable : input.withAI;
+  let r: Reply & { langCode?: string } = decideReply(text, history, knowledge, { ...settings, aiAvailable: useAI });
+  // Outro idioma com o tradutor ligado: traduz, responde pelo Cérebro e traduz de volta (sem IA).
+  if (translatorConfigured()) {
+    const prev = [...(input.history ?? [])].reverse().find((h) => h.from === "naya");
+    const freeMode = hasAI && input.realAI !== true;
+    const t = await replyWithTranslation(text, history, knowledge, { ...settings, aiAvailable: freeMode ? false : useAI }, translatorFor(client.id), prev?.langCode ?? prev?.language ?? null);
+    if (t && t.layer !== "ia") {
+      return { from: "naya", text: t.text, layer: t.layer as ReplyLayer, menu: t.menu, source: t.source, language: t.language, langCode: t.langCode,
+        note: `Traduzido sem IA (Microsoft Translator): a pergunta foi para o português, a resposta saiu do Cérebro e voltou para o idioma do cliente (${t.langCode}).` };
+    }
+    if (t) r = t;
+  }
   // IA conectada mas "Chamar a IA de verdade" desmarcado: mostra exatamente o que a Naya responde sem IA (grátis),
   // e avisa que ali a IA entraria.
   if (r.layer === "ia" && hasAI && input.realAI !== true) {
@@ -200,7 +214,7 @@ export async function simulateReply(input: { slug: string; history: SimTurn[]; t
   if (hasAI && input.realAI === true) {
     const res = await chat({
       clientId: client.id, chain,
-      instructions: buildInstructions(knowledge, r.language ?? "pt", pickContext(chunks, text)),
+      instructions: buildInstructions(knowledge, r.langCode ?? r.language ?? "pt", pickContext(chunks, text)),
       messages: [...history.slice(-6).filter((h) => h.text && !h.text.startsWith("✨")).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: text }],
     });
     if (res.ok) {

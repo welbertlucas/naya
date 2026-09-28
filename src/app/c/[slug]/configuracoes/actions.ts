@@ -140,7 +140,7 @@ export async function saveAi(form: FormData) {
     menu_options: form.getAll("menu_options").map(String).filter((o) => o in MENU_OPTIONS),
     // Um e-mail sozinho aqui é o navegador preenchendo o campo por engano (gerenciador de senhas): ignora.
     menu_greeting: /^\S+@\S+\.\S+$/.test(str(form, "menu_greeting", 300)) ? null : str(form, "menu_greeting", 300) || null,
-    languages: ["pt", ...form.getAll("languages").map(String).filter((l) => l === "en" || l === "es")],
+    languages: ["pt", ...form.getAll("languages").map(String).filter((l) => l === "en" || l === "es" || l === "outros")],
     own_key: provider !== "sistema" && saved.has(provider), updated_at: now,
   }).eq("client_id", client.id);
   await supabase.rpc("set_ai_budget", { target: client.id, cents: Math.round(Number(str(form, "budget").replace(",", ".")) * 100) || 0 });
