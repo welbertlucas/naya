@@ -6,9 +6,10 @@ import { type AiProvider, pickContext, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { agendaOf, birthdays, type Ctx, freeAt, noShows, summary, todaySP, waiting } from "@/lib/assistant";
 import { knowledgeChunks, loadBrain } from "@/lib/brain-data";
 
-// IA na barra "Peça para a Naya": entra só quando o pedido não foi reconhecido por palavras.
-// A IA só enxerga o sistema pelas ferramentas abaixo, sempre com a sessão (e as permissões) de quem pediu.
-// Agendar e desmarcar nunca acontecem direto: a IA propõe e a pessoa confirma com um botão.
+// Ferramentas da Naya para uma IA: a da barra "Peça para a Naya" (painel) e a do conector MCP (Claude/ChatGPT da pessoa).
+// A IA só enxerga o sistema por elas, sempre restrita à empresa e às permissões de quem pediu.
+// No painel, agendar e desmarcar nunca acontecem direto: a IA propõe e a pessoa confirma com um botão.
+// No MCP, o próprio Claude/ChatGPT pede a confirmação da pessoa antes de usar uma ferramenta que altera dados.
 
 export type PendingAction =
   | { kind: "agendar"; label: string; contactId: string; startsAt: string; durationMin: number; professionalId: string | null; offeringId: string | null }
@@ -20,26 +21,55 @@ const HOUR = z.string().regex(/^\d{2}:\d{2}$/).describe("Hora no formato HH:MM")
 const spIso = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00-03:00`).toISOString();
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-function toolsFor(ctx: Ctx, pending: PendingAction[]) {
+type Spec = { description: string; perm: string | null; write?: boolean; inputSchema: z.ZodObject; execute: (input: never) => Promise<string> };
+const spec = <S extends z.ZodObject>(perm: string | null, description: string, inputSchema: S, execute: (input: z.infer<S>) => Promise<string>, write = false): Spec =>
+  ({ perm, description, inputSchema, execute: execute as (input: never) => Promise<string>, write });
+
+// Faz a ação preparada (depois do Confirmar no painel, ou direto no MCP). Confere tudo de novo, só dados da própria empresa.
+export async function applyAction({ supabase, client }: Ctx, action: PendingAction): Promise<{ ok: boolean; message: string }> {
+  if (action.kind === "agendar") {
+    const starts = Date.parse(action.startsAt);
+    if (!Number.isFinite(starts) || starts < Date.now()) return { ok: false, message: "Esse horário já passou." };
+    const minutes = Math.max(5, Math.min(480, Math.round(Number(action.durationMin) || 60)));
+    const [{ data: contact }, { data: offer }, { data: pro }] = await Promise.all([
+      supabase.from("contacts").select("id").eq("client_id", client.id).eq("id", action.contactId).maybeSingle(),
+      action.offeringId ? supabase.from("offerings").select("id").eq("client_id", client.id).eq("id", action.offeringId).maybeSingle() : Promise.resolve({ data: { id: null } }),
+      action.professionalId ? supabase.from("professionals").select("id").eq("client_id", client.id).eq("id", action.professionalId).maybeSingle() : Promise.resolve({ data: { id: null } }),
+    ]);
+    if (!contact || !offer || !pro) return { ok: false, message: "Contato, serviço ou profissional não encontrado nesta empresa." };
+    const { error } = await supabase.from("appointments").insert({
+      client_id: client.id, contact_id: action.contactId, professional_id: action.professionalId, offering_id: action.offeringId,
+      starts_at: new Date(starts).toISOString(), ends_at: new Date(starts + minutes * 60000).toISOString(), source: "equipe",
+    });
+    if (error) return { ok: false, message: error.code === "23P01" || error.message.includes("exclusion") ? "Esse horário já está ocupado." : "Não consegui agendar (o perfil pode não ter acesso à agenda)." };
+    return { ok: true, message: `Feito: ${action.label.replace(/^Agendar/, "agendado")}.` };
+  }
+  const { data: appt } = await supabase.from("appointments").select("id").eq("client_id", client.id).eq("id", action.appointmentId).maybeSingle();
+  if (!appt) return { ok: false, message: "Horário não encontrado." };
+  const { error } = await supabase.rpc("change_appointment", { target: appt.id, new_status: "cancelado", reason: "Desmarcado pela IA (Peça para a Naya ou conector)" });
+  return error ? { ok: false, message: "Não consegui desmarcar (o perfil pode não ter acesso à agenda)." } : { ok: true, message: `Feito: ${action.label.replace(/^Desmarcar/, "desmarcado")}.` };
+}
+
+// mode "painel": propor_* guarda a ação para o botão Confirmar. mode "mcp": agendar/desmarcar fazem a ação na hora.
+export function toolSpecs(ctx: Ctx, mode: "painel" | "mcp", pending: PendingAction[] = []): Record<string, Spec> {
   const { supabase, client } = ctx;
   const text = async (p: Promise<{ answer: string }>) => (await p).answer;
+  const settle = async (action: PendingAction) => {
+    if (mode === "painel") { pending.push(action); return `Preparado: ${action.label}. Aguardando a pessoa clicar em Confirmar.`; }
+    return (await applyAction(ctx, action)).message;
+  };
+  const verb = mode === "painel" ? "Prepara" : "Faz";
+  const confirm = mode === "painel" ? "para a pessoa confirmar (NÃO agenda sozinho)" : "(confirme com a pessoa antes de usar)";
   return {
-    ver_agenda: tool({ description: "Horários marcados em um dia.", inputSchema: z.object({ dia: DAY }), execute: ({ dia }) => text(agendaOf(ctx, dia)) }),
-    ver_livres: tool({
-      description: "Profissionais livres em um dia (e, se informada, numa hora).",
-      inputSchema: z.object({ dia: DAY, hora: HOUR.optional() }), execute: ({ dia, hora }) => text(freeAt(ctx, dia, hora ?? null)),
-    }),
-    esperando_resposta: tool({ description: "Clientes esperando resposta da equipe agora.", inputSchema: z.object({}), execute: () => text(waiting(ctx)) }),
-    faltas: tool({ description: "Quem faltou nos últimos 7 dias.", inputSchema: z.object({}), execute: () => text(noShows(ctx)) }),
-    aniversarios: tool({ description: "Aniversários nos próximos 7 dias.", inputSchema: z.object({}), execute: () => text(birthdays(ctx)) }),
-    resumo: tool({
-      description: "Números do atendimento: conversas, agendamentos, comparecimentos, faltas, contatos novos e NPS.",
-      inputSchema: z.object({ periodo: z.enum(["hoje", "7d", "30d"]) }), execute: ({ periodo }) => text(summary(ctx, periodo)),
-    }),
-    buscar_contato: tool({
-      description: "Procura contatos pelo nome e mostra o próximo horário de cada um.",
-      inputSchema: z.object({ nome: z.string().min(2) }),
-      execute: async ({ nome }) => {
+    ver_agenda: spec("agenda", "Horários marcados em um dia.", z.object({ dia: DAY }), ({ dia }) => text(agendaOf(ctx, dia))),
+    ver_livres: spec("agenda", "Profissionais livres em um dia (e, se informada, numa hora).", z.object({ dia: DAY, hora: HOUR.optional() }), ({ dia, hora }) => text(freeAt(ctx, dia, hora ?? null))),
+    esperando_resposta: spec("conversas", "Clientes esperando resposta da equipe agora.", z.object({}), () => text(waiting(ctx))),
+    faltas: spec("agenda", "Quem faltou nos últimos 7 dias.", z.object({}), () => text(noShows(ctx))),
+    aniversarios: spec("radar", "Aniversários nos próximos 7 dias.", z.object({}), () => text(birthdays(ctx))),
+    resumo: spec("relatorios", "Números do atendimento: conversas, agendamentos, comparecimentos, faltas, contatos novos e NPS.",
+      z.object({ periodo: z.enum(["hoje", "7d", "30d"]) }), ({ periodo }) => text(summary(ctx, periodo))),
+    buscar_contato: spec("clientes", "Procura contatos pelo nome e mostra o próximo horário de cada um.", z.object({ nome: z.string().min(2) }),
+      async ({ nome }) => {
         const { data } = await supabase.from("contacts").select("id, name, phone, tags").eq("client_id", client.id).ilike("name", `%${nome.replace(/[%_,()]/g, "")}%`).limit(8);
         if (!data?.length) return `Nenhum contato com “${nome}”.`;
         const { data: next } = await supabase.from("appointments").select("contact_id, starts_at").eq("client_id", client.id)
@@ -48,28 +78,20 @@ function toolsFor(ctx: Ctx, pending: PendingAction[]) {
           const n = next?.find((a) => a.contact_id === c.id);
           return `• ${c.name ?? "Sem nome"} (id ${c.id})${c.phone ? ` · tel. ${c.phone}` : ""}${c.tags?.length ? ` · ${c.tags.join(", ")}` : ""} · próximo horário: ${n ? when(n.starts_at) : "nenhum"}`;
         }).join("\n");
-      },
-    }),
-    servicos_e_equipe: tool({
-      description: "Serviços ativos (com duração) e profissionais ativos, com os ids para agendar.",
-      inputSchema: z.object({}),
-      execute: async () => {
+      }),
+    servicos_e_equipe: spec(null, "Serviços ativos (com duração) e profissionais ativos, com os ids para agendar.", z.object({}),
+      async () => {
         const [{ data: offers }, { data: pros }] = await Promise.all([
           supabase.from("offerings").select("id, name, duration_min").eq("client_id", client.id).eq("active", true),
           supabase.from("professionals").select("id, name, role").eq("client_id", client.id).eq("active", true),
         ]);
         return `Serviços:\n${(offers ?? []).map((o) => `• ${o.name} (id ${o.id}, ${o.duration_min ?? 60} min)`).join("\n") || "nenhum"}\n\nProfissionais:\n${(pros ?? []).map((p) => `• ${p.name}${p.role ? ` (${p.role})` : ""} (id ${p.id})`).join("\n") || "nenhum"}`;
-      },
-    }),
-    consultar_cerebro: tool({
-      description: "Informações e regras da empresa (endereço, horários, preços, políticas, perguntas frequentes, documentos).",
-      inputSchema: z.object({ pergunta: z.string() }),
-      execute: async ({ pergunta }) => pickContext(knowledgeChunks(await loadBrain(client.id)), pergunta, 6000) || "O Cérebro ainda não tem informações.",
-    }),
-    propor_agendamento: tool({
-      description: "Prepara um agendamento para a pessoa confirmar (NÃO agenda sozinho). Use os ids de buscar_contato e servicos_e_equipe.",
-      inputSchema: z.object({ contato_id: z.string().uuid(), dia: DAY, hora: HOUR, servico_id: z.string().uuid().optional(), profissional_id: z.string().uuid().optional() }),
-      execute: async ({ contato_id, dia, hora, servico_id, profissional_id }) => {
+      }),
+    consultar_cerebro: spec(null, "Informações e regras da empresa (endereço, horários, preços, políticas, perguntas frequentes, documentos).", z.object({ pergunta: z.string() }),
+      async ({ pergunta }) => pickContext(knowledgeChunks(await loadBrain(client.id, supabase)), pergunta, 6000) || "O Cérebro ainda não tem informações."),
+    [mode === "painel" ? "propor_agendamento" : "agendar"]: spec("agenda", `${verb} um agendamento ${confirm}. Use os ids de buscar_contato e servicos_e_equipe.`,
+      z.object({ contato_id: z.string().uuid(), dia: DAY, hora: HOUR, servico_id: z.string().uuid().optional(), profissional_id: z.string().uuid().optional() }),
+      async ({ contato_id, dia, hora, servico_id, profissional_id }) => {
         const startsAt = spIso(dia, hora);
         if (Date.parse(startsAt) < Date.now()) return "Esse horário já passou. Peça outro.";
         const [{ data: contact }, { data: offer }, { data: pro }] = await Promise.all([
@@ -79,14 +101,11 @@ function toolsFor(ctx: Ctx, pending: PendingAction[]) {
         ]);
         if (!contact) return "Contato não encontrado.";
         const label = `Agendar ${contact.name ?? "cliente"}${offer ? ` · ${offer.name}` : ""} em ${when(startsAt)}${pro ? ` com ${pro.name}` : ""}`;
-        pending.push({ kind: "agendar", label, contactId: contact.id, startsAt, durationMin: offer?.duration_min ?? 60, professionalId: pro?.id ?? null, offeringId: offer?.id ?? null });
-        return `Preparado: ${label}. Aguardando a pessoa clicar em Confirmar.`;
-      },
-    }),
-    propor_desmarcacao: tool({
-      description: "Prepara a desmarcação do próximo horário de um contato (ou do horário num dia) para a pessoa confirmar (NÃO desmarca sozinho).",
-      inputSchema: z.object({ contato_id: z.string().uuid(), dia: DAY.optional() }),
-      execute: async ({ contato_id, dia }) => {
+        return settle({ kind: "agendar", label, contactId: contact.id, startsAt, durationMin: offer?.duration_min ?? 60, professionalId: pro?.id ?? null, offeringId: offer?.id ?? null });
+      }, true),
+    [mode === "painel" ? "propor_desmarcacao" : "desmarcar"]: spec("agenda", `${verb} a desmarcação do próximo horário de um contato (ou do horário num dia) ${confirm}.`,
+      z.object({ contato_id: z.string().uuid(), dia: DAY.optional() }),
+      async ({ contato_id, dia }) => {
         let q = supabase.from("appointments").select("id, starts_at, contacts:contacts!appointments_contact_id_fkey(name)").eq("client_id", client.id).eq("contact_id", contato_id)
           .in("status", ["marcado", "confirmado"]).gt("starts_at", new Date().toISOString()).order("starts_at").limit(1);
         if (dia) q = q.gte("starts_at", spIso(dia, "00:00")).lt("starts_at", new Date(Date.parse(spIso(dia, "00:00")) + 86400000).toISOString());
@@ -94,10 +113,8 @@ function toolsFor(ctx: Ctx, pending: PendingAction[]) {
         if (!data) return "Esse contato não tem horário marcado para desmarcar.";
         const name = (data.contacts as unknown as { name: string | null } | null)?.name ?? "cliente";
         const label = `Desmarcar ${name} em ${when(data.starts_at)}`;
-        pending.push({ kind: "desmarcar", label, appointmentId: data.id });
-        return `Preparado: ${label}. Aguardando a pessoa clicar em Confirmar.`;
-      },
-    }),
+        return settle({ kind: "desmarcar", label, appointmentId: data.id });
+      }, true),
   };
 }
 
@@ -115,7 +132,7 @@ export async function runAssistantAI(ctx: Ctx, command: string, chain: { provide
   ].join("\n");
   const res = await chat({
     clientId: ctx.client.id, chain, task: "assistant", instructions, messages: [{ role: "user", content: command }],
-    tools: toolsFor(ctx, pending), maxSteps: 8,
+    tools: Object.fromEntries(Object.entries(toolSpecs(ctx, "painel", pending)).map(([k, t]) => [k, tool({ description: t.description, inputSchema: t.inputSchema, execute: (input: unknown) => t.execute(input as never) })])), maxSteps: 8,
   });
   if (!res.ok) return { answer: `A IA não conseguiu responder agora. ${res.error}`, pending: [], by: null };
   return { answer: res.text || "Pronto.", pending, by: `${PROVIDER_LABEL[res.provider]}${res.failed.length ? " (plano B)" : ""}` };

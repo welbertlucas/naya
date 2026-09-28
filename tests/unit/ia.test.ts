@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiChain, buildInstructions, costMicros, pickContext } from "@/lib/ai-prompt";
+import { aiChain, buildInstructions, costMicros, parseTipGroups, pickContext, reportTipsInstructions } from "@/lib/ai-prompt";
 import type { Knowledge } from "@/lib/reply";
 
 const k: Knowledge = { company: "Studio Exemplo", assistant: "Naya", topics: {}, faqs: [], offerings: [], bookingUrl: "https://naya.app/agendar/studio" };
@@ -43,5 +43,15 @@ describe("IA", () => {
     expect(ctx).toContain("Massagem relaxante");
     expect(ctx).not.toContain("toalhas");
     expect(pickContext(chunks, "oi", 40).length).toBeLessThanOrEqual(40);
+  });
+  it("sugestões do relatório: lê o JSON da IA e recusa formato errado (aí ficam as regras)", () => {
+    const ok = parseTipGroups('Aqui está: {"grupos":[{"titulo":"Agenda","itens":["Confirme na véspera: 18% de faltas."]},{"titulo":"Vazio","itens":[]}]}');
+    expect(ok).toEqual([{ title: "Agenda", items: ["Confirme na véspera: 18% de faltas."] }]);
+    expect(parseTipGroups("não sei")).toBeNull();
+    expect(parseTipGroups('{"grupos":[]}')).toBeNull();
+    const ins = reportTipsInstructions("Studio Exemplo", "### Promoções\nDrenagem por R$ 129");
+    expect(ins).toContain("Nunca invente números");
+    expect(ins).toContain("Não fale de vendas");
+    expect(ins).toContain("Drenagem por R$ 129");
   });
 });

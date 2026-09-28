@@ -52,10 +52,10 @@ export async function freeAt({ supabase, client }: Ctx, day: string, hhmm: strin
 
 }
 
-export async function waiting({ client }: Ctx): Promise<AssistantResult> {
+export async function waiting({ supabase, client }: Ctx): Promise<AssistantResult> {
   const base = `/c/${client.slug}`;
   {
-    const w = await waitingReply(client.id);
+    const w = await waitingReply(client.id, supabase);
     return { answer: w.length ? `${w.length} pessoa(s) esperando a equipe:\n` + w.map((x) => `• ${x.contact_name}: “${x.last_text.slice(0, 80)}”`).join("\n") : "Ninguém esperando resposta agora. 🎉", actions: [], link: w.length ? { href: `${base}/conversas?status=espera`, label: "Responder agora" } : undefined };
   }
 
@@ -81,12 +81,12 @@ export async function birthdays({ supabase, client }: Ctx): Promise<AssistantRes
 
 }
 
-export async function summary({ client }: Ctx, period: "hoje" | "7d" | "30d"): Promise<AssistantResult> {
+export async function summary({ supabase, client }: Ctx, period: "hoje" | "7d" | "30d"): Promise<AssistantResult> {
   const base = `/c/${client.slug}`;
   const intent = { period };
   {
     const from = intent.period === "hoje" ? dayStart(new Date()) : dayStart(new Date(), intent.period === "7d" ? -6 : -29);
-    const s = await panelSummary(client.id, from.toISOString(), dayStart(new Date(), 1).toISOString());
+    const s = await panelSummary(client.id, from.toISOString(), dayStart(new Date(), 1).toISOString(), supabase);
     const label = intent.period === "hoje" ? "Hoje" : intent.period === "7d" ? "Últimos 7 dias" : "Últimos 30 dias";
     return {
       answer: `${label} no ${client.name}:\n• ${s.conversations} conversa(s), ${s.ai_only_rate === null ? "—" : `${Math.round(s.ai_only_rate * 100)}%`} resolvidas só pela IA\n• ${s.booked} agendamento(s) marcado(s), ${s.attended} atendido(s), ${s.no_show} falta(s)\n• ${s.new_contacts} contato(s) novo(s)${s.nps === null ? "" : `\n• NPS ${s.nps}`}`,

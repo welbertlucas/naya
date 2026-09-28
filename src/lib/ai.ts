@@ -38,7 +38,7 @@ function explain(provider: AiProvider, model: string, msg: string) {
 export async function chat(input: {
   clientId: string; chain: { provider: AiProvider; model: string }[]; instructions: string; messages: ChatMessage[]; conversationId?: string | null;
   // Barra "Peça para a Naya": ferramentas que consultam o sistema, em vários passos.
-  task?: "chat" | "assistant"; tools?: ToolSet; maxSteps?: number;
+  task?: "chat" | "assistant" | "report"; tools?: ToolSet; maxSteps?: number;
 }): Promise<ChatResult> {
   if (!input.chain.length) return { ok: false, error: "Nenhuma IA com chave salva. Cole a chave em Configurações → IA.", failed: [] };
   const admin = createAdminClient();

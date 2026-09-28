@@ -130,6 +130,16 @@ describe(`Isolamento entre empresas`, () => {
     expect(missing).toEqual([]);
   });
 
+  it("conector MCP: cada um vê e revoga só os próprios endereços; o dono vê os da equipe", async () => {
+    const seen = async (u: string) => (await db.as({ user: u }, "select id from mcp_tokens where client_id = $1", [A.id])).rows.map((r) => r.id);
+    expect(await seen(A.reception)).toEqual([A.ids.mcpReception]);
+    expect((await seen(A.owner)).sort()).toEqual([A.ids.mcpOwner, A.ids.mcpReception].sort());
+    const up = await db.as({ user: A.reception }, "update mcp_tokens set revoked_at = now() where id = $1", [A.ids.mcpOwner]);
+    expect(up.rowCount).toBe(0);
+    await rejects(db.as({ user: A.owner }, "insert into mcp_tokens (client_id, user_id, name, token_hash) values ($1, $2, 'x', 'y')", [A.id, A.owner]));
+    expect((await db.as({ user: A.owner }, "select id from mcp_tokens where client_id = $1", [B.id])).rows).toEqual([]);
+  });
+
   it("permissões por módulo: a recepção lê o Cérebro mas não altera", async () => {
     expect(await count({ user: A.reception }, "brain_items", A.id)).toBeGreaterThan(0);
     await rejects(db.as({ user: A.reception }, "insert into brain_items (client_id, layer, answer) values ($1, 'faq', 'x')", [A.id]));

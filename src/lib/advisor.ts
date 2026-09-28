@@ -1,15 +1,20 @@
 import "server-only";
+import { chat } from "@/lib/ai";
+import { parseTipGroups, pickContext, PROVIDER_LABEL, reportTipsInstructions } from "@/lib/ai-prompt";
+import { knowledgeChunks, loadBrain } from "@/lib/brain-data";
 import { adsReturn, brainMaturity, npsReport, panelSummary } from "@/lib/metrics";
+import { aiRuntime } from "@/lib/reply-data";
 import type { TipGroup } from "@/lib/report-builder";
 import type { ReportPeriod } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
 
 // Sugestões do Cérebro da IA para o relatório (último slide, sem edição). Saem dos números do período,
-// calculados pelo banco; quando a IA estiver ligada, ela poderá reescrever e completar com o conhecimento do Cérebro.
+// calculados pelo banco. Com "Sugestões escritas pela IA" ligado (Configurações → IA), a IA reescreve e completa
+// usando os mesmos números e o Cérebro; se ela falhar, ficam as sugestões por regra.
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 
-export async function reportSuggestions(clientId: string, p: ReportPeriod): Promise<{ groups: TipGroup[]; source: string }> {
+export async function reportSuggestions(clientId: string, p: ReportPeriod, clientName = "a empresa"): Promise<{ groups: TipGroup[]; source: string }> {
   const supabase = await createClient();
   const [s, ads, nps, brain, { data: pros }, { data: cust }, { data: settings }, { count: birthdays }] = await Promise.all([
     panelSummary(clientId, p.from, p.to),
@@ -59,5 +64,29 @@ export async function reportSuggestions(clientId: string, p: ReportPeriod): Prom
     { title: "Retenção", items: retention },
     { title: "Cérebro da IA", items: brainTips },
   ].filter((g) => g.items.length);
-  return { groups, source: "Calculado com os números do período e o Cérebro da Naya." };
+  const rules = { groups, source: "Calculado com os números do período e o Cérebro da Naya." };
+
+  const ai = await aiRuntime(clientId);
+  if (!ai.reportAI || !ai.chain.length || !ai.underBudget) return rules;
+  const facts = [
+    `Período: ${p.label}.`,
+    `Conversas: ${s.conversations}; resolvidas só pela IA: ${pct(s.ai_only_rate)}; transferidas para a equipe: ${s.handoffs}.`,
+    `Agendamentos: ${s.booked}; atendidos: ${s.attended}; faltas: ${s.no_show}; comparecimento: ${pct(s.attendance_rate)}; contatos novos: ${s.new_contacts}.`,
+    `NPS: ${nps.nps ?? "—"}; promotores: ${nps.promoters ?? 0}; insatisfeitos sem resposta: ${nps.unanswered_detractors ?? 0}; link de avaliação no Google: ${settings?.google_review_url ? "sim" : "não"}.`,
+    `Anúncios: ${ads.slice(0, 5).map((a) => `“${a.name}” ${a.contacts} contato(s), ${a.booked} agendamento(s)`).join("; ") || "nenhum"}.`,
+    `Faltas por profissional: ${((pros ?? []) as { name: string; total: number; no_show_rate: number | null }[]).filter((r) => Number(r.total) > 0).map((r) => `${r.name} ${pct(r.no_show_rate === null ? null : Number(r.no_show_rate))} de ${r.total}`).join("; ") || "—"}.`,
+    `Clientes que sumiram (mais de 90 dias): ${c?.gone ?? 0}; aniversários nos próximos 30 dias: ${birthdays ?? 0}.`,
+    `Cérebro: ${brain.score}% completo; perguntas sem resposta: ${brain.pending}; próximos passos: ${brain.next_steps.slice(0, 3).join("; ") || "—"}.`,
+    "",
+    "Sugestões por regra (reescreva, junte e complete):",
+    ...groups.flatMap((g) => g.items.map((i) => `- [${g.title}] ${i}`)),
+  ].join("\n");
+  const chunks = knowledgeChunks(await loadBrain(clientId)).filter((k) => !k.title.startsWith("Documento:"));
+  const res = await chat({
+    clientId, chain: ai.chain, task: "report", instructions: reportTipsInstructions(clientName, pickContext(chunks, "", 6000)),
+    messages: [{ role: "user", content: facts }],
+  });
+  const written = res.ok ? parseTipGroups(res.text) : null;
+  if (!res.ok || !written) return rules;
+  return { groups: written, source: `Escrito pela IA (${PROVIDER_LABEL[res.provider]}) com os números do período e o Cérebro da Naya.` };
 }

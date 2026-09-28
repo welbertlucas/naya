@@ -60,3 +60,34 @@ export function buildInstructions(k: Knowledge, lang: Lang, context: string) {
     context || "(nada cadastrado ainda)",
   ].filter((l, i, a) => l || a[i - 1]).join("\n");
 }
+
+// Sugestões do relatório escritas pela IA: ela recebe os números (calculados pelo banco) e as sugestões por regra,
+// e devolve os grupos em JSON. Se a resposta vier fora do formato, o relatório usa as sugestões por regra.
+export function reportTipsInstructions(company: string, context: string) {
+  return [
+    `Você é consultora de negócios da empresa ${company} e escreve o último slide de um relatório: sugestões práticas para o próximo mês.`,
+    "Use SOMENTE os números e fatos recebidos e as informações da empresa abaixo. Nunca invente números, serviços, promoções ou nomes.",
+    "Cada sugestão: uma frase curta e concreta (o que fazer e por quê), citando o número que a justifica. Português do Brasil, tom de conversa, sem jargão.",
+    "Aproveite as informações da empresa (serviços, promoções, público, horários) para deixar as sugestões específicas.",
+    "Agrupe em até 5 grupos (por exemplo: Atendimento, Agenda, Anúncios, Satisfação, Retenção, Cérebro da IA), com no máximo 3 sugestões cada, da mais importante para a menos importante.",
+    "Não fale de vendas nem faturamento.",
+    'Responda APENAS com JSON neste formato: {"grupos":[{"titulo":"...","itens":["...","..."]}]}',
+    "",
+    "## Informações da empresa",
+    context || "(nada cadastrado ainda)",
+  ].join("\n");
+}
+
+export function parseTipGroups(text: string): { title: string; items: string[] }[] | null {
+  const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+  try {
+    const data = JSON.parse(json) as { grupos?: { titulo?: unknown; itens?: unknown }[] };
+    const groups = (data.grupos ?? []).slice(0, 6).map((g) => ({
+      title: String(g.titulo ?? "").trim().slice(0, 60),
+      items: (Array.isArray(g.itens) ? g.itens : []).map((i) => String(i).trim().slice(0, 400)).filter(Boolean).slice(0, 4),
+    })).filter((g) => g.title && g.items.length);
+    return groups.length ? groups : null;
+  } catch {
+    return null;
+  }
+}

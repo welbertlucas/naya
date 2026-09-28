@@ -12,8 +12,9 @@ export type BrainDoc = { id: string; name: string; kind: string; content: string
 export type BrainLog = { action: string; detail: string | null; by_name: string | null; created_at: string };
 type Offering = { name: string; kind: string; description: string | null; duration_min: number | null; price: number | null; promo_price: number | null; promo_until: string | null };
 
-export async function loadBrain(clientId: string) {
-  const supabase = await createClient();
+// "db": acesso já restrito à empresa (conector MCP); sem ele, a sessão de quem está logado.
+export async function loadBrain(clientId: string, db?: Awaited<ReturnType<typeof createClient>>) {
+  const supabase = db ?? await createClient();
   const [{ data: items }, { data: docs }, { data: offerings }, { data: pros }, { data: log }, { data: pending }] = await Promise.all([
     supabase.from("brain_items").select("id, key, layer, question, answer, approved, source, updated_at").eq("client_id", clientId).order("created_at"),
     supabase.from("brain_documents").select("id, name, kind, content, status, error, active, source_url, path, size_bytes, uploaded_by_name, created_at").eq("client_id", clientId).order("created_at"),

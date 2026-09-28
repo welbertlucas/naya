@@ -197,7 +197,7 @@ export async function buildReport(client: { id: string; name: string }, p: Repor
   }
 
   if (want("sugestoes")) {
-    const tips = await reportSuggestions(id, p);
+    const tips = await reportSuggestions(id, p, client.name);
     add("sugestoes", { kpis: [], charts: [], insights: [], groups: tips.groups, source: tips.source });
   }
 

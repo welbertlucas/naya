@@ -36,5 +36,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Webhooks dos canais ficam de fora: eles se autenticam pela assinatura do canal.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|api/webhooks|api/cron|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|api/webhooks|api/cron|api/mcp|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
 };

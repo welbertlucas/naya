@@ -118,6 +118,15 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
               </span>
             </label>
           </Card>
+          <Card title="Sugestões do relatório escritas pela IA" note="último slide dos relatórios">
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" name="report_ai" defaultChecked={ai?.report_ai ?? false} className="mt-1" />
+              <span>
+                <b className="block">A IA escreve as “Sugestões do Cérebro da IA”</b>
+                <span className="text-muted">Ela usa os números do período (sempre calculados pelo sistema) e o que está no Cérebro para dar sugestões mais específicas para a sua empresa. Custa menos de US$ 0,01 por relatório. Desligado ou se a IA falhar, as sugestões saem pelas regras do sistema, sem custo.</span>
+              </span>
+            </label>
+          </Card>
           <Card title="Modo sugestão">
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="suggestion_mode" defaultChecked={ai?.suggestion_mode ?? true} className="mt-1" /> <span>Nas primeiras semanas, a IA sugere a resposta e a equipe aprova com um toque antes de enviar. Bom para ganhar confiança e ensinar a Naya.</span></label>
           </Card>
