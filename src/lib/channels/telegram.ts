@@ -15,7 +15,8 @@ async function call<T>(token: string, method: string, body?: unknown): Promise<T
 
 type TgMessage = {
   message_id: number; chat: { id: number; type: string }; from?: { id: number; is_bot?: boolean; first_name?: string; last_name?: string; username?: string };
-  text?: string; caption?: string; voice?: unknown; audio?: unknown; photo?: unknown[]; document?: unknown;
+  text?: string; caption?: string; photo?: unknown[]; document?: unknown;
+  voice?: { file_id: string; mime_type?: string; duration?: number }; audio?: { file_id: string; mime_type?: string; duration?: number };
 };
 
 export function parseTelegram(body: unknown): Inbound | null {
@@ -25,7 +26,11 @@ export function parseTelegram(body: unknown): Inbound | null {
   const kind = m.text !== undefined ? "texto" : m.voice || m.audio ? "audio" : m.photo ? "imagem" : "arquivo";
   const text = (m.text ?? m.caption ?? "").slice(0, 4000);
   // "/start" é o primeiro toque no bot: vira um "oi" para abrir o menu.
-  return { externalId: `${m.chat.id}:${m.message_id}`, from: { id: String(m.from.id), name }, chatId: String(m.chat.id), kind, text: text.trim() === "/start" ? "oi" : text };
+  const sound = m.voice ?? m.audio;
+  return {
+    externalId: `${m.chat.id}:${m.message_id}`, from: { id: String(m.from.id), name }, chatId: String(m.chat.id), kind, text: text.trim() === "/start" ? "oi" : text,
+    ...(sound ? { media: { fileId: sound.file_id, mime: sound.mime_type ?? "audio/ogg", seconds: sound.duration } } : {}),
+  };
 }
 
 export const telegram: ChannelAdapter = {
@@ -34,6 +39,18 @@ export const telegram: ChannelAdapter = {
   parse: parseTelegram,
   async send(token, chatId, msg) {
     let first: number | null = null;
+    if (msg.audio) {
+      // Voz do Telegram aceita OGG/Opus, MP3 e M4A; outros formatos (webm do Chrome) vão como arquivo de áudio.
+      const voice = /ogg|mpeg|mp3|mp4|m4a|aac/.test(msg.audio.mime);
+      const form = new FormData();
+      form.set("chat_id", chatId);
+      form.set(voice ? "voice" : "document", new Blob([msg.audio.data as BlobPart], { type: msg.audio.mime }), msg.audio.filename);
+      if (msg.text) form.set("caption", msg.text.slice(0, 1024));
+      const res = await fetch(`${API}/bot${token}/${voice ? "sendVoice" : "sendDocument"}`, { method: "POST", body: form, signal: AbortSignal.timeout(20000) });
+      const r = (await res.json().catch(() => ({ ok: false }))) as TgResult<{ message_id: number }>;
+      if (!r.ok) return { ok: false, error: r.description ?? "Falha ao enviar o áudio" };
+      return { ok: true, externalId: r.result ? `${chatId}:${r.result.message_id}` : null };
+    }
     if (msg.imageUrl) {
       const caption = msg.text.length <= 1024 ? msg.text : "";
       const r = await call<{ message_id: number }>(token, "sendPhoto", { chat_id: chatId, photo: msg.imageUrl, caption });
@@ -47,6 +64,15 @@ export const telegram: ChannelAdapter = {
       first ??= r.result?.message_id ?? null;
     }
     return { ok: true, externalId: first === null ? null : `${chatId}:${first}` };
+  },
+  async download(token, fileId) {
+    const f = await call<{ file_path?: string; file_size?: number }>(token, "getFile", { file_id: fileId });
+    if (!f.ok || !f.result?.file_path || (f.result.file_size ?? 0) > 10 * 1024 * 1024) return null; // até 10 MB
+    const res = await fetch(`${API}/file/bot${token}/${f.result.file_path}`, { signal: AbortSignal.timeout(20000) });
+    if (!res.ok) return null;
+    const ext = f.result.file_path.split(".").pop()?.toLowerCase() ?? "";
+    const mime = ext === "oga" || ext === "ogg" ? "audio/ogg" : ext === "mp3" ? "audio/mpeg" : ext === "m4a" ? "audio/mp4" : res.headers.get("content-type") ?? "audio/ogg";
+    return { data: new Uint8Array(await res.arrayBuffer()), mime };
   },
   async typing(token, chatId) {
     await call(token, "sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => undefined);

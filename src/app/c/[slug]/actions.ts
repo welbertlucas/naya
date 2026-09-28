@@ -85,11 +85,20 @@ export async function sendStaffAudio(slug: string, id: string, path: string, sec
   if (!conv) return { ok: false, error: "Conversa não encontrada." };
   const secs = Math.max(0, Math.min(600, Math.round(Number(seconds) || 0)));
   const now = new Date().toISOString();
-  const { error } = await supabase.from("messages").insert({
+  const { data: saved, error } = await supabase.from("messages").insert({
     client_id: client.id, conversation_id: id, channel_id: conv.channel_id, direction: "out", author: "equipe", author_user: user.id,
     kind: "audio", media_path: path, body: `🎤 Áudio (${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")})`, created_at: now,
-  });
+  }).select("id").single();
   if (error) return { ok: false, error: "Não foi possível registrar o áudio." };
+  // Canal conectado de verdade (ex.: Telegram): o áudio sai para o cliente.
+  const { data: file } = await supabase.storage.from("conversas").download(path);
+  if (file) {
+    const ext = path.split(".").pop() ?? "webm";
+    const mime = ext === "m4a" ? "audio/mp4" : ext === "ogg" ? "audio/ogg" : "audio/webm";
+    const sent = await deliverToChannel(client.id, id, { text: "", audio: { data: new Uint8Array(await file.arrayBuffer()), mime, filename: `audio.${ext}` } });
+    if (sent && saved) await supabase.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", saved.id);
+    if (sent && !sent.ok) return { ok: false, error: "O áudio ficou no painel, mas o canal não aceitou o envio." };
+  }
   await supabase.from("conversations").update({ last_message_at: now, status: "humano", assignee: user.id }).eq("id", id);
   revalidatePath(`/c/${slug}`, "layout");
   return { ok: true };

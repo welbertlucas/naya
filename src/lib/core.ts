@@ -1,9 +1,10 @@
 import "server-only";
-import { chat } from "@/lib/ai";
+import { randomUUID } from "node:crypto";
+import { chat, transcribe } from "@/lib/ai";
 import { buildInstructions, pickContext } from "@/lib/ai-prompt";
 import type { ChannelAdapter, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS } from "@/lib/channels/registry";
-import { AI_FAILED_REPLY, isOptOut, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
+import { AI_FAILED_REPLY, AUDIO_REPLY, isOptOut, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
 import { learnFromAi } from "@/lib/learning";
 import { decideReply, type Reply, type ReplyLayer } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
@@ -53,10 +54,21 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
   conv ??= (await db.from("conversations").insert({ client_id: client.id, contact_id: contact.id, channel_id: channel.id, status: "ia" }).select("id, status").single()).data;
   if (!conv) return "sem conversa";
 
+  // Áudio do cliente: baixa do canal e guarda na pasta privada da empresa (a equipe ouve no painel).
+  let audio: { data: Uint8Array; mime: string } | null = null, mediaPath: string | null = null;
+  if (msg.kind === "audio" && msg.media && adapter.download) {
+    audio = await adapter.download(token, msg.media.fileId);
+    if (audio) {
+      const path = `${client.id}/${conv.id}/${randomUUID()}.${audio.mime.includes("mpeg") ? "mp3" : audio.mime.includes("mp4") ? "m4a" : "ogg"}`;
+      const { error } = await db.storage.from("conversas").upload(path, audio.data, { contentType: audio.mime });
+      if (!error) mediaPath = path;
+    }
+  }
   const now = new Date().toISOString();
-  const body = msg.text || (msg.kind === "audio" ? "🎤 Áudio" : msg.kind === "imagem" ? "🖼️ Imagem" : "📎 Arquivo");
+  const secs = msg.media?.seconds;
+  const body = msg.text || (msg.kind === "audio" ? `🎤 Áudio${secs ? ` (${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")})` : ""}` : msg.kind === "imagem" ? "🖼️ Imagem" : "📎 Arquivo");
   const { error: dup } = await db.from("messages").insert({
-    client_id: client.id, conversation_id: conv.id, channel_id: channel.id, direction: "in", author: "contato", kind: msg.kind, body, external_id: msg.externalId, created_at: now,
+    client_id: client.id, conversation_id: conv.id, channel_id: channel.id, direction: "in", author: "contato", kind: msg.kind, body, media_path: mediaPath, external_id: msg.externalId, created_at: now,
   });
   if (dup) return dup.code === "23505" ? "repetida" : `erro ao gravar: ${dup.message}`;
   await Promise.all([
@@ -82,7 +94,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
   if (conv.status === "humano") return "com a equipe"; // a equipe está atendendo: a Naya não se mete
   const { count } = await db.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", conv.id).eq("direction", "in").gte("created_at", new Date(Date.now() - 60000).toISOString());
   if (rateLimited(count ?? 0)) return "limite por minuto";
-  if (msg.kind !== "texto") { await reply(NOT_TEXT_REPLY); return "não é texto"; }
+  if (msg.kind !== "texto" && msg.kind !== "audio") { await reply(NOT_TEXT_REPLY); return "não é texto"; }
 
   await adapter.typing(token, msg.chatId);
   const [ctx, ai, { data: rows }] = await Promise.all([
@@ -90,14 +102,22 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
     aiRuntime(client.id, db as unknown as Db),
     db.from("messages").select("direction, body, payload").eq("conversation_id", conv.id).order("created_at", { ascending: false }).limit(13),
   ]);
+  // Áudio: com a IA ligada (e chave do Gemini), transcreve e segue como se fosse texto; sem isso, pede para escrever.
+  let said = body;
+  if (msg.kind === "audio") {
+    const heard = audio && ai.chain.length > 0 && ai.underBudget ? await transcribe({ clientId: client.id, audio: audio.data, mime: audio.mime, conversationId: conv.id }) : null;
+    if (!heard) { await reply(AUDIO_REPLY); return "áudio sem transcrição"; }
+    said = heard;
+    await db.from("messages").update({ transcript: heard }).eq("channel_id", channel.id).eq("external_id", msg.externalId);
+  }
   const ordered = (rows ?? []).reverse().slice(0, -1); // sem a mensagem que acabou de chegar
   const history = toTurns(ordered);
   const settings = { ...ctx.settings, aiAvailable: ctx.settings.aiAvailable && ai.chain.length > 0 };
-  let r: Reply & { langCode?: string } = decideReply(body, history, ctx.knowledge, settings);
+  let r: Reply & { langCode?: string } = decideReply(said, history, ctx.knowledge, settings);
   // Outro idioma: traduz a pergunta, responde pelo Cérebro e traduz de volta (sem IA), quando o tradutor está ligado.
   if (translatorConfigured()) {
     const prev = [...ordered].reverse().find((m) => m.direction === "out")?.payload as { lang_code?: string; language?: string } | null | undefined;
-    const t = await replyWithTranslation(body, history, ctx.knowledge, settings, translatorFor(client.id, conv.id), prev?.lang_code ?? prev?.language ?? null);
+    const t = await replyWithTranslation(said, history, ctx.knowledge, settings, translatorFor(client.id, conv.id), prev?.lang_code ?? prev?.language ?? null);
     if (t) r = t;
   }
 
@@ -105,17 +125,17 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, t
   if (r.layer === "ia") {
     const res = await chat({
       clientId: client.id, chain: ai.chain, conversationId: conv.id,
-      instructions: buildInstructions(ctx.knowledge, r.langCode ?? r.language ?? "pt", pickContext(ctx.chunks, body)),
-      messages: [...history.slice(-6).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: body }],
+      instructions: buildInstructions(ctx.knowledge, r.langCode ?? r.language ?? "pt", pickContext(ctx.chunks, said)),
+      messages: [...history.slice(-6).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: said }],
     });
     if (res.ok && res.text) {
       text = res.text;
-      await learnFromAi({ clientId: client.id, question: body, answer: text, faqs: ctx.knowledge.faqs, conversationId: conv.id });
+      await learnFromAi({ clientId: client.id, question: said, answer: text, faqs: ctx.knowledge.faqs, conversationId: conv.id });
     } else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; }
   }
   await reply(text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) });
   if (handoff) await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString() }).eq("id", conv.id);
-  if (unanswered) await db.from("brain_pending").insert({ client_id: client.id, kind: "sem_resposta", question: body.slice(0, 500), conversation_id: conv.id });
+  if (unanswered) await db.from("brain_pending").insert({ client_id: client.id, kind: "sem_resposta", question: said.slice(0, 500), conversation_id: conv.id });
   return `respondeu (${layer})`;
 }
 

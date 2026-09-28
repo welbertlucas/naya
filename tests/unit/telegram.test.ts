@@ -16,7 +16,9 @@ describe("Telegram: mensagem que chega vira o formato único", () => {
     expect(parseTelegram(update({ message_id: 1, chat: { id: 555, type: "private" }, from, text: "/start" }))?.text).toBe("oi");
   });
   it("áudio e foto são reconhecidos; grupo, bot e outros tipos de atualização são ignorados", () => {
-    expect(parseTelegram(update({ message_id: 2, chat: { id: 555, type: "private" }, from, voice: {} }))?.kind).toBe("audio");
+    expect(parseTelegram(update({ message_id: 2, chat: { id: 555, type: "private" }, from, voice: { file_id: "AwAD", mime_type: "audio/ogg", duration: 7 } }))).toMatchObject({
+      kind: "audio", media: { fileId: "AwAD", mime: "audio/ogg", seconds: 7 },
+    });
     expect(parseTelegram(update({ message_id: 3, chat: { id: 555, type: "private" }, from, photo: [{}], caption: "olha" }))).toMatchObject({ kind: "imagem", text: "olha" });
     expect(parseTelegram(update({ message_id: 4, chat: { id: -99, type: "group" }, from, text: "oi" }))).toBeNull();
     expect(parseTelegram(update({ message_id: 5, chat: { id: 555, type: "private" }, from: { ...from, is_bot: true }, text: "oi" }))).toBeNull();

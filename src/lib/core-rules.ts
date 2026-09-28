@@ -6,6 +6,7 @@ export const privacyNotice = (company: string) =>
   `🔒 ${company} usa seus dados só para te atender. Para não receber mais mensagens automáticas, envie SAIR.`;
 export const isOptOut = (text: string) => /^(sair|parar|pare|stop|descadastrar|cancelar mensagens)$/.test(clean(text));
 export const OPT_OUT_REPLY = "Pronto, você não vai mais receber mensagens automáticas. Se precisar, é só escrever aqui que a equipe responde. 🙂";
+export const AUDIO_REPLY = "Recebi seu áudio 🎧 Por enquanto eu entendo só mensagens escritas. Pode escrever para mim? Se preferir, a equipe ouve e te responde por aqui.";
 export const NOT_TEXT_REPLY = "Por enquanto eu entendo só mensagens de texto. Pode escrever para mim? 🙂";
 export const AI_FAILED_REPLY = "Vou confirmar isso com a equipe e já te respondo por aqui. 😊";
 

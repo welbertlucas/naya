@@ -3,7 +3,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, isStepCount, type LanguageModel, type ToolSet } from "ai";
-import { type AiProvider, costMicros, PROVIDER_LABEL } from "@/lib/ai-prompt";
+import { type AiProvider, costMicros, DEFAULT_MODEL, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { decrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -70,4 +70,33 @@ export async function chat(input: {
     }
   }
   return { ok: false, error: failed.join(" "), failed };
+}
+
+// Transcrição de áudio (cliente mandou voz): pelo Gemini, que entende áudio e tem cota grátis.
+// Sem chave do Gemini, devolve null (a Naya pede para a pessoa escrever). Registra em ai_usage como "transcribe".
+export async function transcribe(input: { clientId: string; audio: Uint8Array; mime: string; conversationId?: string | null }): Promise<string | null> {
+  const key = decrypt((await aiKeys(input.clientId)).find((k) => k.name === "google")?.value_enc);
+  if (!key) return null;
+  const model = DEFAULT_MODEL.google;
+  const started = Date.now();
+  const log = (row: { input_tokens?: number; output_tokens?: number; cost_micros?: number; ok: boolean }) =>
+    createAdminClient().from("ai_usage").insert({ client_id: input.clientId, conversation_id: input.conversationId ?? null, task: "transcribe", provider: "google", model, ms: Date.now() - started, ...row });
+  try {
+    const result = await generateText({
+      model: MODELS.google(key, model),
+      messages: [{ role: "user", content: [
+        { type: "text", text: "Transcreva este áudio exatamente como foi falado, no idioma original. Responda só com a transcrição, sem comentários. Se não houver fala, responda vazio." },
+        { type: "file", mediaType: input.mime, data: input.audio },
+      ] }],
+      maxOutputTokens: 800,
+      maxRetries: 1,
+      abortSignal: AbortSignal.timeout(30000),
+    });
+    const inTok = result.totalUsage.inputTokens ?? 0, outTok = result.totalUsage.outputTokens ?? 0;
+    await log({ input_tokens: inTok, output_tokens: outTok, cost_micros: costMicros(model, inTok, outTok, "google"), ok: true });
+    return result.text.trim() || null;
+  } catch {
+    await log({ ok: false });
+    return null;
+  }
 }
