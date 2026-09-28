@@ -10,7 +10,17 @@ const GUIDES = [
     steps: [
       <>Entre em {link("https://platform.openai.com/signup", "platform.openai.com")} e crie a conta ou faça login (pode ser com a conta Google). É a área para empresas da OpenAI, diferente do site do ChatGPT.</>,
       <>Clique em {link("https://platform.openai.com/settings/organization/billing/overview", "Settings → Billing")} e em <b>Add payment details</b>. Cadastre um cartão e coloque <b>US$ 5</b> de crédito. Deixe <b>Auto recharge</b> desligado para nunca ser cobrado sem saber.</>,
-      <>Vá em {link("https://platform.openai.com/api-keys", "API keys")} e clique em <b>Create new secret key</b>. Em <i>Name</i>, escreva <code>Naya</code>; em <i>Permissions</i>, deixe <b>All</b>. Clique em <b>Create secret key</b>.</>,
+      <>
+        Vá em {link("https://platform.openai.com/api-keys", "API keys")} e clique em <b>Create new secret key</b>. Preencha:
+        <ul className="mt-1 list-disc pl-5">
+          <li><b>Owned by:</b> deixe <b>You</b> (ou <b>Service account</b>, se várias pessoas da empresa usam a conta da OpenAI: assim a chave não para se alguém sair).</li>
+          <li><b>Name:</b> <code>Naya</code></li>
+          <li><b>Project:</b> deixe <b>Default project</b>.</li>
+          <li><b>Expiração:</b> escolha <b>sem validade</b> ou o prazo mais longo. Quando a chave vence, a Naya volta a responder só pelo Cérebro até você colar uma nova.</li>
+          <li><b>Permissions:</b> deixe <b>All</b>.</li>
+        </ul>
+        Clique em <b>Create secret key</b> (o botão só acende depois de escolher a expiração).
+      </>,
       <>Clique em <b>Copy</b>. A chave começa com <code>sk-</code> e só aparece uma vez: se perder, é só criar outra.</>,
       <>Volte aqui, marque <b>ChatGPT (OpenAI)</b> em &ldquo;Quem escreve as respostas&rdquo;, cole a chave em <b>Chave da API</b>, deixe <b>Modelo</b> vazio e clique em <b>Salvar inteligência artificial</b>.</>,
     ],
