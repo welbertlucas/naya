@@ -34,8 +34,9 @@ export default async function BrainOverview({ params, searchParams }: PageProps<
             <span className="ml-2 text-sm text-muted">é o quanto a Naya já conhece a empresa</span>
           </p>
           <p className="text-center text-sm text-muted">
-            {m.score >= 85 ? "A Naya conhece bem a empresa. Mantenha preços e políticas em dia." : m.score >= 50 ? "Bom começo. Complete os itens ao lado para a Naya errar menos." : "A Naya ainda sabe pouco. Comece pelo questionário: leva uns 15 minutos."}
+            {m.score >= 85 ? "A Naya conhece bem a empresa. Mantenha preços e políticas em dia." : m.score >= 50 ? "Bom começo. Complete os itens ao lado para a Naya errar menos." : "A Naya ainda sabe pouco. Comece pela entrevista: ela pergunta e você responde, uns 15 minutos."}
           </p>
+          {m.score < 85 && <Link href={`${base}/entrevista`} className="self-center rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90">{m.score === 0 ? "Começar a entrevista" : "Continuar a entrevista"}</Link>}
         </Card>
         <Card title="O que a Naya já sabe">
           <ul className="flex flex-col gap-2.5 text-sm">

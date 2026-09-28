@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { SECTIONS } from "@/lib/brain";
+import { QUESTIONS, SECTIONS } from "@/lib/brain";
+import { interviewInstructions, nextQuestion, parseInterview, type Proposal, toProposals } from "@/lib/interview";
+import { brainMaturity } from "@/lib/metrics";
 import { extractText, fetchSiteText } from "@/lib/brain-data";
 import { chat, transcribe } from "@/lib/ai";
 import { buildInstructions, pickContext, PROVIDER_LABEL } from "@/lib/ai-prompt";
@@ -10,7 +12,7 @@ import { learnFromAi } from "@/lib/learning";
 import { decideReply, LANG_LABEL, type Reply, type ReplyLayer, type Turn } from "@/lib/reply";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
-import { aiSources, loadReplyContext } from "@/lib/reply-data";
+import { aiRuntime, aiSources, loadReplyContext } from "@/lib/reply-data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { recognize, speechConfigured, synthesize } from "@/lib/speech";
@@ -65,6 +67,70 @@ export async function saveAnswers(form: FormData) {
   }
   const next = SECTIONS[SECTIONS.findIndex((s) => s.key === section!.key) + 1];
   done(client.slug, next && form.get("seguir") ? `cerebro/questionario?etapa=${next.key}` : `cerebro/questionario?etapa=${section!.key}`, saved ? "Respostas salvas. A Naya já usa essas informações." : "Nada mudou.");
+}
+
+// Entrevista ------------------------------------------------------------------------
+// A Naya pergunta, o dono responde do jeito dele e aprova o que vai para o Cérebro.
+
+async function interviewContext(slug: string) {
+  const { supabase, client } = await clientFor(slug);
+  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "cerebro" });
+  if (!allowed) throw new Error("O seu perfil pode consultar o Cérebro, mas não editar.");
+  const { data: items } = await supabase.from("brain_items").select("key, answer").eq("client_id", client.id).in("key", QUESTIONS.map((q) => q.key));
+  const answered = (items ?? []).filter((i) => (i.answer ?? "").trim().length >= 3).map((i) => i.key as string);
+  return { supabase, client, answered };
+}
+
+export type InterviewState = { question: { key: string; label: string; hint: string } | null; score: number; answered: number; total: number };
+
+async function interviewState(clientId: string, answered: string[], skipped: string[]): Promise<InterviewState> {
+  const q = nextQuestion(answered, skipped);
+  const m = await brainMaturity(clientId);
+  return { question: q ? { key: q.key, label: q.label, hint: q.hint } : null, score: m.score, answered: answered.length, total: QUESTIONS.length };
+}
+
+export async function startInterview(input: { slug: string; skipped?: string[] }): Promise<InterviewState> {
+  const { client, answered } = await interviewContext(input.slug);
+  return interviewState(client.id, answered, (input.skipped ?? []).map(String).slice(-40));
+}
+
+// Organiza a resposta do dono. Com IA (e dentro do teto do dia): texto limpo + outras perguntas respondidas junto.
+// Sem IA: a resposta como o dono escreveu. Nada é salvo aqui.
+export async function interviewAnswer(input: { slug: string; key: string; text: string }): Promise<{ proposals: Proposal[]; organized: boolean; note?: string }> {
+  const { client, answered } = await interviewContext(input.slug);
+  const current = QUESTIONS.find((q) => q.key === input.key);
+  const text = String(input.text ?? "").trim().slice(0, 4000);
+  if (!current || !text) return { proposals: [], organized: false };
+  const raw = { [current.key]: text };
+  const ai = await aiRuntime(client.id);
+  if (!ai.chain.length || !ai.underBudget) {
+    return { proposals: toProposals(raw, current.key), organized: false, note: ai.chain.length ? "O teto de gasto de IA do dia foi atingido: a resposta vai como você escreveu." : undefined };
+  }
+  const res = await chat({ clientId: client.id, chain: ai.chain, task: "interview", instructions: interviewInstructions(client.name, current, answered), messages: [{ role: "user", content: text }] });
+  const parsed = res.ok ? parseInterview(res.text) : null;
+  if (!parsed || !Object.keys(parsed).length) return { proposals: toProposals(raw, current.key), organized: false, note: res.ok ? undefined : "A IA não respondeu agora: a resposta vai como você escreveu." };
+  if (!parsed[current.key]) parsed[current.key] = text; // a pergunta atual nunca some
+  return { proposals: toProposals(parsed, current.key), organized: true };
+}
+
+// Salva o que o dono aprovou (mesma tabela do questionário; o histórico é registrado pelo banco).
+export async function saveInterview(input: { slug: string; answers: Proposal[]; skipped?: string[] }): Promise<InterviewState> {
+  const { supabase, client, answered } = await interviewContext(input.slug);
+  const { data: auth } = await supabase.auth.getUser();
+  const keys = new Set(QUESTIONS.map((q) => q.key));
+  const list = (Array.isArray(input.answers) ? input.answers : []).filter((a) => keys.has(a?.key) && String(a.answer ?? "").trim().length >= 2).slice(0, QUESTIONS.length);
+  const { data: existing } = await supabase.from("brain_items").select("id, key").eq("client_id", client.id).in("key", list.map((a) => a.key));
+  const byKey = new Map((existing ?? []).map((e) => [e.key as string, e.id as string]));
+  const now = new Date().toISOString();
+  for (const a of list) {
+    const q = QUESTIONS.find((x) => x.key === a.key)!;
+    const answer = String(a.answer).trim().slice(0, 5000);
+    const id = byKey.get(a.key);
+    if (id) await supabase.from("brain_items").update({ answer, updated_by: auth.user?.id ?? null, updated_at: now }).eq("id", id).eq("client_id", client.id);
+    else await supabase.from("brain_items").insert({ client_id: client.id, layer: q.layer, key: q.key, question: q.label, answer, source: "interview", updated_by: auth.user?.id ?? null });
+  }
+  revalidatePath(`/c/${client.slug}/cerebro`, "layout");
+  return interviewState(client.id, [...new Set([...answered, ...list.map((a) => a.key)])], (input.skipped ?? []).map(String).slice(-40));
 }
 
 // Perguntas e respostas ------------------------------------------------------------------

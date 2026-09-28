@@ -15,6 +15,7 @@ export default async function BrainLayout({ children, params }: LayoutProps<"/c/
         label="Seções do Cérebro"
         tabs={[
           { href: "", label: "Visão geral" },
+          { href: "/entrevista", label: "Entrevista" },
           { href: "/questionario", label: "Questionário" },
           { href: "/documentos", label: "Documentos" },
           { href: "/perguntas", label: "Perguntas e respostas" },
