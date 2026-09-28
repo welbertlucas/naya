@@ -45,7 +45,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/configuracoes/conversas", label: "Respostas rápidas e motivos", parent: "Configurações", words: "respostas rapidas atalho barra texto pronto motivo de encerramento finalizacao etiqueta" },
   { href: "/configuracoes/atendimento", label: "Atendimento e agenda", parent: "Configurações", words: "horario de funcionamento agendamento online link da agenda antecedencia cancelamento horario silencioso avaliacao google" },
   { href: "/configuracoes/resumo", label: "Resumo diário", parent: "Configurações", words: "email e-mail 8h relatorio diario avisos notificacoes" },
-  { href: "/configuracoes/canais", label: "Canais", parent: "Configurações", words: "whatsapp instagram telegram site discord conectar" },
+  { href: "/configuracoes/canais", label: "Canais", parent: "Configurações", words: "whatsapp instagram telegram site messenger conectar" },
   { href: "/configuracoes/ia", label: "Inteligência artificial", parent: "Configurações", words: "claude chatgpt gemini chave custo teto gasto modo sugestao" },
   { href: "/configuracoes/usuarios", label: "Usuários e permissões", parent: "Configurações", words: "acesso equipe convite perfil permissao senha login usuario" },
 ];

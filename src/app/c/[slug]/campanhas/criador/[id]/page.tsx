@@ -15,7 +15,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { weekday: "
 const STEPS = ["Legenda e copy", "Arte", "Para quem", "Disparo"];
 const pick = <T extends string>(v: unknown, list: Record<string, unknown>, fallback: T) => (typeof v === "string" && v in list ? (v as T) : fallback);
 const TEMPS = { quente: "Quente", morno: "Morno", frio: "Frio" };
-const CHANNEL_LABEL: Record<string, string> = { whatsapp: "WhatsApp", instagram: "Instagram", site: "Chat do site", telegram: "Telegram", google_chat: "Google Chat", clickup: "ClickUp Chat" };
+const CHANNEL_LABEL: Record<string, string> = { whatsapp: "WhatsApp", instagram: "Instagram", site: "Chat do site", telegram: "Telegram" };
 const TASK_LABEL: Record<string, string> = { fila: "Na fila", enviada: "Enviadas", feita: "Feitas", cancelada: "Canceladas" };
 
 // Criador de campanhas: os 4 passos de uma campanha.

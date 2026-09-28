@@ -5,13 +5,13 @@
 Plano completo, fases e decisões: `PLANO_BOT.md`. Leia antes de qualquer tarefa.
 
 ## Produto
-Atendente de IA omnicanal (WhatsApp, Instagram, chat do site, Telegram, Google Chat, ClickUp Chat; depois Messenger e Discord) para negócios de serviço (academias, estúdios, clínicas, estéticas, salões, pousadas). Vende, agenda, faz follow-up e presta contas ao dono por e-mail. Marca própria **Naya.ia** (não usar a marca Motriz.ia). Domínio futuro: nayaia.ai.
+Atendente de IA omnicanal (WhatsApp, Instagram, chat do site, Telegram; depois Messenger) para negócios de serviço (academias, estúdios, clínicas, estéticas, salões, pousadas). Vende, agenda, faz follow-up e presta contas ao dono por e-mail. Marca própria **Naya.ia** (não usar a marca Motriz.ia). Domínio futuro: nayaia.ai.
 
 ## Stack
 - Next.js (App Router) na Vercel, região São Paulo. Esta versão do Next.js pode diferir do que você conhece: consulte `node_modules/next/dist/docs/` antes de escrever código.
 - Supabase (São Paulo): Postgres, Auth, RLS, Storage, pgvector, pg_cron + pg_net.
 - IA pelo AI SDK da Vercel (Claude, ChatGPT, Gemini), modelos pequenos por padrão.
-- WhatsApp Cloud API e Instagram API direto da Meta; Telegram Bot API; widget de chat próprio; Discord por comandos (Fase 3).
+- WhatsApp Cloud API e Instagram API direto da Meta; Telegram Bot API; widget de chat próprio. Google Chat, ClickUp Chat e Discord foram descartados (a equipe conversa no Chat da equipe da Naya; avisos por e-mail e notificação).
 - E-mail pelo Resend; Google Agenda compartilhada com o e-mail do sistema.
 - Testes com Vitest; verificação automática no GitHub Actions. Testes de banco sem Docker local: PGlite (Postgres em processo, com as migrações e as regras de acesso) no computador e Supabase completo (`supabase start`) no GitHub Actions.
 

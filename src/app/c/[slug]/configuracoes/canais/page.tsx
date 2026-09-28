@@ -9,9 +9,6 @@ const HOW: Record<string, string> = {
   site: "Um código que você cola no seu site. A Naya atende os visitantes na hora.",
   telegram: "Um bot do Telegram com o nome da sua empresa. Grátis e sem aprovação.",
   messenger: "Página do Facebook. Chega depois do Instagram.",
-  discord: "Comandos no seu servidor do Discord. Para comunidades e cursos.",
-  google_chat: "Para empresas que usam o Google Workspace: a Naya responde num espaço do Google Chat e pode avisar a equipe lá (transferências, nota baixa, resumo do dia).",
-  clickup: "Para quem organiza o trabalho no ClickUp: a Naya conversa pelo ClickUp Chat e pode avisar a equipe no canal escolhido.",
 };
 
 export default async function ChannelSettings({ params }: PageProps<"/c/[slug]/configuracoes/canais">) {
@@ -22,7 +19,7 @@ export default async function ChannelSettings({ params }: PageProps<"/c/[slug]/c
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-      {["whatsapp", "instagram", "site", "telegram", "google_chat", "clickup", "messenger", "discord"].map((k) => {
+      {["whatsapp", "instagram", "site", "telegram", "messenger"].map((k) => {
         const c = byKind.get(k);
         return (
           <Card key={k} title={CHANNEL_LABEL[k]}>
@@ -32,7 +29,7 @@ export default async function ChannelSettings({ params }: PageProps<"/c/[slug]/c
               {c && <span className="text-sm text-muted">{c.name}</span>}
             </div>
             <p className="text-sm text-muted">{HOW[k]}</p>
-            <p className="text-xs text-muted">{["messenger", "discord"].includes(k) ? "Disponível em breve." : ["google_chat", "clickup"].includes(k) ? "Conexão pela API oficial de cada um, sem custo extra. Fica disponível junto com os outros canais, depois do simulador." : "A conexão fica disponível na próxima fase, depois do simulador."}</p>
+            <p className="text-xs text-muted">{k === "messenger" ? "Disponível em breve." : "A conexão fica disponível na próxima fase, depois do simulador."}</p>
           </Card>
         );
       })}
