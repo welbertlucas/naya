@@ -6,9 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 
 const OPTIONS = [
   { key: "sistema", label: "Só o sistema (sem custo)", note: "Responde pelas perguntas frequentes e pelo catálogo. O que não souber vai para a equipe." },
-  { key: "google", label: "Gemini (Google)", note: "Tem cota grátis para testes. Bom custo para respostas simples." },
-  { key: "anthropic", label: "Claude (Anthropic)", note: "Muito bom para seguir regras e o jeito de falar da empresa." },
-  { key: "openai", label: "ChatGPT (OpenAI)", note: "Conversa natural e transcrição de áudio barata." },
+  { key: "openai", label: "ChatGPT (OpenAI)", note: "Conversa natural e barata. Modelo padrão: gpt-6-luna (cerca de US$ 0,0005 por resposta)." },
+  { key: "google", label: "Gemini (Google) · em breve", note: "Tem cota grátis para testes. Bom custo para respostas simples.", soon: true },
+  { key: "anthropic", label: "Claude (Anthropic) · em breve", note: "Muito bom para seguir regras e o jeito de falar da empresa.", soon: true },
 ];
 
 export default async function AiSettings({ params, searchParams }: PageProps<"/c/[slug]/configuracoes/ia">) {
@@ -60,7 +60,7 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
                 </label>
               ))}
             </div>
-            <span className="text-xs text-muted">Quando o cliente escreve em inglês ou espanhol, a IA responde no idioma dele usando o Cérebro. Sem IA ligada, o menu e os avisos saem traduzidos e as informações vão em português.</span>
+            <span className="text-xs text-muted">Quando o cliente escreve em inglês ou espanhol, a IA responde no idioma dele usando o Cérebro. Sem IA ligada, a Naya responde pelo Cérebro com as informações em português, avisando no idioma do cliente.</span>
           </div>
           <Field label="Mensagem de boas-vindas do menu (opcional)"><input name="menu_greeting" defaultValue={ai?.menu_greeting ?? ""} maxLength={300} placeholder="Oi! Eu sou a Naya, do Studio Exemplo. Como posso ajudar?" className={inputClass} /></Field>
         </div>
@@ -70,12 +70,12 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
           <fieldset className="flex flex-col gap-2">
             {OPTIONS.map((o) => (
               <label key={o.key} className="flex gap-3 rounded-lg border border-line p-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
-                <input type="radio" name="chat_provider" value={o.key} defaultChecked={(ai?.chat_provider ?? "sistema") === o.key} className="mt-1" />
+                <input type="radio" name="chat_provider" value={o.key} disabled={"soon" in o} defaultChecked={(ai?.chat_provider ?? "sistema") === o.key} className="mt-1" />
                 <span><b className="block">{o.label}</b><span className="text-muted">{o.note}</span></span>
               </label>
             ))}
           </fieldset>
-          <Field label="Modelo (deixe vazio para usar o modelo pequeno e barato do provedor)"><input name="chat_model" defaultValue={ai?.chat_model ?? ""} className={inputClass} /></Field>
+          <Field label="Modelo (deixe vazio para usar o modelo pequeno e barato do provedor)"><input name="chat_model" defaultValue={ai?.chat_model ?? ""} placeholder="gpt-6-luna" className={inputClass} /></Field>
           <Field label={ai?.own_key ? "Chave da API (já tem uma salva; preencha só para trocar)" : "Chave da API do provedor escolhido"}>
             <input name="api_key" type="password" autoComplete="off" placeholder={ai?.own_key ? "•••• salva" : "Cole a chave aqui"} className={inputClass} />
           </Field>
