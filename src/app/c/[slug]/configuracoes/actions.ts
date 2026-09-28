@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { aiKeys } from "@/lib/ai";
 import { AI_PROVIDERS, type AiProvider, isProvider, PROVIDER_LABEL } from "@/lib/ai-prompt";
+import { ownMediaUrl } from "@/lib/media";
 import { MENU_OPTIONS } from "@/lib/reply";
 import { encrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -195,7 +196,7 @@ export async function saveQuickReply(form: FormData) {
   if (!shortcut || !title || !body) done(client.slug, "/conversas", "Preencha o atalho, o título e o texto.");
   const { data: me } = await supabase.rpc("my_name", { target: client.id });
   const id = str(form, "id", 40);
-  const row = { shortcut, title, body, category: str(form, "category", 40) || null };
+  const row = { shortcut, title, body, category: str(form, "category", 40) || null, image_url: ownMediaUrl(str(form, "image_url", 500), client.id) };
   const { error } = id
     ? await supabase.from("quick_replies").update(row).eq("id", id).eq("client_id", client.id)
     : await supabase.from("quick_replies").insert({ ...row, client_id: client.id, created_by_name: (me as string | null) ?? "Equipe" });

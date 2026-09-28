@@ -2,6 +2,7 @@ import Link from "next/link";
 import { NpsBadge } from "@/components/nps-badge";
 import { NpsReply } from "@/components/nps-reply";
 import { suggestedReply, whatsappNumber } from "@/lib/nps";
+import { ImageField } from "@/components/image-field";
 import { TemplateEditor, TemplatePicker } from "@/components/template-editor";
 import { exampleVars, VARIABLES } from "@/lib/templates";
 import { buttonClass, Card, ChannelBadge, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
@@ -33,7 +34,7 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
   const manager = hasPerm(perms, "radar");
   const [filters, templates] = await Promise.all([
     supabase.from("crm_filters").select("id, name, conditions, message_template").eq("client_id", client.id).order("created_at"),
-    supabase.from("message_templates").select("id, name, purpose, category, status, body, updated_by, updated_at").eq("client_id", client.id).eq("active", true).order("name"),
+    supabase.from("message_templates").select("id, name, purpose, category, status, body, image_url, updated_by, updated_at").eq("client_id", client.id).eq("active", true).order("name"),
   ]);
   const vars = VARIABLES.map(({ key, label }) => ({ key, label }));
   const example = { ...exampleVars, empresa: client.name };
@@ -72,7 +73,7 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
       )}
       {tab === "funil" && <Pipeline slug={slug} clientId={client.id} />}
       {tab === "fila" && <Queue slug={slug} clientId={client.id} />}
-      {tab === "modelos" && <Templates slug={slug} templates={templates.data ?? []} vars={vars} example={example} />}
+      {tab === "modelos" && <Templates slug={slug} clientId={client.id} templates={templates.data ?? []} vars={vars} example={example} />}
     </div>
   );
 }
@@ -83,7 +84,7 @@ async function Lists({
   slug: string; clientId: string; manager: boolean;
   filters: { id: string; name: string; conditions: Conditions; message_template: string | null }[];
   listKey?: string; filterId?: string;
-  templates: { id: string; name: string; body: string }[];
+  templates: { id: string; name: string; body: string; image_url: string | null }[];
   vars: { key: string; label: string }[];
   example: Record<string, string>;
   replyTo?: string; company: string;
@@ -197,7 +198,7 @@ async function Lists({
             </div>
             {rows.length > 0 && (
               <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-3 items-end border-t border-line pt-4">
-                <TemplatePicker key={selected.key} templates={templates} variables={vars} example={example} defaultValue={selected.template} />
+                <TemplatePicker key={selected.key} clientId={clientId} templates={templates} variables={vars} example={example} defaultValue={selected.template} />
                 <div className="flex flex-wrap gap-2">
                   <button name="kind" value="mensagem_ia" className={buttonClass}>Colocar na fila da IA</button>
                   <button name="kind" value="contato_equipe" className={ghostButtonClass}>Lembrete para a equipe</button>
@@ -324,7 +325,7 @@ async function Queue({ slug, clientId }: { slug: string; clientId: string }) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("crm_tasks")
-    .select("id, kind, reason, message, status, created_by_name, created_at, done_by_name, contacts:contacts!crm_tasks_contact_id_fkey(name)")
+    .select("id, kind, reason, message, media_url, status, created_by_name, created_at, done_by_name, contacts:contacts!crm_tasks_contact_id_fkey(name)")
     .eq("client_id", clientId)
     .order("created_at", { ascending: false })
     .limit(100);
@@ -343,6 +344,8 @@ async function Queue({ slug, clientId }: { slug: string; clientId: string }) {
                   <strong>{contact?.name ?? "Contato"}</strong> · {t.kind === "mensagem_ia" ? "Mensagem da IA" : "Lembrete para a equipe"} · <span className="text-muted">{t.reason}</span>
                 </span>
                 {t.message && <p className="text-sm text-muted">“{t.message}”</p>}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {t.media_url && <img src={t.media_url} alt="Imagem que vai junto" className="size-16 rounded-lg border border-line object-cover" />}
                 <span className="text-xs text-muted">
                   Criado por {t.created_by_name ?? "—"} em {formatDay(t.created_at)}
                   {t.done_by_name && ` · concluído por ${t.done_by_name}`}
@@ -386,10 +389,11 @@ const META: Record<string, string> = { utilidade: "Utilidade (mais barato)", mar
 const STATUS_META: Record<string, string> = { rascunho: "Rascunho", em_analise: "Em análise na Meta", aprovado: "Aprovado pela Meta", recusado: "Recusado pela Meta" };
 
 function Templates({
-  slug, templates, vars, example,
+  slug, clientId, templates, vars, example,
 }: {
   slug: string;
-  templates: { id: string; name: string; purpose: string; category: string; status: string; body: string; updated_by: string | null; updated_at: string }[];
+  clientId: string;
+  templates: { id: string; name: string; purpose: string; category: string; status: string; body: string; image_url: string | null; updated_by: string | null; updated_at: string }[];
   vars: { key: string; label: string }[];
   example: Record<string, string>;
 }) {
@@ -409,6 +413,7 @@ function Templates({
         </select>
       </Field>
       <div className="md:col-span-2"><TemplateEditor name="body" defaultValue={t?.body} variables={vars} example={example} /></div>
+      <div className="md:col-span-2"><ImageField clientId={clientId} defaultUrl={t?.image_url} label="Imagem (opcional): vai junto com o texto, como no WhatsApp" /></div>
       <button className={`${buttonClass} justify-self-start`}>Salvar modelo</button>
     </form>
   );
@@ -428,6 +433,8 @@ function Templates({
               <h3 className="font-semibold">{t.name}</h3>
               <span className="flex gap-1"><span className="rounded-full bg-ground px-2 py-0.5 text-xs text-muted">{CATEGORIES[t.purpose] ?? t.purpose}</span><span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent-ink">{STATUS_META[t.status] ?? t.status}</span></span>
             </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {t.image_url && <img src={t.image_url} alt="" className="max-h-40 w-fit rounded-lg border border-line object-cover" />}
             <p className="whitespace-pre-wrap text-sm text-muted">{t.body}</p>
             <span className="text-xs text-muted">{t.updated_by ? `Editado por ${t.updated_by}` : "Modelo padrão"}</span>
             <details>

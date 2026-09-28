@@ -52,7 +52,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
     ? await Promise.all([
         supabase.from("messages").select("id, direction, author, body, created_at, delivery_status, kind, media_path, transcript").eq("conversation_id", conv.id).order("created_at").order("id"),
         supabase.from("conversation_notes").select("id, user_id, author_name, body, created_at").eq("conversation_id", conv.id).order("created_at"),
-        supabase.from("quick_replies").select("shortcut, title, body").eq("client_id", client.id).order("shortcut"),
+        supabase.from("quick_replies").select("shortcut, title, body, image_url").eq("client_id", client.id).order("shortcut"),
         supabase.from("close_reasons").select("name").eq("client_id", client.id).eq("active", true).order("sort"),
         supabase.rpc("my_name", { target: client.id }),
       ])
@@ -180,6 +180,12 @@ export default async function Conversations({ params, searchParams }: PageProps<
                     <span className={`whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${m.direction === "in" ? "rounded-bl-sm border border-line bg-ground" : m.author === "equipe" ? "rounded-br-sm bg-side text-white" : "rounded-br-sm bg-accent text-white"}`}>
                       {m.kind === "audio" && m.media_path && audioUrl.get(m.media_path) ? (
                         <span className="flex flex-col gap-1"><audio src={audioUrl.get(m.media_path) ?? undefined} controls preload="none" className="h-9 max-w-[260px]" />{m.transcript && <span className="text-xs opacity-80">“{m.transcript}”</span>}</span>
+                      ) : m.kind === "imagem" && m.media_path?.startsWith("https://") ? (
+                        <span className="flex flex-col gap-2">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <a href={m.media_path} target="_blank" rel="noreferrer"><img src={m.media_path} alt="Imagem enviada" className="max-h-60 max-w-[260px] rounded-lg object-cover" /></a>
+                          {m.body && <span>{m.body.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>}
+                        </span>
                       ) : m.body.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}
                     </span>
                     <span className="text-xs text-muted">{m.author === "ia" ? "Naya (IA)" : m.author === "equipe" ? "Equipe" : ""} {formatTime(m.created_at)}</span>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { ImageField } from "@/components/image-field";
 
 // Caixa de texto com botões de variáveis: clicar insere {variavel} onde está o cursor,
 // e a prévia mostra como a mensagem chega para um contato de exemplo.
@@ -59,14 +60,16 @@ export function TemplateEditor({
 
 // Escolher um modelo preenche a mensagem (e ela continua editável).
 export function TemplatePicker({
-  templates, variables, example, defaultValue,
+  clientId, templates, variables, example, defaultValue,
 }: {
-  templates: { id: string; name: string; body: string }[];
+  clientId: string;
+  templates: { id: string; name: string; body: string; image_url?: string | null }[];
   variables: { key: string; label: string }[];
   example: Record<string, string>;
   defaultValue: string;
 }) {
   const [body, setBody] = useState(defaultValue);
+  const [image, setImage] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   return (
     <div className="flex flex-col gap-2">
@@ -79,6 +82,7 @@ export function TemplatePicker({
             const t = templates.find((x) => x.id === e.target.value);
             if (t) {
               setBody(t.body);
+              setImage(t.image_url ?? null);
               setVersion((v) => v + 1);
             }
           }}
@@ -88,6 +92,7 @@ export function TemplatePicker({
         </select>
       </label>
       <TemplateEditor key={version} name="message" defaultValue={body} variables={variables} example={example} rows={3} />
+      <ImageField key={`img-${version}`} clientId={clientId} name="media_url" defaultUrl={image} label="Imagem que vai junto (opcional)" />
     </div>
   );
 }

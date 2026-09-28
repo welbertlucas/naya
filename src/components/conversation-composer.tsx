@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { AudioRecorder } from "@/components/audio-recorder";
 import { buttonClass } from "@/components/ui";
 
-export type QuickReply = { shortcut: string; title: string; body: string };
+export type QuickReply = { shortcut: string; title: string; body: string; image_url?: string | null };
 
 // Caixa de resposta da equipe: "Responder" (vai para o cliente, com assinatura) ou "Nota interna" (só a equipe vê).
 // Digite "/" para usar uma resposta rápida; {primeiro_nome}, {nome}, {atendente} e {empresa} são preenchidos sozinhos.
@@ -17,6 +17,7 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   const [text, setText] = useState("");
   const [sign, setSign] = useState(true);
   const [pick, setPick] = useState(0);
+  const [image, setImage] = useState<string | null>(null); // imagem da resposta rápida, vai junto com o texto
   const area = useRef<HTMLTextAreaElement>(null);
   const slash = text.match(/(?:^|\s)\/([a-z0-9_-]*)$/i);
   const matches = useMemo(() => {
@@ -27,13 +28,14 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   const fill = (body: string) => body.replace(/\{([a-z_]+)\}/g, (w, k: string) => vars[k] ?? w);
   const use = (r: QuickReply) => {
     setText((t) => t.replace(/(^|\s)\/[a-z0-9_-]*$/i, (_m, sp: string) => sp) + fill(r.body));
+    if (r.image_url && mode === "reply") setImage(r.image_url);
     setPick(0);
     area.current?.focus();
   };
   const isNote = mode === "note";
 
   return (
-    <form action={(f) => { (isNote ? note : reply)(f); setText(""); }} className={`flex flex-col gap-2 border-t p-4 ${isNote ? "border-warn/40 bg-warn-soft/40" : "border-line"}`}>
+    <form action={(f) => { (isNote ? note : reply)(f); setText(""); setImage(null); }} className={`flex flex-col gap-2 border-t p-4 ${isNote ? "border-warn/40 bg-warn-soft/40" : "border-line"}`}>
       <div className="flex items-center gap-1 text-sm">
         {(["reply", "note"] as const).map((m) => (
           <button key={m} type="button" onClick={() => setMode(m)} className={`rounded-full px-3 py-1 ${mode === m ? (m === "note" ? "bg-warn text-white" : "bg-accent text-white") : "text-muted hover:text-ink"}`}>
@@ -48,7 +50,7 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
               <li key={r.shortcut}>
                 <button type="button" onMouseDown={(e) => { e.preventDefault(); use(r); }} className={`flex w-full flex-col px-3 py-2 text-left text-sm ${i === pick ? "bg-accent-soft" : "hover:bg-ground"}`}>
                   <span><b>/{r.shortcut}</b> <span className="text-muted">{r.title}</span></span>
-                  <span className="truncate text-xs text-muted">{fill(r.body)}</span>
+                  <span className="truncate text-xs text-muted">{r.image_url ? "🖼️ " : ""}{fill(r.body)}</span>
                 </button>
               </li>
             ))}
@@ -64,6 +66,15 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
           placeholder={isNote ? "Recado para a equipe (o cliente não vê)…" : humanMode ? "Escreva sua resposta. Digite / para respostas rápidas." : "Responder assume a conversa (a IA para de responder). Digite / para respostas rápidas."}
           className="w-full rounded-lg border border-line bg-ground px-3 py-2 text-sm text-ink" />
       </div>
+      {!isNote && image && (
+        <div className="flex items-center gap-3 rounded-lg border border-line bg-ground p-2">
+          <input type="hidden" name="image_url" value={image} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={image} alt="Imagem que vai junto" className="size-14 rounded-md object-cover" />
+          <span className="flex-1 text-xs text-muted">Esta imagem vai junto com a mensagem.</span>
+          <button type="button" onClick={() => setImage(null)} className="text-xs text-muted hover:text-bad">Tirar imagem</button>
+        </div>
+      )}
       {!isNote && <AudioRecorder clientId={clientId} conversationId={conversationId} onSend={audio} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex flex-wrap items-center gap-3 text-xs text-muted">

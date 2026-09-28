@@ -1,4 +1,5 @@
 import { addCloseReason, deleteQuickReply, saveQuickReply, toggleCloseReason } from "../actions";
+import { ImageField } from "@/components/image-field";
 import { Card, Field, Notice, buttonClass, inputClass } from "@/components/ui";
 import { getClientBySlug } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
@@ -10,7 +11,7 @@ export default async function ConversationSettings({ params, searchParams }: Pag
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
   const [{ data: quick }, { data: reasons }] = await Promise.all([
-    supabase.from("quick_replies").select("id, shortcut, title, body, category, created_by_name").eq("client_id", client.id).order("category").order("shortcut"),
+    supabase.from("quick_replies").select("id, shortcut, title, body, category, image_url, created_by_name").eq("client_id", client.id).order("category").order("shortcut"),
     supabase.from("close_reasons").select("id, name, active").eq("client_id", client.id).order("sort"),
   ]);
   const editing = (quick ?? []).find((q) => q.id === editar) ?? null;
@@ -28,6 +29,7 @@ export default async function ConversationSettings({ params, searchParams }: Pag
               <Field label="Título"><input name="title" required maxLength={80} defaultValue={editing?.title ?? ""} placeholder="Tabela de preços" className={inputClass} /></Field>
               <Field label="Categoria (opcional)" className="sm:col-span-2"><input name="category" maxLength={40} defaultValue={editing?.category ?? ""} placeholder="Agenda, Preços, Pós-atendimento…" className={inputClass} /></Field>
               <Field label="Texto" className="sm:col-span-2"><textarea name="body" required rows={4} maxLength={2000} defaultValue={editing?.body ?? ""} placeholder="Oi {primeiro_nome}! Segue nossa tabela…" className={inputClass} /></Field>
+              <div className="sm:col-span-2"><ImageField key={editing?.id ?? "nova"} clientId={client.id} defaultUrl={editing?.image_url} label="Imagem (opcional): vai junto quando a equipe usar o atalho" /></div>
               <p className="text-xs text-muted sm:col-span-2">Preenchidos sozinhos: {"{primeiro_nome}"}, {"{nome}"}, {"{atendente}"} e {"{empresa}"}.</p>
               <div className="flex gap-2 sm:col-span-2">
                 <button className={buttonClass}>{editing ? "Salvar alterações" : "Criar resposta rápida"}</button>
@@ -48,6 +50,8 @@ export default async function ConversationSettings({ params, searchParams }: Pag
                       </span>
                     </span>
                     <p className="whitespace-pre-wrap text-sm text-muted">{q.body}</p>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {q.image_url && <img src={q.image_url} alt="" className="size-20 rounded-lg border border-line object-cover" />}
                   </li>
                 ))}
               </ul>

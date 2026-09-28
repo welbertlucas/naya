@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getClientBySlug, getUser } from "@/lib/data";
+import { ownMediaUrl } from "@/lib/media";
 import { normalizeBrPhone } from "@/lib/phone";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -61,7 +62,12 @@ export async function replyAsStaff(slug: string, id: string, form: FormData) {
   const signature = (meta.signature || meta.full_name || (me as string | null) || "").trim();
   const body = form.get("sign") === "on" && signature ? `*${signature}:*\n${text}` : text;
   const now = new Date().toISOString();
-  await supabase.from("messages").insert({ client_id: client.id, conversation_id: id, channel_id: conv.channel_id, direction: "out", author: "equipe", author_user: user.id, body, created_at: now });
+  // Imagem de resposta rápida: só link da pasta da própria empresa.
+  const image = ownMediaUrl(str(form, "image_url"), client.id);
+  await supabase.from("messages").insert({
+    client_id: client.id, conversation_id: id, channel_id: conv.channel_id, direction: "out", author: "equipe", author_user: user.id, body, created_at: now,
+    ...(image ? { kind: "imagem", media_path: image } : {}),
+  });
   await supabase.from("conversations").update({ last_message_at: now, status: "humano", assignee: user.id }).eq("id", id);
   revalidatePath(`/c/${slug}`, "layout");
 }
@@ -236,6 +242,7 @@ export async function queueTasks(form: FormData) {
   const ids = form.getAll("contact_ids").map(String);
   const kind = val(form, "kind") === "contato_equipe" ? "contato_equipe" : "mensagem_ia";
   const template = val(form, "message", 2000) ?? "";
+  const media = kind === "mensagem_ia" ? ownMediaUrl(val(form, "media_url", 500), client.id) : null;
   if (!ids.length) back(client.slug, to, "Selecione pelo menos um cliente.");
   const { data: contacts } = await supabase.from("contacts").select("id, opted_out_at").eq("client_id", client.id).in("id", ids);
   const allowed = (contacts ?? []).filter((c) => kind === "contato_equipe" || !c.opted_out_at);
@@ -243,7 +250,7 @@ export async function queueTasks(form: FormData) {
   const vars = await contactVars(client.id, allowed.map((c) => c.id), { referral: /\{(link_indicacao|recompensa|presente_amigo|painel_indicacao)\}/.test(template) });
   const who = await myName(supabase, client.id);
   const { error } = await supabase.from("crm_tasks").insert(
-    allowed.map((c) => ({ client_id: client.id, contact_id: c.id, kind, reason: val(form, "reason", 120), message: template ? renderTemplate(template, vars.get(c.id) ?? {}) : null, created_by_name: who })),
+    allowed.map((c) => ({ client_id: client.id, contact_id: c.id, kind, reason: val(form, "reason", 120), message: template ? renderTemplate(template, vars.get(c.id) ?? {}) : null, media_url: media, created_by_name: who })),
   );
   const skipped = (contacts?.length ?? 0) - allowed.length;
   back(client.slug, to, error ? "Não foi possível criar a fila." : `${allowed.length} ${kind === "mensagem_ia" ? "mensagem(ns) na fila da Naya" : "lembrete(s) para a equipe"}${skipped ? `. ${skipped} cliente(s) pediram para não receber mensagens.` : "."}`);
@@ -294,6 +301,7 @@ export async function saveTemplate(form: FormData) {
     name: val(form, "name", 80) ?? "Modelo", body: val(form, "body", 2000) ?? "",
     purpose: PURPOSES.includes(val(form, "purpose") ?? "") ? val(form, "purpose")! : "geral",
     category: val(form, "category") === "marketing" ? "marketing" : "utilidade",
+    image_url: ownMediaUrl(val(form, "image_url", 500), client.id),
     updated_by: await myName(supabase, client.id), updated_at: new Date().toISOString(),
   };
   if (!row.body) back(client.slug, "radar?aba=modelos", "Escreva o texto do modelo.");

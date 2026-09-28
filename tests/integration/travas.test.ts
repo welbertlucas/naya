@@ -269,6 +269,18 @@ describe("Áudios das conversas", () => {
   });
 });
 
+describe("Imagens dos modelos e respostas rápidas", () => {
+  it("só quem cuida do Radar ou das configurações envia, e só na pasta da própria empresa", async () => {
+    const C = await company(db, "M");
+    const other = await company(db, "M2");
+    await db.as({ user: C.owner }, "insert into storage.objects (bucket_id, name) values ('midias', $1)", [`${C.id}/a.png`]);
+    await rejects(db.as({ user: C.owner }, "insert into storage.objects (bucket_id, name) values ('midias', $1)", [`${other.id}/a.png`]));
+    await rejects(db.as({ user: C.reception }, "insert into storage.objects (bucket_id, name) values ('midias', $1)", [`${C.id}/b.png`]));
+    await db.query("update message_templates set image_url = 'x' where client_id = $1", [C.id]);
+    await db.query("update quick_replies set image_url = 'x' where client_id = $1", [C.id]);
+  });
+});
+
 describe("Etiquetas na conversa", () => {
   it("quem atende conversas etiqueta o contato da própria empresa; outra empresa não", async () => {
     const C = await company(db, "E");
