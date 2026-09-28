@@ -69,7 +69,7 @@ export default async function BrainOverview({ params, searchParams }: PageProps<
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.3fr_1fr]">
         <Card title="Simulador: converse como se fosse um cliente" note="Cérebro → menu → IA">
-          <ReplySimulator slug={slug} hasAI={hasAI} />
+          <ReplySimulator slug={slug} hasAI={hasAI} clientId={client.id} />
         </Card>
         <Card title="Últimas mudanças">
           <ul className="flex flex-col gap-1.5 text-sm">

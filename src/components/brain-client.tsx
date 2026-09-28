@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { registerBrainDocument, type SimTurn, simulateReply } from "@/app/c/[slug]/cerebro/actions";
+import { registerBrainDocument, type SimTurn, simulateAudio, simulateReply } from "@/app/c/[slug]/cerebro/actions";
+import { toWav16k } from "@/lib/wav";
 import { LANG_LABEL, LAYER_LABEL, MENU_OPTIONS, type MenuOption } from "@/lib/reply";
 import { buttonClass } from "@/components/ui";
 import { createClient } from "@/lib/supabase/browser";
@@ -48,7 +49,7 @@ const LAYER_STYLE: Record<string, string> = {
 const STARTERS = ["Oi!", "Vocês atendem sábado?", "Quanto custa a limpeza de pele?", "Aceita Pix?", "Vocês fazem micropigmentação?", "Quero falar com uma pessoa", "Hi! Do you open on Saturday?", "Hola, ¿cuánto cuesta?"];
 
 // Simulador de conversa: o dono conversa como um cliente e vê, em cada resposta, quem respondeu.
-export function ReplySimulator({ slug, hasAI }: { slug: string; hasAI: boolean }) {
+export function ReplySimulator({ slug, hasAI, clientId }: { slug: string; hasAI: boolean; clientId: string }) {
   const [turns, setTurns] = useState<SimTurn[]>([]);
   const [text, setText] = useState("");
   const [withAI, setWithAI] = useState(true);
@@ -56,6 +57,40 @@ export function ReplySimulator({ slug, hasAI }: { slug: string; hasAI: boolean }
   const [pending, start] = useTransition();
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [turns]);
+
+  // Áudio como cliente: grava, converte para WAV, manda para a pasta privada e a Naya transcreve e responde.
+  const [recording, setRecording] = useState(false);
+  const [micNote, setMicNote] = useState<string | null>(null);
+  const rec = useRef<MediaRecorder | null>(null);
+  async function toggleMic() {
+    if (recording) { rec.current?.stop(); return; }
+    setMicNote(null);
+    let stream: MediaStream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { setMicNote("Permita o uso do microfone no navegador."); return; }
+    const chunks: Blob[] = [];
+    const r = new MediaRecorder(stream);
+    r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    r.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      setRecording(false);
+      const before = turns;
+      setTurns([...before, { from: "cliente", text: "🎤 Áudio… (transcrevendo)" }]);
+      start(async () => {
+        try {
+          const wav = await toWav16k(new Blob(chunks, { type: r.mimeType }));
+          const path = `${clientId}/simulador/${crypto.randomUUID()}.wav`;
+          const { error } = await createClient().storage.from("conversas").upload(path, wav, { contentType: "audio/wav" });
+          if (error) { setTurns(before); setMicNote("Não foi possível enviar o áudio (seu perfil precisa de acesso às Conversas)."); return; }
+          const reply = await simulateAudio({ slug, history: before, path, withAI, realAI });
+          setTurns([...before, { from: "cliente", text: reply.heard ? `🎤 “${reply.heard}”` : "🎤 Áudio" }, reply]);
+        } catch { setTurns(before); setMicNote("Não consegui gravar neste navegador."); }
+      });
+    };
+    rec.current = r;
+    r.start();
+    setRecording(true);
+    setTimeout(() => { if (r.state === "recording") r.stop(); }, 30000);
+  }
 
   function send(message: string) {
     const m = message.trim();
@@ -80,7 +115,10 @@ export function ReplySimulator({ slug, hasAI }: { slug: string; hasAI: boolean }
           <p key={i} className="max-w-[80%] self-end whitespace-pre-wrap rounded-xl rounded-br-sm bg-[#d9fdd3] px-3 py-2 text-sm text-[#111b21] shadow-sm">{t.text}</p>
         ) : (
           <div key={i} className="flex max-w-[85%] flex-col gap-1 self-start">
-            <div className="whitespace-pre-wrap rounded-xl rounded-bl-sm bg-white px-3 py-2 text-sm text-[#111b21] shadow-sm">{t.text}</div>
+            <div className="whitespace-pre-wrap rounded-xl rounded-bl-sm bg-white px-3 py-2 text-sm text-[#111b21] shadow-sm">
+              {t.audioUrl && <audio src={t.audioUrl} controls autoPlay className="mb-1.5 h-9 max-w-[260px]" />}
+              {t.text}
+            </div>
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span className={`rounded-full px-2 py-0.5 font-medium ${LAYER_STYLE[t.layer ?? "ia"]}`}>{LAYER_LABEL[t.layer ?? "ia"]}</span>
               {t.source && <span className="text-[#54656f]">{t.source}</span>}
@@ -99,8 +137,11 @@ export function ReplySimulator({ slug, hasAI }: { slug: string; hasAI: boolean }
       </div>
       <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="flex gap-2">
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="Escreva como um cliente…" className="min-w-0 flex-1 rounded-lg border border-line bg-ground px-3 py-2 text-sm" />
+        <button type="button" onClick={toggleMic} disabled={pending && !recording} aria-pressed={recording} title={recording ? "Parar e enviar" : "Falar como cliente (até 30 s)"}
+          className={`rounded-lg border px-3 text-sm ${recording ? "animate-pulse border-bad bg-bad-soft text-bad" : "border-line hover:border-accent"}`}>{recording ? "■ Enviar áudio" : "🎤"}</button>
         <button disabled={pending || !text.trim()} className={buttonClass}>Enviar</button>
       </form>
+      {micNote && <p className="text-xs text-bad">{micNote}</p>}
       <div className="flex flex-wrap gap-1.5">
         {STARTERS.map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-full border border-line px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent">{s}</button>)}
       </div>

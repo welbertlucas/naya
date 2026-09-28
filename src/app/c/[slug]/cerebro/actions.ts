@@ -4,14 +4,16 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { SECTIONS } from "@/lib/brain";
 import { extractText, fetchSiteText } from "@/lib/brain-data";
-import { chat } from "@/lib/ai";
+import { chat, transcribe } from "@/lib/ai";
 import { buildInstructions, pickContext, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { learnFromAi } from "@/lib/learning";
 import { decideReply, LANG_LABEL, type Reply, type ReplyLayer, type Turn } from "@/lib/reply";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
 import { aiSources, loadReplyContext } from "@/lib/reply-data";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { recognize, speechConfigured, synthesize } from "@/lib/speech";
 
 // Ações do Cérebro da IA (como no Motriz). Editar exige a permissão "cerebro"; testar, só acesso à empresa.
 // O histórico ("Últimas mudanças") é registrado pelo próprio banco.
@@ -175,7 +177,7 @@ const LEARNED_NOTE: Record<string, string> = {
 };
 
 // Simulador: conversa como um cliente e mostra quem respondeu (Cérebro, dados, menu, IA ou equipe). Não grava nada.
-export type SimTurn = Turn & { source?: string; note?: string; learned?: string; langCode?: string };
+export type SimTurn = Turn & { source?: string; note?: string; learned?: string; langCode?: string; heard?: string | null; audioUrl?: string };
 export async function simulateReply(input: { slug: string; history: SimTurn[]; text: string; withAI: boolean; realAI?: boolean }): Promise<SimTurn> {
   const text = String(input.text ?? "").trim().slice(0, 500);
   const { client } = await clientFor(input.slug);
@@ -233,3 +235,25 @@ export async function simulateReply(input: { slug: string; history: SimTurn[]; t
   };
 }
 
+
+// Simulador com áudio: a gravação (WAV, na pasta privada da empresa) é transcrita, apagada e respondida como texto.
+// Com "Responder em áudio" ligado, a resposta volta também com a voz da Naya (para ouvir no simulador).
+export async function simulateAudio(input: { slug: string; history: SimTurn[]; path: string; withAI: boolean; realAI?: boolean }): Promise<Omit<SimTurn, "heard"> & { heard: string | null }> {
+  const { client } = await clientFor(input.slug);
+  const path = String(input.path ?? "");
+  if (!path.startsWith(`${client.id}/simulador/`) || !/^[\w/-]+\.wav$/.test(path)) return { from: "naya", text: "Áudio inválido.", layer: "equipe", heard: null };
+  const admin = createAdminClient();
+  const { data: file } = await admin.storage.from("conversas").download(path);
+  await admin.storage.from("conversas").remove([path]);
+  if (!file) return { from: "naya", text: "Não consegui receber o áudio.", layer: "equipe", heard: null };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const prev = [...(input.history ?? [])].reverse().find((h) => h.from === "naya");
+  const heard = (await recognize({ clientId: client.id, audio: bytes, mime: "audio/wav", lang: prev?.langCode ?? prev?.language ?? null }))
+    ?? (input.realAI ? await transcribe({ clientId: client.id, audio: bytes, mime: "audio/wav" }) : null);
+  if (!heard) return { from: "naya", layer: "equipe", heard: null, text: "(não entendi o áudio)", note: speechConfigured() ? "Não deu para entender a fala. Tente falar mais perto do microfone." : "A voz da Naya ainda não está configurada: sem ela, só o Gemini transcreve (marque “Chamar a IA de verdade”)." };
+  const reply = await simulateReply({ slug: input.slug, history: input.history, text: heard, withAI: input.withAI, realAI: input.realAI });
+  const { data: ai } = await (await createClient()).from("ai_settings").select("voice_reply, voice_gender").eq("client_id", client.id).maybeSingle();
+  if (!ai?.voice_reply) return { ...reply, heard };
+  const voice = await synthesize({ clientId: client.id, text: reply.text, lang: reply.langCode ?? reply.language ?? "pt", gender: ai.voice_gender ?? "feminina" });
+  return { ...reply, heard, ...(voice ? { audioUrl: `data:audio/ogg;base64,${Buffer.from(voice).toString("base64")}` } : {}) };
+}
