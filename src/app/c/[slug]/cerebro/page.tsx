@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { BrainOrbit } from "@/components/brain-orbit";
+import { undoBrainChange } from "./actions";
 import { ReplySimulator } from "@/components/brain-client";
 import { Card, Notice } from "@/components/ui";
 import { SECTIONS } from "@/lib/brain";
 import { loadBrain } from "@/lib/brain-data";
-import { getClientBySlug } from "@/lib/data";
+import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { brainMaturity } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
 
@@ -15,10 +16,12 @@ export default async function BrainOverview({ params, searchParams }: PageProps<
   const { slug } = await params;
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
-  const [brain, m, { data: ai }] = await Promise.all([
+  const [brain, m, { data: ai }, perms] = await Promise.all([
     loadBrain(client.id), brainMaturity(client.id),
     (await createClient()).from("ai_settings").select("chat_provider").eq("client_id", client.id).maybeSingle(),
+    myPerms(client.id),
   ]);
+  const canEdit = hasPerm(perms, "cerebro");
   const answered = new Set(m.answered ?? []);
   const base = `/c/${slug}/cerebro`;
   const hasAI = !!ai && ai.chat_provider !== "sistema";
@@ -74,11 +77,15 @@ export default async function BrainOverview({ params, searchParams }: PageProps<
         </Card>
         <Card title="Últimas mudanças">
           <ul className="flex flex-col gap-1.5 text-sm">
-            {brain.log.slice(0, 8).map((l, i) => (
-              <li key={i} className="flex flex-wrap gap-x-2">
+            {brain.log.slice(0, 8).map((l) => (
+              <li key={l.id} className="flex flex-wrap items-baseline gap-x-2">
                 <span className="font-mono text-xs text-muted">{when(l.created_at)}</span>
                 <span>{l.detail ?? l.action}</span>
                 {l.by_name && <span className="text-xs text-muted">· {l.by_name}</span>}
+                {canEdit && ["criou", "alterou", "apagou"].includes(l.action) && (
+                  <form action={undoBrainChange} className="ml-auto"><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={l.id} />
+                    <button className="text-xs text-muted hover:text-accent" title="Volta para como estava antes desta mudança">desfazer</button></form>
+                )}
               </li>
             ))}
             {brain.log.length === 0 && <li className="text-muted">Nenhuma mudança ainda.</li>}

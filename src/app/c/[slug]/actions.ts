@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { deliverToChannel } from "@/lib/core";
+import { learnFromStaff } from "@/lib/learning";
 import { getClientBySlug, getUser } from "@/lib/data";
 import { ownMediaUrl } from "@/lib/media";
 import { translate } from "@/lib/translate";
@@ -78,6 +80,8 @@ export async function replyAsStaff(slug: string, id: string, form: FormData) {
   }).select("id").single();
   // Canal conectado de verdade (ex.: Telegram): a resposta sai para o cliente. Canal de exemplo: fica só no painel.
   const sent = await deliverToChannel(client.id, id, { text: body, imageUrl: image });
+  // A resposta da equipe pode virar sugestão em "Ensine a Naya" (o dono aprova antes de valer).
+  if (!image) after(() => learnFromStaff({ clientId: client.id, conversationId: id, answer: text }).catch(() => undefined));
   if (sent && saved) await supabase.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", saved.id);
   await supabase.from("conversations").update({ last_message_at: now, status: "humano", assignee: user.id }).eq("id", id);
   revalidatePath(`/c/${slug}`, "layout");

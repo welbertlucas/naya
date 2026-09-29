@@ -140,6 +140,27 @@ export async function saveInterview(input: { slug: string; answers: Proposal[]; 
   return interviewState(client.id, [...new Set([...answered, ...list.map((a) => a.key)])], (input.skipped ?? []).map(String).slice(-40));
 }
 
+// Desfazer uma mudança do Cérebro (volta a versão anterior; o banco refaz o trecho e o vetor é gerado de novo).
+export async function undoBrainChange(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { data: h } = await supabase.from("brain_history").select("action, item_id, before").eq("id", Number(str(form, "id"))).eq("client_id", client.id).maybeSingle();
+  if (!h || !["criou", "alterou", "apagou"].includes(h.action)) done(client.slug, "cerebro", "Essa mudança não pode ser desfeita.");
+  const old = h.before as { id: string; layer: string; key: string | null; question: string | null; answer: string; approved: boolean; source: string } | null;
+  let error: { message: string } | null = null;
+  if (h.action === "criou") {
+    ({ error } = await supabase.from("brain_items").delete().eq("id", h.item_id!).eq("client_id", client.id));
+  } else if (old) {
+    const values = { question: old.question, answer: old.answer, approved: old.approved, updated_at: new Date().toISOString() };
+    const { data: now } = old.key
+      ? await supabase.from("brain_items").select("id").eq("client_id", client.id).eq("key", old.key).maybeSingle()
+      : await supabase.from("brain_items").select("id").eq("client_id", client.id).eq("id", old.id).maybeSingle();
+    ({ error } = now
+      ? await supabase.from("brain_items").update(values).eq("id", now.id).eq("client_id", client.id)
+      : await supabase.from("brain_items").insert({ ...values, id: old.id, client_id: client.id, layer: old.layer, key: old.key, source: old.source }));
+  }
+  done(client.slug, "cerebro", error ? "Não foi possível desfazer." : "Mudança desfeita. A Naya já usa a versão anterior.");
+}
+
 // Perguntas e respostas ------------------------------------------------------------------
 
 export async function saveFaq(form: FormData) {

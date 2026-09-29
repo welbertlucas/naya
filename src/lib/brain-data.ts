@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 export type BrainAnswer = { id: string; key: string; answer: string; updated_at: string };
 export type BrainFaq = { id: string; question: string; answer: string; approved: boolean; source: string; updated_at: string };
 export type BrainDoc = { id: string; name: string; kind: string; content: string | null; status: string; error: string | null; active: boolean; source_url: string | null; path: string | null; size_bytes: number | null; uploaded_by_name: string | null; created_at: string };
-export type BrainLog = { action: string; detail: string | null; by_name: string | null; created_at: string };
+export type BrainLog = { id: number; item_id: string | null; action: string; detail: string | null; by_name: string | null; created_at: string };
 type Offering = { name: string; kind: string; description: string | null; duration_min: number | null; price: number | null; promo_price: number | null; promo_until: string | null };
 
 // "db": acesso já restrito à empresa (conector MCP); sem ele, a sessão de quem está logado.
@@ -20,8 +20,8 @@ export async function loadBrain(clientId: string, db?: Awaited<ReturnType<typeof
     supabase.from("brain_documents").select("id, name, kind, content, status, error, active, source_url, path, size_bytes, uploaded_by_name, created_at").eq("client_id", clientId).order("created_at"),
     supabase.from("offerings").select("name, kind, description, duration_min, price, promo_price, promo_until").eq("client_id", clientId).eq("active", true).order("sort"),
     supabase.from("professionals").select("name, role").eq("client_id", clientId).eq("active", true).order("name"),
-    supabase.from("brain_history").select("action, detail, by_name, created_at").eq("client_id", clientId).order("created_at", { ascending: false }).limit(12),
-    supabase.from("brain_pending").select("id, kind, question, suggested_answer, created_at").eq("client_id", clientId).eq("status", "aberta").order("created_at", { ascending: false }),
+    supabase.from("brain_history").select("id, item_id, action, detail, by_name, created_at").eq("client_id", clientId).order("created_at", { ascending: false }).limit(12),
+    supabase.from("brain_pending").select("id, kind, origin, question, suggested_answer, created_at").eq("client_id", clientId).eq("status", "aberta").order("created_at", { ascending: false }),
   ]);
   const answers = new Map<string, BrainAnswer>();
   const faqs: BrainFaq[] = [];

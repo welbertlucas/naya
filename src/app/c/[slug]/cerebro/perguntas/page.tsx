@@ -24,7 +24,7 @@ export default async function BrainFaqs({ params, searchParams }: PageProps<"/c/
           <ul className="flex flex-col divide-y divide-line">
             {brain.pending.map((p) => (
               <li key={p.id} className="flex flex-col gap-2 py-3">
-                <div className="font-medium">“{p.question}” <span className="text-xs font-normal text-muted">· {p.kind === "sugestao_faq" ? "a IA respondeu assim: confira e aprove" : "sem resposta"} · {day(p.created_at)}</span></div>
+                <div className="font-medium">“{p.question}” <span className="text-xs font-normal text-muted">· {p.kind === "sugestao_faq" ? (p.origin === "equipe" ? "a equipe respondeu assim: confira e aprove" : "a IA respondeu assim: confira e aprove") : "sem resposta"} · {day(p.created_at)}</span></div>
                 {canEdit && (
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <form action={answerPending} className="flex flex-1 flex-col gap-2 sm:flex-row">

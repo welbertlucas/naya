@@ -14,3 +14,11 @@ export function learnDecision(question: string, answer: string, faqs: Knowledge[
   if (!answer.trim()) return "ignorar";
   return aiDidntKnow(answer) ? "sem_resposta" : "sugestao";
 }
+
+// Pergunta de verdade (e não "ok", "obrigada", "3"): tem "?" ou começa como pergunta.
+const ASKS = /^(qual|quais|quanto|quantos|quantas|quando|onde|como|porque|por que|pq|voces|vcs|voce|vc|tem|teria|aceita\w*|faz|fazem|posso|pode|podem|da pra|consigo|e possivel|atende\w*|abre\w*|funciona\w*)\b/;
+export const looksLikeQuestion = (text: string) => {
+  const t = clean(text);
+  return t.split(" ").length >= 3 && (text.includes("?") || ASKS.test(t));
+};
+export const sameQuestion = (a: string, b: string) => clean(a) === clean(b);

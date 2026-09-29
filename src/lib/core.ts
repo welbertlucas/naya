@@ -1,12 +1,13 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { chat, transcribe } from "@/lib/ai";
-import { buildInstructions, pickContext } from "@/lib/ai-prompt";
+import { type AiProvider, buildInstructions, pickContext } from "@/lib/ai-prompt";
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
 import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
 import { type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { learnFromAi } from "@/lib/learning";
+import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
 import { decideReply, detectLanguage, type Reply, type ReplyLayer } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
 import { decrypt } from "@/lib/secrets";
@@ -165,7 +166,8 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   if (r.layer === "ia") {
     const res = await chat({
       clientId: client.id, chain: ai.chain, conversationId: conv.id,
-      instructions: buildInstructions(ctx.knowledge, r.langCode ?? r.language ?? "pt", pickContext(ctx.chunks, said, 14000, docHits(await brainHits()))),
+      instructions: buildInstructions(ctx.knowledge, r.langCode ?? r.language ?? "pt",
+        [pickContext(ctx.chunks, said, 14000, docHits(await brainHits())), memoryContext(await contactFacts(db, client.id, contact.id))].filter(Boolean).join("\n\n")),
       messages: [...history.slice(-6).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: said }],
     });
     if (res.ok && res.text) {
@@ -191,7 +193,31 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   }
   if (unanswered) await db.from("brain_pending").insert({ client_id: client.id, kind: "sem_resposta", question: said.slice(0, 500), conversation_id: conv.id });
   await embedPendingChunks(client.id, 16); // trechos ainda sem vetor (ex.: antes da chave existir), aos poucos
+  await rememberContact(db, client, contact.id, conv.id, ai);
   return `respondeu (${layer})`;
+}
+
+// Memória do cliente: fatos úteis para o próximo atendimento (nunca saúde; o dono vê e apaga no contato).
+async function contactFacts(db: ReturnType<typeof createAdminClient>, clientId: string, contactId: string) {
+  const { data } = await db.from("contact_memory").select("fact").eq("client_id", clientId).eq("contact_id", contactId).order("created_at", { ascending: false }).limit(10);
+  return (data ?? []).map((m) => m.fact as string);
+}
+async function rememberContact(db: ReturnType<typeof createAdminClient>, client: { id: string; name: string }, contactId: string, conversationId: string,
+  ai: { chain: { provider: AiProvider; model: string }[]; underBudget: boolean }) {
+  if (!ai.chain.length || !ai.underBudget) return;
+  const { count } = await db.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", conversationId).eq("direction", "in");
+  if (!count || count % MEMORY_EVERY !== 0) return;
+  const [{ data: rows }, { data: saved }] = await Promise.all([
+    db.from("messages").select("direction, body").eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(12),
+    db.from("contact_memory").select("fact").eq("client_id", client.id).eq("contact_id", contactId),
+  ]);
+  if ((saved ?? []).length >= MEMORY_MAX_FACTS) return;
+  const res = await chat({
+    clientId: client.id, chain: ai.chain, task: "classify", conversationId, instructions: memoryInstructions(client.name),
+    messages: [{ role: "user", content: (rows ?? []).reverse().map((m) => `${m.direction === "in" ? "Cliente" : "Atendimento"}: ${m.body}`).join("\n").slice(-5000) }],
+  });
+  const facts = res.ok ? parseFacts(res.text, (saved ?? []).map((m) => m.fact as string)) : [];
+  if (facts.length) await db.from("contact_memory").insert(facts.map((fact) => ({ client_id: client.id, contact_id: contactId, fact })));
 }
 
 // Trechos de documento achados pela busca híbrida, no formato do contexto da IA.
