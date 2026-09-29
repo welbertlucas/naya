@@ -57,8 +57,8 @@ describe("Resposta direta por significado (sem IA)", () => {
     expect(decideReply("tem onde deixar o carro?", [], near(0.86, 0.08), s)).toMatchObject({ layer: "cerebro", text: "Temos estacionamento gratuito no subsolo.", source: "Cérebro, por significado: “Tem estacionamento?”" });
   });
   it("semelhança baixa ou empate com outro item: não arrisca", () => {
-    expect(decideReply("tem onde deixar o carro?", [], near(0.7, 0.2), s).layer).toBe("ia");
-    expect(decideReply("tem onde deixar o carro?", [], near(0.9, 0.01), s).layer).toBe("ia");
+    expect(decideReply("tem onde deixar o carro?", [], near(0.6, 0.2), s).layer).toBe("ia");
+    expect(decideReply("tem onde deixar o carro?", [], near(0.9, 0.005), s).layer).toBe("ia");
   });
   it("palavra que muda o sentido e não está no item: não responde (Pix ≠ cartão)", () => {
     const pay = { ...base, semanticBest: { title: "Formas de pagamento", answer: "Aceitamos cartão de crédito e débito.", similarity: 0.9, margin: 0.1 } };

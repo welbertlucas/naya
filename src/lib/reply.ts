@@ -120,8 +120,8 @@ export function confidentFaq(text: string, k: Knowledge) {
 // Resposta direta só pela busca por significado (quando as palavras não acharam): economiza IA e responde
 // perguntas escritas de outro jeito. Só com semelhança muito alta, bem à frente do segundo lugar,
 // e com as palavras que mudam o sentido presentes na pergunta ou na resposta cadastrada.
-export const SEMANTIC_DIRECT_MIN = 0.8;
-export const SEMANTIC_DIRECT_MARGIN = 0.03;
+export const SEMANTIC_DIRECT_MIN = 0.68; // calibrado com perguntas reais: paráfrase certa deu 0,69–0,72 (gemini-embedding-001)
+export const SEMANTIC_DIRECT_MARGIN = 0.01;
 export type SemanticBest = { title: string; answer: string; similarity: number; margin: number };
 export function semanticDirect(text: string, k: Knowledge) {
   const b = k.semanticBest;
