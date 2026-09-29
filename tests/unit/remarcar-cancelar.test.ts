@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import {
+  appointmentLabel, appointmentsMessage, cancelConfirmMessage, cancelledMessage, chooseAppointment, readRescheduleAsk,
+  rescheduleConfirmMessage, rescheduledMessage, wantsRescheduleFlow, type UpcomingAppointment,
+} from "@/lib/reschedule-chat-rules";
+
+const A: UpcomingAppointment = { id: "1", offeringId: "o1", offeringName: "Limpeza de pele", day: "2026-10-24", time: "09:00", professionalId: "a" };
+const B: UpcomingAppointment = { id: "2", offeringId: "o2", offeringName: "Drenagem linfática", day: "2026-10-25", time: "14:00", professionalId: "b" };
+
+describe("Pedido de cancelar ou remarcar", () => {
+  it("reconhece cada um sem confundir", () => {
+    expect(wantsRescheduleFlow("quero cancelar meu horário")).toBe("cancelar");
+    expect(wantsRescheduleFlow("preciso desmarcar")).toBe("cancelar");
+    expect(wantsRescheduleFlow("quero remarcar para outro dia")).toBe("remarcar");
+    expect(wantsRescheduleFlow("posso trocar o horário?")).toBe("remarcar");
+    expect(wantsRescheduleFlow("quanto custa a limpeza de pele?")).toBeNull();
+  });
+});
+
+describe("Lista de agendamentos e escolha", () => {
+  it("monta a lista numerada e lê a escolha", () => {
+    expect(appointmentLabel(A)).toBe("Limpeza de pele, sábado (24/10) às 09:00");
+    expect(appointmentsMessage("cancelar", [A, B])).toBe(
+      "Qual desses você quer cancelar?\n\n1️⃣ Limpeza de pele, sábado (24/10) às 09:00\n2️⃣ Drenagem linfática, domingo (25/10) às 14:00\n\nResponda com o número.",
+    );
+    expect(chooseAppointment("2", [A, B])).toEqual(B);
+    expect(chooseAppointment("2 por favor", [A, B])).toEqual(B);
+    expect(chooseAppointment("9", [A, B])).toBeNull();
+    expect(chooseAppointment("o segundo", [A, B])).toBeNull();
+  });
+  it("lê o que ficou pendente na resposta anterior", () => {
+    expect(readRescheduleAsk({ reschedule: { step: "confirmar_cancelar", appointmentId: "1" } })).toEqual({ step: "confirmar_cancelar", appointmentId: "1" });
+    expect(readRescheduleAsk({ reschedule: { step: "escolher_agendamento", action: "cancelar", appointments: [A] } })).toEqual({ step: "escolher_agendamento", action: "cancelar", appointments: [A] });
+    expect(readRescheduleAsk({ layer: "menu" })).toBeNull();
+    expect(readRescheduleAsk(null)).toBeNull();
+  });
+});
+
+describe("Mensagens", () => {
+  it("confirma e avisa o cancelamento", () => {
+    expect(cancelConfirmMessage(A)).toContain('Responda "sim"');
+    expect(cancelledMessage(A)).toContain("cancelei Limpeza de pele");
+  });
+  it("confirma e avisa a remarcação, com a política quando houver", () => {
+    expect(rescheduleConfirmMessage("Limpeza de pele", "2026-10-24", "09:00", "Ana")).toContain('Responda "sim"');
+    expect(rescheduledMessage("Limpeza de pele", "2026-10-24", "09:00", "Ana", "Cancele com 24h de antecedência."))
+      .toBe("Prontinho! ✅ Remarquei Limpeza de pele para sábado (24/10) às 09:00, com Ana.\n\nCancele com 24h de antecedência.");
+    expect(rescheduledMessage("Limpeza de pele", "2026-10-24", "09:00", undefined, null)).toBe("Prontinho! ✅ Remarquei Limpeza de pele para sábado (24/10) às 09:00.");
+  });
+});

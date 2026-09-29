@@ -223,12 +223,13 @@ Piloto num estúdio próprio, com **número novo**.
   - fila "ensine", sugestões, versões e memória do cliente.
 - **Etapa 6 — Agenda:**
   - ✅ **6A (2026-09-29): agendar pela conversa.** O cliente diz solto ("quero limpeza de pele sábado de manhã"), a Naya acha o serviço, o dia e o período citados (`src/lib/booking-chat-rules.ts`), mostra os horários livres de verdade (reaproveita `daySlots`) e só marca depois de uma confirmação explícita ("sim"). Sem entender o pedido (ou com o agendamento online desligado), cai no link de sempre. A trava contra horário duplo já existe no banco (exclusão por profissional + horário); se alguém ocupar o horário entre a lista e a confirmação, a Naya avisa e mostra o que sobrou. Ainda falta: perguntar o serviço/dia quando só um dos dois vier na mensagem (hoje cai no link se faltar um).
+  - ✅ **6A, agenda interna (2026-09-29): grid de horários livres** na tela de marcar horário (`src/components/slot-picker.tsx`), reaproveitando `daySlots`, em vez de só digitar a hora ou usar "Quem está livre?" com data/hora manual.
+  - ✅ **6B (2026-09-30): remarcar e cancelar pela conversa.** Detecta o pedido direto (sem precisar que a política de cancelamento esteja escrita no Cérebro), mostra qual agendamento quando há mais de um, e sempre confirma antes de mexer de verdade (`src/lib/reschedule-chat.ts`). Cancelar só pede confirmação; remarcar reaproveita a mesma busca de horários livres do agendamento novo. Desligado quando o agendamento online da empresa está desligado, como o 6A.
+  - ~~sinal por Pix~~ — descartado a pedido do dono (2026-09-30).
   - agenda própria + Google Agenda compartilhado com o e-mail do sistema (conexão por login do Google só após a verificação);
   - consulta dos horários ocupados no Google;
-  - remarcar e cancelar pela conversa, seguindo a política de cancelamento do Cérebro;
-  - sinal por Pix opcional e aviso ao profissional por e-mail quando marca, remarca ou cancela;
-  - **"horário concorrido" na página pública:** baseado nos agendamentos reais dos últimos meses (quais dias/horas mais lotam), não em números inventados de gente "reservando agora" — combinar com as reservas de verdade (`booking_holds`) que já aparecem;
-  - **agenda interna, tela de marcar horário:** ao escolher profissional + serviço + dia, mostrar os horários livres num grid (reaproveitando `daySlots` de `src/lib/booking.ts`, como na página pública) em vez de só digitar hora no formulário ou usar "Quem está livre?" com data/hora manual.
+  - **aviso ao profissional por e-mail** quando marca, remarca ou cancela — precisa de infraestrutura de e-mail (Resend), que ainda não existe no Naya; faz sentido montar junto da Etapa 8 (resumo diário por e-mail), que já precisa da mesma base, em vez de uma conta avulsa agora;
+  - **"horário concorrido" na página pública:** baseado nos agendamentos reais dos últimos meses (quais dias/horas mais lotam), não em números inventados de gente "reservando agora" — combinar com as reservas de verdade (`booking_holds`) que já aparecem.
 - **Etapa 7 — Humano e automações:**
   - painel de conversas: assumir/devolver, a IA para na hora, "Ana está respondendo", aviso ao cliente se ninguém assumir;
   - avisos urgentes por e-mail + notificação no celular;

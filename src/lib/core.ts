@@ -8,6 +8,8 @@ import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, handoffSummary, type
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { bookingChat } from "@/lib/booking-chat";
 import { type BookingAsk, readBookingAsk } from "@/lib/booking-chat-rules";
+import { rescheduleChat } from "@/lib/reschedule-chat";
+import { type RescheduleAsk, readRescheduleAsk, wantsRescheduleFlow } from "@/lib/reschedule-chat-rules";
 import { askedTimes, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
 import { ASK_EMAIL_AGAIN, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
 import { learnFromAi } from "@/lib/learning";
@@ -98,7 +100,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   ]);
 
   // "voice": o cliente mandou áudio e a empresa ligou "responder em áudio": vai mensagem de voz com o texto na legenda.
-  const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string; lang_code?: string; ask?: "nome" | "telefone" | "email"; pending?: string; booking?: BookingAsk } = {}, translation: string | null = null,
+  const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string; lang_code?: string; ask?: "nome" | "telefone" | "email"; pending?: string; booking?: BookingAsk; reschedule?: RescheduleAsk } = {}, translation: string | null = null,
     voice: { lang: string | null; gender: string } | null = null) => {
     const out = contact.isNew ? `${privacyNotice(client.name)}\n\n${text}` : text;
     const spoken = voice ? await synthesize({ clientId: client.id, text, lang: voice.lang, gender: voice.gender, conversationId: conv!.id }) : null;
@@ -156,7 +158,8 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   const lead = await loadLeadSettings(db, client.id);
   const lastOutPayload = [...ordered].reverse().find((m) => m.direction === "out")?.payload;
   const ask = readAsk(lastOutPayload);
-  let bookingPending = ask ? null : readBookingAsk(lastOutPayload); // nunca os dois ao mesmo tempo
+  let bookingPending = ask ? null : readBookingAsk(lastOutPayload); // nunca os três ao mesmo tempo
+  let reschedulePending = ask || bookingPending ? null : readRescheduleAsk(lastOutPayload);
   const got = {
     name: nameFrom(said, ask?.ask === "nome"), phone: phoneFrom(said), email: emailFrom(said),
     tags: interestsIn(said, ctx.knowledge.offerings.map((o) => o.name)).map(interestTag),
@@ -205,6 +208,18 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
       return res.ok ? "agendado" : "agenda: seguindo";
     }
     bookingPending = null; // não deu para continuar: trata a mensagem como uma pergunta nova, a seguir
+  }
+  // Cancelar ou remarcar pela conversa: o cliente já tem um horário marcado. Detecta o pedido direto (sem precisar
+  // que a política de cancelamento esteja escrita no Cérebro) e age (mostra o agendamento, cancela ou remarca),
+  // sempre com confirmação antes de mexer de verdade. "Cancela" no meio de um agendamento novo já foi tratado acima.
+  if (gates && (reschedulePending || wantsRescheduleFlow(said))) {
+    const cancelPolicy = ctx.knowledge.topics.cancelamento?.trim() || null;
+    const res = await rescheduleChat(client.id, client.slug, contact.id, said, reschedulePending, cancelPolicy);
+    if (res) {
+      await reply(res.text, { layer: "dados", source: "Cancelamento e remarcação", ...(res.reschedule ? { reschedule: res.reschedule } : {}) });
+      return res.ok ? "remarcado ou cancelado" : "cancelamento: seguindo";
+    }
+    reschedulePending = null; // não deu para continuar (ou o agendamento online está desligado): segue como pergunta nova
   }
   const inCount = ordered.filter((m) => m.direction === "in").length + 1;
   const from = lead.nameAt === "primeira" ? 1 : 2;
