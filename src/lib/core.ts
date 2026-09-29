@@ -6,6 +6,8 @@ import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from 
 import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
 import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
+import { bookingChat } from "@/lib/booking-chat";
+import { type BookingAsk, readBookingAsk } from "@/lib/booking-chat-rules";
 import { askedTimes, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
 import { ASK_EMAIL_AGAIN, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
 import { learnFromAi } from "@/lib/learning";
@@ -96,7 +98,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   ]);
 
   // "voice": o cliente mandou áudio e a empresa ligou "responder em áudio": vai mensagem de voz com o texto na legenda.
-  const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string; lang_code?: string; ask?: "nome" | "telefone" | "email"; pending?: string } = {}, translation: string | null = null,
+  const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string; lang_code?: string; ask?: "nome" | "telefone" | "email"; pending?: string; booking?: BookingAsk } = {}, translation: string | null = null,
     voice: { lang: string | null; gender: string } | null = null) => {
     const out = contact.isNew ? `${privacyNotice(client.name)}\n\n${text}` : text;
     const spoken = voice ? await synthesize({ clientId: client.id, text, lang: voice.lang, gender: voice.gender, conversationId: conv!.id }) : null;
@@ -152,7 +154,9 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   // Cadastro do cliente pela conversa (sem IA): guarda nome, WhatsApp, e-mail e serviço de interesse ditos na mensagem.
   // Quando a Naya pede um dado, a pergunta do cliente fica guardada e é respondida assim que ele informa.
   const lead = await loadLeadSettings(db, client.id);
-  const ask = readAsk([...ordered].reverse().find((m) => m.direction === "out")?.payload);
+  const lastOutPayload = [...ordered].reverse().find((m) => m.direction === "out")?.payload;
+  const ask = readAsk(lastOutPayload);
+  let bookingPending = ask ? null : readBookingAsk(lastOutPayload); // nunca os dois ao mesmo tempo
   const got = {
     name: nameFrom(said, ask?.ask === "nome"), phone: phoneFrom(said), email: emailFrom(said),
     tags: interestsIn(said, ctx.knowledge.offerings.map((o) => o.name)).map(interestTag),
@@ -190,6 +194,17 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   } else if (ask?.ask === "email" && !emailed) {
     // E-mail opcional (ou já sem mais tentativas): não insiste nem trata como recusa, só retoma o que a pessoa tinha perguntado.
     said = ask.pending || said;
+  }
+  // Continua um agendamento em andamento (o cliente respondeu ao número da lista ou à confirmação). Nome e telefone
+  // já foram resolvidos antes de a Naya começar a mostrar horários, então não precisa checar de novo aqui.
+  if (bookingPending && gates) {
+    const cancelPolicy = ctx.knowledge.topics.cancelamento?.trim() || null;
+    const res = await bookingChat(client.id, client.slug, said, bookingPending, contact.id, conv.id, cancelPolicy);
+    if (res) {
+      await reply(res.text, { layer: "dados", source: "Agenda", ...(res.booking ? { booking: res.booking } : {}) });
+      return res.ok ? "agendado" : "agenda: seguindo";
+    }
+    bookingPending = null; // não deu para continuar: trata a mensagem como uma pergunta nova, a seguir
   }
   const inCount = ordered.filter((m) => m.direction === "in").length + 1;
   const from = lead.nameAt === "primeira" ? 1 : 2;
@@ -251,6 +266,18 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
     if (!emailed && lead.emailEnabled && lead.emailRequired && (await canAsk("email"))) {
       await leadAsk(`${prefix ? `${prefix} ` : ""}${askEmail(why)}`, "email", said);
       return "pediu o e-mail";
+    }
+  }
+
+  // Pedido de agenda, com nome e telefone (e e-mail, se obrigatório) já resolvidos: tenta agendar direto na conversa
+  // (horários de verdade, confirmação obrigatória) em vez de só mandar o link. Sem entender o pedido (ou com o
+  // agendamento online desligado), cai no link de sempre, que já está em r.text.
+  if (why === "agendar" && gates && !bookingPending) {
+    const cancelPolicy = ctx.knowledge.topics.cancelamento?.trim() || null;
+    const res = await bookingChat(client.id, client.slug, said, null, contact.id, conv.id, cancelPolicy);
+    if (res) {
+      await reply(res.text, { layer: "dados", source: "Agenda", ...(res.booking ? { booking: res.booking } : {}) });
+      return res.ok ? "agendado" : "agenda: seguindo";
     }
   }
 

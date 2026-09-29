@@ -9,7 +9,7 @@ export const WEEK = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const pad = (n: number) => String(n).padStart(2, "0");
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 export const spIso = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00-03:00`).toISOString();
-const todayIso = () => new Date().toLocaleDateString("sv-SE", { timeZone: TZ });
+export const todayIso = () => new Date().toLocaleDateString("sv-SE", { timeZone: TZ });
 export const HOLD_MINUTES = 5;
 
 export type BookingConfig = NonNullable<Awaited<ReturnType<typeof bookingConfig>>>;

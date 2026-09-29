@@ -222,11 +222,11 @@ Piloto num estúdio próprio, com **número novo**.
   - documentos, busca híbrida, 3 níveis e prova do Cérebro;
   - fila "ensine", sugestões, versões e memória do cliente.
 - **Etapa 6 — Agenda:**
+  - ✅ **6A (2026-09-29): agendar pela conversa.** O cliente diz solto ("quero limpeza de pele sábado de manhã"), a Naya acha o serviço, o dia e o período citados (`src/lib/booking-chat-rules.ts`), mostra os horários livres de verdade (reaproveita `daySlots`) e só marca depois de uma confirmação explícita ("sim"). Sem entender o pedido (ou com o agendamento online desligado), cai no link de sempre. A trava contra horário duplo já existe no banco (exclusão por profissional + horário); se alguém ocupar o horário entre a lista e a confirmação, a Naya avisa e mostra o que sobrou. Ainda falta: perguntar o serviço/dia quando só um dos dois vier na mensagem (hoje cai no link se faltar um).
   - agenda própria + Google Agenda compartilhado com o e-mail do sistema (conexão por login do Google só após a verificação);
   - consulta dos horários ocupados no Google;
-  - trava contra horário duplo;
-  - confirmação obrigatória antes de marcar;
-  - política de cancelamento do Cérebro, sinal por Pix opcional e aviso ao profissional;
+  - remarcar e cancelar pela conversa, seguindo a política de cancelamento do Cérebro;
+  - sinal por Pix opcional e aviso ao profissional por e-mail quando marca, remarca ou cancela;
   - **"horário concorrido" na página pública:** baseado nos agendamentos reais dos últimos meses (quais dias/horas mais lotam), não em números inventados de gente "reservando agora" — combinar com as reservas de verdade (`booking_holds`) que já aparecem;
   - **agenda interna, tela de marcar horário:** ao escolher profissional + serviço + dia, mostrar os horários livres num grid (reaproveitando `daySlots` de `src/lib/booking.ts`, como na página pública) em vez de só digitar hora no formulário ou usar "Quem está livre?" com data/hora manual.
 - **Etapa 7 — Humano e automações:**
