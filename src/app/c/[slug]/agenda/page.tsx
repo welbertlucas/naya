@@ -2,6 +2,7 @@ import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
 import { CopyButton } from "@/components/copy-button";
 import { NpsBadge } from "@/components/nps-badge";
+import { SlotPicker } from "@/components/slot-picker";
 import { buttonClass, Card, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
@@ -297,26 +298,25 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
               </Field>
               <Field label="Nome (se novo)"><input name="new_contact_name" className={inputClass} /></Field>
               <Field label="Telefone (se novo)"><input name="new_contact_phone" inputMode="tel" className={inputClass} /></Field>
-              <Field label="Profissional" className="col-span-2">
-                <select name="professional_id" required className={inputClass}>
-                  {(resources.data ?? []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                </select>
-              </Field>
-              <Field label="Serviço" className="col-span-2">
-                <select name="offering_id" className={inputClass}>
-                  <option value="">—</option>
-                  {(offerings.data ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}{o.duration_min ? ` (${o.duration_min} min)` : ""}</option>)}
-                </select>
-              </Field>
               {stays ? (
                 <>
+                  <Field label="Profissional" className="col-span-2">
+                    <select name="professional_id" required className={inputClass}>
+                      {(resources.data ?? []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Serviço" className="col-span-2">
+                    <select name="offering_id" className={inputClass}>
+                      <option value="">—</option>
+                      {(offerings.data ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}{o.duration_min ? ` (${o.duration_min} min)` : ""}</option>)}
+                    </select>
+                  </Field>
                   <Field label="Check-in"><input type="date" name="check_in" required className={inputClass} /></Field>
                   <Field label="Check-out"><input type="date" name="check_out" required className={inputClass} /></Field>
                 </>
               ) : (
                 <>
-                  <Field label="Data"><input type="date" name="day" required defaultValue={anchor} className={inputClass} /></Field>
-                  <Field label="Hora"><input type="time" name="time" required className={inputClass} /></Field>
+                  <SlotPicker slug={slug} offerings={offerings.data ?? []} professionals={resources.data ?? []} defaultDay={anchor} />
                   <Field label="Duração (min, vazio = do serviço)"><input name="minutes" inputMode="numeric" className={inputClass} /></Field>
                 </>
               )}

@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
+import { bookingConfig, daySlots, type Slot } from "@/lib/booking";
 import { deliverToChannel } from "@/lib/core";
 import { learnFromStaff } from "@/lib/learning";
-import { getClientBySlug, getUser } from "@/lib/data";
+import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { ownMediaUrl } from "@/lib/media";
 import { translate } from "@/lib/translate";
 import { normalizeBrPhone } from "@/lib/phone";
@@ -13,6 +14,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 // Ações do painel. Todas usam a sessão de quem está logado: as regras de acesso do banco decidem quem pode.
+
+// Horários livres de verdade para a tela de marcar horário (a mesma conta da página pública de agendamento).
+export async function availableSlots(slug: string, offeringId: string, day: string, professionalId: string): Promise<Slot[]> {
+  if (!offeringId || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+  const client = await getClientBySlug(slug);
+  if (!hasPerm(await myPerms(client.id), "agenda")) return [];
+  const cfg = await bookingConfig(slug);
+  if (!cfg) return [];
+  return daySlots(cfg, offeringId, day, professionalId || null, null);
+}
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
