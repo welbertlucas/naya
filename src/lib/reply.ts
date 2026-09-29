@@ -66,6 +66,8 @@ const RULES: { topic: Topic | "agendar" | "precos"; re: RegExp }[] = [
 ];
 const HUMAN = /\b(atendente|humano|pessoa|alguem da equipe|falar com (alguem|a equipe|uma pessoa|o dono|a dona|gerente)|gerente|reclama\w*|human|person|agent|someone|staff|manager|complain\w*|persona|alguien|agente|encargado|queja\w*)\b/;
 const GREETING = /^(oi+|ola|opa|e ai|bom dia|boa tarde|boa noite|tudo bem|oi tudo bem|hello|hi|hey|good (morning|afternoon|evening)|hola|buenos dias|buenas (tardes|noches))( [a-z]+)?$/;
+// O cliente pede para ver as opções de novo (depois de uma resposta, ou no meio de outra coisa).
+const MENU_REQUEST = /^(menu|voltar( ao| pro| para o)? menu|menu principal|menu inicial|op(c|ç)(oes|ões))$/;
 
 const STOP = new Set("a o e de da do das dos em no na nos nas um uma para por com que qual quais como quando onde se eu voce voces vc vcs tem ter ser sao os as ao mais pra pro meu minha seu sua ja nao sim isso esse essa este esta posso pode quero queria gostaria preciso vou vai oi ola bom boa dia tarde noite favor obrigado obrigada tudo aqui ta esta estou fazer faz e ai".split(" "));
 const words = (s: string) => [...new Set(clean(s).split(" ").filter((w) => w.length > 2 && !STOP.has(w)))];
@@ -271,8 +273,8 @@ export function decideReply(text: string, history: Turn[], k: Knowledge, s: Repl
   if (HUMAN.test(t)) return handoff();
 
   if (s.mode === "cerebro_primeiro") {
-    if (GREETING.test(t) && s.menu) {
-      const intro = s.greeting?.trim() || `Oi! Eu sou a ${k.assistant}, do ${k.company}. Como posso ajudar?`;
+    if ((GREETING.test(t) || MENU_REQUEST.test(t)) && s.menu) {
+      const intro = MENU_REQUEST.test(t) ? "Claro! Aqui estão as opções de novo:" : s.greeting?.trim() || `Oi! Eu sou a ${k.assistant}, do ${k.company}. Como posso ajudar?`;
       return { layer: "menu", ...menuText(k, s, intro) };
     }
     const topic = topicReply(text, k);

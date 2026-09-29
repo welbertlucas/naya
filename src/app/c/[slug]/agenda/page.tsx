@@ -5,7 +5,6 @@ import { NpsBadge } from "@/components/nps-badge";
 import { SlotPicker } from "@/components/slot-picker";
 import { buttonClass, Card, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { whatsappNumber } from "@/lib/nps";
 import { createClient } from "@/lib/supabase/server";
 import { changeAppointment, createAppointment } from "../actions";
 
@@ -112,6 +111,12 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
     : { data: [] };
   const npsByContact = new Map<string, number>();
   for (const n of npsRows ?? []) if (!npsByContact.has(n.contact_id as string)) npsByContact.set(n.contact_id as string, n.score as number);
+  // Conversa mais recente de cada contato: para "Entrar em contato" abrir direto em Conversas, tudo centralizado (nunca o WhatsApp por fora).
+  const { data: convRows } = contactIds.length
+    ? await supabase.from("conversations").select("id, contact_id").eq("client_id", client.id).in("contact_id", contactIds).order("last_message_at", { ascending: false })
+    : { data: [] };
+  const convByContact = new Map<string, string>();
+  for (const c of convRows ?? []) if (!convByContact.has(c.contact_id as string)) convByContact.set(c.contact_id as string, c.id as string);
   const rows = rawRows.map((r) => ({ ...r, nps: r.contact_id ? npsByContact.get(r.contact_id) ?? null : null }));
 
   // Agrupa por dia (uma reserva de hospedagem aparece no dia do check-in).
@@ -229,8 +234,8 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
                               <details className="group">
                                 <summary className="inline cursor-pointer list-none"><strong className="group-hover:text-accent">{a.contacts?.name ?? "Sem contato"}</strong></summary>
                                 <span className="mt-1 flex flex-wrap gap-2 text-xs">
-                                  {whatsappNumber(a.contacts?.phone) && (
-                                    <a href={`https://wa.me/${whatsappNumber(a.contacts?.phone)}`} target="_blank" rel="noreferrer" className="text-ok hover:underline">📱 Abrir no WhatsApp</a>
+                                  {convByContact.has(a.contact_id) && (
+                                    <a href={`/c/${slug}/conversas?c=${convByContact.get(a.contact_id)}`} className="text-ok hover:underline">💬 Entrar em contato</a>
                                   )}
                                   <a href={`/c/${slug}/contatos/${a.contact_id}`} className="text-accent hover:underline">Abrir cadastro completo →</a>
                                 </span>

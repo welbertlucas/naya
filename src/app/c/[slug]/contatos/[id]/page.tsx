@@ -11,7 +11,6 @@ import { formatCpf } from "@/lib/cnpj";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt, formatTime } from "@/lib/format";
 import { incompleteLead } from "@/lib/lead-rules";
-import { whatsappNumber } from "@/lib/nps";
 import { contactProfile, contactSummary } from "@/lib/metrics";
 import { PIPELINE } from "@/lib/radar";
 import { createClient } from "@/lib/supabase/server";
@@ -56,12 +55,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
         title={c.name ?? "Sem nome"}
         subtitle={<span className="flex flex-wrap items-center gap-3">{(ids ?? []).map((i) => <ChannelBadge key={i.channel_kind} kind={i.channel_kind} />)}{c.phone && <span>{phoneBR(c.phone)}</span>}{c.email && <span>{c.email}</span>}{incompleteLead(c) && <Pill tone="muted">Cadastro incompleto</Pill>}</span>}
         actions={
-          <div className="flex flex-wrap gap-2">
-            {whatsappNumber(c.phone) && (
-              <a href={`https://wa.me/${whatsappNumber(c.phone)}`} target="_blank" rel="noreferrer" className={ghostButtonClass}>📱 Entrar em contato pelo WhatsApp</a>
-            )}
-            {convs?.[0] && <Link href={`/c/${slug}/conversas?c=${convs[0].id}`} className={ghostButtonClass}>💬 Ver a conversa</Link>}
-          </div>
+          convs?.[0] ? <Link href={`/c/${slug}/conversas?c=${convs[0].id}`} className={ghostButtonClass}>💬 Entrar em contato</Link> : undefined
         }
       />
       <Notice message={aviso} />

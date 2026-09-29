@@ -34,6 +34,14 @@ describe("ordem das respostas", () => {
     expect(decideReply("Oi!", [], k, s).layer).toBe("menu");
     expect(decideReply("quero falar com um atendente", [], k, s)).toMatchObject({ layer: "equipe", handoff: true });
   });
+  it("o cliente pede para ver o menu de novo, no meio de qualquer conversa", () => {
+    const history: Turn[] = [{ from: "cliente", text: "aceita pix?" }, { from: "naya", text: "Pix, cartão e dinheiro.", layer: "cerebro" }];
+    for (const t of ["menu", "Menu", "voltar ao menu", "voltar pro menu", "menu principal", "opções"]) {
+      expect(decideReply(t, history, k, s)).toMatchObject({ layer: "menu" });
+    }
+    // Só quando a mensagem é só isso: não atrapalha uma pergunta de verdade que só cita a palavra.
+    expect(decideReply("aceita pix?", history, k, s)).toMatchObject({ layer: "cerebro" });
+  });
   it("sem IA disponível: menu e depois a equipe (e a pergunta fica pendente para o Cérebro)", () => {
     const off = { ...s, aiAvailable: false };
     const first = decideReply("fazem micro?", [], k, off);
