@@ -41,6 +41,7 @@ export function SlotPicker({ slug, offerings, professionals, defaultDay }: { slu
       </Field>
       <Field label="Data"><input type="date" name="day" required value={day} onChange={(e) => { setDay(e.target.value); setTime(""); }} className={inputClass} /></Field>
       <Field label="Hora"><input type="time" name="time" required value={time} onChange={(e) => setTime(e.target.value)} className={inputClass} /></Field>
+      {!offeringId && <p className="col-span-2 text-xs text-muted">👆 Escolha o serviço acima para ver os horários livres (ou digite a hora direto, para um bloqueio manual).</p>}
       {offeringId && day && (
         <div className="col-span-2 flex flex-col gap-1.5">
           <span className="text-xs text-muted">
