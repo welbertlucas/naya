@@ -230,7 +230,7 @@ Piloto num estúdio próprio, com **número novo**.
   - agenda própria + Google Agenda compartilhado com o e-mail do sistema (conexão por login do Google só após a verificação);
   - consulta dos horários ocupados no Google;
   - **aviso ao profissional por e-mail** quando marca, remarca ou cancela — precisa de infraestrutura de e-mail (Resend), que ainda não existe no Naya; faz sentido montar junto da Etapa 8 (resumo diário por e-mail), que já precisa da mesma base, em vez de uma conta avulsa agora;
-  - **"horário concorrido" na página pública:** baseado nos agendamentos reais dos últimos meses (quais dias/horas mais lotam), não em números inventados de gente "reservando agora" — combinar com as reservas de verdade (`booking_holds`) que já aparecem.
+  - ✅ **"horário concorrido" na página pública (2026-09-29):** dias e horários marcados com 🔥 quando o histórico real de agendamentos (últimos 120 dias, função `public.booking_demand`) mostra que costumam lotar — sem número inventado, e só aparece com amostra suficiente (pelo menos 15 agendamentos no período; senão fica em silêncio). Continua junto com as reservas de verdade (`booking_holds`) que já apareciam (🔒 e "N pessoas estão escolhendo agora").
 - **Etapa 7 — Humano e automações:**
   - painel de conversas: assumir/devolver, a IA para na hora, "Ana está respondendo", aviso ao cliente se ninguém assumir;
   - avisos urgentes por e-mail + notificação no celular;
