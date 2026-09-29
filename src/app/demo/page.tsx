@@ -80,7 +80,7 @@ export default async function Demo() {
 
         <aside className="lg:sticky lg:top-6 lg:self-start">
           <div className="h-[600px] max-h-[calc(100dvh-3rem)] overflow-hidden rounded-2xl border border-line bg-surface shadow-lg">
-            <ChatWindow channelId={channel.id} company={client.name} assistant={cs?.assistant_name ?? "Naya"} color={color} title={null} />
+            <ChatWindow channelId={channel.id} company={client.name} assistant={cs?.assistant_name ?? "Naya"} color={color} title={null} prechat={!!(channel.settings as { prechat?: boolean } | null)?.prechat} />
           </div>
         </aside>
       </main>

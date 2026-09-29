@@ -1,23 +1,20 @@
 import { after } from "next/server";
 import { parseSite, site, VISITOR } from "@/lib/channels/site";
 import { handleInbound } from "@/lib/core";
+import { prechatOn, siteChannel, visitorContact } from "@/lib/site-lead";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Chat do site: a janela (na página /chat/<canal>, do próprio domínio da Naya) envia a mensagem do visitante
 // e busca as respostas. Outros sites não conseguem chamar (o navegador bloqueia pedidos de outra origem).
 export const maxDuration = 60;
 
-async function channelOf(channelId: string) {
-  if (!/^[0-9a-f-]{36}$/.test(channelId)) return null;
-  const { data } = await createAdminClient().from("channels").select("id, client_id, kind, status, active, external_id").eq("id", channelId).eq("kind", "site").maybeSingle();
-  return data && data.active && data.status === "conectado" ? data : null;
-}
-
 export async function POST(request: Request, ctx: RouteContext<"/api/chat/[channelId]">) {
-  const channel = await channelOf((await ctx.params).channelId);
+  const channel = await siteChannel((await ctx.params).channelId);
   if (!channel) return Response.json({ ok: false, error: "Chat desativado." }, { status: 404 });
   const msg = parseSite(await request.json().catch(() => null));
   if (!msg) return Response.json({ ok: false, error: "Mensagem inválida." }, { status: 400 });
+  // Formulário antes do chat ligado: só conversa quem já deixou nome, WhatsApp e e-mail.
+  if (prechatOn(channel) && !(await visitorContact(channel.client_id, msg.from.id))) return Response.json({ ok: false, error: "lead" }, { status: 403 });
   after(async () => {
     try {
       await handleInbound(channel, site, { token: "", account: null }, msg);
@@ -30,7 +27,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/chat/[chann
 
 // Mensagens da conversa do visitante (as dele, as da Naya e as da equipe), depois de "after".
 export async function GET(request: Request, ctx: RouteContext<"/api/chat/[channelId]">) {
-  const channel = await channelOf((await ctx.params).channelId);
+  const channel = await siteChannel((await ctx.params).channelId);
   if (!channel) return Response.json({ ok: false, messages: [] }, { status: 404 });
   const url = new URL(request.url);
   const visitor = url.searchParams.get("v") ?? "";

@@ -52,7 +52,7 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
   const hookUrl = `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/api/webhooks/whatsapp`;
   const verifyToken = wa ? whatsappVerifyToken() : null;
   const appSecretReady = !!process.env.META_APP_SECRET;
-  const webSettings = (web?.settings ?? {}) as { allowed_sites?: string[]; color?: string; title?: string | null };
+  const webSettings = (web?.settings ?? {}) as { allowed_sites?: string[]; color?: string; title?: string | null; prechat?: boolean };
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
   const snippet = web ? `<script src="${site}/widget.js?c=${web.id}" async></script>` : "";
 
@@ -89,6 +89,10 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
                         <Field label="Título da janela"><input name="title" maxLength={60} defaultValue={webSettings.title ?? ""} placeholder={client.name} autoComplete="off" className={inputClass} /></Field>
                         <Field label="Cor"><input name="color" type="color" defaultValue={webSettings.color ?? "#6d4aff"} className="h-10 w-16 rounded-lg border border-line bg-ground" /></Field>
                       </div>
+                      <label className="flex items-start gap-2 text-sm">
+                        <input type="checkbox" name="prechat" defaultChecked={!!webSettings.prechat} className="mt-1" />
+                        <span>Pedir nome, WhatsApp e e-mail antes do chat <span className="block text-xs text-muted">O visitante só conversa depois de preencher (com a permissão de contato da LGPD). Traz leads completos, mas parte dos visitantes pode desistir.</span></span>
+                      </label>
                       <span className="flex flex-wrap gap-2">
                         <button className={buttonClass}>Salvar chat do site</button>
                         <button formAction={disableSiteChat} className={`${ghostButtonClass} text-bad`}>Desligar</button>

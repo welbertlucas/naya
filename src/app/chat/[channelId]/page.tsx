@@ -11,7 +11,7 @@ export default async function SiteChat({ params }: PageProps<"/chat/[channelId]"
   const db = createAdminClient();
   const { data: channel } = await db.from("channels").select("id, client_id, status, active, settings, clients:clients!channels_client_id_fkey(name)").eq("id", channelId).eq("kind", "site").maybeSingle();
   if (!channel) notFound();
-  const settings = (channel.settings ?? {}) as { allowed_sites?: string[]; color?: string; title?: string };
+  const settings = (channel.settings ?? {}) as { allowed_sites?: string[]; color?: string; title?: string; prechat?: boolean };
   const { data: cs } = await db.from("client_settings").select("assistant_name").eq("client_id", channel.client_id).maybeSingle();
   const company = (channel.clients as unknown as { name: string } | null)?.name ?? "";
 
@@ -29,7 +29,7 @@ export default async function SiteChat({ params }: PageProps<"/chat/[channelId]"
           {off ? "Este chat está desativado no momento." : "Este chat não está autorizado neste site."}
         </p>
       ) : (
-        <ChatWindow channelId={channel.id} company={company} assistant={cs?.assistant_name ?? "Naya"} color={settings.color ?? "#6d4aff"} title={settings.title ?? null} />
+        <ChatWindow channelId={channel.id} company={company} assistant={cs?.assistant_name ?? "Naya"} color={settings.color ?? "#6d4aff"} title={settings.title ?? null} prechat={!!settings.prechat} />
       )}
     </main>
   );

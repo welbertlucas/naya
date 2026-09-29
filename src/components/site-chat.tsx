@@ -1,8 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 type Msg = { id: number | string; mine: boolean; author: string; body: string; menu: number; at: string; local?: boolean };
+
+const noop = () => () => {};
+function readFlag(key: string) {
+  try { return localStorage.getItem(key) === "1"; } catch { return false; }
+}
 
 // Chat do site para o visitante: um código aleatório no navegador identifica a conversa (sem login).
 // Busca as respostas a cada 3 segundos (15 com a aba escondida).
@@ -19,7 +24,13 @@ function visitorId(channelId: string) {
   }
 }
 
-export function ChatWindow({ channelId, company, assistant, color, title }: { channelId: string; company: string; assistant: string; color: string; title: string | null }) {
+export function ChatWindow({ channelId, company, assistant, color, title, prechat = false }: { channelId: string; company: string; assistant: string; color: string; title: string | null; prechat?: boolean }) {
+  // Formulário antes do chat: fica "cadastrado" neste navegador depois de enviar (o servidor confere de novo).
+  const leadKey = `naya_lead_${channelId}`;
+  const saved = useSyncExternalStore(noop, () => readFlag(leadKey), () => true); // no servidor: ainda não sabe, não pisca o formulário
+  const [lead, setLead] = useState<"ok" | "pedir" | null>(null);
+  const needsLead = prechat && (lead === "pedir" || (lead === null && !saved));
+  const setNeedsLead = (v: boolean) => setLead(v ? "pedir" : "ok");
   const visitor = useRef(""); // código do visitante (lido do navegador ao abrir)
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
@@ -58,7 +69,20 @@ export function ChatWindow({ channelId, company, assistant, color, title }: { ch
     setMsgs((m) => [...m, { id, mine: true, author: "contato", body, menu: 0, at: new Date().toISOString(), local: true }]);
     setText("");
     setWaiting(true);
-    await fetch(api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ visitor: visitor.current, text: body, id }) }).catch(() => setWaiting(false));
+    const res = await fetch(api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ visitor: visitor.current, text: body, id }) }).catch(() => null);
+    if (!res) setWaiting(false);
+    else if (res.status === 403) { // o servidor não achou o cadastro: mostra o formulário de novo
+      setWaiting(false);
+      setMsgs((m) => m.filter((x) => x.id !== id));
+      setText(body);
+      try { localStorage.removeItem(leadKey); } catch { /* sem armazenamento */ }
+      setNeedsLead(true);
+    }
+  }
+
+  if (needsLead) {
+    return <LeadForm api={api} visitor={() => visitor.current} company={title || company} assistant={assistant} color={color}
+      onDone={() => { try { localStorage.setItem(leadKey, "1"); } catch { /* sem armazenamento */ } setNeedsLead(false); }} />;
   }
 
   const menu = [...msgs].reverse().find((m) => !m.mine)?.menu ?? 0;
@@ -94,6 +118,44 @@ export function ChatWindow({ channelId, company, assistant, color, title }: { ch
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="Escreva sua mensagem…" aria-label="Mensagem"
           className="min-w-0 flex-1 rounded-full border border-line bg-ground px-4 py-2 text-sm text-ink" />
         <button disabled={!text.trim()} className="rounded-full px-4 text-sm font-medium text-white disabled:opacity-50" style={{ background: color }}>Enviar</button>
+      </form>
+    </div>
+  );
+}
+
+function LeadForm({ api, visitor, company, assistant, color, onDone }: { api: string; visitor: () => string; company: string; assistant: string; color: string; onDone: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const field = "w-full rounded-lg border border-line bg-ground px-3 py-2 text-sm text-ink";
+  async function submit(form: FormData) {
+    setSending(true);
+    setError(null);
+    const res = await fetch(`${api}/lead`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ visitor: visitor(), name: form.get("name"), phone: form.get("phone"), email: form.get("email"), consent: form.get("consent") === "on" }),
+    }).catch(() => null);
+    const data = (await res?.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+    setSending(false);
+    if (data?.ok) onDone();
+    else setError(data?.error ?? "Sem conexão agora. Tente de novo.");
+  }
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex items-center gap-3 px-4 py-3 text-white" style={{ background: color }}>
+        <span className="grid size-9 place-items-center rounded-full bg-white/20 text-lg" aria-hidden>💬</span>
+        <span className="min-w-0"><b className="block truncate">{company}</b><span className="text-xs opacity-90">{assistant} · atendimento online</span></span>
+      </header>
+      <form action={submit} className="flex flex-1 flex-col gap-3 overflow-y-auto bg-surface p-4">
+        <p className="text-sm text-ink">Antes de começar, deixe seus dados para a equipe poder te retornar:</p>
+        <label className="flex flex-col gap-1 text-sm">Nome<input name="name" required maxLength={80} autoComplete="name" className={field} /></label>
+        <label className="flex flex-col gap-1 text-sm">WhatsApp<input name="phone" required inputMode="tel" autoComplete="tel" placeholder="(11) 98765-4321" className={field} /></label>
+        <label className="flex flex-col gap-1 text-sm">E-mail<input name="email" required type="email" autoComplete="email" className={field} /></label>
+        <label className="flex items-start gap-2 text-xs text-muted">
+          <input name="consent" type="checkbox" required className="mt-0.5" />
+          <span>Aceito que {company} fale comigo por WhatsApp e e-mail sobre o meu atendimento. Posso pedir para parar a qualquer momento. <a href="/privacidade" target="_blank" rel="noreferrer" className="underline">Privacidade</a></span>
+        </label>
+        {error && <p className="text-sm text-bad">{error}</p>}
+        <button disabled={sending} className="mt-auto rounded-full px-4 py-2.5 text-sm font-medium text-white disabled:opacity-60" style={{ background: color }}>{sending ? "Enviando…" : "Começar conversa"}</button>
       </form>
     </div>
   );
