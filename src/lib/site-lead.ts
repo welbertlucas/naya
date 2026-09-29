@@ -1,5 +1,6 @@
 import "server-only";
 import type { SiteLead } from "@/lib/channels/site";
+import { mergeContact } from "@/lib/lead";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Chat do site com formulário antes: grava o lead e liga o visitante ao contato.
@@ -28,15 +29,8 @@ export async function registerLead(channel: SiteChannel, lead: SiteLead) {
   const known = (byPhone?.id ?? byEmail?.id ?? null) as string | null;
 
   let contactId = known ?? current;
-  if (current && known && current !== known) {
-    // O visitante já tinha conversado sem cadastro: tudo dele passa para o cliente já conhecido.
-    await Promise.all([
-      db.from("contact_identities").update({ contact_id: known }).eq("client_id", c).eq("contact_id", current),
-      db.from("conversations").update({ contact_id: known }).eq("client_id", c).eq("contact_id", current),
-      db.from("contact_memory").update({ contact_id: known }).eq("client_id", c).eq("contact_id", current),
-    ]);
-    await db.from("contacts").delete().eq("client_id", c).eq("id", current);
-  }
+  // O visitante já tinha conversado sem cadastro: tudo dele passa para o cliente já conhecido.
+  if (current && known && current !== known) await mergeContact(db, c, current, known);
   if (!contactId) {
     const { data: created } = await db.from("contacts").insert({ client_id: c, name: lead.name, phone: lead.phone, email: lead.email, source: "site", consent_at: now, consent_channel: "site" }).select("id").single();
     contactId = created!.id as string;

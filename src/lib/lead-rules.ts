@@ -1,0 +1,127 @@
+// Cadastro do cliente pela conversa (sem IA): nome, WhatsApp e e-mail ditos na mensagem, quando pedir cada um,
+// etiqueta de interesse no serviço e "cadastro incompleto". Sem dependência do servidor, para poder testar.
+import { normalizeBrPhone } from "@/lib/phone";
+import { clean } from "@/lib/reply";
+
+// Quando pedir: o nome a partir da 1ª ou da 2ª mensagem (ou nunca); o telefone sempre, só antes de agendar
+// ou de chamar a equipe, ou nunca. No WhatsApp o número já vem, então nunca é pedido.
+export type NameAt = "primeira" | "segunda" | "nunca";
+export type PhoneAt = "sempre" | "agendar" | "nunca";
+export type LeadSettings = { nameAt: NameAt; phoneAt: PhoneAt };
+export const DEFAULT_LEAD: LeadSettings = { nameAt: "segunda", phoneAt: "agendar" };
+export function leadSettings(row: { lead_name_at?: string | null; lead_phone_at?: string | null } | null | undefined): LeadSettings {
+  const nameAt = row?.lead_name_at, phoneAt = row?.lead_phone_at;
+  return {
+    nameAt: nameAt === "primeira" || nameAt === "segunda" || nameAt === "nunca" ? nameAt : DEFAULT_LEAD.nameAt,
+    phoneAt: phoneAt === "sempre" || phoneAt === "agendar" || phoneAt === "nunca" ? phoneAt : DEFAULT_LEAD.phoneAt,
+  };
+}
+
+// Nome que o canal dá quando não sabe quem é (chat do site sem formulário).
+const PLACEHOLDERS = new Set(["visitante do site", "visitante", "sem nome"]);
+export const hasRealName = (name: string | null | undefined) => !!name && name.trim().length >= 2 && !PLACEHOLDERS.has(clean(name));
+export const incompleteLead = (c: { name: string | null; phone: string | null }) => !hasRealName(c.name) || !c.phone;
+// Filtro do banco equivalente (lista de Contatos).
+export const INCOMPLETE_FILTER = "name.is.null,name.eq.Visitante do site,phone.is.null";
+
+// Palavras que nunca são nome: resposta solta como "sim", "quanto custa?" ou "prefiro não" não vira o nome do contato.
+const NOT_NAME = new Set(("oi ola opa sim nao ok okay blz beleza certo claro legal show top pode prefiro quero queria gostaria preciso qual quais quanto quando onde como porque " +
+  "obrigado obrigada valeu bom boa dia tarde noite tudo bem agendar agenda marcar horario horarios preco precos valor valores servico servicos " +
+  "nada ninguem ainda depois agora hoje amanha aqui la isso esse essa ai hein hum uhum entao tem voces vcs voce vc me meu minha eu sou teste").split(" "));
+const LOWER = new Set(["da", "de", "do", "das", "dos", "e"]);
+const titleCase = (s: string) => s.split(" ").map((w, i) => (i > 0 && LOWER.has(w.toLowerCase()) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(" ");
+
+function asName(raw: string): string | null {
+  const s = raw.replace(/[.!,;:)(]+$/g, "").replace(/\s+/g, " ").trim();
+  const parts = s.split(" ");
+  if (parts.length > 4 || s.length < 2 || s.length > 50 || !/^[\p{L}' -]+$/u.test(s)) return null;
+  if (parts.some((w) => NOT_NAME.has(clean(w))) || parts.filter((w) => !LOWER.has(w.toLowerCase())).some((w) => w.length < 2)) return null;
+  return titleCase(s);
+}
+
+// "meu nome é Carla", "me chamo Carla Souza", "aqui é a Carla", "pode me chamar de Ju" (em qualquer momento);
+// e o nome sozinho ("Carla", "carla souza") só quando a Naya acabou de perguntar.
+const INTRO = /(?:^|[\s,.!])(?:(?:o )?meu nome (?:é|e|eh)|me chamo|pode me chamar de|aqui (?:é|e|eh)(?: [oa])?|quem fala (?:é|e)(?: [oa])?|my name is|me llamo|mi nombre es)\s+([\p{L}' ]+)/iu;
+const ASKED_ONLY = /^(?:(?:é|e|sou)(?: [oa])?|(?:oi|olá|ola)[,!]?(?: (?:é|e|sou)(?: [oa])?)?)\s+([\p{L}' ]+)$/iu;
+export function nameFrom(text: string, asked: boolean): string | null {
+  const t = text.trim();
+  const intro = t.match(INTRO);
+  if (intro) {
+    // Só as palavras do nome: para no primeiro "e", "tudo bem" etc.
+    const words = intro[1].trim().split(/\s+/);
+    const cut = words.findIndex((w, i) => i > 0 && (NOT_NAME.has(clean(w)) || clean(w) === "e"));
+    const n = asName(words.slice(0, cut > 0 ? cut : 3).join(" "));
+    if (n) return n;
+  }
+  if (!asked) return null;
+  // "Carla, quanto custa?": o nome vem antes da vírgula.
+  const head = t.includes("?") ? (t.includes(",") ? t.split(",")[0] : "") : t;
+  if (!head || head.includes("?")) return null;
+  const only = head.match(ASKED_ONLY);
+  return asName(only ? only[1] : head);
+}
+
+// Telefone brasileiro escrito na mensagem, já padronizado (55 + DDD + número).
+export function phoneFrom(text: string): string | null {
+  for (const m of text.match(/\+?\d[\d\s().-]{8,20}\d/g) ?? []) {
+    const p = normalizeBrPhone(m);
+    if (p) return p;
+  }
+  return null;
+}
+export function emailFrom(text: string): string | null {
+  const m = text.match(/[^\s@<>(),;:]{1,64}@[^\s@<>(),;:]{1,190}\.[a-z]{2,24}/i);
+  return m ? m[0].toLowerCase().replace(/[.]+$/, "") : null;
+}
+export const refusesPhone = (text: string) =>
+  /^(nao|n|nop|nope|agora nao|nao quero|prefiro nao)$|\b(nao (quero|vou|posso|prefiro|gosto de) (passar|dar|informar|deixar)|prefiro nao|sem (telefone|whats\w*|numero|zap)|nao tenho (whats\w*|zap|telefone|celular))\b/.test(clean(text));
+
+// O que a Naya perguntou por último (guardado em "payload" da resposta) e a pergunta do cliente que ficou esperando.
+export type LeadAsk = { ask: "nome" | "telefone"; pending: string; tries: number };
+export function readAsk(payload: unknown): LeadAsk | null {
+  const p = payload as { ask?: unknown; pending?: unknown; tries?: unknown } | null;
+  if (p?.ask !== "nome" && p?.ask !== "telefone") return null;
+  return { ask: p.ask, pending: typeof p.pending === "string" ? p.pending : "", tries: Number(p.tries) || 1 };
+}
+export const MAX_ASKS = 2; // pergunta de novo uma vez; depois segue o atendimento (o contato fica com "cadastro incompleto")
+
+export const ASK_NAME = "Antes de continuar, como posso te chamar? 😊";
+export const ASK_NAME_AGAIN = "Desculpe, não entendi seu nome. Como posso te chamar?";
+export const askPhone = (why: "agendar" | "equipe" | "cadastro") => why === "agendar"
+  ? "Para eu te confirmar o horário, me passa seu WhatsApp com DDD? 📱 (Ex.: 11 98765-4321)"
+  : why === "equipe"
+    ? "Claro! Para a equipe conseguir te retornar, me passa seu WhatsApp com DDD? 📱 (Ex.: 11 98765-4321)"
+    : "Para a gente continuar em contato, me passa seu WhatsApp com DDD? 📱 (Ex.: 11 98765-4321)";
+export const ASK_PHONE_AGAIN = "Não consegui entender o número. Pode mandar o WhatsApp com DDD? (Ex.: 11 98765-4321)";
+export const PHONE_REFUSED = "Tudo bem! Sem o seu WhatsApp eu não consigo agendar nem chamar a equipe, mas sigo tirando suas dúvidas por aqui. 😊";
+export const greetName = (name: string) => `Prazer, ${name.split(" ")[0]}! 😊`;
+export const PHONE_THANKS = "Anotado, obrigada! 😊";
+
+// Pedido que exige o telefone: agendar ou falar com uma pessoa (a passagem por falta de resposta não exige).
+export function needsPhoneFor(r: { source?: string; handoff?: boolean; unanswered?: boolean }): "agendar" | "equipe" | null {
+  if (r.source === "Agenda") return "agendar";
+  if (r.handoff && !r.unanswered) return "equipe";
+  return null;
+}
+
+// Serviços citados na mensagem → etiqueta "interesse: <serviço>". Vale o serviço com mais palavras em comum,
+// com pelo menos metade das palavras do nome e uma palavra longa ("pele" sozinha não decide entre dois serviços).
+const SMALL = new Set(["de", "da", "do", "das", "dos", "com", "para", "sem", "e", "a", "o", "em"]);
+const stem = (w: string) => (w.length > 5 ? w.slice(0, 5) : w);
+export function interestsIn(text: string, offerings: string[]): string[] {
+  const msg = clean(text).split(" ");
+  const scored = offerings.map((name) => {
+    const ws = clean(name).split(" ").filter((w) => w.length > 2 && !SMALL.has(w));
+    const hit = ws.filter((w) => msg.some((m) => m === w || (m.length > 3 && stem(m) === stem(w))));
+    return { name, n: hit.length, ok: ws.length > 0 && hit.length / ws.length >= 0.5 && hit.some((w) => w.length >= 5) };
+  }).filter((s) => s.ok);
+  const top = Math.max(0, ...scored.map((s) => s.n));
+  const best = scored.filter((s) => s.n === top).map((s) => s.name);
+  return best.length <= 2 ? best : [];
+}
+// Mesmo formato das etiquetas do painel: minúsculas e no máximo 30 letras, 20 por contato.
+export const interestTag = (offering: string) => `interesse: ${offering.trim().toLowerCase()}`.slice(0, 30);
+export function withTags(current: string[], add: string[]) {
+  const next = [...new Set([...current, ...add])].slice(0, 20);
+  return next.length === current.length ? null : next;
+}

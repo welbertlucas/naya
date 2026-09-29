@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import {
+  emailFrom, hasRealName, incompleteLead, interestsIn, interestTag, leadSettings, nameFrom, needsPhoneFor, phoneFrom, readAsk, refusesPhone, withTags,
+} from "@/lib/lead-rules";
+
+describe("Nome dito na conversa", () => {
+  it("reconhece a apresentação em qualquer momento", () => {
+    expect(nameFrom("meu nome é carla", false)).toBe("Carla");
+    expect(nameFrom("Oi, me chamo Carla Souza e quero agendar", false)).toBe("Carla Souza");
+    expect(nameFrom("aqui é a Ju, tudo bem?", false)).toBe("Ju");
+    expect(nameFrom("pode me chamar de ana maria", false)).toBe("Ana Maria");
+    expect(nameFrom("my name is John", false)).toBe("John");
+  });
+  it("o nome sozinho só vale quando a Naya perguntou", () => {
+    expect(nameFrom("carla", true)).toBe("Carla");
+    expect(nameFrom("Maria da Silva", true)).toBe("Maria da Silva");
+    expect(nameFrom("sou a Carla", true)).toBe("Carla");
+    expect(nameFrom("Carla, quanto custa a limpeza?", true)).toBe("Carla");
+    expect(nameFrom("carla", false)).toBeNull();
+  });
+  it("resposta que não é nome não vira nome", () => {
+    for (const t of ["sim", "não", "quanto custa?", "prefiro não", "ok", "quero agendar", "bom dia", "123", "Carla?"]) expect(nameFrom(t, true)).toBeNull();
+    expect(nameFrom("vocês abrem sábado", true)).toBeNull();
+  });
+  it("placeholder do site não conta como nome", () => {
+    expect(hasRealName("Visitante do site")).toBe(false);
+    expect(hasRealName(null)).toBe(false);
+    expect(hasRealName("Carla")).toBe(true);
+  });
+});
+
+describe("Telefone e e-mail ditos na conversa", () => {
+  it("acha e padroniza o WhatsApp", () => {
+    expect(phoneFrom("meu zap é (11) 98765-4321")).toBe("5511987654321");
+    expect(phoneFrom("11987654321")).toBe("5511987654321");
+    expect(phoneFrom("+55 48 99123 4567 obrigada")).toBe("5548991234567");
+    expect(phoneFrom("quero 2 sessões")).toBeNull();
+    expect(phoneFrom("123")).toBeNull();
+  });
+  it("acha o e-mail", () => {
+    expect(emailFrom("é carla@exemplo.com.br.")).toBe("carla@exemplo.com.br");
+    expect(emailFrom("não tenho")).toBeNull();
+  });
+  it("entende quando o cliente não quer passar o número", () => {
+    expect(refusesPhone("não")).toBe(true);
+    expect(refusesPhone("prefiro não passar")).toBe(true);
+    expect(refusesPhone("não quero passar meu número")).toBe(true);
+    expect(refusesPhone("11 98765-4321")).toBe(false);
+    expect(refusesPhone("não sei o horário")).toBe(false);
+  });
+});
+
+describe("Quando pedir", () => {
+  it("padrão: nome a partir da 2ª mensagem e telefone antes de agendar ou chamar a equipe", () => {
+    expect(leadSettings(null)).toEqual({ nameAt: "segunda", phoneAt: "agendar" });
+    expect(leadSettings({ lead_name_at: "primeira", lead_phone_at: "sempre" })).toEqual({ nameAt: "primeira", phoneAt: "sempre" });
+    expect(leadSettings({ lead_name_at: "x", lead_phone_at: null })).toEqual({ nameAt: "segunda", phoneAt: "agendar" });
+  });
+  it("agendar e pedir uma pessoa exigem telefone; passagem por falta de resposta não", () => {
+    expect(needsPhoneFor({ source: "Agenda" })).toBe("agendar");
+    expect(needsPhoneFor({ handoff: true })).toBe("equipe");
+    expect(needsPhoneFor({ handoff: true, unanswered: true })).toBeNull();
+    expect(needsPhoneFor({ source: "Catálogo de serviços" })).toBeNull();
+  });
+  it("lê o pedido guardado na resposta anterior", () => {
+    expect(readAsk({ ask: "nome", pending: "quanto custa?", tries: 1 })).toEqual({ ask: "nome", pending: "quanto custa?", tries: 1 });
+    expect(readAsk({ layer: "menu" })).toBeNull();
+    expect(readAsk(null)).toBeNull();
+  });
+});
+
+describe("Etiqueta de interesse e cadastro incompleto", () => {
+  const services = ["Limpeza de pele", "Avaliação de pele", "Drenagem linfática", "Massagem relaxante"];
+  it("etiqueta o serviço citado", () => {
+    expect(interestsIn("quanto custa a limpeza de pele?", services)).toEqual(["Limpeza de pele"]);
+    expect(interestsIn("vocês fazem drenagem?", services)).toEqual(["Drenagem linfática"]);
+    expect(interestsIn("tratamento para pele", services)).toEqual([]);
+    expect(interestsIn("oi, tudo bem?", services)).toEqual([]);
+  });
+  it("etiqueta no formato do painel e sem repetir", () => {
+    expect(interestTag("Drenagem Linfática")).toBe("interesse: drenagem linfática");
+    expect(interestTag("Um serviço com nome muito comprido demais").length).toBeLessThanOrEqual(30);
+    expect(withTags(["vip"], ["interesse: x"])).toEqual(["vip", "interesse: x"]);
+    expect(withTags(["interesse: x"], ["interesse: x"])).toBeNull();
+  });
+  it("sem nome ou sem WhatsApp = cadastro incompleto", () => {
+    expect(incompleteLead({ name: "Visitante do site", phone: "5511987654321" })).toBe(true);
+    expect(incompleteLead({ name: "Carla", phone: null })).toBe(true);
+    expect(incompleteLead({ name: "Carla", phone: "5511987654321" })).toBe(false);
+  });
+});

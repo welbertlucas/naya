@@ -6,6 +6,8 @@ import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from 
 import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
 import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
+import { askedBefore, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
+import { ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askPhone, emailFrom, greetName, hasRealName, interestsIn, interestTag, MAX_ASKS, nameFrom, needsPhoneFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesPhone } from "@/lib/lead-rules";
 import { learnFromAi } from "@/lib/learning";
 import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
 import { decideReply, detectLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
@@ -41,7 +43,7 @@ async function findContact(db: ReturnType<typeof createAdminClient>, clientId: s
   const byPhone = async () => phone ? (await db.from("contacts").select("id").eq("client_id", clientId).eq("phone", phone).maybeSingle()).data?.id as string | undefined : undefined;
   let contactId = await byPhone(), created = false;
   if (!contactId) {
-    const { data: contact } = await db.from("contacts").insert({ client_id: clientId, name: msg.from.name, phone, source: "organico", consent_at: new Date().toISOString(), consent_channel: kind }).select("id").maybeSingle();
+    const { data: contact } = await db.from("contacts").insert({ client_id: clientId, name: msg.from.name, phone, source: kind === "site" ? "site" : "organico", consent_at: new Date().toISOString(), consent_channel: kind }).select("id").maybeSingle();
     contactId = contact?.id ?? await byPhone(); // outra mensagem criou o mesmo telefone ao mesmo tempo
     created = !!contact;
   }
@@ -91,7 +93,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   ]);
 
   // "voice": o cliente mandou áudio e a empresa ligou "responder em áudio": vai mensagem de voz com o texto na legenda.
-  const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string; lang_code?: string } = {}, translation: string | null = null,
+  const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string; lang_code?: string; ask?: "nome" | "telefone"; pending?: string; tries?: number } = {}, translation: string | null = null,
     voice: { lang: string | null; gender: string } | null = null) => {
     const out = contact.isNew ? `${privacyNotice(client.name)}\n\n${text}` : text;
     const spoken = voice ? await synthesize({ clientId: client.id, text, lang: voice.lang, gender: voice.gender, conversationId: conv!.id }) : null;
@@ -143,6 +145,47 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   }
   const ordered = (rows ?? []).reverse().slice(0, -1); // sem a mensagem que acabou de chegar
   const history = toTurns(ordered);
+
+  // Cadastro do cliente pela conversa (sem IA): guarda nome, WhatsApp, e-mail e serviço de interesse ditos na mensagem.
+  // Quando a Naya pede um dado, a pergunta do cliente fica guardada e é respondida assim que ele informa.
+  const lead = await loadLeadSettings(db, client.id);
+  const ask = readAsk([...ordered].reverse().find((m) => m.direction === "out")?.payload);
+  const got = {
+    name: nameFrom(said, ask?.ask === "nome"), phone: phoneFrom(said), email: emailFrom(said),
+    tags: interestsIn(said, ctx.knowledge.offerings.map((o) => o.name)).map(interestTag),
+  };
+  const person = await loadPerson(db, client.id, contact.id);
+  const saved = person ? await saveLead(db, client.id, person, got) : null;
+  if (saved) contact.id = saved.id; // o telefone era de um cliente já conhecido: os dois cadastros viraram um
+  const named = hasRealName(saved?.name), phoned = !!saved?.phone;
+  const gates = detectLanguage(said) === "pt"; // os pedidos de cadastro são em português
+  const leadAsk = (text: string, what: "nome" | "telefone", pending: string, tries = 1) =>
+    reply(text, { layer: "dados", source: "Cadastro do cliente", ask: what, pending: pending.slice(0, 500), tries });
+  let prefix = "";
+  if (ask && (ask.ask === "nome" ? got.name : got.phone)) {
+    prefix = ask.ask === "nome" ? greetName(got.name!) : PHONE_THANKS;
+    if (!ask.pending.trim()) { await reply(`${prefix} Como posso te ajudar?`, { layer: "dados", source: "Cadastro do cliente" }); return "cadastro"; }
+    said = ask.pending;
+  } else if (ask?.ask === "telefone" && !phoned && refusesPhone(said)) {
+    await reply(PHONE_REFUSED, { layer: "dados", source: "Cadastro do cliente" });
+    return "sem telefone";
+  } else if (ask?.ask === "nome" && !named && ask.tries < MAX_ASKS && gates) {
+    await leadAsk(ASK_NAME_AGAIN, "nome", said.includes("?") ? said : ask.pending, ask.tries + 1);
+    return "pediu o nome";
+  } else if (ask?.ask === "telefone" && !phoned && ask.tries < MAX_ASKS && /\d{4}/.test(said)) {
+    await leadAsk(ASK_PHONE_AGAIN, "telefone", ask.pending, ask.tries + 1);
+    return "pediu o telefone";
+  }
+  const inCount = ordered.filter((m) => m.direction === "in").length + 1;
+  const from = lead.nameAt === "primeira" ? 1 : 2;
+  if (gates && !named && lead.nameAt !== "nunca" && inCount >= from && !(await askedBefore(db, conv.id, "nome"))) {
+    await leadAsk(ASK_NAME, "nome", said);
+    return "pediu o nome";
+  }
+  if (gates && !phoned && lead.phoneAt === "sempre" && inCount >= from && !(await askedBefore(db, conv.id, "telefone"))) {
+    await leadAsk(`${prefix ? `${prefix} ` : ""}${askPhone("cadastro")}`, "telefone", said);
+    return "pediu o telefone";
+  }
   const settings = { ...ctx.settings, aiAvailable: ctx.settings.aiAvailable && ai.chain.length > 0 };
   // Busca no Cérebro só quando precisa (confirmar uma resposta direta ou dar trechos à IA): economiza a cota de vetores.
   let hits: BrainHit[] | null = null;
@@ -172,6 +215,13 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
     if (t?.ptQuestion) await db.from("messages").update({ translation: t.ptQuestion }).eq("channel_id", channel.id).eq("external_id", msg.externalId);
   }
 
+  // Agendar ou falar com a equipe exige o telefone (quando a empresa quer): pede antes e segue depois.
+  const why = gates && !phoned && lead.phoneAt !== "nunca" ? needsPhoneFor(r) : null;
+  if (why && !(ask?.ask === "telefone" && ask.tries >= MAX_ASKS)) {
+    await leadAsk(`${prefix ? `${prefix} ` : ""}${askPhone(why)}`, "telefone", said);
+    return "pediu o telefone";
+  }
+
   let text = r.text, layer: ReplyLayer = r.layer, handoff = !!r.handoff, unanswered = !!r.unanswered, aiFailed = false;
   if (r.layer === "ia") {
     const res = await chat({
@@ -186,7 +236,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
     } else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; aiFailed = true; }
   }
   const voice = msg.kind === "audio" && ai.voiceReply ? { lang: r.langCode ?? r.language ?? (detectLanguage(said) === "pt" ? "pt" : detectLanguage(said)), gender: ai.voiceGender } : null;
-  await reply(text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) }, layer === "ia" ? null : r.ptAnswer ?? null, voice);
+  await reply(prefix ? `${prefix}\n\n${text}` : text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) }, layer === "ia" ? null : r.ptAnswer ?? null, voice);
   if (handoff) {
     // Nível 3: vai para a equipe com um resumo (pela IA quando disponível; senão, as últimas mensagens do cliente).
     const reason: HandoffReason = aiFailed ? "ia_falhou" : unanswered ? "sem_resposta" : "pedido";

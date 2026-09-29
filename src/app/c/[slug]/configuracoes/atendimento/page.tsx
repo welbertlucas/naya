@@ -36,6 +36,24 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
           <p className="text-xs text-muted">Lembretes e follow-ups nunca saem nesse horário. Um lembrete que cairia de madrugada é enviado na noite anterior.</p>
         </Card>
 
+        <Card title="Cadastro do cliente" note="nome e WhatsApp pedidos na conversa">
+          <Field label="Quando pedir o nome">
+            <select name="lead_name_at" defaultValue={s.lead_name_at ?? "segunda"} className={inputClass}>
+              <option value="segunda">A partir da 2ª mensagem (recomendado)</option>
+              <option value="primeira">Logo na 1ª mensagem</option>
+              <option value="nunca">Não pedir</option>
+            </select>
+          </Field>
+          <Field label="Quando exigir o WhatsApp">
+            <select name="lead_phone_at" defaultValue={s.lead_phone_at ?? "agendar"} className={inputClass}>
+              <option value="agendar">Antes de agendar ou falar com a equipe (recomendado)</option>
+              <option value="sempre">Sempre, logo depois do nome</option>
+              <option value="nunca">Não exigir</option>
+            </select>
+          </Field>
+          <p className="text-xs text-muted">A pergunta do cliente fica guardada e é respondida assim que ele informa. Se ele não quiser passar o WhatsApp, a Naya segue tirando dúvidas, mas não agenda nem chama a equipe. No WhatsApp o número já vem sozinho. O chat do site pode pedir tudo antes, em Configurações → Canais.</p>
+        </Card>
+
         <Card title="Agenda" note="usada pela IA para oferecer horários">
           <fieldset className="flex flex-wrap gap-1.5">
             <legend className="mb-1 text-xs text-muted">Dias de atendimento</legend>

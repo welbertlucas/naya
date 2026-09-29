@@ -9,6 +9,7 @@ import { Card, ChannelBadge, Empty, Field, Kpi, Notice, PageHeader, Pill, button
 import { APPOINTMENT_STATUS, CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt, formatTime } from "@/lib/format";
+import { incompleteLead } from "@/lib/lead-rules";
 import { contactProfile, contactSummary } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
 
@@ -50,7 +51,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
       <PageHeader
         eyebrow={client.name}
         title={c.name ?? "Sem nome"}
-        subtitle={<span className="flex flex-wrap items-center gap-3">{(ids ?? []).map((i) => <ChannelBadge key={i.channel_kind} kind={i.channel_kind} />)}{c.phone && <span>{phoneBR(c.phone)}</span>}{c.email && <span>{c.email}</span>}</span>}
+        subtitle={<span className="flex flex-wrap items-center gap-3">{(ids ?? []).map((i) => <ChannelBadge key={i.channel_kind} kind={i.channel_kind} />)}{c.phone && <span>{phoneBR(c.phone)}</span>}{c.email && <span>{c.email}</span>}{incompleteLead(c) && <Pill tone="muted">Cadastro incompleto</Pill>}</span>}
       />
       <Notice message={aviso} />
       {typeof pesquisa === "string" && /^[0-9a-f]{64}$/.test(pesquisa) && (() => {
