@@ -29,7 +29,8 @@ export function ChatWindow({ channelId, company, assistant, color, title, precha
   const leadKey = `naya_lead_${channelId}`;
   const saved = useSyncExternalStore(noop, () => readFlag(leadKey), () => true); // no servidor: ainda não sabe, não pisca o formulário
   const [lead, setLead] = useState<"ok" | "pedir" | null>(null);
-  const needsLead = prechat && (lead === "pedir" || (lead === null && !saved));
+  // "pedir" vale mesmo sem a opção na página: a página pode estar desatualizada, e quem manda é o servidor (403).
+  const needsLead = lead === "pedir" || (prechat && lead === null && !saved);
   const setNeedsLead = (v: boolean) => setLead(v ? "pedir" : "ok");
   const visitor = useRef(""); // código do visitante (lido do navegador ao abrir)
   const [msgs, setMsgs] = useState<Msg[]>([]);

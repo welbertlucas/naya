@@ -387,6 +387,7 @@ export async function saveSiteChat(form: FormData) {
   const color = /^#[0-9a-fA-F]{6}$/.test(str(form, "color")) ? str(form, "color") : "#6d4aff";
   const { error } = await createAdminClient().from("channels").update({ settings: { allowed_sites: sites, color, title: str(form, "title", 60) || null, prechat: form.get("prechat") === "on" } })
     .eq("id", str(form, "id", 40)).eq("client_id", client.id).eq("kind", "site");
+  revalidatePath("/demo"); // a demonstração mostra o chat da empresa de exemplo
   done(client.slug, "/canais", error ? "Não foi possível salvar." : sites.length ? `Chat do site salvo. Sites autorizados: ${sites.join(", ")}.` : "Chat do site salvo. Atenção: sem sites autorizados, qualquer site pode mostrar o seu chat.");
 }
 
