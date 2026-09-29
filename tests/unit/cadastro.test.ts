@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  emailFrom, hasRealName, incompleteLead, interestsIn, interestTag, leadSettings, looksLikeName, nameFrom, needsPhoneFor, phoneFrom, readAsk, refusesPhone, withTags,
+  emailFrom, hasRealName, incompleteLead, interestsIn, interestTag, leadSettings, looksLikeName, nameFrom, needsLeadFor, phoneFrom, readAsk, refusesPhone, withTags,
 } from "@/lib/lead-rules";
 
 describe("Nome dito na conversa", () => {
@@ -67,14 +67,14 @@ describe("Quando pedir", () => {
     expect(leadSettings({ lead_name_at: "primeira", lead_phone_at: "sempre" })).toEqual({ nameAt: "primeira", phoneAt: "sempre" });
     expect(leadSettings({ lead_name_at: "x", lead_phone_at: null })).toEqual({ nameAt: "segunda", phoneAt: "agendar" });
   });
-  it("agendar e pedir uma pessoa exigem telefone; passagem por falta de resposta não", () => {
-    expect(needsPhoneFor({ source: "Agenda" })).toBe("agendar");
-    expect(needsPhoneFor({ handoff: true })).toBe("equipe");
-    expect(needsPhoneFor({ handoff: true, unanswered: true })).toBeNull();
-    expect(needsPhoneFor({ source: "Catálogo de serviços" })).toBeNull();
+  it("agendar e pedir uma pessoa exigem nome e telefone; passagem por falta de resposta não", () => {
+    expect(needsLeadFor({ source: "Agenda" })).toBe("agendar");
+    expect(needsLeadFor({ handoff: true })).toBe("equipe");
+    expect(needsLeadFor({ handoff: true, unanswered: true })).toBeNull();
+    expect(needsLeadFor({ source: "Catálogo de serviços" })).toBeNull();
   });
   it("lê o pedido guardado na resposta anterior", () => {
-    expect(readAsk({ ask: "nome", pending: "quanto custa?", tries: 1 })).toEqual({ ask: "nome", pending: "quanto custa?", tries: 1 });
+    expect(readAsk({ ask: "nome", pending: "quanto custa?" })).toEqual({ ask: "nome", pending: "quanto custa?" });
     expect(readAsk({ layer: "menu" })).toBeNull();
     expect(readAsk(null)).toBeNull();
   });

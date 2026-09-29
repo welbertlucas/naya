@@ -91,16 +91,22 @@ export const refusesPhone = (text: string) =>
   /^(nao|n|nop|nope|agora nao|nao quero|prefiro nao)$|\b(nao (quero|vou|posso|prefiro|gosto de) (passar|dar|informar|deixar)|prefiro nao|sem (telefone|whats\w*|numero|zap)|nao tenho (whats\w*|zap|telefone|celular))\b/.test(clean(text));
 
 // O que a Naya perguntou por último (guardado em "payload" da resposta) e a pergunta do cliente que ficou esperando.
-export type LeadAsk = { ask: "nome" | "telefone"; pending: string; tries: number };
+export type LeadAsk = { ask: "nome" | "telefone"; pending: string };
 export function readAsk(payload: unknown): LeadAsk | null {
-  const p = payload as { ask?: unknown; pending?: unknown; tries?: unknown } | null;
+  const p = payload as { ask?: unknown; pending?: unknown } | null;
   if (p?.ask !== "nome" && p?.ask !== "telefone") return null;
-  return { ask: p.ask, pending: typeof p.pending === "string" ? p.pending : "", tries: Number(p.tries) || 1 };
+  return { ask: p.ask, pending: typeof p.pending === "string" ? p.pending : "" };
 }
-export const MAX_ASKS = 2; // pergunta de novo uma vez; depois segue o atendimento (o contato fica com "cadastro incompleto")
+// Quantas vezes pedir no total (a pergunta inicial + uma insistência), contando as vezes já perguntadas na conversa
+// inteira, não só a pergunta atual: evita insistir de novo a cada novo pedido de agenda ou de equipe.
+export const MAX_ASKS = 2; // depois disso, segue o atendimento (o contato fica com "cadastro incompleto")
 
 export const ASK_NAME = "Antes de continuar, como posso te chamar? 😊";
 export const ASK_NAME_AGAIN = "Desculpe, não entendi seu nome. Como posso te chamar?";
+// O nome vem antes do telefone: para agendar ou chamar a equipe, a Naya só pede o WhatsApp depois de saber com quem fala.
+export const askNameFor = (why: "agendar" | "equipe") => why === "agendar"
+  ? "Antes de te mostrar os horários, como posso te chamar? 😊"
+  : "Claro! Antes de chamar a equipe, como posso te chamar? 😊";
 export const askPhone = (why: "agendar" | "equipe" | "cadastro") => why === "agendar"
   ? "Para eu te confirmar o horário, me passa seu WhatsApp com DDD? 📱 (Ex.: 11 98765-4321)"
   : why === "equipe"
@@ -111,8 +117,9 @@ export const PHONE_REFUSED = "Tudo bem! Sem o seu WhatsApp eu não consigo agend
 export const greetName = (name: string) => `Prazer, ${name.split(" ")[0]}! 😊`;
 export const PHONE_THANKS = "Anotado, obrigada! 😊";
 
-// Pedido que exige o telefone: agendar ou falar com uma pessoa (a passagem por falta de resposta não exige).
-export function needsPhoneFor(r: { source?: string; handoff?: boolean; unanswered?: boolean }): "agendar" | "equipe" | null {
+// Pedido que exige nome e telefone antes de continuar: agendar ou falar com uma pessoa
+// (a passagem para a equipe por falta de resposta não exige, para não travar quem só ficou sem resposta).
+export function needsLeadFor(r: { source?: string; handoff?: boolean; unanswered?: boolean }): "agendar" | "equipe" | null {
   if (r.source === "Agenda") return "agendar";
   if (r.handoff && !r.unanswered) return "equipe";
   return null;

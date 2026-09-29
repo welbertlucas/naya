@@ -91,8 +91,9 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
           period_end: new Date(stays ? `${freeTo}T12:00:00-03:00` : `${freeTo}:00-03:00`).toISOString(),
         })
       : Promise.resolve({ data: null }),
-    supabase.from("booking_holds").select("id", { count: "exact", head: true }).eq("client_id", client.id).gt("expires_at", new Date().toISOString()),
+    supabase.from("booking_holds").select("starts_at, professionals:professionals!booking_holds_professional_id_fkey(name)").eq("client_id", client.id).gt("expires_at", new Date().toISOString()).order("starts_at"),
   ]);
+  const holdRows = (holds.data ?? []) as unknown as { starts_at: string; professionals: { name: string } | null }[];
   const rawRows = (data ?? []) as unknown as Row[];
   // Última nota de NPS de cada contato da agenda.
   const contactIds = [...new Set(rawRows.map((r) => r.contact_id).filter(Boolean))] as string[];
@@ -135,7 +136,14 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
         </div>
       </PageHeader>
       <Notice message={sp.aviso} />
-      {(holds.count ?? 0) > 0 && <p className="rounded-lg bg-warn-soft px-4 py-2 text-sm text-warn">👀 {holds.count === 1 ? "1 pessoa está" : `${holds.count} pessoas estão`} reservando horário agora pela página de agendamento online. Esses horários ficam guardados por até 5 minutos.</p>}
+      {holdRows.length > 0 && (
+        <div className="rounded-lg bg-warn-soft px-4 py-2 text-sm text-warn">
+          <p>👀 {holdRows.length === 1 ? "1 pessoa está" : `${holdRows.length} pessoas estão`} reservando horário agora pela página de agendamento online. Esses horários ficam guardados por até 5 minutos; o nome só chega quando a pessoa confirma no fim.</p>
+          <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs opacity-90">
+            {holdRows.map((h, i) => <li key={i}>{shortDate(h.starts_at)} às {time(h.starts_at)}{h.professionals?.name ? ` · ${h.professionals.name}` : ""}</li>)}
+          </ul>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <nav aria-label="Visualização" className="inline-flex overflow-hidden rounded-lg border border-line bg-surface text-sm">

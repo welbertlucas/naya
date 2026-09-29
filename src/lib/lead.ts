@@ -61,8 +61,8 @@ export async function loadLeadSettings(db: Admin, clientId: string) {
   return leadSettings(data as { lead_name_at?: string; lead_phone_at?: string } | null);
 }
 
-// A Naya já pediu este dado nesta conversa (pede uma vez; se não entender, mais uma).
-export async function askedBefore(db: Admin, conversationId: string, ask: "nome" | "telefone") {
+// Quantas vezes a Naya já pediu este dado nesta conversa (pede uma vez; se não entender, mais uma; depois disso, desiste).
+export async function askedTimes(db: Admin, conversationId: string, ask: "nome" | "telefone") {
   const { count } = await db.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", conversationId).eq("direction", "out").eq("payload->>ask", ask);
-  return (count ?? 0) > 0;
+  return count ?? 0;
 }

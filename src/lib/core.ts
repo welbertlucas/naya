@@ -6,8 +6,8 @@ import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from 
 import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
 import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
-import { askedBefore, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
-import { ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askPhone, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsPhoneFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesPhone } from "@/lib/lead-rules";
+import { askedTimes, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
+import { ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askNameFor, askPhone, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesPhone } from "@/lib/lead-rules";
 import { learnFromAi } from "@/lib/learning";
 import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
 import { decideReply, detectLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
@@ -162,8 +162,11 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   if (saved) contact.id = saved.id; // o telefone era de um cliente já conhecido: os dois cadastros viraram um
   const named = hasRealName(saved?.name), phoned = !!saved?.phone;
   const gates = detectLanguage(said) === "pt"; // os pedidos de cadastro são em português
-  const leadAsk = (text: string, what: "nome" | "telefone", pending: string, tries = 1) =>
-    reply(text, { layer: "dados", source: "Cadastro do cliente", ask: what, pending: pending.slice(0, 500), tries });
+  const leadAsk = (text: string, what: "nome" | "telefone", pending: string) =>
+    reply(text, { layer: "dados", source: "Cadastro do cliente", ask: what, pending: pending.slice(0, 500) });
+  // No máximo 2 pedidos de cada dado (o inicial + uma insistência) na conversa inteira: depois disso a Naya desiste
+  // e segue o atendimento, mesmo que o cliente peça para agendar ou falar com a equipe de novo (fica "cadastro incompleto").
+  const canAsk = async (what: "nome" | "telefone") => (await askedTimes(db, conv.id, what)) < MAX_ASKS;
   let prefix = "";
   if (ask && (ask.ask === "nome" ? got.name : got.phone)) {
     prefix = ask.ask === "nome" ? greetName(got.name!) : PHONE_THANKS;
@@ -172,20 +175,20 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   } else if (ask?.ask === "telefone" && !phoned && refusesPhone(said)) {
     await reply(PHONE_REFUSED, { layer: "dados", source: "Cadastro do cliente" });
     return "sem telefone";
-  } else if (ask?.ask === "nome" && !named && ask.tries < MAX_ASKS && gates) {
-    await leadAsk(ASK_NAME_AGAIN, "nome", said.includes("?") ? said : ask.pending, ask.tries + 1);
+  } else if (ask?.ask === "nome" && !named && gates && (await canAsk("nome"))) {
+    await leadAsk(ASK_NAME_AGAIN, "nome", said.includes("?") ? said : ask.pending);
     return "pediu o nome";
-  } else if (ask?.ask === "telefone" && !phoned && ask.tries < MAX_ASKS && /\d{4}/.test(said)) {
-    await leadAsk(ASK_PHONE_AGAIN, "telefone", ask.pending, ask.tries + 1);
+  } else if (ask?.ask === "telefone" && !phoned && /\d{4}/.test(said) && (await canAsk("telefone"))) {
+    await leadAsk(ASK_PHONE_AGAIN, "telefone", ask.pending);
     return "pediu o telefone";
   }
   const inCount = ordered.filter((m) => m.direction === "in").length + 1;
   const from = lead.nameAt === "primeira" ? 1 : 2;
-  if (gates && !named && lead.nameAt !== "nunca" && inCount >= from && !(await askedBefore(db, conv.id, "nome"))) {
+  if (gates && !named && lead.nameAt !== "nunca" && inCount >= from && (await canAsk("nome"))) {
     await leadAsk(ASK_NAME, "nome", said);
     return "pediu o nome";
   }
-  if (gates && !phoned && lead.phoneAt === "sempre" && inCount >= from && !(await askedBefore(db, conv.id, "telefone"))) {
+  if (gates && !phoned && lead.phoneAt === "sempre" && inCount >= from && (await canAsk("telefone"))) {
     await leadAsk(`${prefix ? `${prefix} ` : ""}${askPhone("cadastro")}`, "telefone", said);
     return "pediu o telefone";
   }
@@ -218,11 +221,18 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
     if (t?.ptQuestion) await db.from("messages").update({ translation: t.ptQuestion }).eq("channel_id", channel.id).eq("external_id", msg.externalId);
   }
 
-  // Agendar ou falar com a equipe exige o telefone (quando a empresa quer): pede antes e segue depois.
-  const why = gates && !phoned && lead.phoneAt !== "nunca" ? needsPhoneFor(r) : null;
-  if (why && !(ask?.ask === "telefone" && ask.tries >= MAX_ASKS)) {
-    await leadAsk(`${prefix ? `${prefix} ` : ""}${askPhone(why)}`, "telefone", said);
-    return "pediu o telefone";
+  // Agendar ou falar com a equipe exige nome e telefone (quando a empresa quer), nome primeiro: assim a Naya já sabe
+  // com quem fala antes de mostrar o link da agenda ou chamar a equipe, mesmo na primeira mensagem da conversa.
+  const why = gates ? needsLeadFor(r) : null;
+  if (why) {
+    if (!named && lead.nameAt !== "nunca" && (await canAsk("nome"))) {
+      await leadAsk(`${prefix ? `${prefix} ` : ""}${askNameFor(why)}`, "nome", said);
+      return "pediu o nome";
+    }
+    if (!phoned && lead.phoneAt !== "nunca" && (await canAsk("telefone"))) {
+      await leadAsk(`${prefix ? `${prefix} ` : ""}${askPhone(why)}`, "telefone", said);
+      return "pediu o telefone";
+    }
   }
 
   let text = r.text, layer: ReplyLayer = r.layer, handoff = !!r.handoff, unanswered = !!r.unanswered, aiFailed = false;
