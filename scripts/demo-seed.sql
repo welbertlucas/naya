@@ -33,7 +33,7 @@ declare
   ch int; i int; j int; t int; d int; p int; k int := 0;
   ct uuid; cv uuid; ap uuid; first text; line text; author text; body text;
   at timestamptz; last_at timestamptz; created timestamptz; st_code text; ad uuid; kind text;
-  status text; start_at timestamptz; o int; phone text; au_nps uuid; sc int;
+  status text; start_at timestamptz; o int; phone text; au_nps uuid; sc int; is_sat boolean;
   u_ju uuid := md5('naya-demo-juliana')::uuid; u_ma uuid := md5('naya-demo-marcos')::uuid; u_be uuid := md5('naya-demo-beatriz')::uuid;
   d_rec uuid; d_com uuid; d_est uuid; hand_at timestamptz; prog uuid; refr uuid; n int := 0; rec record; ref_ids uuid[] := '{}';
   keep_members jsonb; keep_roles jsonb; keep_departments jsonb; keep_invites jsonb;
@@ -227,11 +227,14 @@ begin
   prices := array[180, 250, 129, 160, 60, 0]::numeric[];
   for d in -30..7 loop
     continue when extract(dow from (today + make_interval(days => d)) at time zone tz) = 0;
+    -- Sábado de manhã lota de verdade (bate com o que a Naya já diz no roteiro de conversa acima):
+    -- sábado nunca folga horário e os 3 profissionais ficam concentrados às 9h/10h/11h.
+    is_sat := extract(dow from (today + make_interval(days => d)) at time zone tz) = 6;
     for p in 1..3 loop
-      continue when (d * 7 + p) % 3 = 0;
+      continue when not is_sat and (d * 7 + p) % 3 = 0;
       k := k + 1;
       o := case p when 1 then (array[1, 2, 6])[(k % 3) + 1] when 2 then (array[3, 4])[(k % 2) + 1] else 5 end;
-      start_at := today + make_interval(days => d, hours => 9 + ((d + p * 3 + 30) % 8));
+      start_at := today + make_interval(days => d, hours => case when is_sat then 8 + p else 9 + ((d + p * 3 + 30) % 8) end);
       status := case
         when start_at > now() then case when k % 3 = 0 then 'confirmado' else 'marcado' end
         when (d + p) % 11 = 0 then 'faltou'

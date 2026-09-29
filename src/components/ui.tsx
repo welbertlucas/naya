@@ -79,6 +79,14 @@ export function Kpi({ label, value, delta, hint, invert }: { label: string; valu
   );
 }
 
+const AVATAR_TONES = ["bg-accent-soft text-accent-ink", "bg-ok-soft text-ok", "bg-warn-soft text-warn", "bg-bad-soft text-bad", "bg-line text-ink"];
+// Iniciais num círculo colorido (sem foto): a cor é sempre a mesma para o mesmo nome.
+export function Avatar({ name, size = "size-9 text-xs" }: { name: string; size?: string }) {
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? "").join("") || "?";
+  const hash = [...name].reduce((h, ch) => h + ch.charCodeAt(0), 0);
+  return <span className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${size} ${AVATAR_TONES[hash % AVATAR_TONES.length]}`}>{initials}</span>;
+}
+
 export function ChannelBadge({ kind, short = false }: { kind: string; short?: boolean }) {
   if (short) return <span className="size-2.5 shrink-0 rounded-full" style={{ background: CHANNEL_COLOR[kind] ?? "#999" }} title={CHANNEL_LABEL[kind] ?? kind} />;
   return (

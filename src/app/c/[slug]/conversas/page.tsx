@@ -5,7 +5,7 @@ import { ConversationTags } from "@/components/conversation-tags";
 import { tagsInUse } from "@/lib/campaigns";
 import { CopyButton } from "@/components/copy-button";
 import { ExportButton } from "@/components/export-button";
-import { ChannelBadge, Empty, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
+import { Avatar, ChannelBadge, Empty, Pill, ghostButtonClass } from "@/components/ui";
 import { RefreshButton } from "@/components/refresh-button";
 import { ScrollToBottom } from "@/components/scroll-to-bottom";
 import { CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
@@ -33,8 +33,19 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const canal = typeof sp.canal === "string" && CHANNELS.includes(sp.canal) ? sp.canal : null;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const [perms, waiting, user, tags] = await Promise.all([myPerms(client.id), waitingReply(client.id), getUser(), tagsInUse(client.id)]);
+  const user = await getUser();
+  const base0 = () => supabase.from("conversations").select("id", { count: "exact", head: true }).eq("client_id", client.id);
+  const [perms, waiting, tags, cTodas, cIa, cHumano, cEncerrada, cMinhas] = await Promise.all([
+    myPerms(client.id), waitingReply(client.id), tagsInUse(client.id),
+    base0().then((r) => r.count ?? 0),
+    base0().eq("status", "ia").then((r) => r.count ?? 0),
+    base0().eq("status", "humano").then((r) => r.count ?? 0),
+    base0().eq("status", "encerrada").then((r) => r.count ?? 0),
+    base0().eq("assignee", user.id).neq("status", "encerrada").then((r) => r.count ?? 0),
+  ]);
   const waitingIds = new Set(waiting.map((w) => w.conversation_id));
+  // Números da barra de filtros (contagem geral, sem levar em conta busca/etiqueta em uso agora).
+  const counts: Record<string, number> = { todas: cTodas, minhas: cMinhas, espera: waiting.length, humano: cHumano, ia: cIa, encerrada: cEncerrada };
 
   let q = supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey!inner(name, tags), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
   if (canal) q = q.eq("channels.kind", canal);
@@ -101,37 +112,48 @@ export default async function Conversations({ params, searchParams }: PageProps<
     return s ? `${base}?${s}` : base;
   };
 
+  // Filtro de status/canal, uma vez só (usado no rail do computador e nas pílulas do celular).
+  const statusFilters = (
+    <>
+      {STATUS_FILTERS.map((f) => (
+        <Link key={f.key} href={link({ status: f.key, c: null })} className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm ${status === f.key ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>
+          <span>{f.label}</span>
+          <span className="text-xs tabular-nums opacity-70">{counts[f.key]}</span>
+        </Link>
+      ))}
+    </>
+  );
+  const channelFilters = (
+    <>
+      <Link href={link({ canal: null, c: null })} className={`rounded-lg px-3 py-2 text-sm ${!canal ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>Todos os canais</Link>
+      {CHANNELS.map((k) => (
+        <Link key={k} href={link({ canal: k, c: null })} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${canal === k ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>
+          <ChannelBadge kind={k} short /> {CHANNEL_LABEL[k]}
+        </Link>
+      ))}
+    </>
+  );
+
   return (
     <>
-      <PageHeader eyebrow={client.name} title="Conversas" subtitle="Todos os canais numa caixa de entrada só." actions={
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="font-mono text-xs uppercase tracking-wider text-muted">{client.name}</p>
+          <h1 className="font-display text-xl font-semibold">Conversas</h1>
+        </div>
         <div className="flex flex-wrap gap-2">
           <RefreshButton />
           <ExportButton href={`/c/${slug}/exportar?tipo=conversas&dias=90`} label="Planilha (90 dias)" />
         </div>
-      } />
-      <div className="mb-4 flex flex-wrap gap-2">
+      </div>
+
+      {/* Celular e tablet: filtros em pílulas horizontais, como antes (o rail ao lado é só para telas grandes). */}
+      <div className="mb-4 flex flex-wrap gap-2 lg:hidden">
         {STATUS_FILTERS.map((f) => (
           <Link key={f.key} href={link({ status: f.key, c: null })} className={`rounded-full border px-3 py-1 text-sm ${status === f.key ? "border-accent bg-accent text-white" : "border-line bg-surface"}`}>
-            {f.label}{f.key === "espera" && waiting.length ? ` (${waiting.length})` : ""}
+            {f.label}{counts[f.key] ? ` (${counts[f.key]})` : ""}
           </Link>
         ))}
-        <form action={base} className="flex items-center">
-          {status !== "todas" && <input type="hidden" name="status" value={status} />}
-          {canal && <input type="hidden" name="canal" value={canal} />}
-          {etiqueta && <input type="hidden" name="etiqueta" value={etiqueta} />}
-          <input name="busca" defaultValue={busca} placeholder="Nome, telefone, CPF ou protocolo" aria-label="Buscar por nome, telefone, CPF ou protocolo" className="w-56 rounded-full border border-line bg-surface px-3 py-1 text-sm" />
-        </form>
-        {tags.length > 0 && (
-          <form action={base} className="flex items-center">
-            {status !== "todas" && <input type="hidden" name="status" value={status} />}
-            {canal && <input type="hidden" name="canal" value={canal} />}
-            <select name="etiqueta" defaultValue={etiqueta} aria-label="Filtrar por etiqueta" className="rounded-full border border-line bg-surface px-3 py-1 text-sm">
-              <option value="">Todas as etiquetas</option>
-              {tags.map((t) => <option key={t.tag} value={t.tag}>#{t.tag} ({t.n})</option>)}
-            </select>
-            <button className="ml-1 rounded-full border border-line px-2 py-1 text-xs text-muted hover:text-accent">Filtrar</button>
-          </form>
-        )}
         <span className="mx-1 hidden w-px bg-line sm:block" />
         <Link href={link({ canal: null, c: null })} className={`rounded-full border px-3 py-1 text-sm ${!canal ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>Todos os canais</Link>
         {CHANNELS.map((k) => (
@@ -141,35 +163,70 @@ export default async function Conversations({ params, searchParams }: PageProps<
         ))}
       </div>
 
-      <div className="grid gap-4 lg:h-[calc(100vh-220px)] lg:grid-cols-[minmax(0,340px)_1fr]">
-        <ul className={`flex max-h-[70vh] flex-col overflow-y-auto rounded-2xl border border-line bg-surface lg:max-h-none lg:h-full ${conv ? "hidden lg:flex" : ""}`}>
-          {rows.length === 0 && <li className="p-4"><Empty>Nenhuma conversa com esse filtro.</Empty></li>}
-          {rows.map((r) => (
-            <li key={r.id} className="border-b border-line last:border-0">
-              <Link href={link({ c: r.id })} className={`flex flex-col gap-1 px-4 py-3 ${r.id === conv?.id ? "bg-accent-soft" : "hover:bg-accent-soft/50"}`}>
-                <span className="flex items-center justify-between gap-2">
-                  <span className="truncate font-medium">{r.contacts?.name ?? "Sem nome"}</span>
-                  <span className="shrink-0 text-xs text-muted">{formatDay(r.last_message_at)} {formatTime(r.last_message_at)}</span>
-                </span>
-                <span className="flex flex-wrap items-center gap-2">
-                  <ChannelBadge kind={r.channels?.kind ?? ""} short />
-                  {(r.contacts?.tags ?? []).slice(0, 2).map((t) => <span key={t} className="rounded-full bg-ground px-1.5 text-[11px] text-muted">#{t}</span>)}
-                  {waitingIds.has(r.id) ? <Pill tone="bad">Esperando</Pill> : <Pill tone={r.status === "humano" ? "warn" : r.status === "ia" ? "brand" : "muted"}>{CONVERSATION_STATUS[r.status]}</Pill>}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+      <div className="grid gap-4 lg:h-[calc(100vh-160px)] lg:grid-cols-[180px_300px_1fr]">
+        <aside className="hidden flex-col gap-6 overflow-y-auto lg:flex">
+          <nav className="flex flex-col gap-0.5">{statusFilters}</nav>
+          <div>
+            <p className="mb-1.5 px-3 text-xs font-medium uppercase tracking-wide text-muted">Canais</p>
+            <nav className="flex flex-col gap-0.5">{channelFilters}</nav>
+          </div>
+        </aside>
+
+        <div className={`flex min-h-0 flex-col gap-2 lg:h-full ${conv ? "hidden lg:flex" : "flex"}`}>
+          <div className="flex flex-col gap-2">
+            <form action={base} className="flex items-center">
+              {status !== "todas" && <input type="hidden" name="status" value={status} />}
+              {canal && <input type="hidden" name="canal" value={canal} />}
+              {etiqueta && <input type="hidden" name="etiqueta" value={etiqueta} />}
+              <input name="busca" defaultValue={busca} placeholder="Nome, telefone, CPF ou protocolo" aria-label="Buscar por nome, telefone, CPF ou protocolo" className="w-full rounded-full border border-line bg-surface px-3 py-1.5 text-sm" />
+            </form>
+            {tags.length > 0 && (
+              <form action={base} className="flex items-center gap-1">
+                {status !== "todas" && <input type="hidden" name="status" value={status} />}
+                {canal && <input type="hidden" name="canal" value={canal} />}
+                <select name="etiqueta" defaultValue={etiqueta} aria-label="Filtrar por etiqueta" className="w-full rounded-full border border-line bg-surface px-3 py-1.5 text-sm">
+                  <option value="">Todas as etiquetas</option>
+                  {tags.map((t) => <option key={t.tag} value={t.tag}>#{t.tag} ({t.n})</option>)}
+                </select>
+                <button className="shrink-0 rounded-full border border-line px-2 py-1.5 text-xs text-muted hover:text-accent">Filtrar</button>
+              </form>
+            )}
+          </div>
+          <ul className="flex max-h-[70vh] flex-1 flex-col overflow-y-auto rounded-2xl border border-line bg-surface lg:max-h-none lg:min-h-0">
+            {rows.length === 0 && <li className="p-4"><Empty>Nenhuma conversa com esse filtro.</Empty></li>}
+            {rows.map((r) => (
+              <li key={r.id} className="border-b border-line last:border-0">
+                <Link href={link({ c: r.id })} className={`flex items-start gap-3 px-3 py-3 ${r.id === conv?.id ? "bg-accent-soft" : "hover:bg-accent-soft/50"}`}>
+                  <Avatar name={r.contacts?.name ?? "?"} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium">{r.contacts?.name ?? "Sem nome"}</span>
+                      <span className="shrink-0 text-xs text-muted">{formatDay(r.last_message_at)} {formatTime(r.last_message_at)}</span>
+                    </span>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <ChannelBadge kind={r.channels?.kind ?? ""} short />
+                      {(r.contacts?.tags ?? []).slice(0, 2).map((t) => <span key={t} className="rounded-full bg-ground px-1.5 text-[11px] text-muted">#{t}</span>)}
+                      {waitingIds.has(r.id) ? <Pill tone="bad">Esperando</Pill> : <Pill tone={r.status === "humano" ? "warn" : r.status === "ia" ? "brand" : "muted"}>{CONVERSATION_STATUS[r.status]}</Pill>}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
 
         {conv ? (
           <section className="flex min-h-[60vh] flex-col overflow-hidden rounded-2xl border border-line bg-surface lg:h-full lg:min-h-0">
-            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
-              <div>
-                <Link href={link({ c: null })} className="mb-1 block text-sm text-accent lg:hidden">← Voltar</Link>
-                <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="font-display text-lg font-semibold hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
-                <p className="text-sm text-muted">{CHANNEL_LABEL[conv.channels?.kind ?? ""]} · {CONVERSATION_STATUS[conv.status]}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</p>
-                <div className="mt-1.5"><ConversationTags key={conv.contact_id} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.tags ?? []} suggestions={tags.map((t) => t.tag)} canEdit={canReply} /></div>
-                {conv.protocol && <p className="flex items-center gap-2 text-xs text-muted">Protocolo <b className="font-mono text-ink">{conv.protocol}</b> <CopyButton text={conv.protocol} label="copiar" /></p>}
+            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
+              <div className="flex items-start gap-3">
+                <Avatar name={conv.contacts?.name ?? "?"} size="size-10 text-sm" />
+                <div>
+                  <Link href={link({ c: null })} className="mb-1 block text-sm text-accent lg:hidden">← Voltar</Link>
+                  <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="font-display text-lg font-semibold hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
+                  <p className="text-sm text-muted">{CHANNEL_LABEL[conv.channels?.kind ?? ""]} · {CONVERSATION_STATUS[conv.status]}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</p>
+                  <div className="mt-1.5"><ConversationTags key={conv.contact_id} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.tags ?? []} suggestions={tags.map((t) => t.tag)} canEdit={canReply} /></div>
+                  {conv.protocol && <p className="flex items-center gap-2 text-xs text-muted">Protocolo <b className="font-mono text-ink">{conv.protocol}</b> <CopyButton text={conv.protocol} label="copiar" /></p>}
+                </div>
               </div>
               {canReply && (
                 <div className="flex flex-wrap gap-2">
