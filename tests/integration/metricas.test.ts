@@ -213,6 +213,21 @@ describe("Quem respondeu (ordem das respostas)", () => {
   });
 });
 
+describe("Horário concorrido (agendamento online)", () => {
+  it("agrupa agendamentos reais por dia da semana e hora, sem ver de outra empresa", async () => {
+    const c = A.id;
+    const mk = (start: string) =>
+      db.query("insert into appointments (client_id, contact_id, professional_id, starts_at, ends_at, status) values ($1, $2, $3, $4, $4::timestamptz + interval '1h', 'compareceu')", [c, A.ids.contact, A.ids.professional, start]);
+    // Vários sábados de manhã às 9h (concorrido) contra um único horário de terça.
+    for (const d of ["2026-08-01", "2026-08-08", "2026-08-15", "2026-08-22", "2026-08-29"]) await mk(`${d} 09:00-03`);
+    await mk("2026-08-04 10:00-03");
+    const rows = (await db.query("select dow, hour, bookings::int as bookings from public.booking_demand($1, '2026-07-01', '2026-09-01') order by dow, hour", [c])).rows;
+    expect(rows).toEqual(expect.arrayContaining([{ dow: 6, hour: 9, bookings: 5 }, { dow: 2, hour: 10, bookings: 1 }]));
+    const other = (await db.query("select count(*)::int as n from public.booking_demand($1, '2026-07-01', '2026-09-01')", [B.id])).rows[0].n;
+    expect(other).toBe(0);
+  });
+});
+
 describe("Satisfação por ponto de contato", () => {
   it("pontos de contato separados e profissionais juntos numa linha, só da própria empresa", async () => {
     const mine = (await db.as({ user: A.owner }, "select nps_report($1, now() - interval '30 days', now() + interval '1 day') as r", [A.id])).rows[0].r as {

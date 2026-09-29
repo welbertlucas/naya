@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { bookOnline, holdSlot } from "./actions";
-import { bookingConfig, daySlots, HOLD_MINUTES, openDays, spIso, watchingNow, WEEK } from "@/lib/booking";
+import { bookingConfig, daySlots, demandInfo, HOLD_MINUTES, openDays, spIso, watchingNow, WEEK } from "@/lib/booking";
 import { brandVars } from "@/lib/brand-kit";
 import { getBrand } from "@/lib/brand-kit-data";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -22,7 +22,7 @@ export default async function BookingPage({ params, searchParams }: PageProps<"/
   const cfg = await bookingConfig(slug);
   if (!cfg) notFound();
   const token = (await cookies()).get("naya_reserva")?.value ?? null;
-  const [brand, watching] = await Promise.all([getBrand(cfg.client.id, true), watchingNow(cfg.client.id)]);
+  const [brand, watching, demand] = await Promise.all([getBrand(cfg.client.id, true), watchingNow(cfg.client.id), demandInfo(cfg.client.id)]);
   const offering = cfg.offerings.find((o) => o.id === q("s"));
   const pros = offering ? cfg.whoDoes(offering.id) : [];
   const days = openDays(cfg);
@@ -37,7 +37,8 @@ export default async function BookingPage({ params, searchParams }: PageProps<"/
   const chip = (on: boolean) => `rounded-xl border px-3 py-2 text-sm ${on ? "border-transparent text-white" : "border-black/10 bg-white hover:border-black/30"}`;
   const on = { background: "var(--b-primary)" };
   const card = "flex flex-col gap-3 rounded-3xl bg-white p-5 shadow-sm";
-  const dayLabel = (d: string) => `${WEEK[new Date(`${d}T15:00:00Z`).getUTCDay()]} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  const dow = (d: string) => new Date(`${d}T15:00:00Z`).getUTCDay();
+  const dayLabel = (d: string) => `${WEEK[dow(d)]} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
   const hidden = ["slug", "s", "p", "d", "h"].map((k) => <input key={k} type="hidden" name={k} value={k === "slug" ? slug : k === "d" ? day : k === "h" ? hour : q(k)} />);
 
   return (
@@ -75,7 +76,11 @@ export default async function BookingPage({ params, searchParams }: PageProps<"/
                   </div>
                 )}
                 <div className="flex gap-2 overflow-x-auto pb-1">
-                  {days.map((d) => <Link key={d} href={link({ d, h: "" })} className={`${chip(d === day)} shrink-0 text-center`} style={d === day ? on : undefined}>{dayLabel(d)}</Link>)}
+                  {days.map((d) => (
+                    <Link key={d} href={link({ d, h: "" })} className={`${chip(d === day)} shrink-0 text-center`} style={d === day ? on : undefined}>
+                      {dayLabel(d)}{demand.busyWeekday(dow(d)) && <span title="Dia concorrido: costuma lotar"> 🔥</span>}
+                    </Link>
+                  ))}
                 </div>
               </section>
             )}
@@ -86,11 +91,14 @@ export default async function BookingPage({ params, searchParams }: PageProps<"/
                   {slots.map((x) => x.held ? (
                     <span key={x.time} className="rounded-xl border border-dashed border-black/15 px-2 py-2 text-center text-xs opacity-60" title="Outra pessoa está reservando este horário agora">🔒 {x.time}</span>
                   ) : (
-                    <Link key={x.time} href={link({ h: x.time })} className={`${chip(x.time === hour)} text-center tabular-nums`} style={x.time === hour ? on : undefined}>{x.time}</Link>
+                    <Link key={x.time} href={link({ h: x.time })} className={`${chip(x.time === hour)} text-center tabular-nums`} style={x.time === hour ? on : undefined} title={demand.busyHour(dow(day), Number(x.time.slice(0, 2))) ? "Horário concorrido: costuma lotar" : undefined}>
+                      {demand.busyHour(dow(day), Number(x.time.slice(0, 2))) && "🔥 "}{x.time}
+                    </Link>
                   ))}
                 </div>
                 {slots.length === 0 && <p className="text-sm opacity-70">Sem horários livres neste dia. Escolha outro dia.</p>}
                 {slots.some((x) => x.held) && <p className="text-xs opacity-60">🔒 = alguém está reservando agora. Se a pessoa não confirmar em {HOLD_MINUTES} minutos, o horário volta a ficar livre.</p>}
+                {slots.some((x) => !x.held && demand.busyHour(dow(day), Number(x.time.slice(0, 2)))) && <p className="text-xs opacity-60">🔥 = horário que costuma lotar, pelo histórico real de agendamentos.</p>}
               </section>
             )}
             {offering && day && hour && !until && (

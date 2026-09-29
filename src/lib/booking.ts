@@ -93,3 +93,37 @@ export async function watchingNow(clientId: string) {
   const { count } = await createAdminClient().from("booking_holds").select("id", { count: "exact", head: true }).eq("client_id", clientId).gt("expires_at", new Date().toISOString());
   return count ?? 0;
 }
+
+export type Demand = { busyWeekday: (dow: number) => boolean; busyHour: (dow: number, hour: number) => boolean };
+const DEMAND_DAYS = 120;
+// Só sinaliza "concorrido" com histórico de verdade: poucos agendamentos ainda não provam nada.
+const MIN_SAMPLE = 15;
+
+// Dias/horários que mais lotam de verdade (agendamentos reais dos últimos meses, função public.booking_demand).
+// Sem amostra suficiente, não sinaliza nada (evita "concorrido" com 2 ou 3 agendamentos).
+export async function demandInfo(clientId: string): Promise<Demand> {
+  const none: Demand = { busyWeekday: () => false, busyHour: () => false };
+  const { data } = await createAdminClient().rpc("booking_demand", {
+    target: clientId,
+    date_from: new Date(Date.now() - DEMAND_DAYS * 86400000).toISOString(),
+    date_to: new Date().toISOString(),
+  });
+  const rows = (data ?? []) as { dow: number; hour: number; bookings: number }[];
+  const total = rows.reduce((sum, r) => sum + Number(r.bookings), 0);
+  if (total < MIN_SAMPLE) return none;
+  const perDay = new Map<number, number>();
+  const peakByDay = new Map<number, number>();
+  for (const r of rows) {
+    const n = Number(r.bookings);
+    perDay.set(r.dow, (perDay.get(r.dow) ?? 0) + n);
+    peakByDay.set(r.dow, Math.max(peakByDay.get(r.dow) ?? 0, n));
+  }
+  const avg = [...perDay.values()].reduce((a, b) => a + b, 0) / perDay.size;
+  const busyWeekday = (dow: number) => (perDay.get(dow) ?? 0) >= 4 && (perDay.get(dow) ?? 0) >= avg * 1.3;
+  const busyHour = (dow: number, hour: number) => {
+    const n = Number(rows.find((r) => r.dow === dow && r.hour === hour)?.bookings ?? 0);
+    const peak = peakByDay.get(dow) ?? 0;
+    return peak >= 3 && n >= Math.max(2, peak * 0.7);
+  };
+  return { busyWeekday, busyHour };
+}
