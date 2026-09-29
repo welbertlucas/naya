@@ -81,7 +81,8 @@ export async function replyAsStaff(slug: string, id: string, form: FormData) {
   const translated = to && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$|^auto$/.test(to) && to !== "auto"
     ? (await translate({ clientId: client.id, conversationId: id, texts: [text], to, from: "pt" }))?.texts[0] ?? null
     : null;
-  const sign = (t: string) => (form.get("sign") === "on" && signature ? `*${signature}:*\n${t}` : t);
+  // Assinatura não é mais opcional por mensagem: se o perfil tem assinatura ligada, assina sempre.
+  const sign = (t: string) => (signature ? `*${signature}:*\n${t}` : t);
   const body = sign(translated ?? text);
   const now = new Date().toISOString();
   // Imagem de resposta rápida: só link da pasta da própria empresa.

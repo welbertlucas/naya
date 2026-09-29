@@ -23,7 +23,6 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   const [lang, setLang] = useState(translateTo?.default ?? "");
   const [mode, setMode] = useState<"reply" | "note">("reply");
   const [text, setText] = useState("");
-  const [sign, setSign] = useState(true);
   const [pick, setPick] = useState(0);
   const [image, setImage] = useState<string | null>(null); // imagem da resposta rápida, vai junto com o texto
   const area = useRef<HTMLTextAreaElement>(null);
@@ -45,14 +44,7 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   const insertSlash = () => { setText((t) => (t && !t.endsWith(" ") ? `${t} /` : `${t}/`)); area.current?.focus(); };
 
   return (
-    <form action={(f) => { (isNote ? note : reply)(f); setText(""); setImage(null); }} className={`m-4 mt-0 flex flex-col gap-2.5 rounded-2xl border p-4 shadow-sm ${isNote ? "border-warn/40 bg-warn-soft/40" : "border-line bg-surface"}`}>
-      <div className="flex items-center gap-5 border-b border-line pb-2.5 text-sm">
-        {(["reply", "note"] as const).map((m) => (
-          <button key={m} type="button" onClick={() => setMode(m)} className={`-mb-[11px] border-b-2 pb-2.5 font-medium ${mode === m ? (m === "note" ? "border-warn text-warn" : "border-accent text-accent") : "border-transparent text-muted hover:text-ink"}`}>
-            {m === "reply" ? "Mensagem" : "🔒 Anotações internas"}
-          </button>
-        ))}
-      </div>
+    <form action={(f) => { (isNote ? note : reply)(f); setText(""); setImage(null); }} className={`m-3 mt-0 flex flex-col gap-1.5 rounded-2xl border p-2.5 shadow-sm ${isNote ? "border-warn/40 bg-warn-soft/40" : "border-line bg-surface"}`}>
       <div className="relative">
         {matches.length > 0 && (
           <ul className="absolute bottom-full left-0 z-10 mb-1 w-full max-w-md overflow-hidden rounded-xl border border-line bg-surface shadow-lg" role="listbox">
@@ -66,7 +58,7 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
             ))}
           </ul>
         )}
-        <textarea ref={area} name="body" rows={3} required value={text} onChange={(e) => { setText(e.target.value); setPick(0); }}
+        <textarea ref={area} name="body" rows={2} required value={text} onChange={(e) => { setText(e.target.value); setPick(0); }}
           onKeyDown={(e) => {
             if (!matches.length) return;
             if (e.key === "ArrowDown") { e.preventDefault(); setPick((p) => (p + 1) % matches.length); }
@@ -74,7 +66,7 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
             if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); use(matches[pick]); }
           }}
           placeholder={isNote ? "Recado para a equipe (o cliente não vê)…" : humanMode ? "Escreva sua resposta. Digite / para respostas rápidas." : "Responder assume a conversa (a IA para de responder). Digite / para respostas rápidas."}
-          className="w-full resize-none border-0 bg-transparent px-1 py-2 text-base leading-relaxed text-ink outline-none placeholder:text-muted" />
+          className="w-full resize-none border-0 bg-transparent px-1 py-1.5 text-base leading-snug text-ink outline-none placeholder:text-muted" />
       </div>
       {!isNote && image && (
         <div className="flex items-center gap-3 rounded-lg border border-line bg-ground p-2">
@@ -85,28 +77,36 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
           <button type="button" onClick={() => setImage(null)} className="text-xs text-muted hover:text-bad">Tirar imagem</button>
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={insertSlash} title="Respostas rápidas (digite /)" className="flex size-10 shrink-0 items-center justify-center rounded-full border border-line text-lg text-muted hover:border-accent hover:text-accent">⚡</button>
+      {/* Uma linha só, o mais baixa possível: modo (mensagem/nota), respostas rápidas, áudio e assinatura à esquerda; enviar à direita. */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button type="button" onClick={() => setMode("reply")} title="Mensagem para o cliente" aria-pressed={!isNote} className={`flex size-8 shrink-0 items-center justify-center rounded-full border text-sm ${!isNote ? "border-accent bg-accent-soft text-accent-ink" : "border-line text-muted hover:text-ink"}`}>💬</button>
+          <button type="button" onClick={() => setMode("note")} title="Nota interna (o cliente não vê)" aria-pressed={isNote} className={`flex size-8 shrink-0 items-center justify-center rounded-full border text-sm ${isNote ? "border-warn bg-warn-soft text-warn" : "border-line text-muted hover:text-ink"}`}>🔒</button>
+          <button type="button" onClick={insertSlash} title="Respostas rápidas (digite /)" className="flex size-8 shrink-0 items-center justify-center rounded-full border border-line text-sm text-muted hover:border-accent hover:text-accent">⚡</button>
           {!isNote && <AudioRecorder clientId={clientId} conversationId={conversationId} onSend={audio} />}
+          {!isNote && signature && <span className="text-xs text-muted">✍️ Assinando como <b className="text-ink">{signature}</b></span>}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           {!isNote && translateTo && (
             <label className={`flex items-center gap-1.5 ${lang ? "font-medium text-accent-ink" : ""}`}>
-              🌐 Enviar em
+              🌐
               <select name="translate_to" value={lang} onChange={(e) => setLang(e.target.value)} className="rounded-md border border-line bg-surface px-1.5 py-0.5 text-xs text-ink">
                 <option value="">português (sem tradução)</option>
                 {translateTo.default && !SEND_LANGS.some(([c]) => c === translateTo.default) && <option value={translateTo.default}>{translateTo.defaultName}</option>}
                 {SEND_LANGS.map(([c, n]) => <option key={c} value={c}>{n}{c === translateTo.default ? " (idioma da conversa)" : ""}</option>)}
               </select>
-              {lang && <span className="text-muted">(escreva em português)</span>}
             </label>
           )}
-          {!isNote && signature && (
-            <label className="flex items-center gap-1.5"><input type="checkbox" name="sign" checked={sign} onChange={(e) => setSign(e.target.checked)} /> Assinar como <b className="text-ink">{signature}</b></label>
+          {quick.length ? <span className="hidden sm:inline">{quick.length} resposta(s) rápida(s)</span> : manageHref ? <a href={manageHref} className="hidden text-accent hover:underline sm:inline">Criar respostas rápidas</a> : null}
+          {isNote ? (
+            <button className="rounded-full bg-warn px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50">Salvar nota</button>
+          ) : (
+            <button title="Enviar" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-white hover:bg-accent-ink disabled:opacity-50">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
+              </svg>
+            </button>
           )}
-          {quick.length ? <span>{quick.length} resposta(s) rápida(s)</span> : manageHref ? <a href={manageHref} className="text-accent hover:underline">Criar respostas rápidas</a> : null}
-          <button className={`rounded-full px-5 py-2 text-sm font-medium text-white disabled:opacity-50 ${isNote ? "bg-warn" : "bg-accent hover:bg-accent-ink"}`}>{isNote ? "Salvar nota" : "Enviar ➤"}</button>
         </div>
       </div>
     </form>

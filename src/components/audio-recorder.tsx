@@ -70,7 +70,7 @@ export function AudioRecorder({ clientId, conversationId, onSend }: {
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      {state === "idle" && <button type="button" onClick={start} className="rounded-full border border-line px-3 py-1.5 hover:border-accent hover:text-accent" title="Gravar áudio">🎤 Gravar áudio</button>}
+      {state === "idle" && <button type="button" onClick={start} className="flex size-8 shrink-0 items-center justify-center rounded-full border border-line text-sm text-muted hover:border-accent hover:text-accent" title="Gravar áudio">🎤</button>}
       {state === "recording" && (
         <>
           <span className="flex items-center gap-2 rounded-full bg-bad-soft px-3 py-1.5 text-bad"><span className="size-2 animate-pulse rounded-full bg-bad" /> Gravando {fmt(seconds)}</span>
