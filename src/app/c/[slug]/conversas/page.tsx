@@ -251,7 +251,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 <button className="rounded-lg bg-accent px-3 py-1 text-xs font-medium text-white">Traduzir conversa para o português</button>
               </form>
             )}
-            <ol className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
+            <ol className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-6">
               {timeline.map((t) => {
                 if (t.kind === "note") {
                   const n = t.n;
@@ -268,7 +268,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                   <li key={m.id} className="self-center rounded-full bg-line px-3 py-1 text-xs text-muted">{m.body}</li>
                 ) : (
                   <li key={m.id} className={`flex max-w-[75%] flex-col gap-1.5 ${m.direction === "in" ? "self-start" : "self-end items-end"}`}>
-                    <span className={`whitespace-pre-wrap rounded-2xl px-4 py-3 text-[15px] leading-relaxed ${m.direction === "in" ? "rounded-bl-sm border border-line bg-ground" : m.author === "equipe" ? "rounded-br-sm bg-side text-white" : "rounded-br-sm bg-accent text-white"}`}>
+                    <span className={`whitespace-pre-wrap rounded-3xl px-5 py-3.5 text-base leading-relaxed ${m.direction === "in" ? "rounded-bl-md border border-line bg-ground" : m.author === "equipe" ? "rounded-br-md bg-side text-white" : "rounded-br-md bg-accent text-white"}`}>
                       {m.kind === "audio" && m.media_path && audioUrl.get(m.media_path) ? (
                         <span className="flex flex-col gap-1"><audio src={audioUrl.get(m.media_path) ?? undefined} controls preload="none" className="h-9 max-w-[280px]" />{m.transcript && <span className="text-sm opacity-80">“{m.transcript}”</span>}</span>
                       ) : m.kind === "imagem" && m.media_path?.startsWith("https://") ? (

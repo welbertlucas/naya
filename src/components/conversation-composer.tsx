@@ -2,7 +2,6 @@
 
 import { useMemo, useRef, useState } from "react";
 import { AudioRecorder } from "@/components/audio-recorder";
-import { buttonClass } from "@/components/ui";
 
 // Idiomas para a equipe responder com tradução automática (códigos do Microsoft Translator).
 const SEND_LANGS: [string, string][] = [
@@ -43,12 +42,14 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   };
   const isNote = mode === "note";
 
+  const insertSlash = () => { setText((t) => (t && !t.endsWith(" ") ? `${t} /` : `${t}/`)); area.current?.focus(); };
+
   return (
-    <form action={(f) => { (isNote ? note : reply)(f); setText(""); setImage(null); }} className={`flex flex-col gap-2 border-t p-4 ${isNote ? "border-warn/40 bg-warn-soft/40" : "border-line"}`}>
-      <div className="flex items-center gap-1 text-sm">
+    <form action={(f) => { (isNote ? note : reply)(f); setText(""); setImage(null); }} className={`m-4 mt-0 flex flex-col gap-2.5 rounded-2xl border p-4 shadow-sm ${isNote ? "border-warn/40 bg-warn-soft/40" : "border-line bg-surface"}`}>
+      <div className="flex items-center gap-5 border-b border-line pb-2.5 text-sm">
         {(["reply", "note"] as const).map((m) => (
-          <button key={m} type="button" onClick={() => setMode(m)} className={`rounded-full px-3 py-1 ${mode === m ? (m === "note" ? "bg-warn text-white" : "bg-accent text-white") : "text-muted hover:text-ink"}`}>
-            {m === "reply" ? "Responder ao cliente" : "🔒 Nota interna"}
+          <button key={m} type="button" onClick={() => setMode(m)} className={`-mb-[11px] border-b-2 pb-2.5 font-medium ${mode === m ? (m === "note" ? "border-warn text-warn" : "border-accent text-accent") : "border-transparent text-muted hover:text-ink"}`}>
+            {m === "reply" ? "Mensagem" : "🔒 Anotações internas"}
           </button>
         ))}
       </div>
@@ -73,7 +74,7 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
             if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); use(matches[pick]); }
           }}
           placeholder={isNote ? "Recado para a equipe (o cliente não vê)…" : humanMode ? "Escreva sua resposta. Digite / para respostas rápidas." : "Responder assume a conversa (a IA para de responder). Digite / para respostas rápidas."}
-          className="w-full rounded-lg border border-line bg-ground px-4 py-3 text-[15px] leading-relaxed text-ink" />
+          className="w-full resize-none border-0 bg-transparent px-1 py-2 text-base leading-relaxed text-ink outline-none placeholder:text-muted" />
       </div>
       {!isNote && image && (
         <div className="flex items-center gap-3 rounded-lg border border-line bg-ground p-2">
@@ -84,9 +85,12 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
           <button type="button" onClick={() => setImage(null)} className="text-xs text-muted hover:text-bad">Tirar imagem</button>
         </div>
       )}
-      {!isNote && <AudioRecorder clientId={clientId} conversationId={conversationId} onSend={audio} />}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="flex flex-wrap items-center gap-3 text-xs text-muted">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={insertSlash} title="Respostas rápidas (digite /)" className="flex size-10 shrink-0 items-center justify-center rounded-full border border-line text-lg text-muted hover:border-accent hover:text-accent">⚡</button>
+          {!isNote && <AudioRecorder clientId={clientId} conversationId={conversationId} onSend={audio} />}
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
           {!isNote && translateTo && (
             <label className={`flex items-center gap-1.5 ${lang ? "font-medium text-accent-ink" : ""}`}>
               🌐 Enviar em
@@ -101,9 +105,9 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
           {!isNote && signature && (
             <label className="flex items-center gap-1.5"><input type="checkbox" name="sign" checked={sign} onChange={(e) => setSign(e.target.checked)} /> Assinar como <b className="text-ink">{signature}</b></label>
           )}
-          {quick.length ? <span>{quick.length} resposta(s) rápida(s): digite /</span> : manageHref ? <a href={manageHref} className="text-accent hover:underline">Criar respostas rápidas</a> : null}
-        </span>
-        <button className={isNote ? "rounded-lg bg-warn px-4 py-2 text-sm font-medium text-white" : buttonClass}>{isNote ? "Salvar nota" : "Enviar"}</button>
+          {quick.length ? <span>{quick.length} resposta(s) rápida(s)</span> : manageHref ? <a href={manageHref} className="text-accent hover:underline">Criar respostas rápidas</a> : null}
+          <button className={`rounded-full px-5 py-2 text-sm font-medium text-white disabled:opacity-50 ${isNote ? "bg-warn" : "bg-accent hover:bg-accent-ink"}`}>{isNote ? "Salvar nota" : "Enviar ➤"}</button>
+        </div>
       </div>
     </form>
   );
