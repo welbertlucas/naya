@@ -226,7 +226,9 @@ Piloto num estúdio próprio, com **número novo**.
   - consulta dos horários ocupados no Google;
   - trava contra horário duplo;
   - confirmação obrigatória antes de marcar;
-  - política de cancelamento do Cérebro, sinal por Pix opcional e aviso ao profissional.
+  - política de cancelamento do Cérebro, sinal por Pix opcional e aviso ao profissional;
+  - **"horário concorrido" na página pública:** baseado nos agendamentos reais dos últimos meses (quais dias/horas mais lotam), não em números inventados de gente "reservando agora" — combinar com as reservas de verdade (`booking_holds`) que já aparecem;
+  - **agenda interna, tela de marcar horário:** ao escolher profissional + serviço + dia, mostrar os horários livres num grid (reaproveitando `daySlots` de `src/lib/booking.ts`, como na página pública) em vez de só digitar hora no formulário ou usar "Quem está livre?" com data/hora manual.
 - **Etapa 7 — Humano e automações:**
   - painel de conversas: assumir/devolver, a IA para na hora, "Ana está respondendo", aviso ao cliente se ninguém assumir;
   - avisos urgentes por e-mail + notificação no celular;
