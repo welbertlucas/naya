@@ -16,8 +16,12 @@ const model = () => createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_EMBEDD
 const options = (taskType: "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY") => ({ google: { outputDimensionality: DIMENSIONS, taskType } });
 const asVector = (v: number[]) => `[${v.join(",")}]`;
 
-async function logUsage(clientId: string, tokens: number, ms: number, ok: boolean) {
-  await createAdminClient().from("ai_usage").insert({ client_id: clientId, task: "embed", provider: "google", model: EMBEDDING_MODEL, input_tokens: tokens, cost_micros: 0, ms, ok });
+// O Gemini nem sempre informa os tokens dos vetores: sem número, registra zero (senão o banco recusa o registro).
+async function logUsage(clientId: string, tokens: number | undefined, ms: number, ok: boolean) {
+  const { error } = await createAdminClient().from("ai_usage").insert({
+    client_id: clientId, task: "embed", provider: "google", model: EMBEDDING_MODEL, input_tokens: Number.isFinite(tokens) ? Math.round(tokens!) : 0, cost_micros: 0, ms, ok,
+  });
+  if (error) console.error("vetores: falha ao registrar o uso", clientId, error.message);
 }
 
 // Gera o vetor dos trechos que ainda não têm (depois de salvar algo no Cérebro). Pouco por vez, para caber na cota grátis.
@@ -30,7 +34,7 @@ export async function embedPendingChunks(clientId: string, limit = 64): Promise<
   try {
     const { embeddings, usage } = await embedMany({ model: model(), values: rows.map((r) => r.content.slice(0, 8000)), providerOptions: options("RETRIEVAL_DOCUMENT"), maxRetries: 1 });
     await Promise.all(rows.map((r, i) => db.from("brain_chunks").update({ embedding: asVector(embeddings[i]) }).eq("id", r.id).eq("client_id", clientId)));
-    await logUsage(clientId, usage?.tokens ?? 0, Date.now() - started, true);
+    await logUsage(clientId, usage?.tokens, Date.now() - started, true);
     return rows.length;
   } catch (e) {
     console.error("vetores: falha ao gerar", clientId, e instanceof Error ? e.message : e);
@@ -54,7 +58,7 @@ export async function searchBrain(clientId: string, query: string, k = 6): Promi
     try {
       const r = await embed({ model: model(), value: q, providerOptions: options("RETRIEVAL_QUERY"), maxRetries: 0, abortSignal: AbortSignal.timeout(4000) });
       vector = asVector(r.embedding);
-      await logUsage(clientId, r.usage?.tokens ?? 0, Date.now() - started, true);
+      await logUsage(clientId, r.usage?.tokens, Date.now() - started, true);
     } catch {
       await logUsage(clientId, 0, Date.now() - started, false);
     }
