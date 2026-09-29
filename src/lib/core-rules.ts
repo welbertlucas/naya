@@ -10,6 +10,14 @@ export const AUDIO_REPLY = "Recebi seu áudio 🎧 Por enquanto eu entendo só m
 export const NOT_TEXT_REPLY = "Por enquanto eu entendo só mensagens de texto. Pode escrever para mim? 🙂";
 export const AI_FAILED_REPLY = "Vou confirmar isso com a equipe e já te respondo por aqui. 😊";
 
+// Resposta em áudio: só quando o cliente pede, digitando ou falando (nunca por padrão, mesmo quando ele manda áudio).
+export const wantsVoiceReply = (text: string) => {
+  const t = clean(text);
+  return /\b(manda|manda[rm]?|envia|envie|responde|responda|responder|fala|falar)\w*\s+(um\s+|uma\s+|isso\s+|a\s+resposta\s+)?(em\s+|por\s+|no\s+)?audio\w*\b/.test(t)
+    || /\baudio\w*\s+(por\s+favor|pra\s+mim|para\s+mim)\b/.test(t)
+    || /\b(responde|responda|responder|manda|mandar)\w*\s+falando\b/.test(t);
+};
+
 // Proteção de custo: mais de 6 mensagens do mesmo contato num minuto = a Naya espera (não responde a cada uma).
 export const RATE_LIMIT_PER_MINUTE = 6;
 export const rateLimited = (lastMinute: number) => lastMinute > RATE_LIMIT_PER_MINUTE;

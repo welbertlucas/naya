@@ -183,4 +183,17 @@ describe("Radar (visão do CRM)", () => {
   it("a recepção (sem Radar) não vê a fila de mensagens", async () => {
     expect((await db.as({ user: A.reception }, "select count(*)::int as n from crm_tasks where client_id = $1", [A.id])).rows[0].n).toBe(0);
   });
+
+  it("mover o card na mão vale mais que a etapa calculada sozinha; só quem tem a permissão de clientes move", async () => {
+    // db.as desfaz tudo no fim da chamada; para ver o efeito de uma escrita, esta usa db.query (sem regras de
+    // acesso, como as fixtures) para a escrita e a leitura, e db.as só para conferir que a Recepção é barrada.
+    const C = await company(db, "M");
+    const before = (await db.query("select pipeline_stage from contact_crm where id = $1", [C.ids.contact])).rows[0].pipeline_stage;
+    expect(before).toBe("agendado"); // calculada sozinha
+    expect((await db.as({ user: C.reception }, "update contacts set pipeline_stage = 'perdido' where id = $1", [C.ids.contact])).rowCount).toBe(0);
+    await db.query("update contacts set pipeline_stage = 'perdido' where id = $1", [C.ids.contact]);
+    expect((await db.query("select pipeline_stage from contact_crm where id = $1", [C.ids.contact])).rows[0].pipeline_stage).toBe("perdido");
+    await db.query("update contacts set pipeline_stage = null where id = $1", [C.ids.contact]); // "Automática" de volta
+    expect((await db.query("select pipeline_stage from contact_crm where id = $1", [C.ids.contact])).rows[0].pipeline_stage).toBe("agendado");
+  });
 });

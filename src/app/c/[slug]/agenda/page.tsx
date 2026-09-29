@@ -18,7 +18,7 @@ const STATUS: Record<string, { label: string; className: string }> = {
   cancelado: { label: "Desmarcado", className: "bg-ground text-muted line-through" },
 };
 const ACTION: Record<string, string> = {
-  criado: "Marcado", confirmado: "Confirmado", remarcado: "Remarcado", cancelado: "Desmarcado",
+  criado: "Marcado", aprovado: "Aprovado", confirmado: "Confirmado", remarcado: "Remarcado", cancelado: "Desmarcado",
   compareceu: "Presença registrada", faltou: "Falta registrada", alterado: "Alterado",
 };
 const WHO: Record<string, string> = { ia: "IA", equipe: "equipe", contato: "o próprio cliente", sistema: "sistema" };

@@ -4,7 +4,7 @@ import { chat, transcribe } from "@/lib/ai";
 import { type AiProvider, buildInstructions, pickContext } from "@/lib/ai-prompt";
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
-import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
+import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns, wantsVoiceReply } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { bookingChat } from "@/lib/booking-chat";
 import { type BookingAsk, readBookingAsk } from "@/lib/booking-chat-rules";
@@ -150,6 +150,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
     said = heard;
     await db.from("messages").update({ transcript: heard }).eq("channel_id", channel.id).eq("external_id", msg.externalId);
   }
+  const askedForVoice = wantsVoiceReply(said); // o pedido de áudio vale para esta mensagem, digitada ou falada
   const ordered = (rows ?? []).reverse().slice(0, -1); // sem a mensagem que acabou de chegar
   const history = toTurns(ordered);
 
@@ -309,7 +310,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
       await learnFromAi({ clientId: client.id, question: said, answer: text, faqs: ctx.knowledge.faqs, conversationId: conv.id });
     } else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; aiFailed = true; }
   }
-  const voice = msg.kind === "audio" && ai.voiceReply ? { lang: r.langCode ?? r.language ?? (detectLanguage(said) === "pt" ? "pt" : detectLanguage(said)), gender: ai.voiceGender } : null;
+  const voice = askedForVoice && ai.voiceReply ? { lang: r.langCode ?? r.language ?? (detectLanguage(said) === "pt" ? "pt" : detectLanguage(said)), gender: ai.voiceGender } : null;
   await reply(prefix ? `${prefix}\n\n${text}` : text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) }, layer === "ia" ? null : r.ptAnswer ?? null, voice);
   if (handoff) {
     // Nível 3: vai para a equipe com um resumo (pela IA quando disponível; senão, as últimas mensagens do cliente).

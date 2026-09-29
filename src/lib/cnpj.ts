@@ -16,6 +16,21 @@ export function cleanCnpj(input: string | null | undefined) {
 export const formatCnpj = (d: string | null | undefined) =>
   d && d.length === 14 ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}` : d ?? "";
 
+// CPF: só números, com conferência dos dois dígitos verificadores.
+export function cleanCpf(input: string | null | undefined) {
+  const d = (input ?? "").replace(/\D/g, "");
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return null;
+  const calc = (base: string) => {
+    const sum = [...base].reduce((s, n, i) => s + Number(n) * (base.length + 1 - i), 0);
+    const r = (sum * 10) % 11;
+    return r === 10 ? 0 : r;
+  };
+  const first = calc(d.slice(0, 9));
+  const second = calc(d.slice(0, 9) + first);
+  return d.endsWith(`${first}${second}`) ? d : null;
+}
+export const formatCpf = (d: string | null | undefined) => (d && d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d ?? "");
+
 export const cleanCep = (input: string | null | undefined) => {
   const d = (input ?? "").replace(/\D/g, "");
   return d.length === 8 ? d : null;

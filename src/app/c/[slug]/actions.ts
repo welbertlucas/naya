@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { bookingConfig, daySlots, type Slot } from "@/lib/booking";
+import { cleanCpf } from "@/lib/cnpj";
 import { deliverToChannel } from "@/lib/core";
 import { learnFromStaff } from "@/lib/learning";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
@@ -358,15 +359,21 @@ export async function updateContactProfile(form: FormData) {
   const { supabase, client } = await formContext(form, "clientes");
   const id = val(form, "id");
   const temp = val(form, "temperature");
+  const stage = val(form, "pipeline_stage");
   const email = val(form, "email", 120)?.toLowerCase() ?? null;
   const optOut = form.get("opt_out") === "on";
+  const rawCpf = val(form, "cpf", 20);
+  const cpf = rawCpf ? cleanCpf(rawCpf) : null;
+  if (rawCpf && !cpf) back(client.slug, `contatos/${id}`, "CPF inválido: confira os números.");
   const { data: before } = await supabase.from("contacts").select("opted_out_at").eq("id", id).eq("client_id", client.id).maybeSingle();
   const { data } = await supabase.from("contacts").update({
     assigned_to: val(form, "assigned_to", 80),
     tags: (val(form, "tags", 300) ?? "").split(",").map((t) => t.trim().toLowerCase()).filter(Boolean),
     birthday: /^\d{4}-\d{2}-\d{2}$/.test(val(form, "birthday") ?? "") ? val(form, "birthday") : null,
     email: email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null,
+    cpf,
     temperature: temp && ["quente", "morno", "frio"].includes(temp) ? temp : null,
+    pipeline_stage: stage && ["novo", "follow_up", "qualificado", "agendado", "cliente", "perdido"].includes(stage) ? stage : null,
     notes: val(form, "notes", 1000),
     cep: (val(form, "cep", 9) ?? "").replace(/\D/g, "").slice(0, 8) || null,
     street: val(form, "street", 160), street_number: val(form, "street_number", 20), complement: val(form, "complement", 80),
@@ -374,6 +381,29 @@ export async function updateContactProfile(form: FormData) {
     opted_out_at: optOut ? before?.opted_out_at ?? new Date().toISOString() : null,
   }).eq("id", id).eq("client_id", client.id).select("id");
   back(client.slug, `contatos/${id}`, data?.length ? "Cliente atualizado." : "Não foi possível atualizar o cliente.");
+}
+
+const STAGES = ["novo", "follow_up", "qualificado", "agendado", "cliente", "perdido"];
+const TEMPS = ["quente", "morno", "frio"];
+
+// Mover um card no Pipeline do Radar na mão (arrastar entre colunas). "" volta para a etapa automática.
+export async function setPipelineStage(slug: string, contactId: string, stage: string) {
+  const client = await getClientBySlug(slug);
+  if (!hasPerm(await myPerms(client.id), "clientes")) return { ok: false as const };
+  const value = STAGES.includes(stage) ? stage : null;
+  const { error } = await (await createClient()).from("contacts").update({ pipeline_stage: value }).eq("id", contactId).eq("client_id", client.id);
+  if (!error) revalidatePath(`/c/${slug}/radar`);
+  return { ok: !error };
+}
+
+// Temperatura direto no card do Pipeline, sem abrir o cadastro completo. "" volta para a automática.
+export async function setContactTemperature(slug: string, contactId: string, temperature: string) {
+  const client = await getClientBySlug(slug);
+  if (!hasPerm(await myPerms(client.id), "clientes")) return { ok: false as const };
+  const value = TEMPS.includes(temperature) ? temperature : null;
+  const { error } = await (await createClient()).from("contacts").update({ temperature: value }).eq("id", contactId).eq("client_id", client.id);
+  if (!error) revalidatePath(`/c/${slug}/radar`);
+  return { ok: !error };
 }
 
 // Conversa em outro idioma: traduz para o português as mensagens que ainda não têm tradução (para a equipe entender).

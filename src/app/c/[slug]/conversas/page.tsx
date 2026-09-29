@@ -6,6 +6,8 @@ import { tagsInUse } from "@/lib/campaigns";
 import { CopyButton } from "@/components/copy-button";
 import { ExportButton } from "@/components/export-button";
 import { ChannelBadge, Empty, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
+import { RefreshButton } from "@/components/refresh-button";
+import { ScrollToBottom } from "@/components/scroll-to-bottom";
 import { CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
 import { conversationLang, languageName } from "@/lib/conversation-lang";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
@@ -36,8 +38,15 @@ export default async function Conversations({ params, searchParams }: PageProps<
 
   let q = supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey!inner(name, tags), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
   if (canal) q = q.eq("channels.kind", canal);
-  const busca = typeof sp.protocolo === "string" ? sp.protocolo.replace(/[^0-9-]/g, "").slice(0, 13) : "";
-  if (busca) q = q.ilike("protocol", `%${busca}%`);
+  // Busca única por protocolo, nome, telefone ou CPF (os dois últimos comparados só pelos números).
+  const busca = typeof sp.busca === "string" ? sp.busca.trim().slice(0, 60) : "";
+  const buscaDigits = busca.replace(/\D/g, "");
+  if (busca) {
+    const safe = busca.replace(/[%,()]/g, "");
+    const parts = [`protocol.ilike.%${safe}%`, `contacts.name.ilike.%${safe}%`];
+    if (buscaDigits.length >= 3) parts.push(`contacts.phone.ilike.%${buscaDigits}%`, `contacts.cpf.ilike.%${buscaDigits}%`);
+    q = q.or(parts.join(","));
+  }
   const etiqueta = typeof sp.etiqueta === "string" ? sp.etiqueta.slice(0, 30) : "";
   if (etiqueta) q = q.contains("contacts.tags", [etiqueta]);
   if (["ia", "humano", "encerrada"].includes(status)) q = q.eq("status", status);
@@ -90,7 +99,12 @@ export default async function Conversations({ params, searchParams }: PageProps<
 
   return (
     <>
-      <PageHeader eyebrow={client.name} title="Conversas" subtitle="Todos os canais numa caixa de entrada só." actions={<ExportButton href={`/c/${slug}/exportar?tipo=conversas&dias=90`} label="Planilha (90 dias)" />} />
+      <PageHeader eyebrow={client.name} title="Conversas" subtitle="Todos os canais numa caixa de entrada só." actions={
+        <div className="flex flex-wrap gap-2">
+          <RefreshButton />
+          <ExportButton href={`/c/${slug}/exportar?tipo=conversas&dias=90`} label="Planilha (90 dias)" />
+        </div>
+      } />
       <div className="mb-4 flex flex-wrap gap-2">
         {STATUS_FILTERS.map((f) => (
           <Link key={f.key} href={link({ status: f.key, c: null })} className={`rounded-full border px-3 py-1 text-sm ${status === f.key ? "border-accent bg-accent text-white" : "border-line bg-surface"}`}>
@@ -101,7 +115,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
           {status !== "todas" && <input type="hidden" name="status" value={status} />}
           {canal && <input type="hidden" name="canal" value={canal} />}
           {etiqueta && <input type="hidden" name="etiqueta" value={etiqueta} />}
-          <input name="protocolo" defaultValue={busca} inputMode="numeric" placeholder="Buscar protocolo" aria-label="Buscar por protocolo" className="w-40 rounded-full border border-line bg-surface px-3 py-1 text-sm" />
+          <input name="busca" defaultValue={busca} placeholder="Nome, telefone, CPF ou protocolo" aria-label="Buscar por nome, telefone, CPF ou protocolo" className="w-56 rounded-full border border-line bg-surface px-3 py-1 text-sm" />
         </form>
         {tags.length > 0 && (
           <form action={base} className="flex items-center">
@@ -209,6 +223,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                   </li>
                 );
               })}
+              <li><ScrollToBottom scrollKey={conv.id} /></li>
             </ol>
             {canReply && conv.status !== "encerrada" && (
               <ConversationComposer

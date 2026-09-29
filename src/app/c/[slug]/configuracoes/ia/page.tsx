@@ -162,12 +162,12 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
               </span>
             </label>
           </Card>
-          <Card title="Responder em áudio" note="quando o cliente manda áudio">
+          <Card title="Responder em áudio" note="só quando o cliente pedir">
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" name="voice_reply" defaultChecked={ai?.voice_reply ?? false} className="mt-1" />
               <span>
-                <b className="block">A Naya responde com mensagem de voz quando o cliente manda áudio</b>
-                <span className="text-muted">O texto vai junto, na legenda. A voz fala no idioma do cliente. Grátis dentro da cota da Naya.</span>
+                <b className="block">A Naya manda mensagem de voz quando o cliente pedir</b>
+                <span className="text-muted">Por padrão ela sempre responde por escrito, mesmo quando o cliente manda áudio. Só responde em voz se ele pedir — digitando ou falando (&quot;manda em áudio&quot;, &quot;responde falando&quot;). O texto vai junto, na legenda. A voz fala no idioma do cliente. Grátis dentro da cota da Naya.</span>
               </span>
             </label>
             <Field label="Voz"><select name="voice_gender" defaultValue={ai?.voice_gender ?? "feminina"} className={inputClass}><option value="feminina">Feminina</option><option value="masculina">Masculina</option></select></Field>

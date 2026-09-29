@@ -7,10 +7,12 @@ import { AddressFields } from "@/components/address-fields";
 import { NpsBadge } from "@/components/nps-badge";
 import { Card, ChannelBadge, Empty, Field, Kpi, Notice, PageHeader, Pill, buttonClass, inputClass } from "@/components/ui";
 import { APPOINTMENT_STATUS, CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
+import { formatCpf } from "@/lib/cnpj";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt, formatTime } from "@/lib/format";
 import { incompleteLead } from "@/lib/lead-rules";
 import { contactProfile, contactSummary } from "@/lib/metrics";
+import { PIPELINE } from "@/lib/radar";
 import { createClient } from "@/lib/supabase/server";
 
 const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico (chegou sozinho)", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
@@ -29,7 +31,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
   const { aviso, pesquisa } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const { data: c } = await supabase.from("contacts").select("id, name, phone, email, source, tags, consent_at, opted_out_at, created_at, birthday, assigned_to, temperature, notes, cep, street, street_number, complement, neighborhood, city, ads:ads!contacts_ad_id_fkey(name)").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data: c } = await supabase.from("contacts").select("id, name, phone, email, cpf, source, tags, consent_at, opted_out_at, created_at, birthday, assigned_to, temperature, pipeline_stage, notes, cep, street, street_number, complement, neighborhood, city, ads:ads!contacts_ad_id_fkey(name)").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!c) notFound();
   const [s, p, perms, { data: ids }, { data: appts }, { data: convs }, { data: memory }, { data: nps }] = await Promise.all([
     contactSummary(id), contactProfile(id), myPerms(client.id),
@@ -161,10 +163,17 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
             <input type="hidden" name="id" value={id} />
             <Field label="Aniversário"><input type="date" name="birthday" defaultValue={c.birthday ?? ""} disabled={!canEdit} className={inputClass} /></Field>
             <Field label="E-mail"><input type="email" name="email" defaultValue={c.email ?? ""} disabled={!canEdit} className={inputClass} /></Field>
+            <Field label="CPF"><input name="cpf" defaultValue={c.cpf ? formatCpf(c.cpf) : ""} placeholder="000.000.000-00" disabled={!canEdit} className={inputClass} /></Field>
             <Field label="Responsável"><input name="assigned_to" defaultValue={c.assigned_to ?? ""} placeholder="Ex.: Juliana (recepção)" disabled={!canEdit} className={inputClass} /></Field>
             <Field label="Temperatura">
               <select name="temperature" defaultValue={c.temperature ?? ""} disabled={!canEdit} className={inputClass}>
                 <option value="">Automática</option><option value="quente">Quente</option><option value="morno">Morno</option><option value="frio">Frio</option>
+              </select>
+            </Field>
+            <Field label="Etapa no funil (Radar)">
+              <select name="pipeline_stage" defaultValue={c.pipeline_stage ?? ""} disabled={!canEdit} className={inputClass}>
+                <option value="">Automática</option>
+                {Object.entries(PIPELINE).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </select>
             </Field>
             <Field label="Etiquetas (separadas por vírgula)" className="sm:col-span-2"><input name="tags" defaultValue={(c.tags as string[]).join(", ")} placeholder="vip, interessado" disabled={!canEdit} className={inputClass} /></Field>

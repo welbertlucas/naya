@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { NpsBadge } from "@/components/nps-badge";
+import { PipelineBoard } from "@/components/pipeline-board";
 import { NpsReply } from "@/components/nps-reply";
 import { suggestedReply, whatsappNumber } from "@/lib/nps";
 import { ImageField } from "@/components/image-field";
@@ -71,7 +72,7 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
           replyTo={get("responder")} company={client.name}
         />
       )}
-      {tab === "funil" && <Pipeline slug={slug} clientId={client.id} />}
+      {tab === "funil" && <Pipeline slug={slug} clientId={client.id} perms={perms} />}
       {tab === "fila" && <Queue slug={slug} clientId={client.id} />}
       {tab === "modelos" && <Templates slug={slug} clientId={client.id} templates={templates.data ?? []} vars={vars} example={example} />}
     </div>
@@ -283,42 +284,17 @@ function FilterBuilder({ slug }: { slug: string }) {
   );
 }
 
-async function Pipeline({ slug, clientId }: { slug: string; clientId: string }) {
+async function Pipeline({ slug, clientId, perms }: { slug: string; clientId: string; perms: string[] }) {
   const stages = Object.entries(PIPELINE).sort((a, b) => a[1].order - b[1].order);
   const columns = await Promise.all(
-    stages.map(async ([key]) => ({
+    stages.map(async ([key, v]) => ({
       key,
+      label: v.label,
       count: await countList(clientId, (q) => q.eq("pipeline_stage", key)),
       rows: await listRows(clientId, (q) => q.eq("pipeline_stage", key), ["last_activity", false], 8),
     })),
   );
-  return (
-    <div className="grid grid-flow-col auto-cols-[minmax(240px,1fr)] gap-3 overflow-x-auto pb-2">
-      {columns.map((c) => (
-        <section key={c.key} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3">
-          <h2 className="flex justify-between text-sm font-semibold">
-            {PIPELINE[c.key].label} <span className="font-normal text-muted">{formatInt(c.count)}</span>
-          </h2>
-          {c.rows.map((r) => (
-            <Link key={r.id} href={`/c/${slug}/contatos/${r.id}`} className="flex flex-col gap-1 rounded-lg border border-line bg-ground p-2.5 hover:border-accent">
-              <span className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-medium">{r.name ?? "Sem nome"}</span>
-                <span className="flex gap-1">
-                  <NpsBadge score={r.nps_score} compact />
-                  <span className={`rounded-full px-1.5 text-[11px] ${TEMP[r.temperature]}`}>{r.temperature}</span>
-                </span>
-              </span>
-              <span className="text-xs text-muted">
-                {CHANNEL_LABEL[r.channel] ?? "—"} · {r.last_activity ? formatDay(r.last_activity) : "—"}
-                {r.visits > 0 && ` · ${formatInt(r.visits)} visita(s)`}
-              </span>
-            </Link>
-          ))}
-          {c.count > c.rows.length && <span className="text-xs text-muted">e mais {formatInt(c.count - c.rows.length)}</span>}
-        </section>
-      ))}
-    </div>
-  );
+  return <PipelineBoard slug={slug} columns={columns} canEdit={hasPerm(perms, "clientes")} />;
 }
 
 async function Queue({ slug, clientId }: { slug: string; clientId: string }) {
