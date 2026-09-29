@@ -54,15 +54,15 @@ export async function saveLead(db: Admin, clientId: string, person: Person, got:
   return { ...p, ...(update as Partial<Person>) };
 }
 
-// Quando pedir nome e telefone (Configurações → Atendimento). Consulta separada: se a coluna ainda não existir
-// no banco, vale o padrão e o atendimento não para.
+// Quando pedir nome, telefone e e-mail (Configurações → Atendimento). Consulta separada: se a coluna ainda não
+// existir no banco, vale o padrão e o atendimento não para.
 export async function loadLeadSettings(db: Admin, clientId: string) {
-  const { data } = await db.from("client_settings").select("lead_name_at, lead_phone_at").eq("client_id", clientId).maybeSingle();
-  return leadSettings(data as { lead_name_at?: string; lead_phone_at?: string } | null);
+  const { data } = await db.from("client_settings").select("lead_name_at, lead_phone_at, lead_email_enabled, lead_email_required").eq("client_id", clientId).maybeSingle();
+  return leadSettings(data as { lead_name_at?: string; lead_phone_at?: string; lead_email_enabled?: boolean; lead_email_required?: boolean } | null);
 }
 
 // Quantas vezes a Naya já pediu este dado nesta conversa (pede uma vez; se não entender, mais uma; depois disso, desiste).
-export async function askedTimes(db: Admin, conversationId: string, ask: "nome" | "telefone") {
+export async function askedTimes(db: Admin, conversationId: string, ask: "nome" | "telefone" | "email") {
   const { count } = await db.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", conversationId).eq("direction", "out").eq("payload->>ask", ask);
   return count ?? 0;
 }

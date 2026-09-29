@@ -5,15 +5,21 @@ import { clean } from "@/lib/reply";
 
 // Quando pedir: o nome a partir da 1ª ou da 2ª mensagem (ou nunca); o telefone sempre, só antes de agendar
 // ou de chamar a equipe, ou nunca. No WhatsApp o número já vem, então nunca é pedido.
+// O e-mail é diferente: é para o mail marketing, então por padrão nunca trava o atendimento — só pede, sem insistir
+// nem bloquear. A empresa pode marcar "obrigatório" para ele também travar a agenda e a equipe, igual o telefone.
 export type NameAt = "primeira" | "segunda" | "nunca";
 export type PhoneAt = "sempre" | "agendar" | "nunca";
-export type LeadSettings = { nameAt: NameAt; phoneAt: PhoneAt };
-export const DEFAULT_LEAD: LeadSettings = { nameAt: "segunda", phoneAt: "agendar" };
-export function leadSettings(row: { lead_name_at?: string | null; lead_phone_at?: string | null } | null | undefined): LeadSettings {
+export type LeadSettings = { nameAt: NameAt; phoneAt: PhoneAt; emailEnabled: boolean; emailRequired: boolean };
+export const DEFAULT_LEAD: LeadSettings = { nameAt: "segunda", phoneAt: "agendar", emailEnabled: true, emailRequired: false };
+export function leadSettings(row: {
+  lead_name_at?: string | null; lead_phone_at?: string | null; lead_email_enabled?: boolean | null; lead_email_required?: boolean | null;
+} | null | undefined): LeadSettings {
   const nameAt = row?.lead_name_at, phoneAt = row?.lead_phone_at;
   return {
     nameAt: nameAt === "primeira" || nameAt === "segunda" || nameAt === "nunca" ? nameAt : DEFAULT_LEAD.nameAt,
     phoneAt: phoneAt === "sempre" || phoneAt === "agendar" || phoneAt === "nunca" ? phoneAt : DEFAULT_LEAD.phoneAt,
+    emailEnabled: row?.lead_email_enabled ?? DEFAULT_LEAD.emailEnabled,
+    emailRequired: row?.lead_email_required ?? DEFAULT_LEAD.emailRequired,
   };
 }
 
@@ -89,12 +95,14 @@ export function emailFrom(text: string): string | null {
 }
 export const refusesPhone = (text: string) =>
   /^(nao|n|nop|nope|agora nao|nao quero|prefiro nao)$|\b(nao (quero|vou|posso|prefiro|gosto de) (passar|dar|informar|deixar)|prefiro nao|sem (telefone|whats\w*|numero|zap)|nao tenho (whats\w*|zap|telefone|celular))\b/.test(clean(text));
+export const refusesEmail = (text: string) =>
+  /^(nao|n|nop|nope|agora nao|nao quero|prefiro nao)$|\b(nao (quero|vou|posso|prefiro|gosto de) (passar|dar|informar|deixar)|prefiro nao|sem e ?mail|nao tenho e ?mail)\b/.test(clean(text));
 
 // O que a Naya perguntou por último (guardado em "payload" da resposta) e a pergunta do cliente que ficou esperando.
-export type LeadAsk = { ask: "nome" | "telefone"; pending: string };
+export type LeadAsk = { ask: "nome" | "telefone" | "email"; pending: string };
 export function readAsk(payload: unknown): LeadAsk | null {
   const p = payload as { ask?: unknown; pending?: unknown } | null;
-  if (p?.ask !== "nome" && p?.ask !== "telefone") return null;
+  if (p?.ask !== "nome" && p?.ask !== "telefone" && p?.ask !== "email") return null;
   return { ask: p.ask, pending: typeof p.pending === "string" ? p.pending : "" };
 }
 // Quantas vezes pedir no total (a pergunta inicial + uma insistência), contando as vezes já perguntadas na conversa
@@ -117,8 +125,20 @@ export const PHONE_REFUSED = "Tudo bem! Sem o seu WhatsApp eu não consigo agend
 export const greetName = (name: string) => `Prazer, ${name.split(" ")[0]}! 😊`;
 export const PHONE_THANKS = "Anotado, obrigada! 😊";
 
-// Pedido que exige nome e telefone antes de continuar: agendar ou falar com uma pessoa
-// (a passagem para a equipe por falta de resposta não exige, para não travar quem só ficou sem resposta).
+// E-mail para o mail marketing: pedido do mesmo jeito que o telefone (mesmo texto por trás, "why"), mas só trava
+// a agenda e a equipe se a empresa marcar como obrigatório em Configurações — senão é só um pedido gentil.
+export const askEmail = (why: "agendar" | "equipe" | "cadastro") => why === "agendar"
+  ? "Antes de te mostrar os horários, qual é o seu e-mail?"
+  : why === "equipe"
+    ? "Claro! E qual é o seu e-mail, para a equipe também poder falar com você por lá?"
+    : "Você pode deixar seu e-mail também? A gente usa para avisar sobre novidades e promoções.";
+export const ASK_EMAIL_AGAIN = "Não consegui entender o e-mail. Pode mandar de novo?";
+export const EMAIL_REFUSED = "Tudo bem! Sem o e-mail eu não consigo agendar nem chamar a equipe, mas sigo tirando suas dúvidas por aqui. 😊";
+export const EMAIL_THANKS = "Anotado! 😊";
+
+// Pedido que exige nome e telefone (e e-mail, se a empresa marcou como obrigatório) antes de continuar:
+// agendar ou falar com uma pessoa (a passagem para a equipe por falta de resposta não exige, para não travar
+// quem só ficou sem resposta).
 export function needsLeadFor(r: { source?: string; handoff?: boolean; unanswered?: boolean }): "agendar" | "equipe" | null {
   if (r.source === "Agenda") return "agendar";
   if (r.handoff && !r.unanswered) return "equipe";

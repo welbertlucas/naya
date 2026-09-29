@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  emailFrom, hasRealName, incompleteLead, interestsIn, interestTag, leadSettings, looksLikeName, nameFrom, needsLeadFor, phoneFrom, readAsk, refusesPhone, withTags,
+  emailFrom, hasRealName, incompleteLead, interestsIn, interestTag, leadSettings, looksLikeName, nameFrom, needsLeadFor, phoneFrom, readAsk, refusesEmail, refusesPhone, withTags,
 } from "@/lib/lead-rules";
 
 describe("Nome dito na conversa", () => {
@@ -59,13 +59,21 @@ describe("Telefone e e-mail ditos na conversa", () => {
     expect(refusesPhone("11 98765-4321")).toBe(false);
     expect(refusesPhone("não sei o horário")).toBe(false);
   });
+  it("entende quando o cliente não quer passar o e-mail", () => {
+    expect(refusesEmail("não")).toBe(true);
+    expect(refusesEmail("prefiro não passar")).toBe(true);
+    expect(refusesEmail("sem e-mail")).toBe(true);
+    expect(refusesEmail("não tenho e-mail")).toBe(true);
+    expect(refusesEmail("carla@exemplo.com")).toBe(false);
+  });
 });
 
 describe("Quando pedir", () => {
-  it("padrão: nome a partir da 2ª mensagem e telefone antes de agendar ou chamar a equipe", () => {
-    expect(leadSettings(null)).toEqual({ nameAt: "segunda", phoneAt: "agendar" });
-    expect(leadSettings({ lead_name_at: "primeira", lead_phone_at: "sempre" })).toEqual({ nameAt: "primeira", phoneAt: "sempre" });
-    expect(leadSettings({ lead_name_at: "x", lead_phone_at: null })).toEqual({ nameAt: "segunda", phoneAt: "agendar" });
+  it("padrão: nome a partir da 2ª mensagem, telefone antes de agendar e e-mail pedido (sem travar nada)", () => {
+    expect(leadSettings(null)).toEqual({ nameAt: "segunda", phoneAt: "agendar", emailEnabled: true, emailRequired: false });
+    expect(leadSettings({ lead_name_at: "primeira", lead_phone_at: "sempre", lead_email_enabled: false, lead_email_required: true }))
+      .toEqual({ nameAt: "primeira", phoneAt: "sempre", emailEnabled: false, emailRequired: true });
+    expect(leadSettings({ lead_name_at: "x", lead_phone_at: null })).toEqual({ nameAt: "segunda", phoneAt: "agendar", emailEnabled: true, emailRequired: false });
   });
   it("agendar e pedir uma pessoa exigem nome e telefone; passagem por falta de resposta não", () => {
     expect(needsLeadFor({ source: "Agenda" })).toBe("agendar");

@@ -85,9 +85,12 @@ export async function saveService(form: FormData) {
   }).eq("client_id", client.id);
   // Cadastro do cliente em separado: se o banco ainda não tiver as colunas, o resto continua salvando.
   const nameAt = str(form, "lead_name_at"), phoneAt = str(form, "lead_phone_at");
+  const emailEnabled = form.get("lead_email_enabled") === "on";
   const lead = error ? null : await supabase.from("client_settings").update({
     lead_name_at: ["primeira", "segunda", "nunca"].includes(nameAt) ? nameAt : "segunda",
     lead_phone_at: ["sempre", "agendar", "nunca"].includes(phoneAt) ? phoneAt : "agendar",
+    lead_email_enabled: emailEnabled,
+    lead_email_required: emailEnabled && form.get("lead_email_required") === "on",
   }).eq("client_id", client.id);
   done(client.slug, "/atendimento", error ? "Não foi possível salvar." : lead?.error ? "Atendimento e agenda salvos. O cadastro do cliente ainda não pode ser salvo (falta atualizar o banco)." : "Atendimento e agenda salvos.");
 }

@@ -36,7 +36,7 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
           <p className="text-xs text-muted">Lembretes e follow-ups nunca saem nesse horário. Um lembrete que cairia de madrugada é enviado na noite anterior.</p>
         </Card>
 
-        <Card title="Cadastro do cliente" note="nome e WhatsApp pedidos na conversa">
+        <Card title="Cadastro do cliente" note="nome, WhatsApp e e-mail pedidos na conversa">
           <Field label="Quando pedir o nome">
             <select name="lead_name_at" defaultValue={s.lead_name_at ?? "segunda"} className={inputClass}>
               <option value="segunda">A partir da 2ª mensagem (recomendado)</option>
@@ -52,6 +52,9 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
             </select>
           </Field>
           <p className="text-xs text-muted">A pergunta do cliente fica guardada e é respondida assim que ele informa. Se ele não quiser passar o WhatsApp, a Naya segue tirando dúvidas, mas não agenda nem chama a equipe. No WhatsApp o número já vem sozinho. O chat do site pode pedir tudo antes, em Configurações → Canais.</p>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="lead_email_enabled" defaultChecked={s.lead_email_enabled ?? true} /> Pedir o e-mail também (para o mail marketing)</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="lead_email_required" defaultChecked={s.lead_email_required ?? false} /> Só agendar ou chamar a equipe depois do e-mail</label>
+          <p className="text-xs text-muted">Sem marcar a segunda opção, a Naya pede o e-mail cedo na conversa, mas nunca deixa de agendar ou chamar a equipe por falta dele — é só para a sua lista de e-mail marketing.</p>
         </Card>
 
         <Card title="Agenda" note="usada pela IA para oferecer horários">
