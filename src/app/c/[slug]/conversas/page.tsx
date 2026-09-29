@@ -20,6 +20,8 @@ const STATUS_FILTERS = [
   { key: "todas", label: "Todas" }, { key: "minhas", label: "Minhas conversas" }, { key: "espera", label: "Esperando" },
   { key: "humano", label: "Com a equipe" }, { key: "ia", label: "Com a IA" }, { key: "encerrada", label: "Encerradas" },
 ];
+// Ícone de cada filtro no rail fino do computador (só ícone + número, sem nome, pra caber em pouca largura).
+const STATUS_ICON: Record<string, string> = { todas: "💬", minhas: "👤", espera: "⏳", humano: "👥", ia: "🤖", encerrada: "✅" };
 const CHANNELS = ["whatsapp", "instagram", "site", "telegram"];
 
 type Row = { id: string; status: string; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string; contacts: { name: string | null; tags: string[] } | null; channels: { kind: string } | null };
@@ -125,26 +127,40 @@ export default async function Conversations({ params, searchParams }: PageProps<
         </div>
       </div>
 
-      {/* Filtros em pílulas pequenas, dentro da coluna da lista (não tomam a largura toda: essa fica para o chat). */}
-      <div className="grid gap-4 lg:h-[calc(100vh-160px)] lg:grid-cols-[280px_1fr]">
+      {/* Celular e tablet: filtros em pílulas horizontais (o rail fino ao lado é só para telas grandes). */}
+      <div className="mb-4 flex flex-wrap gap-2 lg:hidden">
+        {STATUS_FILTERS.map((f) => (
+          <Link key={f.key} href={link({ status: f.key, c: null })} className={`rounded-full border px-3 py-1 text-sm ${status === f.key ? "border-accent bg-accent text-white" : "border-line bg-surface"}`}>
+            {f.label}{counts[f.key] ? ` (${counts[f.key]})` : ""}
+          </Link>
+        ))}
+        <span className="mx-1 hidden w-px bg-line sm:block" />
+        <Link href={link({ canal: null, c: null })} className={`rounded-full border px-3 py-1 text-sm ${!canal ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>Todos os canais</Link>
+        {CHANNELS.map((k) => (
+          <Link key={k} href={link({ canal: k, c: null })} className={`rounded-full border px-3 py-1 text-sm ${canal === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>
+            <ChannelBadge kind={k} />
+          </Link>
+        ))}
+      </div>
+
+      <div className="grid gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[88px_260px_1fr]">
+        <aside className="hidden w-[88px] shrink-0 flex-col items-center gap-1 overflow-y-auto py-1 lg:flex">
+          {STATUS_FILTERS.map((f) => (
+            <Link key={f.key} href={link({ status: f.key, c: null })} title={f.label} className={`flex w-full flex-col items-center gap-0.5 rounded-xl px-1 py-2 ${status === f.key ? "bg-accent-soft text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>
+              <span className="text-base leading-none" aria-hidden>{STATUS_ICON[f.key]}</span>
+              <span className="text-[11px] font-semibold tabular-nums">{counts[f.key]}</span>
+            </Link>
+          ))}
+          <div className="my-1 h-px w-8 bg-line" />
+          <Link href={link({ canal: null, c: null })} title="Todos os canais" className={`flex size-9 items-center justify-center rounded-full border text-[10px] font-medium ${!canal ? "border-accent bg-accent-soft text-accent-ink" : "border-line text-muted hover:bg-ground hover:text-ink"}`}>Tds</Link>
+          {CHANNELS.map((k) => (
+            <Link key={k} href={link({ canal: k, c: null })} title={CHANNEL_LABEL[k]} className={`flex size-9 items-center justify-center rounded-full border ${canal === k ? "border-accent bg-accent-soft" : "border-line hover:bg-ground"}`}>
+              <ChannelBadge kind={k} short />
+            </Link>
+          ))}
+        </aside>
+
         <div className={`flex min-h-0 flex-col gap-2 lg:h-full ${conv ? "hidden lg:flex" : "flex"}`}>
-          <div className="flex flex-col gap-1.5">
-            <div className="flex flex-wrap gap-1">
-              {STATUS_FILTERS.map((f) => (
-                <Link key={f.key} href={link({ status: f.key, c: null })} className={`rounded-full border px-2.5 py-1 text-xs ${status === f.key ? "border-accent bg-accent text-white" : "border-line bg-surface text-muted hover:text-ink"}`}>
-                  {f.label}{counts[f.key] ? ` ${counts[f.key]}` : ""}
-                </Link>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <Link href={link({ canal: null, c: null })} className={`rounded-full border px-2.5 py-1 text-xs ${!canal ? "border-accent bg-accent-soft text-accent-ink" : "border-line bg-surface text-muted hover:text-ink"}`}>Todos os canais</Link>
-              {CHANNELS.map((k) => (
-                <Link key={k} href={link({ canal: k, c: null })} title={CHANNEL_LABEL[k]} className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${canal === k ? "border-accent bg-accent-soft text-accent-ink" : "border-line bg-surface text-muted hover:text-ink"}`}>
-                  <ChannelBadge kind={k} short /> {CHANNEL_LABEL[k]}
-                </Link>
-              ))}
-            </div>
-          </div>
           <div className="flex flex-col gap-2">
             <form action={base} className="flex items-center">
               {status !== "todas" && <input type="hidden" name="status" value={status} />}
