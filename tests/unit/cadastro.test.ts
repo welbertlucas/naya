@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  emailFrom, hasRealName, incompleteLead, interestsIn, interestTag, leadSettings, nameFrom, needsPhoneFor, phoneFrom, readAsk, refusesPhone, withTags,
+  emailFrom, hasRealName, incompleteLead, interestsIn, interestTag, leadSettings, looksLikeName, nameFrom, needsPhoneFor, phoneFrom, readAsk, refusesPhone, withTags,
 } from "@/lib/lead-rules";
 
 describe("Nome dito na conversa", () => {
@@ -26,6 +26,17 @@ describe("Nome dito na conversa", () => {
     expect(hasRealName("Visitante do site")).toBe(false);
     expect(hasRealName(null)).toBe(false);
     expect(hasRealName("Carla")).toBe(true);
+  });
+  it("nome de perfil com emoji, frase ou expressão religiosa/motivacional não conta como nome", () => {
+    expect(looksLikeName("🙏✝️")).toBe(false);
+    expect(looksLikeName("João 🙏")).toBe(false);
+    expect(looksLikeName("Filha de Deus")).toBe(false);
+    expect(looksLikeName("Abençoada")).toBe(false);
+    expect(looksLikeName("Jesus é o caminho, a verdade e a vida")).toBe(false);
+    expect(looksLikeName("🔥🔥🔥")).toBe(false);
+    expect(hasRealName("Filha de Deus 🙏")).toBe(false);
+    expect(hasRealName("Maria Clara")).toBe(true);
+    expect(hasRealName("José")).toBe(true);
   });
 });
 

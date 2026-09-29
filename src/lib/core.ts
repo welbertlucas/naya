@@ -7,7 +7,7 @@ import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
 import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { askedBefore, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
-import { ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askPhone, emailFrom, greetName, hasRealName, interestsIn, interestTag, MAX_ASKS, nameFrom, needsPhoneFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesPhone } from "@/lib/lead-rules";
+import { ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askPhone, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsPhoneFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesPhone } from "@/lib/lead-rules";
 import { learnFromAi } from "@/lib/learning";
 import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
 import { decideReply, detectLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
@@ -43,7 +43,10 @@ async function findContact(db: ReturnType<typeof createAdminClient>, clientId: s
   const byPhone = async () => phone ? (await db.from("contacts").select("id").eq("client_id", clientId).eq("phone", phone).maybeSingle()).data?.id as string | undefined : undefined;
   let contactId = await byPhone(), created = false;
   if (!contactId) {
-    const { data: contact } = await db.from("contacts").insert({ client_id: clientId, name: msg.from.name, phone, source: kind === "site" ? "site" : "organico", consent_at: new Date().toISOString(), consent_channel: kind }).select("id").maybeSingle();
+    // O nome de perfil do canal só vale se parecer um nome de verdade: emoji, frase ou expressão religiosa/motivacional
+    // ("Filha de Deus 🙏") não conta, e a Naya pergunta o nome de verdade mais adiante.
+    const name = looksLikeName(msg.from.name) ? msg.from.name!.trim() : null;
+    const { data: contact } = await db.from("contacts").insert({ client_id: clientId, name, phone, source: kind === "site" ? "site" : "organico", consent_at: new Date().toISOString(), consent_channel: kind }).select("id").maybeSingle();
     contactId = contact?.id ?? await byPhone(); // outra mensagem criou o mesmo telefone ao mesmo tempo
     created = !!contact;
   }

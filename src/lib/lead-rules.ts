@@ -19,24 +19,38 @@ export function leadSettings(row: { lead_name_at?: string | null; lead_phone_at?
 
 // Nome que o canal dá quando não sabe quem é (chat do site sem formulário).
 const PLACEHOLDERS = new Set(["visitante do site", "visitante", "sem nome"]);
-export const hasRealName = (name: string | null | undefined) => !!name && name.trim().length >= 2 && !PLACEHOLDERS.has(clean(name));
-export const incompleteLead = (c: { name: string | null; phone: string | null }) => !hasRealName(c.name) || !c.phone;
 // Filtro do banco equivalente (lista de Contatos).
 export const INCOMPLETE_FILTER = "name.is.null,name.eq.Visitante do site,phone.is.null";
 
 // Palavras que nunca são nome: resposta solta como "sim", "quanto custa?" ou "prefiro não" não vira o nome do contato.
+// Inclui expressões religiosas/motivacionais comuns em nome de perfil ("Filha de Deus 🙏", "Abençoada"), que
+// também não devem ser aceitas como nome — nesses casos a Naya pergunta o nome de verdade.
 const NOT_NAME = new Set(("oi ola opa sim nao ok okay blz beleza certo claro legal show top pode prefiro quero queria gostaria preciso qual quais quanto quando onde como porque " +
   "obrigado obrigada valeu bom boa dia tarde noite tudo bem agendar agenda marcar horario horarios preco precos valor valores servico servicos " +
-  "nada ninguem ainda depois agora hoje amanha aqui la isso esse essa ai hein hum uhum entao tem voces vcs voce vc me meu minha eu sou teste").split(" "));
+  "nada ninguem ainda depois agora hoje amanha aqui la isso esse essa ai hein hum uhum entao tem voces vcs voce vc me meu minha eu sou teste " +
+  "deus jesus cristo senhor espirito santo biblia salmo salmos oracao aleluia amem abencoado abencoada gloria messias").split(" "));
 const LOWER = new Set(["da", "de", "do", "das", "dos", "e"]);
 const titleCase = (s: string) => s.split(" ").map((w, i) => (i > 0 && LOWER.has(w.toLowerCase()) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())).join(" ");
 
-function asName(raw: string): string | null {
+// Só letras (nunca emoji, número ou pontuação de frase), no máximo 4 palavras, nenhuma palavra da lista acima:
+// vale tanto para o que o cliente escreve quanto para o nome de perfil que o canal traz (Telegram, WhatsApp).
+// "Filha de Deus 🙏" e "🙏✝️" caem aqui e a Naya pergunta o nome de verdade.
+export function looksLikeName(raw: string | null | undefined): boolean {
+  if (!raw) return false;
   const s = raw.replace(/[.!,;:)(]+$/g, "").replace(/\s+/g, " ").trim();
+  if (s.length < 2 || s.length > 50 || !/^[\p{L}' -]+$/u.test(s)) return false;
   const parts = s.split(" ");
-  if (parts.length > 4 || s.length < 2 || s.length > 50 || !/^[\p{L}' -]+$/u.test(s)) return null;
-  if (parts.some((w) => NOT_NAME.has(clean(w))) || parts.filter((w) => !LOWER.has(w.toLowerCase())).some((w) => w.length < 2)) return null;
-  return titleCase(s);
+  if (parts.length > 4) return false;
+  if (parts.some((w) => NOT_NAME.has(clean(w)))) return false;
+  if (parts.filter((w) => !LOWER.has(w.toLowerCase())).some((w) => w.length < 2)) return false;
+  return true;
+}
+export const hasRealName = (name: string | null | undefined) => !!name && !PLACEHOLDERS.has(clean(name)) && looksLikeName(name);
+export const incompleteLead = (c: { name: string | null; phone: string | null }) => !hasRealName(c.name) || !c.phone;
+
+function asName(raw: string): string | null {
+  if (!looksLikeName(raw)) return null;
+  return titleCase(raw.replace(/[.!,;:)(]+$/g, "").replace(/\s+/g, " ").trim());
 }
 
 // "meu nome é Carla", "me chamo Carla Souza", "aqui é a Carla", "pode me chamar de Ju" (em qualquer momento);
