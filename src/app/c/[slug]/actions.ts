@@ -354,6 +354,28 @@ export async function deleteTemplate(form: FormData) {
   back(client.slug, "radar?aba=modelos", "Modelo excluído.");
 }
 
+// Cadastro manual de um lead ou cliente direto no painel (sem passar pela conversa).
+export async function createContact(form: FormData) {
+  const { supabase, client } = await formContext(form, "clientes");
+  const name = val(form, "name", 80);
+  if (!name) back(client.slug, "contatos", "Escreva o nome.");
+  const rawPhone = val(form, "phone");
+  const phone = rawPhone ? normalizeBrPhone(rawPhone) : null;
+  if (rawPhone && !phone) back(client.slug, "contatos", "Confira o WhatsApp, com DDD (ex.: 11 98765-4321).");
+  const rawEmail = val(form, "email", 120)?.toLowerCase() ?? null;
+  if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) back(client.slug, "contatos", "E-mail inválido.");
+  const rawCpf = val(form, "cpf", 20);
+  const cpf = rawCpf ? cleanCpf(rawCpf) : null;
+  if (rawCpf && !cpf) back(client.slug, "contatos", "CPF inválido: confira os números.");
+  const { data, error } = await supabase.from("contacts").insert({
+    client_id: client.id, name, phone, email: rawEmail, cpf, source: "outro", consent_at: new Date().toISOString(), consent_channel: "cadastro manual",
+  }).select("id").single();
+  if (error?.code === "23505") back(client.slug, "contatos", "Já existe um contato com esse telefone, e-mail ou CPF.");
+  if (error || !data) back(client.slug, "contatos", "Não foi possível criar o contato.");
+  revalidatePath(`/c/${client.slug}`, "layout");
+  redirect(`/c/${client.slug}/contatos/${data.id}?aviso=${encodeURIComponent("Contato criado.")}`);
+}
+
 // Dados de relacionamento do cliente (aniversário, endereço, etiquetas, responsável, temperatura, e-mail, recebe mensagens).
 export async function updateContactProfile(form: FormData) {
   const { supabase, client } = await formContext(form, "clientes");
