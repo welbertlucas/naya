@@ -73,7 +73,7 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
             if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); use(matches[pick]); }
           }}
           placeholder={isNote ? "Recado para a equipe (o cliente não vê)…" : humanMode ? "Escreva sua resposta. Digite / para respostas rápidas." : "Responder assume a conversa (a IA para de responder). Digite / para respostas rápidas."}
-          className="w-full rounded-lg border border-line bg-ground px-3 py-2 text-sm text-ink" />
+          className="w-full rounded-lg border border-line bg-ground px-4 py-3 text-[15px] leading-relaxed text-ink" />
       </div>
       {!isNote && image && (
         <div className="flex items-center gap-3 rounded-lg border border-line bg-ground p-2">

@@ -251,7 +251,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 <button className="rounded-lg bg-accent px-3 py-1 text-xs font-medium text-white">Traduzir conversa para o português</button>
               </form>
             )}
-            <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
+            <ol className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
               {timeline.map((t) => {
                 if (t.kind === "note") {
                   const n = t.n;
@@ -267,19 +267,19 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 return m.author === "sistema" ? (
                   <li key={m.id} className="self-center rounded-full bg-line px-3 py-1 text-xs text-muted">{m.body}</li>
                 ) : (
-                  <li key={m.id} className={`flex max-w-[80%] flex-col gap-1 ${m.direction === "in" ? "self-start" : "self-end items-end"}`}>
-                    <span className={`whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${m.direction === "in" ? "rounded-bl-sm border border-line bg-ground" : m.author === "equipe" ? "rounded-br-sm bg-side text-white" : "rounded-br-sm bg-accent text-white"}`}>
+                  <li key={m.id} className={`flex max-w-[75%] flex-col gap-1.5 ${m.direction === "in" ? "self-start" : "self-end items-end"}`}>
+                    <span className={`whitespace-pre-wrap rounded-2xl px-4 py-3 text-[15px] leading-relaxed ${m.direction === "in" ? "rounded-bl-sm border border-line bg-ground" : m.author === "equipe" ? "rounded-br-sm bg-side text-white" : "rounded-br-sm bg-accent text-white"}`}>
                       {m.kind === "audio" && m.media_path && audioUrl.get(m.media_path) ? (
-                        <span className="flex flex-col gap-1"><audio src={audioUrl.get(m.media_path) ?? undefined} controls preload="none" className="h-9 max-w-[260px]" />{m.transcript && <span className="text-xs opacity-80">“{m.transcript}”</span>}</span>
+                        <span className="flex flex-col gap-1"><audio src={audioUrl.get(m.media_path) ?? undefined} controls preload="none" className="h-9 max-w-[280px]" />{m.transcript && <span className="text-sm opacity-80">“{m.transcript}”</span>}</span>
                       ) : m.kind === "imagem" && m.media_path?.startsWith("https://") ? (
                         <span className="flex flex-col gap-2">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <a href={m.media_path} target="_blank" rel="noreferrer"><img src={m.media_path} alt="Imagem enviada" className="max-h-60 max-w-[260px] rounded-lg object-cover" /></a>
+                          <a href={m.media_path} target="_blank" rel="noreferrer"><img src={m.media_path} alt="Imagem enviada" className="max-h-72 max-w-[300px] rounded-lg object-cover" /></a>
                           {m.body && <span>{m.body.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>}
                         </span>
                       ) : m.body.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}
                     </span>
-                    {m.translation && <span className="max-w-full whitespace-pre-wrap rounded-xl border border-dashed border-line px-3 py-1.5 text-xs text-muted">🇧🇷 {m.translation.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>}
+                    {m.translation && <span className="max-w-full whitespace-pre-wrap rounded-xl border border-dashed border-line px-3 py-2 text-sm text-muted">🇧🇷 {m.translation.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>}
                     <span className="text-xs text-muted">{m.author === "ia" ? "Naya (IA)" : m.author === "equipe" ? "Equipe" : ""} {formatTime(m.created_at)}{m.direction === "out" && <DeliveryMark status={m.delivery_status} error={m.payload?.delivery_error} />}</span>
                   </li>
                 );
