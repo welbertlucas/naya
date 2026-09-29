@@ -38,13 +38,17 @@ export default async function Conversations({ params, searchParams }: PageProps<
 
   let q = supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey!inner(name, tags), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
   if (canal) q = q.eq("channels.kind", canal);
-  // Busca única por protocolo, nome, telefone ou CPF (os dois últimos comparados só pelos números).
+  // Busca única por protocolo, nome, telefone ou CPF (os dois últimos comparados só pelos números). O PostgREST não
+  // filtra uma tabela relacionada (contacts.name) dentro de um "or"; por isso acha os contatos antes, à parte.
   const busca = typeof sp.busca === "string" ? sp.busca.trim().slice(0, 60) : "";
   const buscaDigits = busca.replace(/\D/g, "");
   if (busca) {
     const safe = busca.replace(/[%,()]/g, "");
-    const parts = [`protocol.ilike.%${safe}%`, `contacts.name.ilike.%${safe}%`];
-    if (buscaDigits.length >= 3) parts.push(`contacts.phone.ilike.%${buscaDigits}%`, `contacts.cpf.ilike.%${buscaDigits}%`);
+    const byContact = [`name.ilike.%${safe}%`];
+    if (buscaDigits.length >= 3) byContact.push(`phone.ilike.%${buscaDigits}%`, `cpf.ilike.%${buscaDigits}%`);
+    const { data: matches } = await supabase.from("contacts").select("id").eq("client_id", client.id).or(byContact.join(",")).limit(200);
+    const ids = (matches ?? []).map((m) => m.id);
+    const parts = [`protocol.ilike.%${safe}%`, ...(ids.length ? [`contact_id.in.(${ids.join(",")})`] : [])];
     q = q.or(parts.join(","));
   }
   const etiqueta = typeof sp.etiqueta === "string" ? sp.etiqueta.slice(0, 30) : "";
