@@ -77,6 +77,7 @@ export async function saveService(form: FormData) {
     quiet_start: time(str(form, "quiet_start"), "21:00"),
     quiet_end: time(str(form, "quiet_end"), "08:00"),
     booking_enabled: form.get("booking_enabled") === "on",
+    booking_needs_approval: form.get("booking_needs_approval") === "on",
     google_review_url: /^https:\/\//.test(review) ? review : null,
     review_min_score: int(str(form, "review_min_score"), 7, 10, 9),
     agenda_view: ["dia", "semana", "grade", "mes", "profissionais"].includes(str(form, "agenda_view")) ? str(form, "agenda_view") : "semana",

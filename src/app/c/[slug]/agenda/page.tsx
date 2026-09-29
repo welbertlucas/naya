@@ -10,6 +10,7 @@ import { changeAppointment, createAppointment } from "../actions";
 
 const TZ = "America/Sao_Paulo";
 const STATUS: Record<string, { label: string; className: string }> = {
+  pendente: { label: "Aguardando aprovação", className: "bg-warn-soft text-warn" },
   marcado: { label: "Marcado", className: "bg-accent-soft text-accent-ink" },
   confirmado: { label: "Confirmado", className: "bg-ok-soft text-ok" },
   compareceu: { label: "Compareceu", className: "bg-ok-soft text-ok" },
@@ -95,6 +96,13 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
     supabase.from("booking_holds").select("starts_at, professionals:professionals!booking_holds_professional_id_fkey(name)").eq("client_id", client.id).gt("expires_at", new Date().toISOString()).order("starts_at"),
   ]);
   const holdRows = (holds.data ?? []) as unknown as { starts_at: string; professionals: { name: string } | null }[];
+  // Pedidos esperando aprovação, de qualquer dia (não só o período aberto na tela): quem marcou e o horário pedido.
+  const { data: pendingData } = await supabase.from("appointments")
+    .select("id, starts_at, contacts:contacts!appointments_contact_id_fkey(name, phone), professionals:professionals!appointments_professional_id_fkey(name), offerings:offerings!appointments_offering_id_fkey(name), source")
+    .eq("client_id", client.id).eq("status", "pendente").order("starts_at");
+  const pendingRows = (pendingData ?? []) as unknown as {
+    id: string; starts_at: string; contacts: { name: string | null; phone: string | null } | null; professionals: { name: string } | null; offerings: { name: string } | null; source: string;
+  }[];
   const rawRows = (data ?? []) as unknown as Row[];
   // Última nota de NPS de cada contato da agenda.
   const contactIds = [...new Set(rawRows.map((r) => r.contact_id).filter(Boolean))] as string[];
@@ -137,6 +145,31 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
         </div>
       </PageHeader>
       <Notice message={sp.aviso} />
+      {pendingRows.length > 0 && (
+        <div className="rounded-lg bg-warn-soft px-4 py-2 text-sm text-warn">
+          <p className="font-medium">🔔 {pendingRows.length === 1 ? "1 agendamento está" : `${pendingRows.length} agendamentos estão`} esperando aprovação (pedidos pelo site ou pela Naya).</p>
+          <ul className="mt-1.5 flex flex-col gap-1.5">
+            {pendingRows.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/60 px-2.5 py-1.5 text-xs">
+                <span>
+                  <strong>{p.contacts?.name ?? "Sem nome"}</strong>{p.contacts?.phone ? ` · ${p.contacts.phone.length === 13 ? `(${p.contacts.phone.slice(2, 4)}) ${p.contacts.phone.slice(4, 9)}-${p.contacts.phone.slice(9)}` : p.contacts.phone}` : ""}
+                  {" — "}{p.offerings?.name ?? "Horário"}{p.professionals?.name ? ` com ${p.professionals.name}` : ""}, {shortDate(p.starts_at)} às {time(p.starts_at)}
+                </span>
+                <span className="flex gap-1.5">
+                  <form action={changeAppointment}>
+                    {hidden}<input type="hidden" name="id" value={p.id} /><input type="hidden" name="status" value="marcado" />
+                    <button className="rounded-md border border-line bg-white px-2 py-1 text-ok hover:bg-ok-soft">Aprovar</button>
+                  </form>
+                  <form action={changeAppointment}>
+                    {hidden}<input type="hidden" name="id" value={p.id} /><input type="hidden" name="status" value="cancelado" /><input type="hidden" name="reason" value="Não aprovado pela equipe" />
+                    <button className="rounded-md border border-line bg-white px-2 py-1 text-bad hover:bg-bad-soft">Recusar</button>
+                  </form>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {holdRows.length > 0 && (
         <div className="rounded-lg bg-warn-soft px-4 py-2 text-sm text-warn">
           <p>👀 {holdRows.length === 1 ? "1 pessoa está" : `${holdRows.length} pessoas estão`} reservando horário agora pela página de agendamento online. Esses horários ficam guardados por até 5 minutos; o nome só chega quando a pessoa confirma no fim.</p>
@@ -213,7 +246,16 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
                       </p>
 
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {a.status !== "cancelado" && (
+                        {a.status === "pendente" && (
+                          <>
+                            <form action={changeAppointment}>
+                              {hidden}<input type="hidden" name="id" value={a.id} /><input type="hidden" name="status" value="marcado" />
+                              <button className="rounded-lg border border-line px-3 py-1.5 text-sm text-ok hover:bg-ok-soft">Aprovar</button>
+                            </form>
+                            <StatusButton id={a.id} status="cancelado" label="Recusar" hidden={hidden} reason="Não aprovado pela equipe" />
+                          </>
+                        )}
+                        {a.status !== "cancelado" && a.status !== "pendente" && (
                           <>
                             {a.status === "marcado" && <StatusButton id={a.id} status="confirmado" label="Confirmar" hidden={hidden} />}
                             {!stays && ["marcado", "confirmado"].includes(a.status) && (
@@ -330,12 +372,13 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
   );
 }
 
-function StatusButton({ id, status, label, hidden }: { id: string; status: string; label: string; hidden: React.ReactNode }) {
+function StatusButton({ id, status, label, hidden, reason }: { id: string; status: string; label: string; hidden: React.ReactNode; reason?: string }) {
   return (
     <form action={changeAppointment}>
       {hidden}
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="status" value={status} />
+      {reason && <input type="hidden" name="reason" value={reason} />}
       <button className={ghostButtonClass}>{label}</button>
     </form>
   );

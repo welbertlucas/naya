@@ -39,3 +39,7 @@ export const rescheduleConfirmMessage = (offeringName: string, day: string, time
   `Confirmo remarcar para ${dayLabel(day)} às ${time}${professionalName ? `, com ${professionalName}` : ""}? Responda "sim" para confirmar.`;
 export const rescheduledMessage = (offeringName: string, day: string, time: string, professionalName: string | undefined, cancelPolicy: string | null) =>
   [`Prontinho! ✅ Remarquei ${offeringName} para ${dayLabel(day)} às ${time}${professionalName ? `, com ${professionalName}` : ""}.`, cancelPolicy].filter(Boolean).join("\n\n");
+// Quando a empresa exige aprovação da equipe: o novo horário já fica reservado, mas só é confirmado de verdade
+// depois que alguém da equipe aprovar.
+export const rescheduleRequestedMessage = (offeringName: string, day: string, time: string, professionalName: string | undefined) =>
+  `Recebi o pedido! 📝 ${offeringName} para ${dayLabel(day)} às ${time}${professionalName ? `, com ${professionalName}` : ""}. Esse horário já ficou reservado; assim que a equipe confirmar, te aviso por aqui. 😊`;

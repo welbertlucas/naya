@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bestOffering, bestProfessional, bookedMessage, chooseSlot, confirmMessage, dayLabel, inPeriod, isConfirm, isDecline,
+  bestOffering, bestProfessional, bookedMessage, bookingRequestedMessage, chooseSlot, confirmMessage, dayLabel, inPeriod, isConfirm, isDecline,
   parseDay, parsePeriod, readBookingAsk, slotsMessage,
 } from "@/lib/booking-chat-rules";
 
@@ -95,5 +95,11 @@ describe("Mensagens", () => {
     expect(confirmMessage("Limpeza de pele", "2026-10-24", "09:00", "Ana")).toContain('Responda "sim"');
     expect(bookedMessage("Limpeza de pele", "2026-10-24", "09:00", "Ana", "Cancele com 24h de antecedência."))
       .toBe("Prontinho! ✅ Agendei Limpeza de pele para sábado (24/10) às 09:00, com Ana.\n\nCancele com 24h de antecedência.");
+  });
+  it("quando precisa de aprovação, avisa que ficou reservado e não confirmado", () => {
+    const msg = bookingRequestedMessage("Limpeza de pele", "2026-10-24", "09:00", "Ana");
+    expect(msg).toContain("Recebi seu pedido");
+    expect(msg).toContain("já ficou reservado");
+    expect(msg).not.toContain("Agendei");
   });
 });

@@ -19,7 +19,7 @@ export async function bookingConfig(slug: string) {
   const { data: client } = await admin.from("clients").select("id, slug, name, phone").eq("slug", slug).maybeSingle();
   if (!client) return null;
   const [{ data: s }, { data: offerings }, { data: pros }, { data: links }] = await Promise.all([
-    admin.from("client_settings").select("booking_enabled, booking_days, booking_open, booking_close, booking_step, booking_notice_hours, booking_max_days").eq("client_id", client.id).maybeSingle(),
+    admin.from("client_settings").select("booking_enabled, booking_needs_approval, booking_days, booking_open, booking_close, booking_step, booking_notice_hours, booking_max_days").eq("client_id", client.id).maybeSingle(),
     admin.from("offerings").select("id, name, description, duration_min, price, promo_price, promo_until").eq("client_id", client.id).eq("active", true).eq("bookable", true).order("sort").order("name"),
     admin.from("professionals").select("id, name, role").eq("client_id", client.id).eq("active", true).order("name"),
     admin.from("professional_offerings").select("professional_id, offering_id").eq("client_id", client.id),
@@ -28,7 +28,8 @@ export async function bookingConfig(slug: string) {
   return {
     client,
     settings: {
-      enabled: s?.booking_enabled ?? false, days: (s?.booking_days ?? [1, 2, 3, 4, 5, 6]) as number[], open: String(s?.booking_open ?? "09:00").slice(0, 5), close: String(s?.booking_close ?? "18:00").slice(0, 5),
+      enabled: s?.booking_enabled ?? false, needsApproval: s?.booking_needs_approval ?? true, days: (s?.booking_days ?? [1, 2, 3, 4, 5, 6]) as number[],
+      open: String(s?.booking_open ?? "09:00").slice(0, 5), close: String(s?.booking_close ?? "18:00").slice(0, 5),
       step: s?.booking_step ?? 30, notice: s?.booking_notice_hours ?? 2, maxDays: s?.booking_max_days ?? 30,
     },
     offerings: (offerings ?? []).map((o) => {

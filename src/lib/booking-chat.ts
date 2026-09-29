@@ -1,6 +1,6 @@
 import "server-only";
 import {
-  bestOffering, bestProfessional, type BookingAsk, bookedMessage, type BookingSlot, chooseSlot, confirmMessage,
+  bestOffering, bestProfessional, type BookingAsk, bookedMessage, bookingRequestedMessage, type BookingSlot, chooseSlot, confirmMessage,
   inPeriod, isConfirm, isDecline, parseDay, parsePeriod, slotsMessage,
 } from "@/lib/booking-chat-rules";
 import { type BookingConfig, bookingConfig, daySlots, openDays, spIso, todayIso } from "@/lib/booking";
@@ -34,7 +34,7 @@ export async function bookingChat(
       const { error } = await createAdminClient().from("appointments").insert({
         client_id: clientId, contact_id: contactId, professional_id: pending.professionalId, offering_id: offering.id,
         starts_at: starts, ends_at: new Date(Date.parse(starts) + offering.duration * 60000).toISOString(),
-        price: offering.price, source: "ia", conversation_id: conversationId,
+        price: offering.price, source: "ia", conversation_id: conversationId, status: cfg.settings.needsApproval ? "pendente" : "marcado",
       });
       if (error) {
         // Alguém marcou esse horário bem agora (trava do banco): mostra o que sobrou.
@@ -45,7 +45,11 @@ export async function bookingChat(
           booking: { step: "escolher", offeringId: pending.offeringId, day: pending.day, slots: fresh.slice(0, MAX_SLOTS) }, ok: false,
         };
       }
-      return { text: bookedMessage(offering.name, pending.day, pending.time, profName(pending.professionalId), cancelPolicy), booking: null, ok: true };
+      const professional = profName(pending.professionalId);
+      return {
+        text: cfg.settings.needsApproval ? bookingRequestedMessage(offering.name, pending.day, pending.time, professional) : bookedMessage(offering.name, pending.day, pending.time, professional, cancelPolicy),
+        booking: null, ok: true,
+      };
     }
     if (isDecline(text)) return { text: "Sem problema! Se quiser, é só me dizer outro dia e horário. 😊", booking: null, ok: false };
     // Não confirmou nem recusou claramente: tenta reinterpretar a mensagem como uma nova preferência, abaixo.

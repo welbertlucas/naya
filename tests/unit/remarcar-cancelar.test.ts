@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   appointmentLabel, appointmentsMessage, cancelConfirmMessage, cancelledMessage, chooseAppointment, readRescheduleAsk,
-  rescheduleConfirmMessage, rescheduledMessage, wantsRescheduleFlow, type UpcomingAppointment,
+  rescheduleConfirmMessage, rescheduledMessage, rescheduleRequestedMessage, wantsRescheduleFlow, type UpcomingAppointment,
 } from "@/lib/reschedule-chat-rules";
 
 const A: UpcomingAppointment = { id: "1", offeringId: "o1", offeringName: "Limpeza de pele", day: "2026-10-24", time: "09:00", professionalId: "a" };
@@ -46,5 +46,11 @@ describe("Mensagens", () => {
     expect(rescheduledMessage("Limpeza de pele", "2026-10-24", "09:00", "Ana", "Cancele com 24h de antecedência."))
       .toBe("Prontinho! ✅ Remarquei Limpeza de pele para sábado (24/10) às 09:00, com Ana.\n\nCancele com 24h de antecedência.");
     expect(rescheduledMessage("Limpeza de pele", "2026-10-24", "09:00", undefined, null)).toBe("Prontinho! ✅ Remarquei Limpeza de pele para sábado (24/10) às 09:00.");
+  });
+  it("quando precisa de aprovação, avisa que ficou reservado e não confirmado", () => {
+    const msg = rescheduleRequestedMessage("Limpeza de pele", "2026-10-24", "09:00", "Ana");
+    expect(msg).toContain("Recebi o pedido");
+    expect(msg).toContain("já ficou reservado");
+    expect(msg).not.toContain("Remarquei");
   });
 });

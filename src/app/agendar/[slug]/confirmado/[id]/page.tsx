@@ -14,7 +14,7 @@ export default async function Confirmed({ params }: PageProps<"/agendar/[slug]/c
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const admin = createAdminClient();
   const { data: a } = await admin.from("appointments")
-    .select("starts_at, client_id, source, created_at, offerings:offerings!appointments_offering_id_fkey(name), professionals:professionals!appointments_professional_id_fkey(name), clients:clients!appointments_client_id_fkey(name, slug)")
+    .select("starts_at, client_id, source, status, created_at, offerings:offerings!appointments_offering_id_fkey(name), professionals:professionals!appointments_professional_id_fkey(name), clients:clients!appointments_client_id_fkey(name, slug)")
     .eq("id", id).eq("source", "online").gte("created_at", recentSince()).maybeSingle();
   const c = a?.clients as unknown as { name: string; slug: string } | null;
   // Só mostra agendamentos online recentes da própria empresa (o endereço não serve para espiar outros).
@@ -24,11 +24,15 @@ export default async function Confirmed({ params }: PageProps<"/agendar/[slug]/c
   return (
     <main className="grid min-h-screen place-items-center px-5" style={{ ...brandVars(brand), background: "var(--b-light)", color: "var(--b-dark)" }}>
       <section className="flex max-w-md flex-col gap-3 rounded-3xl bg-white p-6 text-center shadow-sm">
-        <span className="text-4xl">🎉</span>
-        <h1 className="text-2xl font-bold">Horário marcado!</h1>
+        <span className="text-4xl">{a.status === "pendente" ? "📝" : "🎉"}</span>
+        <h1 className="text-2xl font-bold">{a.status === "pendente" ? "Pedido enviado!" : "Horário marcado!"}</h1>
         <p><b>{(a.offerings as unknown as { name: string } | null)?.name}</b>{(a.professionals as unknown as { name: string } | null)?.name ? ` com ${(a.professionals as unknown as { name: string }).name}` : ""}</p>
         <p className="capitalize">{when}</p>
-        <p className="text-sm opacity-70">A equipe da {c.name} vai confirmar com você. Se precisar remarcar, é só avisar.</p>
+        <p className="text-sm opacity-70">
+          {a.status === "pendente"
+            ? `Esse horário já ficou reservado para você. Assim que a equipe da ${c.name} confirmar, você recebe um aviso.`
+            : `A equipe da ${c.name} vai confirmar com você. Se precisar remarcar, é só avisar.`}
+        </p>
         <Link href={`/agendar/${slug}`} className="text-sm underline opacity-70">Marcar outro horário</Link>
       </section>
     </main>

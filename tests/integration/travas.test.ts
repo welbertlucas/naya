@@ -95,6 +95,13 @@ describe("Apagar empresa", () => {
 });
 
 describe("Agenda: histórico, remarcar e quem está livre", () => {
+  it("agendamento pendente de aprovação trava o horário igual um marcado", async () => {
+    const C = await company(db, "P");
+    await db.query("insert into appointments (client_id, contact_id, professional_id, starts_at, ends_at, source, status) values ($1, $2, $3, '2026-11-05 10:00-03', '2026-11-05 11:00-03', 'online', 'pendente')", [C.id, C.ids.contact, C.ids.professional]);
+    const free = (await db.as({ user: C.owner }, "select name from public.free_professionals($1, '2026-11-05 10:00-03', '2026-11-05 11:00-03')", [C.id])).rows;
+    expect(free).toEqual([]); // "pendente" ainda não é "cancelado": continua ocupando o horário
+    await rejects(db.query("insert into appointments (client_id, contact_id, professional_id, starts_at, ends_at, source) values ($1, $2, $3, '2026-11-05 10:30-03', '2026-11-05 11:30-03', 'equipe')", [C.id, C.ids.contact, C.ids.professional]));
+  });
   it("registra quem marcou, remarcou e desmarcou (com motivo)", async () => {
     const C = await company(db, "H");
     const a = String((await db.query("insert into appointments (client_id, contact_id, professional_id, starts_at, ends_at, source) values ($1, $2, $3, '2026-11-03 10:00-03', '2026-11-03 11:00-03', 'ia') returning id", [C.id, C.ids.contact, C.ids.professional])).rows[0].id);

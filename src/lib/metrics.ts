@@ -152,7 +152,7 @@ export async function replyLayers(clientId: string, from: string, to: string): P
   return { total: Number(d.total ?? 0), cerebro: Number(d.cerebro ?? 0), dados: Number(d.dados ?? 0), menu: Number(d.menu ?? 0), ia: Number(d.ia ?? 0), without_ai_rate: num(d.without_ai_rate) };
 }
 
-export type Alerts = { waiting: number; detractors: number; brain_pending: number; unconfirmed_tomorrow: number; team_tasks: number; rewards: number; ai_budget_pct: number | null };
+export type Alerts = { waiting: number; detractors: number; brain_pending: number; unconfirmed_tomorrow: number; team_tasks: number; rewards: number; pending_approval: number; ai_budget_pct: number | null };
 export async function alerts(clientId: string): Promise<Alerts> {
   const { data } = await (await createClient()).rpc("alerts", { target: clientId });
   const d = (data ?? {}) as Alerts;

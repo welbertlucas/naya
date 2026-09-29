@@ -2,8 +2,8 @@ import "server-only";
 import { bestProfessional, type BookingSlot, chooseSlot, inPeriod, isConfirm, isDecline, parseDay, parsePeriod, slotsMessage } from "@/lib/booking-chat-rules";
 import { type BookingConfig, bookingConfig, daySlots, openDays, spIso, todayIso } from "@/lib/booking";
 import {
-  appointmentsMessage, cancelConfirmMessage, cancelledMessage, chooseAppointment, type RescheduleAction, type RescheduleAsk, rescheduleConfirmMessage, rescheduledMessage,
-  type UpcomingAppointment, wantsRescheduleFlow,
+  appointmentsMessage, cancelConfirmMessage, cancelledMessage, chooseAppointment, type RescheduleAction, type RescheduleAsk, rescheduleConfirmMessage,
+  rescheduledMessage, rescheduleRequestedMessage, type UpcomingAppointment, wantsRescheduleFlow,
 } from "@/lib/reschedule-chat-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -37,9 +37,9 @@ async function cancelAppointment(clientId: string, contactId: string, appointmen
     .eq("id", appointmentId).eq("client_id", clientId).eq("contact_id", contactId);
   return !error;
 }
-async function moveAppointment(clientId: string, contactId: string, appointmentId: string, newStartsAt: string, durationMs: number) {
+async function moveAppointment(clientId: string, contactId: string, appointmentId: string, newStartsAt: string, durationMs: number, needsApproval: boolean) {
   const { error } = await createAdminClient().from("appointments")
-    .update({ starts_at: newStartsAt, ends_at: new Date(Date.parse(newStartsAt) + durationMs).toISOString(), status: "marcado" })
+    .update({ starts_at: newStartsAt, ends_at: new Date(Date.parse(newStartsAt) + durationMs).toISOString(), status: needsApproval ? "pendente" : "marcado" })
     .eq("id", appointmentId).eq("client_id", clientId).eq("contact_id", contactId);
   return error;
 }
@@ -89,7 +89,7 @@ export async function rescheduleChat(
     if (isConfirm(text)) {
       const offering = cfg.offerings.find((o) => o.id === a.offeringId);
       const starts = spIso(pending.day, pending.time);
-      const error = await moveAppointment(clientId, contactId, a.id, starts, (offering?.duration ?? 60) * 60000);
+      const error = await moveAppointment(clientId, contactId, a.id, starts, (offering?.duration ?? 60) * 60000, cfg.settings.needsApproval);
       if (error) {
         const fresh = await freshSlots(cfg, a.offeringId ?? "", pending.day, null);
         if (!fresh.length) return { text: "Esse horário acabou de ser ocupado, e não sobrou outro livre nesse dia. Quer tentar outro dia?", reschedule: null, ok: false };
@@ -98,7 +98,11 @@ export async function rescheduleChat(
           reschedule: { step: "escolher_horario", appointmentId: a.id, offeringId: a.offeringId ?? "", day: pending.day, slots: fresh.slice(0, MAX_SLOTS) }, ok: false,
         };
       }
-      return { text: rescheduledMessage(a.offeringName, pending.day, pending.time, profName(pending.professionalId), cancelPolicy), reschedule: null, ok: true };
+      const professional = profName(pending.professionalId);
+      return {
+        text: cfg.settings.needsApproval ? rescheduleRequestedMessage(a.offeringName, pending.day, pending.time, professional) : rescheduledMessage(a.offeringName, pending.day, pending.time, professional, cancelPolicy),
+        reschedule: null, ok: true,
+      };
     }
     if (isDecline(text)) return { text: "Tudo bem, deixei como estava. 😊", reschedule: null, ok: false };
   }

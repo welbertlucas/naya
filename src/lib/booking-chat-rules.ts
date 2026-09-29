@@ -83,3 +83,7 @@ export const confirmMessage = (offeringName: string, day: string, time: string, 
   `Confirmo ${dayLabel(day)} às ${time}, ${offeringName}${professionalName ? ` com ${professionalName}` : ""}? Responda "sim" para confirmar.`;
 export const bookedMessage = (offeringName: string, day: string, time: string, professionalName: string | undefined, cancelPolicy: string | null) =>
   [`Prontinho! ✅ Agendei ${offeringName} para ${dayLabel(day)} às ${time}${professionalName ? `, com ${professionalName}` : ""}.`, cancelPolicy].filter(Boolean).join("\n\n");
+// Quando a empresa exige aprovação da equipe: o horário já fica reservado (ninguém mais consegue marcar em cima),
+// mas só é confirmado de verdade depois que alguém da equipe aprovar.
+export const bookingRequestedMessage = (offeringName: string, day: string, time: string, professionalName: string | undefined) =>
+  `Recebi seu pedido! 📝 ${offeringName} para ${dayLabel(day)} às ${time}${professionalName ? `, com ${professionalName}` : ""}. Esse horário já ficou reservado para você; assim que a equipe confirmar, te aviso por aqui. 😊`;

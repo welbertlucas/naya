@@ -78,7 +78,7 @@ export async function bookOnline(form: FormData) {
   const { data: appt, error } = await admin.from("appointments").insert({
     client_id: cfg!.client.id, contact_id: contactId, professional_id: slot!.professionalId, offering_id: offering!.id,
     starts_at: starts, ends_at: new Date(Date.parse(starts) + offering!.duration * 60000).toISOString(),
-    status: "marcado", source: "online", created_by_name: "Agendamento online", price: offering!.price,
+    status: cfg!.settings.needsApproval ? "pendente" : "marcado", source: "online", created_by_name: "Agendamento online", price: offering!.price,
     notes: read(form, "obs").trim().slice(0, 500) || null,
   }).select("id").single();
   await admin.from("booking_holds").delete().eq("token", token);
@@ -86,7 +86,8 @@ export async function bookOnline(form: FormData) {
   if (error || !appt) back("erro");
   await admin.from("crm_tasks").insert({
     client_id: cfg!.client.id, contact_id: contactId, kind: "contato_equipe", reason: "Agendamento online",
-    message: `${name} marcou ${offering!.name} para ${d.split("-").reverse().join("/")} às ${h} pela página de agendamento.`, created_by_name: "Agendamento online",
+    message: `${name} ${cfg!.settings.needsApproval ? "pediu" : "marcou"} ${offering!.name} para ${d.split("-").reverse().join("/")} às ${h} pela página de agendamento${cfg!.settings.needsApproval ? " (esperando aprovação)" : ""}.`,
+    created_by_name: "Agendamento online",
   });
   redirect(`/agendar/${slug}/confirmado/${appt!.id}`);
 }

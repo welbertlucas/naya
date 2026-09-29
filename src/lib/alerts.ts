@@ -12,6 +12,7 @@ export async function getAlerts(clientId: string, slug: string, perms: string[])
   const list: (Alert | false)[] = [
     can("conversas") && a.waiting > 0 && { key: "espera", icon: "💬", title: "Esperando resposta da equipe", detail: "Conversas transferidas pela Naya", count: a.waiting, href: `${b}/conversas?status=espera`, tone: "bad" },
     can("nps") && a.detractors > 0 && { key: "detratores", icon: "😟", title: "Notas baixas sem resposta", detail: "Últimos 30 dias na Satisfação", count: a.detractors, href: `${b}/nps`, tone: "bad" },
+    can("agenda") && a.pending_approval > 0 && { key: "aprovacao", icon: "🔔", title: "Agendamentos esperando aprovação", detail: "Pedidos pelo site ou pela Naya", count: a.pending_approval, href: `${b}/agenda`, tone: "warn" },
     can("agenda") && a.unconfirmed_tomorrow > 0 && { key: "confirmar", icon: "📅", title: "Horários de amanhã sem confirmação", detail: "Confirme para evitar faltas", count: a.unconfirmed_tomorrow, href: `${b}/agenda`, tone: "warn" },
     can("radar") && a.team_tasks > 0 && { key: "tarefas", icon: "📋", title: "Lembretes para a equipe", detail: "Indicações novas, agendamentos online e outros", count: a.team_tasks, href: `${b}/radar?aba=fila`, tone: "warn" },
     can("cerebro") && a.brain_pending > 0 && { key: "cerebro", icon: "🧠", title: "Perguntas que a Naya não soube", detail: "Responda uma vez e ela aprende", count: a.brain_pending, href: `${b}/cerebro/perguntas`, tone: "info" },
