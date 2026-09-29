@@ -15,7 +15,8 @@ const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { weekday: "
 const STEPS = ["Legenda e copy", "Arte", "Para quem", "Disparo"];
 const pick = <T extends string>(v: unknown, list: Record<string, unknown>, fallback: T) => (typeof v === "string" && v in list ? (v as T) : fallback);
 const TEMPS = { quente: "Quente", morno: "Morno", frio: "Frio" };
-const CHANNEL_LABEL: Record<string, string> = { whatsapp: "WhatsApp", instagram: "Instagram", site: "Chat do site", telegram: "Telegram" };
+const CHANNEL_LABEL: Record<string, string> = { whatsapp: "WhatsApp", telegram: "Telegram", site: "Chat do site", instagram: "Instagram", email: "E-mail" };
+const LIVE_CHANNELS = new Set(["whatsapp", "telegram", "site"]); // instagram e e-mail ainda não têm canal ligado
 const TASK_LABEL: Record<string, string> = { fila: "Na fila", enviada: "Enviadas", feita: "Feitas", cancelada: "Canceladas" };
 
 // Criador de campanhas: os 4 passos de uma campanha.
@@ -196,6 +197,15 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
     const check = (name: string, value: string, label: string, on: boolean) => (
       <label key={value} className="flex items-center gap-1.5 rounded-lg border border-line px-2 py-1 text-xs"><input type="checkbox" name={name} value={value} defaultChecked={on} />{label}</label>
     );
+    // Instagram e e-mail ainda não têm canal ligado: aparecem no roadmap, mas não dá para escolher ainda.
+    const checkChannel = (value: string, label: string, on: boolean) => {
+      const live = LIVE_CHANNELS.has(value);
+      return (
+        <label key={value} className={`flex items-center gap-1.5 rounded-lg border border-line px-2 py-1 text-xs ${live ? "" : "opacity-50"}`}>
+          <input type="checkbox" name="channel_in" value={value} defaultChecked={live && on} disabled={!live} />{label}{!live && " (em breve)"}
+        </label>
+      );
+    };
     return (
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-4">
@@ -242,7 +252,7 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
               {hidden}<input type="hidden" name="type" value="novo" /><input type="hidden" name="stay" value="1" />
               <Field label="Temperatura"><div className="flex flex-wrap gap-2">{Object.entries(TEMPS).map(([k, v]) => check("temperature_in", k, v, !!cond.temperature_in?.includes(k)))}</div></Field>
               <Field label="Etapa do Pipeline"><div className="flex flex-wrap gap-2">{Object.entries(PIPELINE).map(([k, v]) => check("pipeline_stage_in", k, v.label, !!cond.pipeline_stage_in?.includes(k)))}</div></Field>
-              <Field label="Canal"><div className="flex flex-wrap gap-2">{Object.entries(CHANNEL_LABEL).map(([k, v]) => check("channel_in", k, v, !!cond.channel_in?.includes(k)))}</div></Field>
+              <Field label="Canal"><div className="flex flex-wrap gap-2">{Object.entries(CHANNEL_LABEL).map(([k, v]) => checkChannel(k, v, !!cond.channel_in?.includes(k)))}</div></Field>
               {tags.length > 0 && <Field label="Com alguma destas etiquetas"><div className="flex flex-wrap gap-2">{tags.map((t) => check("tags_any", t.tag, t.tag, !!cond.tags_any?.includes(t.tag)))}</div></Field>}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Field label="Sem conversar há (dias)"><input name="days_since_activity_gte" type="number" min={0} defaultValue={cond.days_since_activity_gte ?? ""} className={inputClass} /></Field>
@@ -296,6 +306,12 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
               <form action={dispatchCampaign} className="flex flex-col gap-3">
                 {hidden}
                 <p className="text-sm">{preview!.label}: <b>{preview!.rows.length} contato(s)</b>{preview!.optedOut ? ` (${preview!.optedOut} fora por pedirem para não receber)` : ""}.</p>
+                {preview!.rows.length > 0 && (
+                  <p className="text-xs text-muted">
+                    Vai para: {Object.entries(preview!.rows.reduce<Record<string, number>>((m, r) => { m[r.channel] = (m[r.channel] ?? 0) + 1; return m; }, {}))
+                      .sort((a, b) => b[1] - a[1]).map(([k, n]) => `${CHANNEL_LABEL[k] ?? k} (${n})`).join(" · ")}
+                  </p>
+                )}
                 <label className="flex items-center gap-2 text-sm"><input type="radio" name="when" value="agora" defaultChecked /> Enviar agora</label>
                 <label className="flex flex-wrap items-center gap-2 text-sm"><input type="radio" name="when" value="agendar" /> Agendar para <input type="datetime-local" name="scheduled_for" className={inputClass} /></label>
                 <p className="text-xs text-muted">Cada contato recebe pelo canal em que fala com a empresa, com o próprio nome. A Naya respeita o horário silencioso e quem pediu para não receber.</p>
