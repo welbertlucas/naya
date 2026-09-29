@@ -43,6 +43,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
     avatar: meta.avatar_url ?? null,
     links: {
       settings: hasPerm(perms, "configuracoes") ? `/c/${slug}/configuracoes` : null,
+      billing: hasPerm(perms, "configuracoes") ? `/c/${slug}/assinatura` : null,
       onboarding: hasPerm(perms, "configuracoes") ? `/c/${slug}/primeiros-passos` : null,
       switchTo: staff ? { href: "/painel", label: "Painel Naya (todas as empresas)" } : null,
     },

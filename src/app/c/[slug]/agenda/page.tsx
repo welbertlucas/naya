@@ -5,6 +5,7 @@ import { NpsBadge } from "@/components/nps-badge";
 import { SlotPicker } from "@/components/slot-picker";
 import { buttonClass, Card, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
+import { whatsappNumber } from "@/lib/nps";
 import { createClient } from "@/lib/supabase/server";
 import { changeAppointment, createAppointment } from "../actions";
 
@@ -35,7 +36,7 @@ type Row = {
   id: string; starts_at: string; ends_at: string; status: string; price: number | null; notes: string | null;
   source: string; created_by_name: string | null; cancel_reason: string | null;
   contact_id: string | null; professional_id: string | null;
-  contacts: { name: string | null } | null; professionals: { name: string } | null;
+  contacts: { name: string | null; phone: string | null } | null; professionals: { name: string } | null;
   offerings: { name: string; price: number | null } | null;
   appointment_history: { id: number; action: string; actor_type: string; actor_name: string | null; detail: string | null; at: string }[];
   nps?: number | null;
@@ -72,7 +73,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
 
   let query = supabase
     .from("appointments")
-    .select("id, starts_at, ends_at, status, price, notes, source, created_by_name, cancel_reason, contact_id, professional_id, contacts:contacts!appointments_contact_id_fkey(name), professionals:professionals!appointments_professional_id_fkey(name), offerings:offerings!appointments_offering_id_fkey(name, price), appointment_history:appointment_history!appointment_history_appointment_id_fkey(id, action, actor_type, actor_name, detail, at)")
+    .select("id, starts_at, ends_at, status, price, notes, source, created_by_name, cancel_reason, contact_id, professional_id, contacts:contacts!appointments_contact_id_fkey(name, phone), professionals:professionals!appointments_professional_id_fkey(name), offerings:offerings!appointments_offering_id_fkey(name, price), appointment_history:appointment_history!appointment_history_appointment_id_fkey(id, action, actor_type, actor_name, detail, at)")
     .eq("client_id", client.id)
     .lt("starts_at", new Date(`${end}T00:00:00-03:00`).toISOString())
     .gt("ends_at", new Date(`${start}T00:00:00-03:00`).toISOString())
@@ -224,7 +225,17 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
                             {stays ? `${shortDate(a.starts_at)} → ${shortDate(a.ends_at)}` : `${time(a.starts_at)}–${time(a.ends_at)}`}
                           </span>
                           <span className="flex flex-wrap items-center gap-1.5">
-                            <strong>{a.contacts?.name ?? "Sem contato"}</strong>
+                            {a.contact_id ? (
+                              <details className="group">
+                                <summary className="inline cursor-pointer list-none"><strong className="group-hover:text-accent">{a.contacts?.name ?? "Sem contato"}</strong></summary>
+                                <span className="mt-1 flex flex-wrap gap-2 text-xs">
+                                  {whatsappNumber(a.contacts?.phone) && (
+                                    <a href={`https://wa.me/${whatsappNumber(a.contacts?.phone)}`} target="_blank" rel="noreferrer" className="text-ok hover:underline">📱 Abrir no WhatsApp</a>
+                                  )}
+                                  <a href={`/c/${slug}/contatos/${a.contact_id}`} className="text-accent hover:underline">Abrir cadastro completo →</a>
+                                </span>
+                              </details>
+                            ) : <strong>Sem contato</strong>}
                             <NpsBadge score={a.nps} />
                           </span>
                           <span className="text-sm text-muted">

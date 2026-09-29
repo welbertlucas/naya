@@ -137,8 +137,8 @@ export default async function Conversations({ params, searchParams }: PageProps<
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,340px)_1fr]">
-        <ul className={`flex max-h-[70vh] flex-col overflow-y-auto rounded-2xl border border-line bg-surface ${conv ? "hidden lg:flex" : ""}`}>
+      <div className="grid gap-4 lg:h-[calc(100vh-220px)] lg:grid-cols-[minmax(0,340px)_1fr]">
+        <ul className={`flex max-h-[70vh] flex-col overflow-y-auto rounded-2xl border border-line bg-surface lg:max-h-none lg:h-full ${conv ? "hidden lg:flex" : ""}`}>
           {rows.length === 0 && <li className="p-4"><Empty>Nenhuma conversa com esse filtro.</Empty></li>}
           {rows.map((r) => (
             <li key={r.id} className="border-b border-line last:border-0">
@@ -158,7 +158,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
         </ul>
 
         {conv ? (
-          <section className="flex min-h-[60vh] flex-col rounded-2xl border border-line bg-surface">
+          <section className="flex min-h-[60vh] flex-col overflow-hidden rounded-2xl border border-line bg-surface lg:h-full lg:min-h-0">
             <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
               <div>
                 <Link href={link({ c: null })} className="mb-1 block text-sm text-accent lg:hidden">← Voltar</Link>
@@ -190,7 +190,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 <button className="rounded-lg bg-accent px-3 py-1 text-xs font-medium text-white">Traduzir conversa para o português</button>
               </form>
             )}
-            <ol className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
+            <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
               {timeline.map((t) => {
                 if (t.kind === "note") {
                   const n = t.n;

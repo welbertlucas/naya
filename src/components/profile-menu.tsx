@@ -12,7 +12,7 @@ function Avatar({ src, initials, size }: { src: string | null; initials: string;
     : <span className={`${size} grid place-items-center rounded-full bg-accent text-sm font-bold text-white`}>{initials}</span>;
 }
 
-export type ProfileLinks = { settings: string | null; onboarding: string | null; switchTo: { href: string; label: string } | null };
+export type ProfileLinks = { settings: string | null; billing: string | null; onboarding: string | null; switchTo: { href: string; label: string } | null };
 
 // Perfil no canto de cima: foto (ou iniciais) e o menu da conta.
 export type ViewAsOptions = { slug: string; roles: { id: string; name: string }[]; current: string | null };
@@ -49,7 +49,7 @@ export function ProfileMenu({ name, hasName, role, avatar, links, dark, viewAs }
             <Link href="/conta" className={item}>👤 Minha conta e foto</Link>
             <Link href="/conta/senha" className={item}>🔑 Alterar senha</Link>
             {links.settings && <Link href={links.settings} className={item}>⚙️ Configurações</Link>}
-            
+            {links.billing && <Link href={links.billing} className={item}>🧾 Assinatura e faturas</Link>}
             {links.onboarding && <Link href={links.onboarding} className={item}>🚀 Primeiros passos</Link>}
             {links.switchTo && <Link href={links.switchTo.href} className={item}>🔁 {links.switchTo.label}</Link>}
           </nav>

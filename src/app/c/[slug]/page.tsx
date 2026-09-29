@@ -3,7 +3,7 @@ import { Bars, Card, ChannelBadge, Empty, Kpi, PageHeader, Pill } from "@/compon
 import { CHANNEL_COLOR, CHANNEL_LABEL, TALK_REASON } from "@/lib/channels";
 import { getClientBySlug } from "@/lib/data";
 import { formatDuration, formatInt, formatTime } from "@/lib/format";
-import { adsReturn, afterHours, change, closeReasons, messageHeatmap, panelCompare, replyLayers, type ServiceRow, serviceDashboard, talkToday, waitingReply } from "@/lib/metrics";
+import { adsReturn, afterHours, alerts, change, closeReasons, messageHeatmap, panelCompare, replyLayers, type ServiceRow, serviceDashboard, talkToday, waitingReply } from "@/lib/metrics";
 import { PERIODS, panelPeriod } from "@/lib/period";
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
@@ -17,10 +17,10 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
   const { periodo } = await searchParams;
   const client = await getClientBySlug(slug);
   const period = panelPeriod(typeof periodo === "string" ? periodo : undefined);
-  const [{ current: s, previous: p }, d, heat, off, layers, ads, waiting, talk, reasons] = await Promise.all([
+  const [{ current: s, previous: p }, d, heat, off, layers, ads, waiting, talk, reasons, a] = await Promise.all([
     panelCompare(client.id, period.from, period.to), serviceDashboard(client.id, period.from, period.to), messageHeatmap(client.id, period.from, period.to),
     afterHours(client.id, period.from, period.to), replyLayers(client.id, period.from, period.to), adsReturn(client.id, period.from, period.to),
-    waitingReply(client.id), talkToday(client.id), closeReasons(client.id, period.from, period.to),
+    waitingReply(client.id), talkToday(client.id), closeReasons(client.id, period.from, period.to), alerts(client.id),
   ]);
   const max = Math.max(1, ...heat.map((h) => h.inbound));
   const cell = (dow: number, hour: number) => heat.find((h) => h.dow === dow && h.hour === hour);
@@ -47,6 +47,12 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
         <Link href={`${base}/conversas?status=espera`} className="flex items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-4 text-white hover:opacity-95">
           <span className="font-medium">{waiting.length === 1 ? "1 pessoa espera" : `${waiting.length} pessoas esperam`} resposta da equipe</span>
           <span className="text-sm">Responder →</span>
+        </Link>
+      )}
+      {a.pending_approval > 0 && (
+        <Link href={`${base}/agenda`} className="flex items-center justify-between gap-3 rounded-2xl bg-warn px-5 py-4 text-white hover:opacity-95">
+          <span className="font-medium">{a.pending_approval === 1 ? "1 agendamento espera" : `${a.pending_approval} agendamentos esperam`} aprovação (pedidos pelo site ou pela Naya)</span>
+          <span className="text-sm">Ver na Agenda →</span>
         </Link>
       )}
 
