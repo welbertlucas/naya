@@ -12,11 +12,11 @@ import { aiChain, type AiProvider, buildInstructions, isProvider, pickContext, P
 import { learnFromAi } from "@/lib/learning";
 import { examFor, examScore, gradeAnswer, type ExamResult } from "@/lib/brain-exam";
 import { aiKeys } from "@/lib/ai";
-import { decideReply, LANG_LABEL, type Reply, type ReplyLayer, type Turn } from "@/lib/reply";
+import { decideReply, LANG_LABEL, type Reply, type ReplyLayer, type Turn, wantsSemantic } from "@/lib/reply";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
-import { embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
+import { bestItemOf, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { docHits } from "@/lib/core";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -302,6 +302,23 @@ async function simulate(client: { id: string; slug: string; name: string }, inpu
       r = again;
     }
   }
+  // As palavras não acharam: tenta a resposta direta por significado (sem IA). O simulador mostra a semelhança.
+  let nearNote: string | null = null;
+  if ((r.layer === "menu" || r.layer === "ia" || (r.layer === "equipe" && r.unanswered)) && wantsSemantic(text) && embeddingsConfigured()) {
+    const found = await searchBrain(client.id, text);
+    const b = bestItemOf(found);
+    knowledge.semanticBest = b;
+    knowledge.semantic ??= semanticOf(found);
+    if (b) {
+      console.info("naya: significado", JSON.stringify({ client: client.id, item: b.title, sim: Number(b.similarity.toFixed(3)), margin: Number(b.margin.toFixed(3)) }));
+      const again = decideReply(text, history, knowledge, { ...settings, aiAvailable: useAI });
+      const pct = (n: number) => `${Math.round(n * 100)}%`;
+      nearNote = again.layer === "cerebro"
+        ? `Respondido pela busca por significado: parecido ${pct(b.similarity)} com “${b.title}” (sem IA).`
+        : `O mais parecido no Cérebro foi “${b.title}” (${pct(b.similarity)}), mas não o bastante para responder direto sem IA.`;
+      if (again.layer === "cerebro") r = again;
+    }
+  }
   // Outro idioma com o tradutor ligado: traduz, responde pelo Cérebro e traduz de volta (sem IA).
   if (translatorConfigured()) {
     const prev = [...(input.history ?? [])].reverse().find((h) => h.from === "naya");
@@ -323,7 +340,7 @@ async function simulate(client: { id: string; slug: string; name: string }, inpu
     };
   }
   if (r.layer !== "ia") {
-    const note = [rejected ? `A resposta direta ${rejected.replace("Cérebro: ", "")} foi descartada: a busca por significado não confirmou que é a mesma pergunta.` : null,
+    const note = [nearNote, rejected ? `A resposta direta ${rejected.replace("Cérebro: ", "")} foi descartada: a busca por significado não confirmou que é a mesma pergunta.` : null,
       r.unanswered ? "Nada no Cérebro sobre isso: a pergunta iria para “Ensine a Naya” e a equipe seria avisada." : null].filter(Boolean).join(" ") || undefined;
     return { from: "naya", text: r.text, layer: r.layer as ReplyLayer, menu: r.menu, source: r.source, note, language: r.language };
   }
@@ -350,7 +367,7 @@ async function simulate(client: { id: string; slug: string; name: string }, inpu
     text: found.length
       ? `✨ A IA escreveria a resposta com base em:\n${found.map((f) => `• ${f.title} (${f.how}): ${f.text.slice(0, 180)}${f.text.length > 180 ? "…" : ""}`).join("\n")}`
       : "✨ A IA tentaria responder, mas não há nada no Cérebro sobre isso. Ela diria que vai confirmar com a equipe, e a pergunta iria para “Ensine a Naya”.",
-    note: [rejected ? `A resposta direta ${rejected.replace("Cérebro: ", "")} foi descartada (a busca por significado não confirmou), então a IA responderia com os trechos.` : null, r.language ? `A IA responderia em ${LANG_LABEL[r.language]}, usando o Cérebro.` : null, hasAI ? "Simulação grátis: ligue “Chamar a IA de verdade” para ver a resposta real (gasta crédito)." : "Simulação: nenhuma IA está ligada nesta empresa, então mostramos o que ela usaria."].filter(Boolean).join(" "),
+    note: [nearNote, rejected ? `A resposta direta ${rejected.replace("Cérebro: ", "")} foi descartada (a busca por significado não confirmou), então a IA responderia com os trechos.` : null, r.language ? `A IA responderia em ${LANG_LABEL[r.language]}, usando o Cérebro.` : null, hasAI ? "Simulação grátis: ligue “Chamar a IA de verdade” para ver a resposta real (gasta crédito)." : "Simulação: nenhuma IA está ligada nesta empresa, então mostramos o que ela usaria."].filter(Boolean).join(" "),
   };
 }
 

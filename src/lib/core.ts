@@ -5,10 +5,10 @@ import { type AiProvider, buildInstructions, pickContext } from "@/lib/ai-prompt
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
 import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns } from "@/lib/core-rules";
-import { type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
+import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { learnFromAi } from "@/lib/learning";
 import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
-import { decideReply, detectLanguage, type Reply, type ReplyLayer } from "@/lib/reply";
+import { decideReply, detectLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
 import { decrypt } from "@/lib/secrets";
 import { recognize, synthesize } from "@/lib/speech";
@@ -152,6 +152,16 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   if (r.layer === "cerebro" && embeddingsConfigured()) {
     ctx.knowledge.semantic = semanticOf(await brainHits());
     if (ctx.knowledge.semantic) r = decideReply(said, history, ctx.knowledge, settings);
+  }
+  // As palavras não acharam: tenta a resposta direta por significado (sem IA), antes do menu ou da IA.
+  if ((r.layer === "menu" || r.layer === "ia" || (r.layer === "equipe" && r.unanswered)) && wantsSemantic(said) && embeddingsConfigured()) {
+    const found = await brainHits();
+    ctx.knowledge.semanticBest = bestItemOf(found);
+    ctx.knowledge.semantic ??= semanticOf(found);
+    const b = ctx.knowledge.semanticBest;
+    if (b) console.info("naya: significado", JSON.stringify({ client: client.id, item: b.title, sim: Number(b.similarity.toFixed(3)), margin: Number(b.margin.toFixed(3)) }));
+    const again = decideReply(said, history, ctx.knowledge, settings);
+    if (again.layer === "cerebro") r = again;
   }
   // Outro idioma: traduz a pergunta, responde pelo Cérebro e traduz de volta (sem IA), quando o tradutor está ligado.
   if (translatorConfigured()) {

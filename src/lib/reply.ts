@@ -32,6 +32,7 @@ export type Knowledge = {
   // Busca por significado da mensagem atual: parecença (0 a 1) de cada pergunta aprovada achada.
   // Ausente = sem vetores (sem a chave ou ainda gerando): vale só a busca por palavras.
   semantic?: Record<string, number>;
+  semanticBest?: SemanticBest; // item do Cérebro mais parecido com a mensagem (resposta direta por significado)
 };
 export type Lang = "pt" | "en" | "es";
 export const LANG_LABEL: Record<Lang, string> = { pt: "português", en: "inglês", es: "espanhol" };
@@ -114,6 +115,23 @@ export function confidentFaq(text: string, k: Knowledge) {
   if (!faq || !criticalMatch(text, faq.question)) return null;
   if (k.semantic && (k.semantic[faq.question] ?? 0) < FAQ_MIN_SIMILARITY) return null;
   return faq;
+}
+
+// Resposta direta só pela busca por significado (quando as palavras não acharam): economiza IA e responde
+// perguntas escritas de outro jeito. Só com semelhança muito alta, bem à frente do segundo lugar,
+// e com as palavras que mudam o sentido presentes na pergunta ou na resposta cadastrada.
+export const SEMANTIC_DIRECT_MIN = 0.8;
+export const SEMANTIC_DIRECT_MARGIN = 0.03;
+export type SemanticBest = { title: string; answer: string; similarity: number; margin: number };
+export function semanticDirect(text: string, k: Knowledge) {
+  const b = k.semanticBest;
+  if (!b || b.similarity < SEMANTIC_DIRECT_MIN || b.margin < SEMANTIC_DIRECT_MARGIN || !b.answer.trim()) return null;
+  return criticalMatch(text, `${b.title} ${b.answer}`) ? b : null;
+}
+// Vale procurar por significado: pergunta de verdade (não saudação, não número do menu, não pedido de pessoa).
+export function wantsSemantic(text: string) {
+  const t = clean(text);
+  return t.split(" ").length >= 2 && !GREETING.test(t) && !HUMAN.test(t) && !/^\d\b/.test(t);
 }
 
 // Opções do menu: as prontas escolhidas e depois as criadas pela empresa (no máximo 9, para responder com um número só).
@@ -261,6 +279,8 @@ export function decideReply(text: string, history: Turn[], k: Knowledge, s: Repl
     if (topic) return topic;
     const faq = confidentFaq(text, k);
     if (faq) return { layer: "cerebro", text: faq.answer, source: `Cérebro: “${faq.question}”` };
+    const near = semanticDirect(text, k);
+    if (near) return { layer: "cerebro", text: near.answer, source: `Cérebro, por significado: “${near.title}”` };
     if (s.menu && !menuShown) return { layer: "menu", ...menuText(k, s, "Não tenho certeza se entendi. Posso ajudar com uma destas opções:") };
   }
   if (s.aiAvailable) return { layer: "ia", text: "", unanswered: false };

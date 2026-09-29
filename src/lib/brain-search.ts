@@ -1,6 +1,7 @@
 import "server-only";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { embed, embedMany } from "ai";
+import type { SemanticBest } from "@/lib/reply";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Busca híbrida do Cérebro: palavras (sempre, grátis, funciona mesmo sem IA) + significado (vetores).
@@ -78,4 +79,15 @@ export function semanticOf(hits: BrainHit[]): Record<string, number> | undefined
   const out: Record<string, number> = {};
   for (const h of hits) if (h.item_id && h.title && h.similarity !== null) out[h.title] = Math.max(out[h.title] ?? 0, Number(h.similarity));
   return out;
+}
+
+// Item do Cérebro (pergunta aprovada ou resposta do questionário) mais parecido com a mensagem, e a vantagem sobre o segundo.
+// O trecho de um item é "pergunta: resposta"; a resposta é o que vem depois do título.
+export function bestItemOf(hits: BrainHit[]): SemanticBest | undefined {
+  const items = hits.filter((h) => h.item_id && h.title && h.similarity !== null).sort((a, b) => Number(b.similarity) - Number(a.similarity));
+  const best = items[0];
+  if (!best) return undefined;
+  const second = items.find((h) => h.item_id !== best.item_id);
+  const answer = best.content.startsWith(`${best.title}: `) ? best.content.slice(best.title!.length + 2) : best.content;
+  return { title: best.title!, answer, similarity: Number(best.similarity), margin: Number(best.similarity) - Number(second?.similarity ?? 0) };
 }

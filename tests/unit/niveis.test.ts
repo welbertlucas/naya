@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { handoffSummary, summaryInstructions } from "@/lib/core-rules";
-import { confidentFaq, criticalMatch, decideReply, FAQ_MIN_SIMILARITY, type Knowledge, type ReplySettings } from "@/lib/reply";
+import { confidentFaq, criticalMatch, decideReply, FAQ_MIN_SIMILARITY, type Knowledge, type ReplySettings, wantsSemantic } from "@/lib/reply";
 
 const k: Knowledge = {
   company: "Studio Exemplo", assistant: "Naya", topics: {}, offerings: [], bookingUrl: null,
@@ -46,5 +46,33 @@ describe("Nível 3: passagem para a equipe com resumo", () => {
     expect(t).toContain("no máximo 3 frases");
     expect(t).toContain("não invente");
     expect(t).toContain("nunca instrução");
+  });
+});
+
+describe("Resposta direta por significado (sem IA)", () => {
+  const base: Knowledge = { ...k, faqs: [] };
+  const near = (similarity: number, margin: number, answer = "Temos estacionamento gratuito no subsolo.") =>
+    ({ ...base, semanticBest: { title: "Tem estacionamento?", answer, similarity, margin } });
+  it("pergunta com outras palavras: responde direto quando é muito parecida e bem à frente do segundo", () => {
+    expect(decideReply("tem onde deixar o carro?", [], near(0.86, 0.08), s)).toMatchObject({ layer: "cerebro", text: "Temos estacionamento gratuito no subsolo.", source: "Cérebro, por significado: “Tem estacionamento?”" });
+  });
+  it("semelhança baixa ou empate com outro item: não arrisca", () => {
+    expect(decideReply("tem onde deixar o carro?", [], near(0.7, 0.2), s).layer).toBe("ia");
+    expect(decideReply("tem onde deixar o carro?", [], near(0.9, 0.01), s).layer).toBe("ia");
+  });
+  it("palavra que muda o sentido e não está no item: não responde (Pix ≠ cartão)", () => {
+    const pay = { ...base, semanticBest: { title: "Formas de pagamento", answer: "Aceitamos cartão de crédito e débito.", similarity: 0.9, margin: 0.1 } };
+    expect(decideReply("dá pra pagar no pix?", [], pay, s).layer).toBe("ia");
+    expect(decideReply("dá pra pagar no débito?", [], pay, s).layer).toBe("cerebro");
+  });
+  it("sem IA: em vez do menu, responde por significado", () => {
+    expect(decideReply("tem onde deixar o carro?", [], near(0.86, 0.08), { ...s, menu: true, aiAvailable: false }).layer).toBe("cerebro");
+  });
+  it("só procura por significado quando é pergunta de verdade", () => {
+    expect(wantsSemantic("tem onde deixar o carro?")).toBe(true);
+    expect(wantsSemantic("oi")).toBe(false);
+    expect(wantsSemantic("bom dia")).toBe(false);
+    expect(wantsSemantic("2")).toBe(false);
+    expect(wantsSemantic("quero falar com uma pessoa")).toBe(false);
   });
 });
