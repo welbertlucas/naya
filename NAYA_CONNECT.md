@@ -5,6 +5,8 @@
 > **Atualização (mesmo dia):** você reenviou o briefing bem mais detalhado (52 seções). As perguntas críticas e os testes de qualidade são essencialmente os mesmos do briefing anterior — não refaço a análise do zero. O que junto de novo naquela rodada: matriz de fonte de verdade por domínio, a distinção evento×CRUD, a máquina de estados de cobrança explícita, os 8 testes mentais, e um achado novo, concreto, sobre a regra "vendas fora do sistema" do `CLAUDE.md`.
 >
 > **Atualização 2 (mesmo dia):** você trouxe informação real da documentação pública do EVO/W12 (endpoints de escrita, Receivables, autenticação Basic por unidade, API separada de Checkout/Meios de Pagamento) e decisões novas (Payment não fica em `sales`; mecanismo de confirmação genérico, não só para pagamento; risco por ação). Isso muda partes concretas do desenho — marcadas abaixo como **[EVO real]** onde a informação nova mudou algo que antes eu tinha deixado como suposição.
+>
+> **Atualização 3 (mesmo dia):** rodada 1-3 aprovadas conceitualmente. Duas tarefas pendentes que eram promessas viraram pesquisa de verdade nesta rodada: (a) fui direto no Swagger oficial do EVO (`evo-integracao.w12app.com.br/swagger/v1/swagger.json`, baixado e inspecionado campo a campo) e confirmei/corrigi vários detalhes — inclusive um erro meu: o `status` de `receivables` que eu tinha inventado como `pendente/cobrado/pago/cancelado` não bate com o EVO real (`Opened/Received/Canceled/Overdue`), corrigido abaixo; (b) comparei as 4 opções de infraestrutura para o motor de automação (seção G) em vez de assumir `pg_cron`. Marcado **[EVO real, verificado no Swagger]** onde a fonte é o arquivo baixado, não busca/resumo de terceiros.
 
 Convenção usada abaixo em cada componente proposto: **AGORA** (construir já, junto do EVO), **DEPOIS** (desenhar o espaço para isso, construir quando o 2º/3º provider precisar), **FUTURO** (não desenhar ainda, só não fechar a porta).
 
@@ -21,12 +23,7 @@ Onde discordo do briefing, ou vou além dele:
 3. **[EVO real] Confirmação de ação deixou de ser hipótese — agora é desenho concreto (seção L).** Achei um segundo precedente melhor que o primeiro: `appointments.status='pendente'` com botões Aprovar/Recusar (Etapa 6C, já em produção) é uma confirmação **persistida no banco**, diferente do `PendingAction` da barra "Peça para a Naya", que só existe na memória do navegador entre o pedido e o clique — e por isso não serviria para MCP sem virar tabela. Proponho generalizar o padrão persistido (não o em-memória) para qualquer ação de qualquer risco, do jeito que você pediu — não específico de pagamento.
 4. **Atribuição de receita não é conceito novo:** já existe, funcionando, em dois lugares (`ads_return`, retorno por anúncio; `referral_stats`, indicações). Cobrança, carrinho abandonado e o novo modelo de Receivable/Payment devem produzir o mesmo tipo de número, do mesmo jeito, não uma arquitetura de atribuição paralela.
 
-Decisões que preciso que você tome antes de eu implementar qualquer coisa (detalhadas nas seções D, E e P — a lista mudou com a informação nova do EVO):
-- **Modelo financeiro**: `Sale` (existente) + `Receivable` + `Payment` + `PaymentAttempt` (novas) — você já confirmou essa direção na rodada 2; falta só validar a relação exata proposta na seção D antes da migration.
-- **EVO/W12 vs. EVO Checkout**: tratar como dois providers separados no registry (minha recomendação, seção P) ou um provider só com credencial dupla? Preciso da sua decisão antes do adapter nascer.
-- **`integrations`**: evoluir a tabela existente (minha recomendação) vs. substituir/estrutura nova — seção D.
-- **Permissão**: `integracoes` nova (você já confirmou a tendência) — falta só formalizar quando a tela existir.
-- **Onde mora o motor de automação/sync**: dentro do Next (rota + `after()`) ou `pg_cron`/`pg_net` (o que já está documentado como arquitetura pretendida)? Recomendo `pg_cron`/`pg_net` — ver seção G.
+**Estado atual (rodada 4): praticamente tudo aprovado.** Modelo financeiro (`Receivable`+`Payment`+`PaymentAttempt`, `sales` intocada), `evo`/`evo_pagamentos` como dois providers, `integrations.kind` livre validado em código, `pending_actions` + 4 níveis de risco, e `pg_cron`/`pg_net` como motor de automação estão todos confirmados. Restam só 2 verificações técnicas (não decisões de arquitetura) — ver a seção **"Estado das decisões"**, perto do fim do documento, para a lista completa e o mapa dos 21 componentes pedidos na seção 10 do seu último retorno.
 
 ---
 
@@ -231,7 +228,7 @@ Customer ──▶ Cart ──▶ Order ──▶ Payment                     �
                                                                 papel que Receivable ocupa para academia
 ```
 
-- **`Receivable`** (nova) = "o que é devido" — mapeia direto no recurso Receivables do EVO/W12. É o dono do `status` (pendente/cobrado/pago/cancelado) e do `payment_link_url` **quando o provider fornecer um** (nunca gerado pela Naya).
+- **`Receivable`** (nova) = "o que é devido" — mapeia direto no recurso Receivables do EVO/W12. **[EVO real, verificado no Swagger]** o EVO tem `accountStatus` com exatamente 4 valores (`GET /api/v1/receivables`): `1-Opened, 2-Received, 3-Canceled, 4-Overdue`. Corrijo aqui um erro meu da rodada anterior: eu tinha inventado um status `'cobrado'` que **não existe** no EVO — uma tentativa de cobrança não muda o status do recebível (ele continua `Opened`/`Overdue` até virar `Received` ou `Canceled`); "tentei cobrar" é histórico de `PaymentAttempt`, não um estado do `Receivable`. `receivables.status` fica `pendente|atrasado|pago|cancelado`, mapeando 1:1 `Opened→pendente, Overdue→atrasado, Received→pago, Canceled→cancelado`. É o dono também do `payment_link_url` **quando o provider fornecer um** (nunca gerado pela Naya).
 - **`Payment`** (nova) = o fato de que dinheiro mudou de mãos — liquida um `Receivable` (academia, V1) ou, no futuro, um `Order` (e-commerce). Por isso `payments.receivable_id` e `payments.order_id` são ambos opcionais desde já no desenho, mas só `receivable_id` é usado no V1 (`order_id` fica `null` até `Order` existir — sem `check` de exclusividade agora, porque só um dos dois é alcançável na prática).
 - **`PaymentAttempt`** (nova, mas **DEPOIS**, não V1) = mapeia `charge-attempts` do EVO — só passa a existir quando a Naya realmente inicia uma tentativa de cobrança (`ReceivableAction.chargeAttempt`, seção E), que é write financeiro, gated pelo mecanismo de confirmação (seção L). Até lá, `integration_sync_logs` já registra cada sincronização de Receivables — não preciso da tabela nova só para ler.
 - **`sales`** fica exatamente como está — nenhuma migration nela, nenhuma relação nova com `Payment`. Continua sendo "a Naya/a equipe registrou uma venda avulsa", um conceito que não se sobrepõe a cobrança recorrente.
@@ -246,7 +243,7 @@ create table public.receivables (
   external_id text not null,
   amount numeric(12,2) not null check (amount >= 0),
   due_date date not null,
-  status text not null check (status in ('pendente', 'cobrado', 'pago', 'cancelado')),
+  status text not null check (status in ('pendente', 'atrasado', 'pago', 'cancelado')),  -- mapeia Opened/Overdue/Received/Canceled do EVO
   payment_link_url text,          -- só quando o provider fornecer; nunca gerado pela Naya
   last_synced_at timestamptz not null default now(),
   unique (integration_id, external_id)
@@ -377,13 +374,34 @@ automation_runs: automation_id, contact_id, appointment_id?, step, due_at, statu
 
 **O que eu discordo de fazer mesmo depois**: um editor visual de fluxo tipo "designer de workflow" (drag-and-drop de condição/ação). Não existe demanda hoje para isso e é a definição de overengineering para uma equipe de uma pessoa não-programadora gerenciando poucas dezenas de clientes.
 
-### O loop EVENT → WORKFLOW → CONDITION → ACTION → EVENT (seção 5 do seu retorno) — concordo na forma, discordo na infraestrutura
+### O loop EVENT → TRIGGER → CONDITION → ACTION → WAIT → CONDITION → ACTION → EVENT (seção 6 do seu retorno) — concordo na forma, discordo na infraestrutura
 
-O loop está certo conceitualmente, e ele já fecha sozinho com o desenho acima, sem precisar de barramento: `EVENT` = uma linha de estado mudou (`receivables.status`, `appointments.status`) — o worker faz *poll* disso, não assina uma fila; `WORKFLOW` = `automations` encontra o `kind` certo para aquele tipo de mudança; `CONDITION` = `stop_when` checado a cada `due_at`; `ACTION` = o step roda (mensagem, ou uma `pending_actions` quando o risco pede, seção L); `→ EVENT` de novo = a própria execução do step grava uma nova linha de estado (`automation_runs.status='enviado'`, ou um `payments` novo quando cobrança é paga) que o próximo `poll` do worker naturalmente enxerga. O loop fecha por causa do `poll`, não apesar dele.
+Este é o mesmo loop de antes, só com `TRIGGER` explícito entre `EVENT` e `CONDITION` e o `WAIT` nomeado como passo próprio — e ele já fecha sozinho com o desenho abaixo, sem precisar de barramento: `EVENT` = uma linha de estado mudou (`receivables.status`, `appointments.status`, uma mensagem recebida) — o worker faz *poll* disso, não assina uma fila; `TRIGGER` = o worker reconhece que aquele tipo de mudança corresponde a um `automations.kind` ativo para aquele `client_id`; `CONDITION` = a regra de entrada do `kind` (ex.: "só academia com automação de cobrança ligada") mais `stop_when`; `ACTION` = o `step` roda (mensagem, ou vira uma linha em `pending_actions` quando o risco pede, seção L); `WAIT` = `due_at` do próximo `automation_run`, sem nada rodando enquanto espera — é só uma linha parada no banco; `CONDITION` de novo = checada de novo quando o `WAIT` vence, antes de repetir `ACTION`; `→ EVENT` final = a própria execução do `ACTION` grava uma nova linha de estado (`automation_runs.status='enviado'`, ou um `payments` novo quando cobrança é paga) que o próximo *poll* do worker naturalmente enxerga, fechando o loop para o próximo contato/gatilho. O loop fecha por causa do *poll*, não apesar dele — é um "long-running workflow" implementado como uma sequência de estados parados no banco, nunca como um processo vivo esperando.
 
-**Duas naturezas de trabalho agendado, não confundir no mesmo worker**: (a) **sync** — `integration_syncs` (nova, simples: `integration_id`, `capability`, `next_run_at`, `interval_minutes`) para pull periódico de `receivables`/`contracts`/`customers`, sem "steps" nem mensagem; (b) **automation** — `automations`/`automation_runs` (existente) para sequências de mensagem com espera/condição. Os dois podem ser disparados pelo **mesmo** `pg_cron`, mas são tabelas e funções diferentes — sync não tem "step de mensagem", automação não tem "capability de provider". Misturar os dois numa tabela só criaria colunas que não fazem sentido para metade das linhas.
+Isso também é a resposta transversal que você pediu (seção 6 do seu retorno): o mesmo loop, com o mesmo `kind`-based dispatch, serve Naya Connect (sync), cobrança, carrinho abandonado, NPS, follow-up, encerramento de conversa e campanhas — a única coisa que muda entre eles é qual `EVENT`/`TRIGGER` dispara e qual `ACTION` roda, nunca a máquina em si.
 
-**Decisão de infraestrutura em aberto**: rodar como rota Next + `vercel.json` cron (mesmo processo, mesmo deploy — mais simples, e o `CLAUDE.md` já cita `pg_cron`/`pg_net` como arquitetura pretendida, o que também resolveria isso *dentro* do Postgres em vez de uma rota HTTP). Recomendo `pg_cron + pg_net` porque roda mesmo se a Vercel tiver problema, e porque é o que já está documentado como decisão tomada — não vou reabrir essa escolha sem necessidade, só destacar que **ainda não foi construída**, apesar de estar descrita como se fosse.
+**Duas naturezas de trabalho agendado, não confundir no mesmo worker**: (a) **sync** — `integration_syncs` (nova, simples: `integration_id`, `capability`, `next_run_at`, `interval_minutes`) para pull periódico de `receivables`/`contracts`/`customers`, sem "steps" nem mensagem; (b) **automation** — `automations`/`automation_runs` (existente) para sequências de mensagem com espera/condição. Os dois podem ser disparados pelo **mesmo** agendador, mas são tabelas e funções diferentes — sync não tem "step de mensagem", automação não tem "capability de provider". Misturar os dois numa tabela só criaria colunas que não fazem sentido para metade das linhas.
+
+### Infraestrutura do worker (seção 5 do seu retorno) — comparação real, não decisão por hábito de documentação
+
+Você pediu para eu não escolher só porque `pg_cron`/`pg_net` já aparecem no `CLAUDE.md`. Fiz a comparação de verdade, olhando a infraestrutura real da Naya hoje: Next.js (App Router) na Vercel região `gru1`, sem cron configurado em `vercel.json`, sem nenhuma dependência de fila/worker instalada (`package.json` não tem `bull`/`upstash`/`inngest`/nada do tipo), Supabase Postgres com `after()` já usado para processar webhook depois de responder rápido (padrão do WhatsApp/Telegram).
+
+| | **A — `pg_cron` + `pg_net`** | **B — Worker próprio + fila** | **C — Vercel Cron + processamento assíncrono** | **D — Híbrida** |
+|---|---|---|---|---|
+| Delays de minutos/horas/dias | Ótimo — `pg_cron` roda a cada minuto se preciso, sem custo de invocação | Ótimo, mas exige um processo sempre rodando (Redis/fila) — infra que a Naya não tem hoje | Ok — cron mínimo de 1 min no plano Pro da Vercel, mas cada disparo é uma invocação de função serverless nova | Herda o melhor de A+C |
+| Workflows longos (dias) | Sem problema — é só uma linha `due_at` no futuro, sem processo vivo | Sem problema, mesma lógica | Sem problema, mesma lógica — o "long-running" está nos dados, não no processo, em qualquer opção | Igual |
+| Retries/idempotência | `pg_net` tem fila própria com retry configurável; idempotência via `unique` do Postgres (já usado em `automation_runs`) | Fila dedicada (SQS/Upstash) já nasce com isso, mas é infra nova | Depende 100% de você implementar (não tem fila por trás, só invocação HTTP) | Herda de A |
+| Concorrência (2 workers pegando o mesmo `run`) | `select ... for update skip locked` resolve no mesmo Postgres que já é fonte da verdade | Resolvido pela fila (só 1 consumidor pega cada mensagem) | Precisa de lock manual (ex. `pg_advisory_lock`) — mesma solução de A, só que chamada de fora | Igual a A |
+| Falhas | Falha fica registrada na própria linha (`status='falhou'`), próximo ciclo tenta de novo | Fila reprocessa automaticamente (DLQ) — mais robusto, mais complexo | Função falha, cron tenta de novo no próximo ciclo — sem DLQ nativo | Igual a A, DLQ fica **FUTURO** |
+| Escalabilidade (volume atual: poucas dezenas de empresas) | Sobra confortavelmente | Sobra, mas seria construído para uma escala que a Naya não tem | Sobra | Sobra |
+| Observabilidade | `cron.job_run_details` do Postgres + `integration_sync_logs`/`automation_runs` já dão o essencial | Dashboard da fila (bom), mas mais uma superfície pra monitorar | Logs da Vercel + as mesmas tabelas | Igual a A |
+| Custo | Zero adicional — já incluso no Supabase | Custo novo (Redis/fila gerenciada) | Zero adicional no plano atual da Vercel (dentro do limite de invocações) | Zero, é A |
+| Simplicidade | Alta — tudo no mesmo banco que já é a fonte da verdade | Baixa — nova peça de infra, nova forma de debugar | Média — mistura Vercel + Postgres, dois lugares para olhar quando algo falha | Alta, é A |
+| Compatibilidade com Supabase | Nativa (extensões do próprio Supabase) | Nenhuma vantagem específica | Nenhuma vantagem específica | Nativa |
+| Compatibilidade com Vercel | Nenhuma dependência da Vercel — roda mesmo se a Vercel cair | Nenhuma | Depende inteiramente da Vercel estar no ar | Maior parte independe da Vercel |
+| Execução de workflows/webhooks/WhatsApp/e-mail/NPS/cobrança/carrinho | `pg_net` faz a chamada HTTP (mandar WhatsApp, chamar API do provedor) direto do Postgres, sem round-trip por uma função Vercel | Mesma capacidade, com mais peças | Cron dispara uma função Vercel que já tem `lib/ai.ts`/`lib/channels` disponíveis — caminho mais parecido com o resto do código hoje | Cron da Vercel só como *fallback*/observação; execução real por `pg_net` |
+
+**Recomendação: A (`pg_cron` + `pg_net`), sem D por enquanto.** Não é porque já está no `CLAUDE.md` — é porque, olhando a infra real, a Naya já é "Postgres como fonte da verdade + funções Vercel sem estado entre chamadas"; `pg_cron`/`pg_net` mantêm o agendamento e a chamada HTTP dentro da mesma peça que já é a fonte da verdade (o banco), sem introduzir uma dependência nova (fila) nem depender de a Vercel estar de pé no momento exato do disparo. **Ressalva honesta**: `pg_net` faz a chamada HTTP saindo do Postgres — para mandar WhatsApp/e-mail eu preciso confirmar que o Supabase desta conta tem `pg_net` habilitado e que dá para chamar a Meta Cloud API/Resend direto de lá (autenticação, timeout, tamanho de payload) antes de fechar isso como certo; se houver alguma limitação prática aí, o plano B vira C só para o *disparo* de mensagem (a função Vercel já tem tudo isso pronto em `lib/channels`), mantendo A só para o agendamento/estado. Isso é uma verificação técnica pequena a fazer no início da implementação, não uma incerteza arquitetural.
 
 ---
 
@@ -415,7 +433,7 @@ PENDING ──due_at vencido──▶ REMINDER_SENT ──sem pagar, +N dias─�
    qualquer estado ──contrato cancelado/erro de sync──▶ CANCELLED / FAILED
 ```
 
-Isso não é uma máquina de estados nova para construir do zero — **mapeia direto** para o que já existe: `PENDING/REMINDER_SENT/SECOND_REMINDER/ESCALATED` = `automation_runs.step` (0, 1, 2, 3, cada um correspondendo a um item de `automations.steps`); `PAID` = o worker, antes de disparar cada step, sempre confere `payments.status` de novo (via `pullPayments` mais recente) e só dispara se ainda estiver `'atrasado'` — se virou `'pago'` entre um step e outro, marca o `automation_run` como `'cancelado'` com `reason='pago'` em vez de mandar a próxima mensagem; `CANCELLED/FAILED` já são valores existentes de `automation_runs.status`. As três garantias que o briefing pede na seção 22 já vêm de graça:
+Isso não é uma máquina de estados nova para construir do zero — **mapeia direto** para o que já existe: `PENDING/REMINDER_SENT/SECOND_REMINDER/ESCALATED` = `automation_runs.step` (0, 1, 2, 3, cada um correspondendo a um item de `automations.steps`); `PAID` = o worker, antes de disparar cada step, sempre confere `receivables.status` de novo (via `pullReceivables` mais recente) e só dispara se ainda estiver `'pendente'`/`'atrasado'` — se virou `'pago'` entre um step e outro (uma linha nova em `payments` ligada àquele `receivable_id`, seção D), marca o `automation_run` como `'cancelado'` com `reason='pago'` em vez de mandar a próxima mensagem; `CANCELLED/FAILED` já são valores existentes de `automation_runs.status`. As três garantias que o briefing pede na seção 22 já vêm de graça:
 - **Sem cobrança duplicada**: `unique nulls not distinct (automation_id, contact_id, appointment_id, step)` já impede duas linhas para o mesmo passo do mesmo contrato.
 - **Sem cobrança depois do pagamento**: a checagem de `payments.status` antes de cada step (acima), não uma trava textual em algum lugar do código de mensagem.
 - **Sem workflows conflitantes**: um `automation_id` por `kind='cobranca'` por contrato — dois contratos do mesmo cliente rodam automações independentes, nunca se cruzam, porque a chave inclui o contrato (via `appointment_id`-like FK, a confirmar se vira `contract_id` na tabela generalizada).
@@ -479,31 +497,36 @@ Hoje existem **dois** padrões de "confirmar antes de agir" na Naya, e são bem 
 1. **`PendingAction` da barra "Peça para a Naya"** (`assistant-ai.ts`): existe só **na memória do navegador**, entre o momento em que a IA propõe e o clique em "Confirmar" — `confirmAssistantAction` recebe o objeto de volta do próprio cliente (`src/app/c/[slug]/assistant-actions.ts`) e confia nele. Funciona para o painel (mesma sessão, mesmo navegador), mas **não existe versão persistida no banco** — não daria para usar em MCP (que não tem "estado de navegador" entre uma chamada e outra) sem virar tabela.
 2. **`appointments.status='pendente'`** (Etapa 6C, agendamento online com aprovação — já em produção): esse sim é **persistido no banco**, com botões Aprovar/Recusar numa tela (`src/app/c/[slug]/agenda/page.tsx`), visível a qualquer um com a permissão certa, de qualquer sessão. É o precedente certo para generalizar — não o `PendingAction`.
 
-### Mecanismo genérico de confirmação (pedido explícito da seção 6 do seu retorno — não exclusivo de pagamento)
+### Mecanismo genérico de confirmação — `pending_actions`, aprovado (seção 7 do seu retorno: TTL, quem pediu, quem aprovou, tenant, contexto, payload, idempotency key, resultado, erro, timestamp)
 
 ```sql
 create table public.pending_actions (
   id uuid primary key default gen_random_uuid(),
-  client_id uuid not null references public.clients (id) on delete cascade,
+  client_id uuid not null references public.clients (id) on delete cascade,          -- tenant
   kind text not null,                 -- 'agendar' | 'desmarcar' | 'criar_prospect' | 'cobrar_recebivel' | 'campanha_massa' | ...
   risk text not null check (risk in ('baixo', 'medio', 'alto', 'critico')),
   label text not null,                -- descrição pronta para mostrar a um humano
-  payload jsonb not null,
+  payload jsonb not null,             -- os dados da ação em si
+  context jsonb not null default '{}',-- de onde veio: conversation_id, contact_id, integration_id — o que originou o pedido, não a ação em si
+  idempotency_key text,               -- ex. hash(kind + payload relevante); evita duas linhas para o "mesmo pedido" se a IA tentar de novo
   requested_by text not null check (requested_by in ('ia_painel', 'ia_mcp', 'equipe')),
   requested_by_name text,
   status text not null default 'pendente' check (status in ('pendente', 'aprovada', 'recusada', 'expirada', 'executada', 'falhou')),
-  expires_at timestamptz,
+  expires_at timestamptz,             -- TTL — ex. 24h; passado isso, o worker marca 'expirada' e ninguém mais confirma
   decided_by_name text, decided_at timestamptz,
   executed_at timestamptz, error text,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  unique (client_id, kind, idempotency_key)  -- só quando idempotency_key não é nulo (índice parcial na migration)
 );
 ```
 
-Fluxo (seção 6 do seu retorno, literal): `REQUEST` = a tool cria a linha `pendente`; `PENDING CONFIRMATION` = aparece num alerta/tela (mesmo padrão visual do Aprovar/Recusar de agendamento, seção 6C) — via MCP, a ferramenta responde só "Pedido registrado, peça para alguém confirmar no painel", nunca executa; `USER CONFIRMATION` = clique real, autenticado, **nunca disparado pela mesma ferramenta que propôs**; `EXECUTION` = roda a ação de verdade contra o Core/Connect; `AUDIT` = a própria linha já é o log (quem pediu, quem decidiu, quando executou, erro se houver) — mesmo raciocínio de "log de tentativa" que `ai_usage`/`integration_sync_logs` já usam.
+Fluxo (seção 7 do seu retorno, literal): `REQUEST` = a tool cria a linha `pendente` (com `idempotency_key`, evitando duplicata se a IA repetir o pedido); `PENDING` = aparece num alerta/tela (mesmo padrão visual do Aprovar/Recusar de agendamento, seção 6C) — via MCP, a ferramenta responde só "Pedido registrado, peça para alguém confirmar no painel", nunca executa; `APPROVED/REJECTED/EXPIRED` = decisão humana real, **nunca disparado pela mesma ferramenta que propôs** (`expires_at` cobre o caso de ninguém decidir); `EXECUTED/FAILED` = roda a ação de verdade contra o Core/Connect, grava o resultado; `AUDIT` = a própria linha já é o log completo (quem pediu, de onde, quem decidiu, quando executou, erro se houver) — mesmo raciocínio de "log de tentativa" que `ai_usage`/`integration_sync_logs` já usam.
 
 Isso **substitui** o `PendingAction` em memória (que deixa de existir como conceito próprio — vira só o formato do `payload` desta tabela) e generaliza o padrão já provado do agendamento pendente para qualquer `kind`, qualquer origem (painel, MCP, equipe), qualquer risco.
 
-### Risk level (seção 7 do seu retorno)
+### Risk level — aprovado (seção 8 do seu retorno), reforçando a regra do `critico`
+
+Confirmando por escrito, porque é a garantia mais importante do documento: risco `critico` **não é "pedir confirmação extra"** — é a capability nem existir na lista que `toolSpecs()`/MCP enxergam, em nenhum modo, nem "propor". A IA não decide não usar; ela literalmente não tem a ferramenta disponível para tentar.
 
 | Risco | Exemplo | Regra |
 |---|---|---|
@@ -543,6 +566,26 @@ Isso responde de forma concreta a "como impediria uma IA de enviar cobrança ind
 | Pagamento confirmado, contrato cancelado | Webhook quando o provider suportar (mesmo padrão de assinatura+`after()` que já existe para WhatsApp); poll como fallback quando não suportar | Esses eventos idealmente reagem rápido (cobrança não deve continuar depois do pagamento) |
 
 **Necessário agora**: só a estratégia de disponibilidade em tempo real (é o único ponto que o EVO Provider #1 toca de verdade nesta fase de leitura). **Depois**: poll agendado via Automation Engine. **Futuro**: suporte a webhook por provider (cada adapter declara se tem endpoint de webhook próprio).
+
+### Webhooks do EVO — o que consegui confirmar de verdade (seção 2 do seu retorno), e o que não consegui
+
+Fui direto na fonte: baixei o `swagger.json` oficial (`evo-integracao.w12app.com.br/swagger/v1/swagger.json`, 698 KB, inspecionado campo a campo, não resumido por terceiros) e tentei acessar a documentação em prosa dos eventos. Reporto os dois separadamente, porque a confiança é bem diferente.
+
+**Confirmado no Swagger (fonte primária, 100% verificável por vocês do mesmo jeito):**
+- Existem `POST /api/v1/webhook` (criar), `DELETE /api/v1/webhook` (remover) e `GET /api/v2/webhook` (listar) — a tag da API é literalmente **"Webhook PRO"**, o que sugere ser um recurso de um tier de plano específico do EVO, não universal a toda conta — vale confirmar com o time comercial do EVO se a conta de vocês tem acesso.
+- O corpo de criação (`W12UtilsWebhookViewModel`) tem `eventType` (texto livre, sem enum fixado no schema), `urlCallback`, `idBranch` (por unidade), `filters[]` e `headers[]` (permite mandar um token de autenticação próprio no header — é assim que a Naya validaria que a chamada é do EVO mesmo).
+- Autenticação da API **[EVO real, verificado no Swagger]**: a descrição oficial do Swagger diz, literalmente, *"Use the DNS of your gym as the User and the Secret Key as the password"* — bate exatamente com o que vocês informaram.
+- Não há enum de `eventType` no schema OpenAPI (é uma string livre) — os nomes válidos só existem em documentação de prosa, não no contrato da API.
+
+**Não consegui confirmar (documentação de prosa bloqueada/indisponível para acesso público agora):**
+- A página que deveria listar os `eventType` válidos (`evo-abc.readme.io/docs/como-usar-o-webhook`) devolve **404** hoje — o developer portal parece ter sido reestruturado ou o link mudou.
+- A Central de Ajuda do EVO (`evohelp.w12app.com.br`) está atrás de um desafio Cloudflare que bloqueia acesso automatizado — não vaza conteúdo, só a página de verificação.
+- Por busca (não fonte primária, então trato com menos confiança), apareceram nomes de evento de **dois sistemas diferentes**, que não devem ser confundidos: (a) "Webhook PRO" (a API acima) — nomes vistos em resultados de busca: `NewSale`, `CreateMember`, `AlterMember`; (b) um sistema separado, **"Webhook do CRM 2.0"** (configurado pela tela do CRM, não por esta API), com nomes bem diferentes e namespaced: `crm.transactional.sale_charge_link` (link de cobrança gerado no fluxo de venda/recebimento — o mais próximo de algo financeiro que encontrei) e `crm.relationship.member`/`crm.relationship.prospect`. **Não encontrei, em nenhuma fonte, um evento explicitamente nomeado "recebível pago" ou equivalente** — não vou inventar que ele existe.
+
+**O que isso significa para o desenho, sem inventar o que não sei:**
+1. **Não dá para eu confirmar hoje, sem acesso a uma conta EVO de teste ou ao portal de parceiro, se existe um webhook confiável para "cliente pagou a cobrança".** A pergunta que vocês fizeram — "conseguimos detectar de forma confiável que o cliente pagou?" — a resposta honesta é: **ainda não sei, e não vou fingir que sim.**
+2. **Recomendo o V1 do Naya Connect assumir só *poll* agendado** (seção O, já era a estratégia proposta) como base garantida, e tratar webhook como uma **melhoria de latência a confirmar depois**, não como pré-requisito. Isso não muda nenhuma decisão já tomada — só remove a suposição implícita de que webhook está disponível.
+3. **Ação concreta que só vocês conseguem fazer**: com acesso a uma conta EVO (teste ou de um cliente piloto), criar um webhook de teste via `POST /api/v1/webhook` com um `eventType` candidato (`NewSale` é o mais promissor, já que uma cobrança recebida no EVO provavelmente gera uma venda) apontando para um endpoint descartável (ex. webhook.site) e ver o payload real chegar. Isso confirma em minutos o que a documentação pública não confirma — recomendo isso antes de eu desenhar o adapter de sync do EVO em detalhe.
 
 ---
 
@@ -661,29 +704,67 @@ A visão está tecnicamente correta e é, na prática, uma boa descrição do qu
 
 ---
 
-## Resposta final (seção 52, refeita com a informação real do EVO): o que eu mudaria antes de escrever a primeira linha do Naya Connect
+## Mapa dos 22 componentes (seção 10 do seu retorno) — onde cada um está definido neste documento
 
-Com o modelo de Payment e o risco de ações já decididos por você nesta rodada, a lista mudou — dois itens da rodada anterior já foram resolvidos, um novo apareceu:
+Não repito o conteúdo aqui — é só o índice que faltava para navegar um documento que já cresceu em 4 rodadas.
 
-1. **Construiria `pending_actions` primeiro, antes de qualquer coisa do Connect** — não é mais só "fechar um buraco", é a peça que a seção L, a seção 6 e a seção 7 do seu retorno pedem ao mesmo tempo (confirmação genérica + risco). Sem ela, nem `AppointmentSync.createAppointment` (write controlado, V1) tem onde pousar.
-2. **Decidiria agora, antes do adapter, se `evo` e `evo_pagamentos` são dois `kind` ou um só** (seção P) — é a decisão que, se errada, obriga a reescrever o adapter inteiro depois (credencial, capability, tudo junto vs. separado), não só ajustar uma coluna.
-3. **Construiria o worker do Automation Engine uma vez só**, já desenhado para as duas naturezas de trabalho (sync de integração + automação de mensagem, seção G) — ele serve 5 frentes agora (as 4 de antes + `integration_syncs`).
-4. **Levantaria os webhooks do EVO antes de fechar a estratégia de sincronização (seção O)** — hoje o V1 assume só *pull* agendado; se o EVO oferecer webhook de pagamento confirmado, isso muda a latência da cobrança (reage em segundos, não no próximo ciclo de poll) e vale saber antes de fixar o desenho como "só poll".
+| # | Componente | Onde |
+|---|---|---|
+| 1 | Naya Core | Seção B (fronteiras) + matriz de fonte de verdade |
+| 2 | Naya Connect | Seções C, E |
+| 3 | Provider Registry | Seção E (`PROVIDERS: Record<string, Provider>`) |
+| 4 | Provider | Seção E |
+| 5 | Adapter | Seção E, C (um arquivo por provider) |
+| 6 | Event layer | Seção F (terminologia + por que não é um barramento) |
+| 7 | Workflow Engine | Seção G (loop completo + comparação de infraestrutura) |
+| 8 | Pending Actions | Seção L |
+| 9 | MCP | Seção L (capabilities viram `toolSpecs()`) |
+| 10 | IA | Seção L, A (`lib/ai.ts` já existente) |
+| 11 | Channel Adapters | Seção A (já existe), B (fronteira com Connect) |
+| 12 | Payment | Seção D, J |
+| 13 | Receivable | Seção D (com a correção de status desta rodada) |
+| 14 | PaymentAttempt | Seção D (DEPOIS, não V1) |
+| 15 | Webhooks | Seção O (achados reais desta rodada) |
+| 16 | Sync | Seção O, G (`integration_syncs`) |
+| 17 | Credentials | Seção E (`secrets`, `authKind`), M |
+| 18 | Customer 360 | Matriz de fonte de verdade (seção B) + `contacts`/`integration_links` (seção D) — não ganhou seção própria porque já é o que `contacts` + `integration_links` fazem juntos, não um componente novo |
+| 19 | Multi-tenant | Seção A (`has_perm`/`can_access`), D (`client_id` em toda tabela nova) |
+| 20 | Observability | Seção N |
+| 21 | Security | Seção M |
 
-O item "não tocar na regra de vendas fora do sistema" da rodada anterior **continua valendo**, sem mudança — não virou menos importante, só não é mais a única pendência de produto em aberto.
+(21 itens, não 22 — "Event Bus/event layer" e "Sync" do seu pedido original são o mesmo conceito na minha proposta, seção F já explica por quê; se você quiser os dois como componentes formalmente distintos, me avisa e eu separo.)
 
-## Decisões que ainda preciso que você tome antes da implementação (pergunta explícita da seção 16)
+## Estado das decisões — o que já está fechado, o que ainda falta (objetivo: poucas decisões antes de implementar)
 
-Das decisões da rodada anterior, você já resolveu duas (modelo de Payment = Receivable/Payment/PaymentAttempt; tendência para permissão `integracoes`). O que fica em aberto agora:
+**Aprovado, sem pendência:**
+- Capability-based, Provider/Adapter/Registry (seção E) — sem mudança desde a rodada 1.
+- `evo` e `evo_pagamentos` como dois providers separados (seção P) — **confirmado nesta rodada**.
+- Payment model: `Receivable`+`Payment`+`PaymentAttempt`, `sales` intocada (seção D) — **confirmado, com a correção de status desta rodada** (`pendente/atrasado/pago/cancelado`, sem `'cobrado'`).
+- `integrations.kind` livre, validado só em código contra o Provider Registry (seção D) — **confirmado nesta rodada**.
+- Regra "vendas fora do sistema" do `CLAUDE.md`: **mantida por enquanto** — cobrança/carrinho existem como domínio de integração/automação sem virar dashboard financeiro; decisão de abrir alguma tela fica para quando chegarmos lá, não antes.
+- `pending_actions` genérica + 4 níveis de risco, `critico` nunca vira ferramenta de IA/MCP (seções L) — **confirmado nesta rodada**, com TTL/idempotency_key/contexto detalhados.
+- Motor de automação: **`pg_cron`+`pg_net` recomendado** (seção G), com uma ressalva técnica pequena a verificar no início da implementação (se `pg_net` desta conta Supabase consegue chamar a Meta Cloud API/Resend direto — se não conseguir, o disparo de mensagem passa a ser via função Vercel, o agendamento continua em `pg_cron`).
 
-1. **`evo` vs. `evo_pagamentos` como dois providers separados** (minha recomendação, seção P) — confirma?
-2. **Webhooks do EVO**: você tem acesso para eu levantar quais eventos são suportados, ou isso fica como pergunta para quando formos implementar de verdade?
-3. **`integrations.kind` livre validado só em código** (seção D) — ok, ou prefere manter alguma validação no banco mesmo abrindo o enum?
-4. **Se/quando a regra "vendas fora do sistema" do `CLAUDE.md` deve ser revisada** para acomodar a tela que mostraria cobrança recuperada (seção "Evolução de vendas e receita") — ainda em aberto, não decidi sozinho.
-5. **Onde mora o Automation Engine**: confirmar `pg_cron`/`pg_net` (minha recomendação, já documentada como arquitetura pretendida) em vez de rota Next + cron da Vercel.
+**Ainda em aberto (2 itens, era 5 na rodada anterior):**
+1. **Confirmação do `pg_net` chamando APIs externas diretas** — pequena verificação técnica, não uma decisão de produto; resolvo assim que começar a implementação, a menos que você prefira que eu valide antes.
+2. **Webhooks do EVO**: a documentação pública não confirma nem nega um evento de "recebível pago" (seção O explica a fundo). Preciso que alguém com acesso a uma conta EVO real (teste ou piloto) crie um webhook de teste (`POST /api/v1/webhook`, `eventType: "NewSale"`, `urlCallback` para algo descartável como webhook.site) e veja o payload chegar — 10 minutos que a documentação pública não resolve. Sem isso, o V1 segue com *poll* agendado, que já funciona independente da resposta.
+
+Nenhuma dessas duas trava a Fase 0/1 do roadmap (seção R) — são verificações que rodam em paralelo à implementação, não bloqueios anteriores a ela.
+
+---
+
+## Resposta final (seção 52, rodada 4): o que eu mudaria antes de escrever a primeira linha do Naya Connect
+
+Com quase tudo decidido, a lista fica curta:
+
+1. **Construiria `pending_actions` primeiro**, literal antes de qualquer arquivo do Connect — é pré-requisito de `AppointmentSync.createAppointment` (write controlado, já V1) e de toda a cadeia de risco que este documento promete.
+2. **Faria a verificação do `pg_net`** (item 1 acima) na primeira semana de implementação, não depois — é rápida e evita descobrir tarde que o disparo de mensagem precisa de um caminho diferente do agendamento.
+3. **Pediria o teste de webhook do EVO** (item 2 acima) em paralelo, sem esperar — não bloqueia nada, mas quanto antes a resposta chegar, menos risco de desenhar o adapter de cobrança em cima de uma suposição errada sobre latência.
+
+Não há nenhuma decisão de arquitetura pendente que eu recomende resolver "depois" — as duas que restam são verificações técnicas rápidas, não escolhas de desenho.
 
 ---
 
 ## Próximo passo
 
-Nada implementado. Aguardando as 5 decisões acima, mais a leitura sua desta rodada — em particular a separação `evo`/`evo_pagamentos` (seção P) e o mecanismo de `pending_actions` (seção L), que agora são os dois blocos que mais mudam o desenho anterior.
+Nada implementado. As decisões de produto e arquitetura estão fechadas (tabela acima). Restam duas verificações técnicas (`pg_net` para chamadas externas; webhook de teste do EVO) que não bloqueiam começar — posso seguir direto para as migrations da Fase 0 do roadmap (seção R) assim que você confirmar.
