@@ -1,7 +1,7 @@
 import "server-only";
 import {
   bestOffering, bestProfessional, type BookingAsk, bookedMessage, bookingRequestedMessage, type BookingSlot, chooseSlot, confirmMessage,
-  inPeriod, isConfirm, isDecline, parseDay, parsePeriod, slotsMessage,
+  inPeriod, isConfirm, isDecline, type Period, parseDay, parsePeriod, slotsMessage,
 } from "@/lib/booking-chat-rules";
 import { type BookingConfig, bookingConfig, daySlots, openDays, spIso, todayIso } from "@/lib/booking";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -25,6 +25,15 @@ export async function bookingChat(
   if (!cfg?.settings.enabled) return null; // agendamento online desligado: mantém o link estático
   const profName = (id: string) => cfg.professionals.find((p) => p.id === id)?.name;
   const offeringName = (id: string) => cfg.offerings.find((o) => o.id === id)?.name ?? "";
+
+  // Serviço e dia já resolvidos: mostra os horários livres de verdade (ou avisa se não tem nenhum).
+  const showSlots = async (offeringId: string, day: string, period: Period | null, professionalId: string | null): Promise<BookingChatResult> => {
+    if (!openDays(cfg, 400).includes(day)) return { text: `Nesse dia (${day.split("-").reverse().join("/")}) a gente não atende. Quer escolher outro dia?`, booking: null, ok: false };
+    let slots = await freshSlots(cfg, offeringId, day, professionalId);
+    if (period) { const inP = slots.filter((s) => inPeriod(s.time, period)); if (inP.length) slots = inP; }
+    if (!slots.length) return { text: `Não tenho horário livre de ${offeringName(offeringId)} nesse dia${period ? " nesse período" : ""}. Quer tentar outro dia?`, booking: null, ok: false };
+    return { text: slotsMessage(offeringName(offeringId), day, slots.slice(0, MAX_SLOTS), cfg.professionals), booking: { step: "escolher", offeringId, day, slots: slots.slice(0, MAX_SLOTS) }, ok: false };
+  };
 
   if (pending?.step === "confirmar") {
     if (isConfirm(text)) {
@@ -62,16 +71,26 @@ export async function bookingChat(
     // Não escolheu um número válido: tenta reinterpretar como uma nova preferência, abaixo.
   }
 
+  // Só faltava o serviço ou o dia (nunca os dois): a resposta agora deve trazer o que faltou. Guarda o que já sabia
+  // (período e profissional citados na mensagem original também entram, se houver) e completa com a mensagem nova.
+  if (pending?.step === "faltando") {
+    const offeringId = pending.offeringId ?? bestOffering(text, cfg.offerings) ?? (cfg.offerings.length === 1 ? cfg.offerings[0].id : null);
+    const day = pending.day ?? parseDay(text, todayIso());
+    if (!offeringId && !day) return null; // ainda não entendeu nem um nem outro: desiste e cai no link estático
+    const period = pending.period ?? parsePeriod(text);
+    const professionalId = pending.professionalId ?? bestProfessional(text, cfg.professionals);
+    if (!offeringId) return { text: "Qual serviço você quer marcar?", booking: { step: "faltando", offeringId: null, day, period, professionalId }, ok: false };
+    if (!day) return { text: `Para qual dia você quer marcar ${offeringName(offeringId)}?`, booking: { step: "faltando", offeringId, day: null, period, professionalId }, ok: false };
+    return showSlots(offeringId, day, period, professionalId);
+  }
+
   // Começa (ou recomeça) a partir do que a pessoa disse: serviço, dia, período do dia e, se citar, o profissional.
   const offeringId = bestOffering(text, cfg.offerings) ?? (cfg.offerings.length === 1 ? cfg.offerings[0].id : null);
-  if (!offeringId) return null; // não sabe qual serviço (a empresa tem vários e a pessoa não disse qual): mantém o link
   const day = parseDay(text, todayIso());
-  if (!day) return null; // não entendeu o dia: mantém o link estático
-  if (!openDays(cfg, 400).includes(day)) return { text: `Nesse dia (${day.split("-").reverse().join("/")}) a gente não atende. Quer escolher outro dia?`, booking: null, ok: false };
-  const professionalId = bestProfessional(text, cfg.professionals);
+  if (!offeringId && !day) return null; // não entendeu nem o serviço nem o dia: mantém o link estático
   const period = parsePeriod(text);
-  let slots = await freshSlots(cfg, offeringId, day, professionalId);
-  if (period) { const inP = slots.filter((s) => inPeriod(s.time, period)); if (inP.length) slots = inP; }
-  if (!slots.length) return { text: `Não tenho horário livre de ${offeringName(offeringId)} nesse dia${period ? " nesse período" : ""}. Quer tentar outro dia?`, booking: null, ok: false };
-  return { text: slotsMessage(offeringName(offeringId), day, slots.slice(0, MAX_SLOTS), cfg.professionals), booking: { step: "escolher", offeringId, day, slots: slots.slice(0, MAX_SLOTS) }, ok: false };
+  const professionalId = bestProfessional(text, cfg.professionals);
+  if (!offeringId) return { text: "Qual serviço você quer marcar?", booking: { step: "faltando", offeringId: null, day, period, professionalId }, ok: false };
+  if (!day) return { text: `Para qual dia você quer marcar ${offeringName(offeringId)}?`, booking: { step: "faltando", offeringId, day: null, period, professionalId }, ok: false };
+  return showSlots(offeringId, day, period, professionalId);
 }

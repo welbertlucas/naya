@@ -83,6 +83,12 @@ describe("Confirmar, recusar e escolher da lista", () => {
     expect(readBookingAsk({ layer: "menu" })).toBeNull();
     expect(readBookingAsk(null)).toBeNull();
   });
+  it("lê também o passo 'faltando', quando só o serviço ou só o dia foi entendido", () => {
+    expect(readBookingAsk({ booking: { step: "faltando", offeringId: null, day: "2026-10-24", period: "manha", professionalId: null } }))
+      .toEqual({ step: "faltando", offeringId: null, day: "2026-10-24", period: "manha", professionalId: null });
+    expect(readBookingAsk({ booking: { step: "faltando", offeringId: "1", day: null, period: null, professionalId: "a" } }))
+      .toEqual({ step: "faltando", offeringId: "1", day: null, period: null, professionalId: "a" });
+  });
 });
 
 describe("Mensagens", () => {

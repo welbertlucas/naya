@@ -66,12 +66,14 @@ export function chooseSlot(text: string, slots: BookingSlot[]): BookingSlot | nu
 }
 
 // O que a Naya perguntou por último (guardado em "payload" da resposta), para continuar o agendamento na próxima mensagem.
+// "faltando": a pessoa só disse o serviço OU o dia (nunca os dois) — guarda o que já se sabe e espera o resto.
 export type BookingAsk =
+  | { step: "faltando"; offeringId: string | null; day: string | null; period: Period | null; professionalId: string | null }
   | { step: "escolher"; offeringId: string; day: string; slots: BookingSlot[] }
   | { step: "confirmar"; offeringId: string; day: string; time: string; professionalId: string };
 export function readBookingAsk(payload: unknown): BookingAsk | null {
   const b = (payload as { booking?: unknown } | null)?.booking as BookingAsk | undefined;
-  return b && (b.step === "escolher" || b.step === "confirmar") ? b : null;
+  return b && (b.step === "escolher" || b.step === "confirmar" || b.step === "faltando") ? b : null;
 }
 
 const nameOf = (id: string, professionals: { id: string; name: string }[]) => professionals.find((p) => p.id === id)?.name;
