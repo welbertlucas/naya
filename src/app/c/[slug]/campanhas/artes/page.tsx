@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createBlankArt } from "./actions";
 import { ArtCreateForm } from "@/components/art-create-form";
+import { ArtPromptForm } from "@/components/art-prompt-form";
 import { AttachIcon, Card, Notice, PaletteIcon } from "@/components/ui";
 import { PLACEMENTS, type PlacementKey } from "@/lib/arts";
 import { getBrand } from "@/lib/brand-kit-data";
@@ -32,6 +33,7 @@ export default async function ArtsPage({ params, searchParams }: PageProps<"/c/[
       )}
       <Card title="Nova arte">
         <ArtCreateForm slug={slug} />
+        <ArtPromptForm slug={slug} />
         <form action={createBlankArt} className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
           <input type="hidden" name="slug" value={slug} />
           <span className="text-xs text-muted">Já tem a imagem pronta e não quer criar uma arte do zero?</span>

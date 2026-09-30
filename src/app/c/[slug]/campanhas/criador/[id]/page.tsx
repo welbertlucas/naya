@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { attachBlankArt, cancelCampaign, deleteCampaign, dispatchCampaign, duplicateCampaign, saveArtChoice, saveAudience, saveMessage } from "../actions";
+import { ArtPromptForm } from "@/components/art-prompt-form";
 import { AttachIcon, Card, Field, Notice, Pill, SparkleIcon, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { isAudience } from "@/lib/campaign-audience";
 import { audienceRows, CAMPAIGN_STATUS, tagsInUse } from "@/lib/campaigns";
@@ -159,6 +160,7 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
               <button className={`${buttonClass} flex items-center justify-center gap-1.5`}><SparkleIcon /> Criar arte (sem custo)</button>
               <p className="text-xs text-muted">Formato quadrado, nas cores da marca e com o telefone da empresa. Monta o modelo na hora, sem gastar crédito de IA.</p>
             </form>
+            <ArtPromptForm slug={slug} />
             <form action={attachBlankArt} className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
               {hidden}
               <span className="text-xs text-muted">Ou, se já tem a imagem pronta:</span>

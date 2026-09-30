@@ -2,11 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { chat } from "@/lib/ai";
 import { artPublicUrl } from "@/lib/art-sign";
 import { writeArt } from "@/lib/art-text";
 import { cleanContent, EMPTY_CONTENT, isTemplate, PLACEMENTS, type PlacementKey } from "@/lib/arts";
 import { getBrand } from "@/lib/brand-kit-data";
 import { listRows, SMART_LISTS } from "@/lib/radar";
+import { aiRuntime } from "@/lib/reply-data";
 import { createClient } from "@/lib/supabase/server";
 
 // Ações do Criador de artes (portado do Motriz). Permissão "campanhas"; o banco também confere.
@@ -57,6 +59,31 @@ export async function createBlankArt(form: FormData) {
   }).select("id").single();
   if (error || !data) done(slug, "artes", "Não foi possível criar o espaço para a imagem.");
   done(slug, `artes/${data.id}`, "Agora é só anexar a sua foto (ou trocar depois) e ajustar os textos se quiser.");
+}
+
+export type ArtPromptState = { text?: string; error?: string } | null;
+
+// Não gera a imagem: escreve, com a IA conectada da empresa, um prompt em inglês para colar num gerador de
+// imagens por fora (ChatGPT, Gemini, etc.). Depois é só baixar a foto e anexar ("Anexar imagem").
+export async function generateArtPrompt(_prev: ArtPromptState, form: FormData): Promise<ArtPromptState> {
+  const slug = str(form, "slug");
+  const supabase = await createClient();
+  const { data: client } = await supabase.from("clients").select("id, name, segment").eq("slug", slug).maybeSingle();
+  if (!client) return { error: "Empresa não encontrada." };
+  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "campanhas" });
+  if (allowed !== true) return { error: "O seu perfil não tem acesso às campanhas." };
+  const prompt = str(form, "prompt", 1500);
+  if (!prompt) return { error: "Descreva a foto que você quer antes de pedir o prompt." };
+  const ai = await aiRuntime(client.id, supabase);
+  if (!ai.chain.length) return { error: "Nenhuma IA conectada ainda. Ligue uma em Configurações → Inteligência artificial." };
+  if (!ai.underBudget) return { error: "O teto de gasto diário de IA já foi atingido hoje. Tente de novo amanhã ou aumente o limite em Configurações → IA." };
+  const instructions = "Você escreve prompts em inglês para geradores de imagem por IA (ChatGPT, Gemini, Midjourney etc.), a partir de um pedido em português de uma empresa de serviços." +
+    ` A empresa é "${client.name}"${client.segment ? ` (segmento: ${client.segment})` : ""}.` +
+    " O prompt descreve só uma FOTO realista (cenário, assunto, enquadramento, luz e estilo), nunca um cartaz: não inclua texto, palavras, números, preços, logotipo ou marca d'água na imagem," +
+    " porque o texto e os preços são adicionados depois, por cima da foto, no editor do sistema." +
+    " Devolva só o prompt em inglês, pronto para colar, sem explicações, aspas ou comentários.";
+  const res = await chat({ clientId: client.id, chain: ai.chain, task: "copy", instructions, messages: [{ role: "user", content: prompt }] });
+  return res.ok ? { text: res.text } : { error: res.error };
 }
 
 export async function saveArt(slug: string, id: string, input: { title: string; template: string; content: unknown; captions: Record<string, string>; hashtags: string[]; placements: string[] }) {
