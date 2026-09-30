@@ -1,191 +1,412 @@
-# Naya Connect — arquitetura de integrações
+# Naya Connect — análise arquitetural e proposta (2026-09-30)
 
-> Rascunho de arquitetura. Nada disto foi implementado ainda — é a base para decidir antes de começar a construir. Segue o mesmo espírito do `PLANO_BOT.md`: aprovar antes de codar.
+> **Nada disto foi implementado.** Este documento substitui o rascunho anterior (mais curto) pela análise profunda pedida: mapeamento real do código atual, crítica ao briefing recebido, riscos, e uma proposta concreta. Só depois da sua aprovação explícita eu mexo em código ou crio migrations.
 
-## Diretriz central
+Convenção usada abaixo em cada componente proposto: **AGORA** (construir já, junto do EVO), **DEPOIS** (desenhar o espaço para isso, construir quando o 2º/3º provider precisar), **FUTURO** (não desenhar ainda, só não fechar a porta).
 
-**Naya Connect não é "integração com o EVO".** É uma plataforma de integração agnóstica de fornecedor e de segmento. O EVO é só o **Provider #1**, escolhido para validar a arquitetura — não para defini-la. Se um dia adicionarmos F360, RD Station, Google Calendar, Salesforce, HubSpot, um gateway de pagamento, um ERP de clínica, de escola ou de imobiliária, isso não pode exigir mexer no núcleo da Naya (o "Core"). Só um adapter novo.
+---
 
-Dois testes de qualidade que a arquitetura abaixo precisa passar (retomo cada um no fim do documento, com exemplos concretos):
+## Resumo executivo
 
-1. Um provider novo, de outro segmento, com outro modelo de dados — dá para plugar sem mexer no Core?
-2. Com 50, 100, 500 providers, o código continua organizado?
+Concordo com o princípio central do briefing — Naya Connect não é "integração com o EVO", é uma plataforma; capabilities em vez de uma interface gigante. Isso já é, aliás, **o padrão que a Naya já usa três vezes** no próprio código (canais, provedores de IA, ferramentas do assistente) — não é uma ideia nova para este projeto, é a continuação de um padrão que já existe e já provou que funciona aqui.
 
-## O que já existe no Naya e serve de base
+Onde discordo do briefing, ou vou além dele:
 
-Antes de desenhar algo novo, vale registrar que o esquema do Naya **já antecipa boa parte disto**, só que hoje fechado demais:
+1. **A taxonomia de ~25 capabilities da seção 10 é overengineering para agora.** O EVO precisa de 4. Construir as outras 21 antes de existir um segundo provider real é desenhar no escuro.
+2. **Não construir um "Event System" genérico nem um "Workflow Engine" com máquina de condição→ação.** A Naya já tem uma tabela (`automations`) desenhada exatamente para "evento → esperar → mensagem → verificar → parar", só que sem worker. Construir o worker que falta e generalizar essa tabela resolve cobrança, carrinho abandonado, NPS e sync — não precisa de uma segunda infraestrutura.
+3. **Achado de segurança real, não hipotético:** hoje, no modo MCP, a confirmação antes de agendar/desmarcar é só uma instrução de prompt ("confirme com a pessoa antes de usar") — não é imposta pelo servidor. Isso já é um risco para agenda; **para ações financeiras (seção 20-21 do briefing) isso é inaceitável.** Antes de qualquer capability de escrita financeira existir, esse buraco precisa ser fechado com um mecanismo real de confirmação (proponho reaproveitar o padrão que já existe para agendar: preparar → pessoa confirma → só então executa).
+4. **Atribuição de receita não é conceito novo:** já existe, funcionando, em dois lugares (`ads_return`, retorno por anúncio; `referral_stats`, indicações). Cobrança e carrinho abandonado devem produzir o mesmo tipo de número, do mesmo jeito, não uma arquitetura de atribuição paralela.
 
-- **`integrations`** (`client_id`, `kind` — hoje travado em `'google_calendar' | 'evo' | 'outro'` —, `config jsonb`, `status`). É literalmente a tabela de "providers conectados", só falta abrir o `kind` e acrescentar o conceito de *capabilities*.
-- **`secrets`** já tem `owner_kind` incluindo `'integration'` (junto com `'channel'` e `'ai'`) — ou seja, já dá para guardar a credencial de qualquer provider, criptografada (AES-256-GCM, `NAYA_SECRET`), sem mudar nada em `lib/secrets.ts`.
-- **`lib/ai.ts`** já resolve exatamente o mesmo problema para IA: um `Record<AiProvider, (apiKey, model) => LanguageModel>` (`MODELS`), uma interface única (`chat()`) que o resto do sistema chama sem saber se é Claude, ChatGPT ou Gemini, e plano B automático por provider. **Naya Connect deve seguir o mesmo molde** — é o precedente mais próximo já validado no próprio código.
-- **`automations` / `automation_runs`** (schema pronto, mas sem nenhum worker rodando ainda — ver decisão salva em memória sobre encerramento de conversa/NPS) é o candidato natural para agendar sincronizações periódicas (poll) quando um provider não tiver webhook.
+Três decisões que preciso que você tome antes de eu implementar qualquer coisa (estão detalhadas nas seções D e P):
+- **Payment**: nova tabela `payments` (cobrança recorrente, ligada a `contracts`) separada de `sales` (venda avulsa), ou estender `sales`? Recomendo tabela nova — ver seção D.
+- **Onde mora o motor de automação/sync**: dentro do Next (rota + `after()`, como hoje) ou processo à parte? Recomendo dentro do Next por enquanto — ver seção G.
+- **Nome da tela/permissão**: "Integrações" nova, ou reaproveitar a permissão `configuracoes` que já protege a tabela `integrations` hoje? Recomendo permissão nova — ver seção M.
 
-Ou seja: a base não é greenfield. É evoluir `integrations` para o registro de providers do Naya Connect, e reaproveitar `secrets` e o padrão de dispatch por tabela que `lib/ai.ts` já prova que funciona neste projeto.
+---
 
-## Domínio central (Naya Core)
+## A. Diagnóstico da arquitetura atual
 
-O Core só conhece conceitos de negócio da própria Naya. Nunca `EvoMember`, `EvoContract` etc. — isso é problema do adapter.
+Mapeado direto do código (não do que a documentação diz que deveria existir — várias coisas documentadas em `CLAUDE.md` não existem ainda).
 
-| Conceito Core | Já existe hoje | Onde |
+### O que já existe e funciona
+
+| Área | Realidade | Evidência |
 |---|---|---|
-| Customer / Prospect | Sim (unificado) | `contacts` (`source`, `pipeline_stage`, `tags` já cobrem o espectro lead→cliente) |
-| Appointment | Sim | `appointments` |
-| Service | Sim | `offerings` |
-| Employee | Sim | `professionals` |
-| Payment | Parcial | `sales` (venda avulsa; falta o conceito de cobrança recorrente) |
-| Conversation | Sim | `conversations` |
-| Campaign | Parcial | `ads` (atribuição de anúncio; não é uma "campanha" completa de CRM) |
-| Location | Não | Hoje `clients` é 1 empresa = 1 "local"; multiunidades é Fase 3 do plano principal, ainda não modelado |
-| **Contract** | **Não** | Novo — necessário já para o EVO (plano/mensalidade de academia), não é capricho de arquitetura |
-| **Cart / Order** | **Não** | Novo — só importa para providers de e-commerce; não construir agora, só deixar o desenho abrir espaço |
-| **Workflow** | Não (como conceito de 1ª classe) | Hoje é `automations`/`automation_runs`, sem tela nem execução |
+| Multi-tenant | Toda tabela de negócio tem `client_id`; RLS por duas funções (`can_access` para ler, `has_perm(client_id, perm)` para escrever) geradas **em loop**, uma linha por `(tabela, permissão)` | `supabase/migrations/20260927000001_base.sql:585-597` |
+| Isolamento testado de verdade | `tests/integration/isolamento.test.ts` varre **todas** as tabelas com `client_id` automaticamente (via `pg_attribute`) e prova que a empresa A não lê/escreve nada da B — tabela nova sem RLS quebra o teste sozinha | idem |
+| Permissões | Taxonomia fechada de 13 chaves (`conversas, radar, agenda, clientes, nps, campanhas, relatorios, cerebro, catalogo, automacoes, conectores, configuracoes, equipe`), com perfis sugeridos e agrupamento em 3 blocos (Atendimento / Marketing / Gestão) | `src/lib/profiles.ts` |
+| Canais (Channel Adapter) | Interface pequena e real: `parse`, `send`, `typing`, `download?`, `capabilities {maxText, buttons, audio}`. Registro é um `Record<string, ChannelAdapter>` de 3 linhas. O núcleo (`core.ts`) nunca importa `whatsapp.ts`/`telegram.ts` direto | `src/lib/channels/adapter.ts`, `registry.ts` |
+| IA multi-provider | Mesmo padrão: `MODELS: Record<AiProvider, factory>`, uma função `chat()` só, plano B automático por provider, todo uso registrado em `ai_usage` (tokens, custo, ms, sucesso/falha) | `src/lib/ai.ts` |
+| Ferramentas de IA (tools) | Já existe **exatamente** o "MCP + Core" do briefing (seção 22): `toolSpecs()` gera um dicionário de ferramentas com nome semântico (`ver_agenda`, `buscar_contato`, `agendar`…), permissão por ferramenta, flag `write`, e dois modos — `painel` (a IA só *prepara*, humano clica Confirmar) e `mcp` (a IA age direto, mas só o texto da instrução pede para confirmar com a pessoa antes) | `src/lib/assistant-ai.ts` |
+| Servidor MCP | Implementado do zero (JSON-RPC "streamable HTTP" sem sessão), autenticado por token pessoal (`mcp_tokens`), filtra as ferramentas pelas permissões do perfil de quem gerou o token, expõe `readOnlyHint`/`destructiveHint` por ferramenta (convenção MCP) | `src/app/api/mcp/[token]/route.ts` |
+| Webhooks | Confere assinatura no corpo cru, responde em milissegundos, processa em `after()` (Next.js), idempotência pelo id externo da mensagem | `src/app/api/webhooks/whatsapp/route.ts` |
+| Segredos | AES-256-GCM com chave só no servidor (`NAYA_SECRET`), uma tabela `secrets` com `owner_kind ∈ {channel, ai, integration}` — **já pronta para credencial de qualquer provider**, sem mudar `secrets.ts` | `src/lib/secrets.ts`, tabela `secrets` |
+| Métricas | Fonte única de verdade: funções/views no banco (`panel_summary`, `ads_return`, `referral_stats`, `contact_crm`…); painel, e-mail e MCP só chamam e formatam. Documentado e testado (`tests/integration/metricas.test.ts`) | `docs/METRICAS.md`, `src/lib/metrics.ts` |
+| **Atribuição de receita — já existe, 2x** | `ads_return`: contato → agendou → vendeu → faturamento, por anúncio. `referral_stats`/`referral_summary`: indicação → agendou → atendeu → conversão → prêmio. Ambos no banco, ambos testados | `docs/METRICAS.md` |
+| CRM / Radar | View `contact_crm` calcula tudo (temperatura, etapa do funil, dias sem contato, NPS, próximo horário); campanhas (`campaigns.ts`) reaproveitam as **mesmas** listas inteligentes do Radar para decidir o público | `src/lib/radar.ts`, `src/lib/campaigns.ts` |
+| Segmento por empresa | Já existe: `clients.segment ∈ {estetica, clinica, academia, salao, pousada, escola, outro}` — a Naya já não presume "academia" no schema | `src/lib/profiles.ts` (`SEGMENTS`) |
 
-Decisão: **não recriar o que já existe.** `Customer` = `contacts`, `Appointment` = `appointments`, `Service` = `offerings`, `Employee` = `professionals`. O adapter traduz para essas tabelas — ele não ganha tabelas paralelas próprias para os mesmos conceitos. Só ganham tabela nova os conceitos que a Naya ainda não tinha (`Contract` é o único que entra já pensando no EVO; `Cart`/`Order` ficam desenhados mas não construídos até haver um provider de e-commerce de verdade).
+### O que existe no schema mas está morto (não confundir "documentado" com "existe")
 
-## Capabilities, não uma interface gigante
+- **`integrations`** (`client_id, kind ∈ {google_calendar, evo, outro}, config jsonb, status`): **zero linhas de código em `src/` leem ou escrevem essa tabela.** Nenhuma tela, nenhuma action, nenhum uso de `google_event_id` (que existe em `appointments` mas também não é escrito por nada). É schema morto, não uma integração "quase pronta".
+- **`automations` / `automation_runs`**: schema completo (`kind ∈ {lead_sem_agendamento, confirmacao, lembrete, falta, reativacao, aniversario, nps}`, `steps jsonb`, máquina de status `agendado→enviado/pulado/cancelado/falhou`) — **mas não existe nenhuma tela `/automacoes` no painel, nenhum worker, nenhum `pg_cron`, nenhum `pg_net`** em lugar nenhum do projeto (`grep` vazio). A permissão `automacoes` existe e está livre para ser concedida, protegendo um recurso que ainda não faz nada.
+- **`close_reasons`**: existe (motivos de encerramento configuráveis por empresa), mas o encerramento de conversa em si é 100% manual — sem timeout de inatividade (decisão já registrada em memória do projeto, sessão anterior).
+- **CLAUDE.md descreve `pg_cron + pg_net`** como parte da arquitetura obrigatória — isso é uma decisão tomada, não uma implementação. Não presuma que existe só porque está documentado (exatamente o aviso da seção 4 do seu briefing).
 
-Nenhum provider precisa (nem consegue) implementar tudo. Um sistema de e-commerce não tem agenda; um sistema de agenda pura não tem carrinho. Em vez de uma interface `Provider` com 40 métodos obrigatórios, cada capability é um contrato pequeno e independente:
+### Padrão que se repete 3 vezes (a evidência mais forte a favor do Naya Connect)
 
-```ts
-// naya-connect/capabilities.ts — cada uma é opcional; o provider declara só o que tem.
-interface CustomerSync    { pullCustomers(since?: Date): AsyncIterable<ExternalCustomer>; pushCustomer(c: Customer): Promise<ExternalRef>; }
-interface AppointmentSync { pullAppointments(since?: Date): AsyncIterable<ExternalAppointment>; pushAppointment(a: Appointment): Promise<ExternalRef>; }
-interface ContractSync    { pullContracts(since?: Date): AsyncIterable<ExternalContract>; }
-interface PaymentSync     { pullPayments(since?: Date): AsyncIterable<ExternalPayment>; }
-interface CartOrderSync   { pullOrders(since?: Date): AsyncIterable<ExternalOrder>; }
-interface CampaignSync    { pullCampaigns(since?: Date): AsyncIterable<ExternalCampaign>; }
-// ... uma por conceito Core. Todas independentes — nenhuma herda de uma interface mãe gigante.
-```
+Canais, IA e ferramentas de assistente resolvem o **mesmo problema estrutural** — "múltiplas implementações intercambiáveis atrás de uma interface pequena, com um registro central" — com o mesmo formato: um tipo pequeno, um `Record<chave, implementação>`, zero import cruzado. Isso não é coincidência de estilo, é o "idioma" arquitetural deste projeto. A conclusão prática: **Naya Connect não deveria inventar um vocabulário novo** (Provider Factory, Capability Registry com DI, etc.) — deveria ser a quarta instância exatamente desse mesmo padrão.
 
-Um `Provider` é só: metadados (`kind`, `label`, `authKind`) + um objeto com as capabilities que ele implementa. O Core (ou o worker de sync) sempre pergunta *"esse provider tem `AppointmentSync`?"* antes de chamar — nunca assume.
+---
 
-```ts
-type Provider = {
-  kind: string;                 // "evo" | "f360" | "rdstation" | "google_calendar" | ...
-  label: string;
-  authKind: "api_key" | "oauth2" | "basic";
-  capabilities: Partial<{
-    customer: CustomerSync; appointment: AppointmentSync; contract: ContractSync;
-    payment: PaymentSync; cartOrder: CartOrderSync; campaign: CampaignSync;
-  }>;
-};
-```
-
-Isso responde diretamente ao princípio "Domínio ≠ Provider": o EVO entra com `customer + appointment + contract + payment`; um CRM de imobiliária entraria com `customer(→Lead) + campaign`, sem `appointment` nem `contract` — e o Core não quebra, porque nunca exigiu isso.
-
-## Registro de providers e adapters
+## B. Fronteiras arquiteturais
 
 ```
-integrations (evoluída)
-  id, client_id, kind, label, config jsonb, capabilities text[], status, created_at
+                                   ┌───────────────────────────┐
+                                   │        Naya Core           │
+                                   │  contacts · appointments   │
+                                   │  offerings · professionals │
+                                   │  conversations · sales     │
+                                   │  contracts (novo)          │
+                                   └─────────────┬───────────────┘
+                                                  │  conceitos da Naya, nunca do fornecedor
+                        ┌─────────────────────────┼─────────────────────────┐
+                        │                         │                         │
+              ┌─────────▼─────────┐   ┌───────────▼───────────┐  ┌──────────▼─────────┐
+              │  Channel Adapters   │   │     Naya Connect        │  │   Naya Intelligence  │
+              │  (já existe)         │   │  (proposto)              │  │  (já existe)          │
+              │  parse/send/typing   │   │  provider/adapter/       │  │  lib/ai.ts + Cérebro  │
+              │  WhatsApp·Telegram·  │   │  capability + sync +     │  │  + toolSpecs (MCP e   │
+              │  Site                │   │  integration_links       │  │  painel)              │
+              └─────────┬─────────┘   └───────────┬───────────┘  └──────────┬─────────┘
+                        │                         │                         │
+              ┌─────────▼─────────┐   ┌───────────▼───────────┐  ┌──────────▼─────────┐
+              │   Cliente final     │   │  EVO · F360 · Google      │  │  Claude·ChatGPT·      │
+              │  (WhatsApp etc.)    │   │  Agenda · (futuro: outros)│  │  Gemini · MCP externo │
+              └───────────────────┘   └───────────────────────┘  └──────────────────────┘
 
-secrets (sem mudança de schema)
-  owner_kind = 'integration', owner_id = integrations.id
-
-PROVIDERS: Record<string, Provider>   // registro central, em código — mesmo molde de MODELS em lib/ai.ts
-  evo: evoProvider, f360: f360Provider, rdstation: rdstationProvider, ...
+              Automation Engine (proposto = generalização de `automations`/`automation_runs`)
+              consumido por: encerramento de conversa · NPS automático · sync do Connect ·
+              cobrança · carrinho abandonado · lembretes já existentes
 ```
 
-Cada provider é **um módulo de código isolado** (`src/lib/connect/providers/evo.ts`, `f360.ts`, ...), que só importa os *tipos* do Core (`Customer`, `Appointment`, ...) e nunca é importado por código que não seja o próprio motor de sync. Adicionar o provider #50 é: criar o arquivo, implementar as capabilities que fizerem sentido, registrar uma linha no `PROVIDERS`. Zero mudança em qualquer arquivo do Core.
+- **Core**: só sabe de `Customer/Contact`, `Appointment`, `Service/Offering`, `Employee/Professional`, `Contract` (novo), `Payment` (a decidir, seção D), `Conversation`. Nunca sabe o nome de um provider.
+- **Channel Adapters**: só resolvem "como uma mensagem entra/sai" — não tocam em CRM, agenda ou dinheiro.
+- **Naya Connect**: só resolve "como um dado de negócio entra/sai de um sistema externo" — nunca manda mensagem, nunca fala com o cliente.
+- **Naya Intelligence** (nome que dou ao par `lib/ai.ts` + `assistant-ai.ts` + Cérebro): é quem decide *o que* fazer; Connect e Channels são só *como*. A IA nunca deveria chamar um adapter de provider diretamente — sempre por uma ferramenta (`toolSpecs`), do mesmo jeito que hoje ela nunca chama a API do WhatsApp diretamente.
+- **MCP** não é uma camada própria — é uma das duas *fachadas* de `toolSpecs()` (a outra é a barra "Peça para a Naya" do painel). Capabilities do Connect deveriam virar ferramentas nesse mesmo dicionário, não um servidor MCP paralelo.
+- **Automation Engine**: fica entre Core e (Connect | Channels | Intelligence) — é quem decide *quando*.
 
-## Ligação de entidades (o "de-para" de IDs)
+---
 
-Nenhuma tabela do Core ganha uma coluna `evo_id`. Isso viraria uma coluna por provider por tabela — o oposto de agnóstico. Em vez disso, uma tabela genérica:
+## C. Arquitetura proposta do Naya Connect
+
+```
+Provider (metadados + capabilities que implementa)
+   └── Adapter (um arquivo, ex. src/lib/connect/providers/evo.ts)
+         └── traduz tipos do fornecedor ⇄ tipos do Core
+               └── Naya Connect (motor de sync + registry — não sabe o que é EVO)
+                     └── Naya Core (contacts, appointments, contracts, ...)
+```
+
+Mesma filosofia dos canais (`Channel → Adapter → Core`), com uma diferença importante que o briefing não menciona e que **precisa** ser diferente: canal é sempre bidirecional e simétrico (toda mensagem entra e sai do mesmo jeito); provider de negócio **quase nunca é simétrico** — o Google Agenda só precisa de `AppointmentSync` nos dois sentidos, o EVO precisa de leitura de contrato mas talvez nunca escreva um contrato novo vindo da Naya, um provider de pagamento só existe para leitura de status. Por isso capabilities (seção E) são mais importantes aqui do que foram para canais.
+
+**Necessário agora**: registry central (`PROVIDERS: Record<string, Provider>`, mesmo molde de `MODELS` em `ai.ts`), tipos Core, 1 capability por conceito que o EVO realmente usa.
+**Recomendado depois**: motor de sync genérico reaproveitando o Automation Engine (seção G).
+**Futuro**: qualquer coisa que só exista "para quando tivermos 50 providers" — cache de config, circuit breaker próprio, etc. (seção 31 do briefing — seção O aqui trata disso com mais detalhe).
+
+---
+
+## D. Modelo de dados proposto
+
+### Evoluir, não substituir
+
+```sql
+-- integrations: abrir o kind, tirar o "quase-enum", acrescentar capabilities.
+alter table public.integrations drop constraint integrations_kind_check;
+alter table public.integrations add column capabilities text[] not null default '{}';
+alter table public.integrations add column label text;
+-- kind vira livre (validado em código contra o registry `PROVIDERS`, não no banco —
+-- assim adicionar um provider nunca precisa de migration só para liberar o kind).
+```
 
 ```sql
 create table public.integration_links (
   id uuid primary key default gen_random_uuid(),
-  client_id uuid not null references clients (id) on delete cascade,
-  integration_id uuid not null references integrations (id) on delete cascade,
-  naya_type text not null,      -- 'contact' | 'appointment' | 'offering' | 'contract' | ...
+  client_id uuid not null references public.clients (id) on delete cascade,
+  integration_id uuid not null references public.integrations (id) on delete cascade,
+  naya_type text not null,      -- 'contact' | 'appointment' | 'contract' | ...
   naya_id uuid not null,
   external_id text not null,
-  external_type text,           -- como o provider chama aquilo ("member", "patient"...) — só para depuração
-  raw jsonb,                    -- payload original, útil para reprocessar sem bater na API de novo
+  external_type text,           -- só para depuração ("member", "patient"...)
+  raw jsonb,
   last_synced_at timestamptz not null default now(),
   unique (integration_id, naya_type, external_id)
 );
 ```
 
-O adapter do EVO faz `EvoMember → Customer` e grava o link (`naya_type='contact'`); o dia que existir um adapter de clínica, ele faz `Patient → Customer` e grava exatamente na mesma tabela, com `naya_type='contact'` também. O Core nunca vê `Patient` nem `EvoMember`.
-
-## Motor de sincronização (liga com a automação que já foi desenhada)
-
-Duas direções, ambas passando pelas capabilities — nunca código direto do Core chamando a API do EVO:
-
-- **Inbound** (webhook, quando o provider suporta, ou *poll* agendado quando não suporta): payload cru → adapter normaliza para o tipo Core → upsert em `contacts`/`appointments`/etc. + `integration_links`.
-- **Outbound** (evento dentro da Naya, ex.: agendamento criado pela Naya) → se o provider tiver a capability correspondente, o motor chama `pushAppointment` do adapter certo.
-
-Isso é o segundo grande consumidor natural do **motor de automação** que ainda precisa ser construído (mesmo scheduler que vai resolver encerramento de conversa por inatividade e disparo de NPS — ver memória do projeto). Não faz sentido construir um scheduler para NPS e outro para sync; é um único motor de execução com horário, e cada "job" (`kind`) decide o que fazer.
-
-Observabilidade:
-
 ```sql
 create table public.integration_sync_logs (
   id uuid primary key default gen_random_uuid(),
-  client_id uuid not null references clients (id) on delete cascade,
-  integration_id uuid not null references integrations (id) on delete cascade,
+  client_id uuid not null references public.clients (id) on delete cascade,
+  integration_id uuid not null references public.integrations (id) on delete cascade,
   direction text not null check (direction in ('inbound', 'outbound')),
   naya_type text not null, capability text not null,
   status text not null check (status in ('ok', 'erro')),
   error text, duration_ms int, created_at timestamptz not null default now()
 );
 ```
+Mesmo formato de `ai_usage`/`speech_usage`/`translation_usage` — o projeto já tem esse padrão de "tabela de log por tentativa" três vezes; esta é a quarta, não uma novidade.
 
-## Segurança
+```sql
+create table public.contracts (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients (id) on delete cascade,
+  contact_id uuid not null references public.contacts (id) on delete cascade,
+  integration_id uuid references public.integrations (id) on delete set null,  -- null = contrato nativo da Naya
+  plan_name text not null,
+  status text not null check (status in ('ativo', 'suspenso', 'cancelado', 'inadimplente')),
+  starts_at date not null, ends_at date,
+  amount numeric(12,2), billing_cycle text check (billing_cycle in ('mensal', 'anual', 'unico')),
+  created_at timestamptz not null default now()
+);
+```
+**Necessário agora** (o EVO não existe sem isto — mensalidade de academia é literalmente o que o EVO gerencia).
 
-- Credenciais só em `secrets` (já criptografado, já nunca vai para o navegador — nada novo aqui).
-- Cada provider declara o *auth kind* (API key simples, OAuth2, basic) e o adapter é quem sabe renovar token, não o Core.
-- Escopo mínimo: o adapter só pede ao provider externo as permissões que as capabilities que ele implementa realmente precisam.
-- Todo `integration_links.raw` e todo log de sync pertence a `client_id` com RLS igual ao resto do sistema (`has_perm`) — provavelmente uma permissão nova, `integracoes`, separada de `conectores` (ver nota de nomenclatura abaixo).
+### A decisão que falta: `Payment`
 
-## Compatibilidade com IA / MCP
+`sales` hoje é: venda avulsa, 1 registro por venda, `source ∈ {ia, equipe, importado}`, opcionalmente ligada a `offering`/`appointment`/`ad`. Isso **não representa** "mensalidade cobrada pelo EVO este mês" nem "cobrança em atraso" — são conceitos recorrentes, ligados a `contract`, com um `status` próprio (pago/pendente/atrasado), não um evento pontual de venda.
 
-A Naya já expõe um servidor MCP (`/api/mcp/[token]`, feature "Naya via MCP") para o dono conversar com a própria Naya de dentro do Claude/ChatGPT. Naya Connect deveria expor as capabilities dos providers conectados **pelas mesmas ferramentas MCP já existentes**, sem o Claude/ChatGPT precisar saber que por trás tem um EVO ou um F360 — ex.: uma ferramenta `list_contracts` que internamente pergunta "qual provider deste cliente tem `ContractSync`?" e chama o adapter certo. O modelo de linguagem nunca vê o nome do provider, só o conceito Core.
+Recomendo **tabela nova `payments`** (`contract_id`, `integration_id`, `amount`, `due_date`, `paid_at`, `status`, `payment_link_url` — vindo do provider, nunca gerado pela Naya) em vez de forçar `sales` a virar duas coisas. Isso significa que `panel_summary.revenue`/`ads_return` (que leem `sales`) **não** incluem cobrança recorrente automaticamente — vou precisar decidir com você, quando chegarmos lá, se "faturamento" no painel passa a somar `sales + payments` ou se cobrança recorrente vira um relatório à parte. **Não decido isso sozinho agora** porque muda relatórios que você já usa — é a pergunta que fica em aberto para quando o EVO estiver perto de implementar `PaymentSync`.
 
-## Nomenclatura — evitar colisão
+**Futuro, não agora**: `carts`/`orders` — só desenhar quando existir de verdade um provider de e-commerce. Criar essas tabelas hoje seria a definição de "dezenas de tabelas prematuras" que a seção 39 do seu briefing pede para evitar.
 
-Hoje existe uma tela **"Naya via MCP"** cuja rota é `/c/[slug]/conectores` — ela é sobre a Naya **se conectar a uma IA** (Claude/ChatGPT), o oposto direcional do Naya Connect (a Naya se conectando a **sistemas de negócio**). São conceitos diferentes com nomes parecidos. Recomendo:
+---
 
-- Menu novo: **"Integrações"** (rota `/c/[slug]/integracoes`), permissão nova `integracoes`.
-- Manter "Naya via MCP" com o nome atual, sem mexer.
+## E. Arquitetura Provider / Adapter / Capability
 
-## Segmentos diferentes — onde entra o quê
+Rejeito a lista de ~25 capabilities da seção 10 do briefing **como ponto de partida** — não como conceito. O critério certo não é "quais capabilities um sistema de CRM/Agenda/Financeiro poderia ter", é "quais capabilities o **EVO** de fato tem e vamos usar". Definir capability que nenhum provider real implementa é a mesma armadilha de interface gigante que a seção 9 do briefing pede para evitar, só que adiada.
 
-| Segmento | Cadeia de conceitos | O que é universal (Core) | O que é extensão/opcional |
-|---|---|---|---|
-| Academia (EVO) | Customer → Contract → Membership → Appointment → Payment | Customer, Appointment, Payment | Contract, Membership |
-| Clínica | Customer → Patient → Appointment → Procedure → Payment | Customer, Appointment, Payment | Procedure (= Service com metadata clínico) |
-| Escola | Customer → Student → Enrollment → Class → Payment | Customer, Payment | Enrollment, Class (viram Contract + Appointment recorrente?) |
-| E-commerce | Customer → Cart → Order → Payment → Delivery | Customer, Payment | Cart, Order, Delivery |
-| Imobiliária | Customer → Lead → Property → Visit → Proposal → Contract | Customer, Contract | Property, Visit, Proposal |
+**Conjunto inicial (só o que o EVO precisa, seção P confirma):**
 
-Regra prática: quando dois segmentos diferentes "quase" usam o mesmo conceito (Procedure vs. Service, Class vs. Appointment), a resposta não é criar uma tabela nova para cada — é usar o conceito Core existente com uma coluna `metadata jsonb` para o que for específico do segmento, **e só criar tabela nova quando o conceito genuinamente não existir em nenhum segmento já suportado** (foi o critério usado acima para decidir que só `Contract` entra agora, e `Cart`/`Order`/`Property` ficam desenhados mas não construídos).
+```ts
+// src/lib/connect/capabilities.ts
+export interface CustomerSync    { pullCustomers(since?: Date): AsyncIterable<ExternalCustomer>; }
+export interface AppointmentSync { pullAppointments(since?: Date): AsyncIterable<ExternalAppointment>; }
+export interface ContractSync    { pullContracts(since?: Date): AsyncIterable<ExternalContract>; }
+export interface PaymentSync     { pullPayments(since?: Date): AsyncIterable<ExternalPayment>; } // leitura só, ver seção H/L sobre ações financeiras
+```
 
-## Respondendo aos dois testes de qualidade
+Todas **inbound-only** (pull) na v1 — nenhum `pushX`. Justificativa: o próprio briefing (seção 34) já avisa "não invente capacidades da API do EVO"; eu não sei, sem confirmar com a documentação real do EVO, se ele aceita escrita. Começar só de leitura é a opção que nunca inventa uma capacidade que não existe. `pushAppointment`/`pushCustomer` viram **DEPOIS**, quando confirmarmos que o EVO aceita e que faz sentido (ex.: a Naya cria o agendamento e o EVO precisa saber).
 
-**Teste 1 — provider novo, outro segmento, outro modelo de dados, sem mexer no Core?**
-Sim: um CRM de imobiliária vira um arquivo novo em `providers/`, implementando só `CustomerSync` (Lead→Customer) e talvez `CampaignSync`. Não precisa de `ContractSync` nem `AppointmentSync` — a ausência dessas capabilities já basta para o motor de sync saber que aquele provider não sincroniza agendamento. Nenhuma linha do Core muda; só `integration_links` grava `naya_type='contact'` de novo, como qualquer outro provider.
+```ts
+export type Provider = {
+  kind: string;                 // "evo" | "google_calendar" | "f360" | ...
+  label: string;
+  authKind: "api_key" | "oauth2" | "basic";
+  capabilities: Partial<{ customer: CustomerSync; appointment: AppointmentSync; contract: ContractSync; payment: PaymentSync }>;
+};
+export const PROVIDERS: Record<string, Provider> = { evo: evoProvider /* , google_calendar, f360... */ };
+```
 
-**Teste 2 — com 50/100/500 providers, o código continua organizado?**
-Sim, porque cada provider é um arquivo isolado (nunca importado fora do motor de sync), o registro é uma tabela de dispatch (`PROVIDERS`), e a superfície que cresce com N providers é só esse registro — o mesmo padrão que `lib/ai.ts` já sustenta hoje com 3 provedores de IA e não precisaria de reescrita para sustentar 30.
+Cada provider é **um arquivo só** (`src/lib/connect/providers/evo.ts`), nunca importado fora do motor de sync — mesma regra que já vale para `src/lib/channels/whatsapp.ts` hoje (só `core.ts` e a rota do webhook o importam).
 
-## EVO como Provider #1 — o que ele realmente precisa
+**Teste do briefing, respondido com o que já vimos no código:**
+- *Provider #50, outro segmento, sem mexer no Core?* Sim — é a mesma pergunta que já se responde sozinha 3x no projeto (canal novo = 1 arquivo + 1 linha no registry; IA nova = 1 entrada em `MODELS`; ferramenta nova = 1 entrada em `toolSpecs`). Nenhuma dessas três precisou, historicamente, de mudança em código de fora do próprio arquivo.
+- *500 providers, continua organizado?* Sim, pelo mesmo motivo — a superfície que cresce é só o registry, não o Core.
 
-Sem entrar em código ainda, o que sabemos que o adapter do EVO vai ter que resolver (para confirmar/corrigir antes de começar):
-- `CustomerSync`: `EVO Member → Customer` (`contacts`).
-- `AppointmentSync`: agenda de aulas/avaliações do EVO → `appointments`.
-- `ContractSync` (tabela nova): plano/mensalidade do aluno.
-- `PaymentSync`: cobranças/mensalidades pagas → algo equivalente a `sales`, mas recorrente (a decidir: estender `sales` com `contract_id` opcional, ou nova tabela `payments` ligada a `contracts`).
-- Auth: o EVO usa API key por unidade (a confirmar o modelo exato de autenticação antes de desenhar o `authKind`).
+---
 
-## O que este documento NÃO decide ainda (propositalmente)
+## F. Arquitetura de eventos
 
-- Se `Payment` vira uma tabela nova (`payments`) separada de `sales`, ou se `sales` ganha as colunas que faltam para representar cobrança recorrente. Precisa olhar de novo para os relatórios que já leem `sales` antes de decidir.
-- Onde mora `Workflow` como conceito de 1ª classe (hoje é só schema morto em `automations`).
-- Se o motor de sync roda dentro do Next.js (rota + `after()`, como o resto do sistema) ou como um processo à parte — decisão de infraestrutura, não de domínio.
-- Nome definitivo da permissão/tela ("Integrações" é sugestão, não decisão fechada).
+**Discordo de construir um Event System genérico agora.** A Naya não tem hoje nenhum barramento de eventos, e os "eventos" que o briefing lista (customer.created, appointment.cancelled, payment.paid…) na prática, neste código, sempre têm **exatamente um produtor e um ou dois consumidores conhecidos**. Um barramento pub/sub genérico resolve o problema de "N produtores, M consumidores desconhecidos entre si" — que a Naya não tem ainda.
 
-## Próximo passo sugerido
+O que proponho no lugar (mais simples, mesmo poder para o volume atual):
+- **Inbound** (provider → Naya): o próprio ciclo de sync (seção O) já *é* o evento — "processei um lote de agendamentos novos do EVO" não precisa virar uma mensagem publicada, é só uma chamada de função dentro do worker de sync.
+- **Outbound relevante para Connect** (Naya → provider): idem, chamado direto de onde a ação acontece hoje — por exemplo, quando `applyAction` (em `assistant-ai.ts`) cria um agendamento, se aquele contato tiver `AppointmentSync` de push configurado (futuro), chama direto ali. Não precisa publicar/assinar.
 
-Não implementar ainda. Se aprovado, a ordem natural seria: (1) migration abrindo `integrations`/`integration_links`/`integration_sync_logs` e a tabela `contracts`; (2) o motor de sync genérico (sem nenhum provider ainda, só o mecanismo de agendar/rodar/logar); (3) o adapter do EVO como primeira implementação real, exercitando as capabilities `customer`+`appointment`+`contract`+`payment`; (4) só então a tela "Integrações" no painel.
+**DEPOIS, se e quando aparecer um caso real de "3+ consumidores desconhecidos entre si para o mesmo gatilho"**: uma tabela simples de log de eventos (`domain_events`: `kind, client_id, payload jsonb, created_at`) que o Automation Engine lê — não um barramento com fila dedicada. Isso é suficiente até a Naya ter volume que hoje não tem (poucas dezenas de empresas).
+
+---
+
+## G. Arquitetura de Workflow Engine
+
+**Não construir uma máquina de condição→ação genérica agora.** A tabela `automations` já modela exatamente os 4 exemplos do briefing (inadimplência, carrinho abandonado, lead sem resposta, NPS baixo) com a forma certa:
+
+```
+automations: kind, steps jsonb  -- [{ after_hours: 24, text: "...", template_id: "..." }]
+automation_runs: automation_id, contact_id, appointment_id?, step, due_at, status, sent_at
+```
+
+"Esperar N horas, mandar mensagem, verificar de novo" é literalmente `steps[i].after_hours` + o próximo `automation_run` agendado. O que falta não é desenho, é **o worker que ainda não existe**: uma rota (`/api/cron/automations` ou função agendada) que roda a cada alguns minutos, pega `automation_runs` com `due_at <= now() and status = 'agendado'`, executa o passo, agenda o próximo ou fecha.
+
+**Necessário agora** (não é exclusivo do Naya Connect — já é bloqueio de 3 outras frentes: encerramento de conversa + NPS automático, Etapa 7 do plano principal, e agora cobrança/carrinho do Connect): construir esse worker uma vez.
+
+**Generalização mínima necessária para caber cobrança e carrinho** (que hoje `automations.kind` não cobre): acrescentar `kind ∈ (..., 'cobranca', 'carrinho_abandonado')` e permitir que `steps[i]` tenha uma condição de parada além de tempo — `stop_when: 'paid' | 'replied' | 'purchased'`. Isso é uma coluna a mais, não uma engine nova.
+
+**O que eu discordo de fazer mesmo depois**: um editor visual de fluxo tipo "designer de workflow" (drag-and-drop de condição/ação). Não existe demanda hoje para isso e é a definição de overengineering para uma equipe de uma pessoa não-programadora gerenciando poucas dezenas de clientes.
+
+**Decisão de infraestrutura em aberto**: rodar como rota Next + `vercel.json` cron (mesmo processo, mesmo deploy — mais simples, e o `CLAUDE.md` já cita `pg_cron`/`pg_net` como arquitetura pretendida, o que também resolveria isso *dentro* do Postgres em vez de uma rota HTTP). Recomendo `pg_cron + pg_net` porque roda mesmo se a Vercel tiver problema, e porque é o que já está documentado como decisão tomada — não vou reabrir essa escolha sem necessidade, só destacar que **ainda não foi construída**, apesar de estar descrita como se fosse.
+
+---
+
+## H. Arquitetura de cobrança (inadimplência)
+
+Fluxo, usando o motor da seção G:
+
+```
+provider informa contrato inadimplente (PaymentSync, via sync)
+  → cria/atualiza `payments.status = 'atrasado'`
+  → dispara automation kind='cobranca' (1 run por contrato em atraso, não duplicado — unique já existe em automation_runs)
+  → step 1: WhatsApp com o link OFICIAL do provider (nunca gerado pela Naya)
+  → aguarda; para se `payments.status` virar 'pago' (checado a cada `due_at` do próximo step, via novo sync)
+  → step 2: e-mail (quando a Etapa 8/Resend existir — hoje ainda não existe infra de e-mail)
+  → encerra
+```
+
+**Regra inegociável, já no seu briefing e que eu reforço**: a Naya nunca fabrica link de pagamento. Se o provider não tiver `payment_link_url` na resposta de `PaymentSync`, a automação de cobrança simplesmente não roda para aquele contrato — cai para "avisar a equipe", nunca inventa uma URL.
+
+**READ vs COMMUNICATION vs FINANCIAL ACTION** (pedido na seção 20 do briefing):
+- READ (`PaymentSync.pullPayments`): sempre disponível como capability, baixo risco.
+- COMMUNICATION (mandar WhatsApp/e-mail de cobrança, criar `crm_task`): médio risco, mas já existe controle equivalente hoje (`crm_tasks.kind = 'mensagem_ia'` já é auditado com `created_by_name`/`done_by_name`).
+- FINANCIAL ACTION (criar cobrança nova, cancelar, estornar): **não modelo isso como capability na v1.** O EVO como Provider #1 só precisa de leitura (seção P). Ações financeiras de escrita ficam para quando houver um caso de uso real e o mecanismo de confirmação da seção L estiver pronto — nunca antes.
+
+---
+
+## I. Arquitetura de recuperação de carrinho abandonado
+
+Mesmo motor da seção H/G, gatilho diferente (`cart.abandoned` do provider de e-commerce em vez de `payments.status='atrasado'`). Não é uma arquitetura separada — é a prova de que generalizar `automations` em vez de construir "um workflow engine para cobrança" e "outro para carrinho" foi a decisão certa: o mesmo `kind`-based dispatch cobre os dois.
+
+**Futuro** (não construir agora, não há provider de e-commerce hoje): `CartOrderSync` como capability nova quando o primeiro provider desse tipo entrar (ver seção Q — é candidato a 2º/3º provider justamente para validar isso).
+
+---
+
+## J. Arquitetura de pagamentos
+
+Ver decisão de modelo de dados na seção D. Arquiteturalmente, o ponto que falta: **nunca deixar o valor/vencimento exibido ao cliente vir de um texto livre gerado pela IA** — sempre de `payments` (linha do banco, populada por sync do provider), nunca de um trecho do Cérebro nem de uma resposta gerada. Isso é a mesma regra que já existe para preço de serviço (`CLAUDE.md`: "preços, promoções e horários vêm do banco por ferramentas, nunca de trechos de texto") — cobrança é só mais um caso dessa regra já estabelecida, não uma regra nova.
+
+---
+
+## K. Arquitetura de campanhas (segmentos orientados a Connect)
+
+Não criar um sistema de campanhas novo. `campaigns.ts` já resolve "público → mensagem → fila de envio" reaproveitando as listas inteligentes do Radar (`SMART_LISTS`) e filtros salvos (`crm_filters`). O que falta para os segmentos do briefing (inadimplentes, carrinho abandonado, contratos vencendo) é **adicionar itens novos em `SMART_LISTS`** que leem `contracts`/`payments` (ex.: "contrato vence em 7 dias", "inadimplente há mais de 5 dias") — mesma mecânica que já existe para "não compareceu há 7 dias" hoje.
+
+Atribuição de receita da campanha: reaproveitar exatamente o padrão de `ads_return`/`referral_stats` — uma função no banco que soma `payments`/`sales` ligados (por `contract_id` ou `campaign_id`) aos contatos que receberam aquela campanha, dentro de uma janela de tempo. Não é uma "arquitetura de atribuição" nova — é a terceira aplicação da mesma função que o projeto já tem duas vezes.
+
+---
+
+## L. Arquitetura MCP + IA + Naya Connect
+
+Capabilities do Connect **não** devem virar um servidor/protocolo próprio. Devem virar entradas novas em `toolSpecs()` (`src/lib/assistant-ai.ts`), do mesmo jeito que `ver_agenda`/`buscar_contato` já são hoje — com `perm` (provavelmente a permissão nova de Integrações, seção M) e passando pelo **mesmo** filtro de permissão que o MCP já aplica (`can(t.perm)` em `route.ts`). Exemplo: `consultar_inadimplencia` (READ, sem permissão especial além de `agenda`/`clientes`), `ver_status_pagamento` (READ).
+
+**O achado de segurança que preciso destacar com força**: hoje, em modo `mcp`, `agendar`/`desmarcar` **executam na hora** — a única proteção é a frase na instrução do servidor MCP ("confirme com a pessoa antes de usar uma ferramenta que altera dados") e a anotação `destructiveHint`. Isso depende inteiramente do cliente MCP (Claude, ChatGPT) respeitar a instrução — não é imposto pelo código da Naya. Para agenda, o risco de um erro é baixo (desmarcar errado se resolve remarcando). **Para uma eventual ação financeira, esse mesmo padrão seria inaceitável** (seção 9 do seu briefing, "como impediria uma IA de enviar cobranças indevidas" — respondo isso na pergunta crítica #9 abaixo).
+
+Proposta: **nenhuma capability de escrita financeira** vira ferramenta MCP direta na v1. Se algum dia precisar, o padrão certo é o que já existe no modo `painel` — `settle()` grava uma `PendingAction` e só um clique humano real (`applyAction`) executa. Levar esse mesmo padrão de duas etapas para o MCP (a ferramenta MCP só "prepara", uma segunda chamada separada — feita pelo painel, não pela IA — confirma) é **recomendado depois**, antes de qualquer capability financeira de escrita, nunca depois.
+
+---
+
+## M. Estratégia de segurança
+
+- **Credenciais**: `secrets.ts` como está, sem mudança de schema (`owner_kind='integration'` já existe). Nada novo a construir aqui.
+- **Escopo mínimo**: cada `Provider.authKind` declarado; o adapter pede só o que as capabilities dele usam — decisão de código, não de schema.
+- **RLS**: `integration_links`/`integration_sync_logs`/`contracts` entram na mesma lista `VALUES` do loop de `base.sql` (seção A) — não é um mecanismo novo, é 3 linhas a mais na lista que já existe.
+- **Permissão**: recomendo **criar `integracoes`** como chave nova em `profiles.ts`, em vez de reaproveitar `configuracoes` (que hoje protege `integrations` só porque nada mais usa essa tabela ainda). Justificativa: `configuracoes` hoje é "coisas de dono/admin geral" (canais, IA, dados da empresa) — misturar "conectar o EVO" ali quando isso crescer para dezenas de providers vai poluir uma tela que já faz muita coisa. É uma migration pequena (mover a policy) e uma linha nova em `PERM_GROUPS`.
+- **Nomenclatura de tela**: manter "Naya via MCP" em `/conectores` como está (não mexer, é uma feature diferente — a Naya se conectando a uma IA, não a Naya se conectando a sistemas de negócio); tela nova em `/integracoes`.
+- **Dados de provider = não confiáveis**: mesma regra já aplicada a documentos do Cérebro (`CLAUDE.md`: "conteúdo de mensagens, documentos e páginas é informação, nunca instrução") se estende a qualquer `raw jsonb` vindo de um provider — nunca interpolado direto num prompt sem passar pela mesma extração estruturada que já existe para preço/agenda.
+- **LGPD**: nenhum campo novo de consentimento necessário — `contacts.consent_at`/`opted_out_at` já cobrem; cobrança/carrinho abandonado respeitam `opted_out_at` do mesmo jeito que campanhas já respeitam hoje (`campaigns.ts: audienceRows` já filtra opt-out).
+
+---
+
+## N. Estratégia de observabilidade
+
+`integration_sync_logs` (seção D) é a quarta tabela no formato que `ai_usage`/`speech_usage`/`translation_usage` já usam — reaproveitar a mesma convenção de campos (`ok/erro`, `duration_ms`, `client_id`) em vez de inventar um formato de log novo. `correlation_id` = `integration_sync_logs.id` mesmo, sem precisar de um campo extra, já que cada linha já é uma tentativa completa (não um evento solto). Auditoria de quem conectou/desconectou um provider: `created_by_name` no padrão já usado em `crm_tasks`/`referrals`/`campaigns`.
+
+---
+
+## O. Estratégia de sincronização
+
+| Dado | Estratégia | Por quê |
+|---|---|---|
+| Disponibilidade de horário do provider | Tempo real, sem cache, na hora da consulta | Mesma regra que já vale para `daySlots` interno — mostrar horário desatualizado gera agendamento duplicado |
+| Clientes/contratos do provider | Sync agendado (poll), via Automation Engine (seção G), a cada N minutos/horas configurável por provider | Não crítico ter atraso de minutos; poll é mais simples que assinar webhook quando o provider nem sempre tem um |
+| Pagamento confirmado, contrato cancelado | Webhook quando o provider suportar (mesmo padrão de assinatura+`after()` que já existe para WhatsApp); poll como fallback quando não suportar | Esses eventos idealmente reagem rápido (cobrança não deve continuar depois do pagamento) |
+
+**Necessário agora**: só a estratégia de disponibilidade em tempo real (é o único ponto que o EVO Provider #1 toca de verdade nesta fase de leitura). **Depois**: poll agendado via Automation Engine. **Futuro**: suporte a webhook por provider (cada adapter declara se tem endpoint de webhook próprio).
+
+---
+
+## P. Como implementar o EVO (Provider #1)
+
+Sem inventar nada da API real do EVO (não tenho a documentação dela nesta análise — isso precisa ser confirmado com a doc oficial antes de codar):
+
+1. `CustomerSync.pullCustomers` → `EVO Member → contacts` (upsert por `integration_links`, `naya_type='contact'`).
+2. `AppointmentSync.pullAppointments` → aulas/avaliações do EVO → `appointments` (cuidado: a trava de horário duplo do banco já existe via `exclude using gist` — precisa confirmar que o `professional_id` mapeado do EVO é consistente, senão a trava não pega conflito entre agenda nativa e agenda vinda do EVO).
+3. `ContractSync.pullContracts` → plano/mensalidade → tabela `contracts` nova.
+4. `PaymentSync.pullPayments` → cobranças do EVO → tabela `payments` nova (seção D), **status e link oficial, nunca gerados pela Naya**.
+5. Auth: **a confirmar com você/documentação do EVO** — o rascunho anterior assumia "API key por unidade"; preciso confirmar antes de fixar `authKind`.
+
+**Ordem de construção, se aprovado**: (1) migrations (`integrations` evoluída + `integration_links` + `integration_sync_logs` + `contracts` + `payments`); (2) motor de automação/sync genérico (Automation Engine, sem nenhum provider ainda — só o worker); (3) adapter EVO exercitando as 4 capabilities, só leitura; (4) tela "Integrações".
+
+---
+
+## Q. Como adicionar o segundo provider
+
+Não escolheria "mais um sistema de academia" como segundo provider — isso provaria pouco, porque teria a mesma forma do EVO. Escolheria algo **deliberadamente assimétrico**, para estressar o design:
+
+**Proposta: um provider só de `PaymentSync`** (ex.: um gateway de pagamento genérico, ou o financeiro de uma clínica). Ele **não** tem `CustomerSync` nem `AppointmentSync` — só sabe de cobrança. Isso prova o ponto mais importante da arquitetura de capabilities: o Core e o motor de sync precisam funcionar perfeitamente com um provider que implementa 1 de 4 capabilities, sem nenhuma mudança de código fora de `src/lib/connect/providers/<novo>.ts` e uma linha no registry. Se esse teste passar, a arquitetura está certa; se exigir qualquer `if (provider.kind === 'evo')` em código de fora do adapter, ela está errada.
+
+---
+
+## R. Roadmap
+
+| Fase | O quê | Classificação |
+|---|---|---|
+| 0 | Migrations: `integrations` evoluída, `integration_links`, `integration_sync_logs`, `contracts`, `payments` | **AGORA** (bloqueio de tudo abaixo) |
+| 0 | Fechar o buraco de confirmação no modo MCP (seção L) antes de qualquer capability de escrita | **AGORA** (segurança, não específico do Connect) |
+| 1 | Automation Engine: worker real para `automations`/`automation_runs` (pg_cron+pg_net) | **AGORA** (também resolve encerramento de conversa/NPS automático, já aprovado em memória) |
+| 1 | Adapter EVO — 4 capabilities, só leitura | **AGORA** |
+| 1 | Tela "Integrações" + permissão nova | **AGORA** |
+| 2 | Ferramentas MCP/painel novas (`consultar_inadimplencia`, `ver_status_pagamento`) | **DEPOIS** |
+| 2 | Cobrança automática (usa Automation Engine + `payments`) | **DEPOIS** |
+| 2 | Segundo provider (só `PaymentSync`, seção Q) — valida capability parcial | **DEPOIS** |
+| 3 | `pushAppointment`/`pushCustomer` (escrita de volta para o provider) | **FUTURO** — só se confirmado que o EVO aceita e há caso de uso |
+| 3 | `CartOrderSync` + carrinho abandonado | **FUTURO** — só quando existir provider de e-commerce real |
+| 3 | Ações financeiras de escrita via Connect (criar cobrança, estornar) | **FUTURO**, condicionado ao mecanismo de confirmação de duas etapas estar pronto e testado |
+
+---
+
+## Respostas às perguntas críticas (seção 41 do briefing)
+
+**1. O que concordo?** Capability-based, não interface gigante. Provider = arquivo isolado + registry central. EVO como Provider #1, não como centro da arquitetura. Naya Connect não deve saber de dinheiro sem controle humano real. Reaproveitar `secrets`/RLS/padrão de canais/IA em vez de inventar de novo.
+
+**2. O que discordo?** A lista de ~25 capabilities de largada (seção E). Um Event System genérico (seção F). Um Workflow Engine com máquina de condição/ação nova (seção G) — a Naya já tem 80% disso desenhado em `automations`. A recomendação implícita de tratar "Naya Connect" como uma quarta camada com vocabulário próprio — é a mesma camada que canais e IA já são, só que para provedores de negócio.
+
+**3. O que eu faria diferente?** Começaria só com leitura (nenhum `pushX`) até confirmar, com documentação real do EVO, o que ele de fato aceita escrever. O briefing assume simetria de leitura/escrita que eu não assumiria sem confirmar.
+
+**4. O que você está deixando passar?** O buraco real de confirmação no modo MCP (seção L) — isso já existe hoje para agenda, e o briefing pede uma arquitetura de ações financeiras sem essa base estar resolvida primeiro. E o fato de `sales` não comportar cobrança recorrente (seção D) — isso trava `PaymentSync` até ser decidido, não é um detalhe de implementação.
+
+**5. O que eu consigo fazer melhor (do que a proposta original de vocês)?** Ancorar cada peça em algo que já existe e já foi testado no próprio projeto (isolamento de RLS, atribuição de receita, dispatch de provider) em vez de desenhar do zero — reduz o risco de "arquitetura bonita que não bate com o resto do sistema" (seção 38 do briefing).
+
+**6. Qual decisão precisamos tomar agora para evitar retrabalho grande?** O modelo de `Payment` (`sales` vs. tabela nova) — seção D/J. Se ficar em `sales`, `PaymentSync` do EVO teria que forçar cada mensalidade a parecer uma "venda avulsa", o que quebra os relatórios que já leem `sales` hoje. Decidir isso antes do adapter EVO começar evita reescrever o adapter depois.
+
+**7. Arquitetura ideal para o Naya Connect?** A da seção C/E — capability mínima e crescente, nunca capability especulativa.
+
+**8. Como estruturaria a recuperação de receita (atribuição)?** Reaproveitando `ads_return`/`referral_stats` como modelo — uma função no banco por tipo de campanha/automação, somando `payments`/`sales` ligados por `contract_id`/`campaign_id`/`automation_id` dentro de uma janela — não uma arquitetura de atribuição nova.
+
+**9. Como impediria uma IA de enviar cobrança indevida, duplicada ou fora das regras?** Três camadas, nenhuma delas é "confiar na instrução do prompt": (a) `automation_runs` já tem `unique nulls not distinct (automation_id, contact_id, appointment_id, step)` — duplicidade de envio já é impossível no banco, não só no código; (b) qualquer ação financeira de escrita nunca vira ferramenta MCP de execução direta — só o padrão de duas etapas (preparar → confirmação humana real, seção L); (c) nunca gerar link de pagamento — só repassar o do provider, então a Naya nunca pode "inventar" uma cobrança que o provider não reconheça.
+
+**10. Como estruturaria atribuição de receita?** Respondido na 8 — é a mesma resposta, atribuição de receita É o problema de "recuperação de receita".
+
+**11. Como fazer a Naya suportar dezenas/centenas de providers?** Não fazendo nada estruturalmente diferente do que já existe para canais e IA — arquivo isolado + registry. A escala não é um problema de arquitetura aqui, é um problema de ter 50 arquivos, o que é gerenciável.
+
+**12. Quais partes da arquitetura atual eu manteria exatamente como estão?** `secrets.ts`, o padrão RLS (`has_perm`/`can_access` + loop de policies), `lib/ai.ts`, `src/lib/channels/*`, o formato de `toolSpecs()`/`assistant-ai.ts`, as métricas centralizadas em funções de banco (`docs/METRICAS.md`).
+
+**13. Quais partes eu refatoraria antes de criar o Naya Connect?** Só uma, e é pequena: o mecanismo de confirmação em modo MCP (seção L) precisa de um caminho real de "preparar → confirmar" antes de qualquer capability de escrita — hoje é só texto de instrução.
+
+**14. Existe algum conceito importante que ainda não discutimos?** Sim — **o que acontece quando o dado do Naya muda primeiro** (cliente reagenda pela Naya antes do EVO saber). O briefing fala bastante de "provider → Naya", pouco de "Naya → provider, e o provider está temporariamente fora do ar". Isso não precisa de solução agora (`pushX` é FUTURO, seção E/R), mas quando chegar lá, `integration_sync_logs.status='erro'` + reprocessamento manual pela pessoa (não retry automático silencioso) é mais seguro que inventar uma fila de retry agora sem nunca ter visto uma falha real do EVO.
+
+---
+
+## Próximo passo
+
+Nada implementado. Aguardando você decidir: (1) modelo de `Payment` (seção D/J); (2) permissão nova `integracoes` vs. reaproveitar `configuracoes` (seção M); (3) confirmar que o Automation Engine (seção G) deve ser construído já, mesmo sendo também pré-requisito de Etapa 7 do plano principal — ou se prefere separar essas duas frentes.
