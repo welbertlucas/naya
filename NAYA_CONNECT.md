@@ -2,7 +2,9 @@
 
 > **Nada disto foi implementado.** Este documento substitui o rascunho anterior (mais curto) pela análise profunda pedida: mapeamento real do código atual, crítica ao briefing recebido, riscos, e uma proposta concreta. Só depois da sua aprovação explícita eu mexo em código ou crio migrations.
 >
-> **Atualização (mesmo dia):** você reenviou o briefing bem mais detalhado (52 seções). As perguntas críticas e os testes de qualidade são essencialmente os mesmos do briefing anterior — não refaço a análise do zero. O que junto de novo abaixo: matriz de fonte de verdade por domínio, a distinção evento×CRUD, a máquina de estados de cobrança explícita, os 8 testes mentais, e um achado novo, concreto, sobre a regra "vendas fora do sistema" do `CLAUDE.md`.
+> **Atualização (mesmo dia):** você reenviou o briefing bem mais detalhado (52 seções). As perguntas críticas e os testes de qualidade são essencialmente os mesmos do briefing anterior — não refaço a análise do zero. O que junto de novo naquela rodada: matriz de fonte de verdade por domínio, a distinção evento×CRUD, a máquina de estados de cobrança explícita, os 8 testes mentais, e um achado novo, concreto, sobre a regra "vendas fora do sistema" do `CLAUDE.md`.
+>
+> **Atualização 2 (mesmo dia):** você trouxe informação real da documentação pública do EVO/W12 (endpoints de escrita, Receivables, autenticação Basic por unidade, API separada de Checkout/Meios de Pagamento) e decisões novas (Payment não fica em `sales`; mecanismo de confirmação genérico, não só para pagamento; risco por ação). Isso muda partes concretas do desenho — marcadas abaixo como **[EVO real]** onde a informação nova mudou algo que antes eu tinha deixado como suposição.
 
 Convenção usada abaixo em cada componente proposto: **AGORA** (construir já, junto do EVO), **DEPOIS** (desenhar o espaço para isso, construir quando o 2º/3º provider precisar), **FUTURO** (não desenhar ainda, só não fechar a porta).
 
@@ -14,15 +16,17 @@ Concordo com o princípio central do briefing — Naya Connect não é "integra�
 
 Onde discordo do briefing, ou vou além dele:
 
-1. **A taxonomia de ~25 capabilities da seção 10 é overengineering para agora.** O EVO precisa de 4. Construir as outras 21 antes de existir um segundo provider real é desenhar no escuro.
-2. **Não construir um "Event System" genérico nem um "Workflow Engine" com máquina de condição→ação.** A Naya já tem uma tabela (`automations`) desenhada exatamente para "evento → esperar → mensagem → verificar → parar", só que sem worker. Construir o worker que falta e generalizar essa tabela resolve cobrança, carrinho abandonado, NPS e sync — não precisa de uma segunda infraestrutura.
-3. **Achado de segurança real, não hipotético:** hoje, no modo MCP, a confirmação antes de agendar/desmarcar é só uma instrução de prompt ("confirme com a pessoa antes de usar") — não é imposta pelo servidor. Isso já é um risco para agenda; **para ações financeiras (seção 20-21 do briefing) isso é inaceitável.** Antes de qualquer capability de escrita financeira existir, esse buraco precisa ser fechado com um mecanismo real de confirmação (proponho reaproveitar o padrão que já existe para agendar: preparar → pessoa confirma → só então executa).
-4. **Atribuição de receita não é conceito novo:** já existe, funcionando, em dois lugares (`ads_return`, retorno por anúncio; `referral_stats`, indicações). Cobrança e carrinho abandonado devem produzir o mesmo tipo de número, do mesmo jeito, não uma arquitetura de atribuição paralela.
+1. **A taxonomia de ~25 capabilities da seção 10 é overengineering para agora.** Com a informação real do EVO, o conjunto V1 cresceu de 4 para 8 capabilities (seção E) — ainda assim bem menor que as ~25 do briefing, e todas com justificativa concreta num endpoint real do EVO, não especulação.
+2. **Não construir um "Event System" genérico nem um "Workflow Engine" com máquina de condição→ação nova.** A Naya já tem uma tabela (`automations`) desenhada exatamente para "evento → esperar → mensagem → verificar → parar", só que sem worker. O loop EVENT→WORKFLOW→CONDITION→ACTION→EVENT que você propôs na rodada 2 está conceitualmente certo — a discordância é só de infraestrutura: dá para fazer esse loop inteiro com o worker fazendo *poll* de mudança de estado em tabela, sem barramento de eventos.
+3. **[EVO real] Confirmação de ação deixou de ser hipótese — agora é desenho concreto (seção L).** Achei um segundo precedente melhor que o primeiro: `appointments.status='pendente'` com botões Aprovar/Recusar (Etapa 6C, já em produção) é uma confirmação **persistida no banco**, diferente do `PendingAction` da barra "Peça para a Naya", que só existe na memória do navegador entre o pedido e o clique — e por isso não serviria para MCP sem virar tabela. Proponho generalizar o padrão persistido (não o em-memória) para qualquer ação de qualquer risco, do jeito que você pediu — não específico de pagamento.
+4. **Atribuição de receita não é conceito novo:** já existe, funcionando, em dois lugares (`ads_return`, retorno por anúncio; `referral_stats`, indicações). Cobrança, carrinho abandonado e o novo modelo de Receivable/Payment devem produzir o mesmo tipo de número, do mesmo jeito, não uma arquitetura de atribuição paralela.
 
-Três decisões que preciso que você tome antes de eu implementar qualquer coisa (estão detalhadas nas seções D e P):
-- **Payment**: nova tabela `payments` (cobrança recorrente, ligada a `contracts`) separada de `sales` (venda avulsa), ou estender `sales`? Recomendo tabela nova — ver seção D.
-- **Onde mora o motor de automação/sync**: dentro do Next (rota + `after()`, como hoje) ou processo à parte? Recomendo dentro do Next por enquanto — ver seção G.
-- **Nome da tela/permissão**: "Integrações" nova, ou reaproveitar a permissão `configuracoes` que já protege a tabela `integrations` hoje? Recomendo permissão nova — ver seção M.
+Decisões que preciso que você tome antes de eu implementar qualquer coisa (detalhadas nas seções D, E e P — a lista mudou com a informação nova do EVO):
+- **Modelo financeiro**: `Sale` (existente) + `Receivable` + `Payment` + `PaymentAttempt` (novas) — você já confirmou essa direção na rodada 2; falta só validar a relação exata proposta na seção D antes da migration.
+- **EVO/W12 vs. EVO Checkout**: tratar como dois providers separados no registry (minha recomendação, seção P) ou um provider só com credencial dupla? Preciso da sua decisão antes do adapter nascer.
+- **`integrations`**: evoluir a tabela existente (minha recomendação) vs. substituir/estrutura nova — seção D.
+- **Permissão**: `integracoes` nova (você já confirmou a tendência) — falta só formalizar quando a tela existir.
+- **Onde mora o motor de automação/sync**: dentro do Next (rota + `after()`) ou `pg_cron`/`pg_net` (o que já está documentado como arquitetura pretendida)? Recomendo `pg_cron`/`pg_net` — ver seção G.
 
 ---
 
@@ -154,15 +158,20 @@ Mesma filosofia dos canais (`Channel → Adapter → Core`), com uma diferença 
 
 ## D. Modelo de dados proposto
 
-### Evoluir, não substituir
+### Decisão sobre `integrations` (seção 14 do seu retorno): evoluir, não substituir nem criar estrutura paralela
+
+Das 4 opções que você listou (reaproveitar como está / evoluir / substituir / estrutura nova), recomendo **evoluir**. Reaproveitar como está não dá — o `kind` travado em 3 valores impede qualquer provider novo sem migration, e não existe conceito de capabilities. Substituir ou criar estrutura nova jogaria fora RLS, permissão e o hábito já existente de "toda integração de empresa mora nesta tabela" sem ganhar nada em troca — a tabela em si está bem desenhada, só travada demais.
 
 ```sql
--- integrations: abrir o kind, tirar o "quase-enum", acrescentar capabilities.
+-- integrations: abrir o kind, tirar o "quase-enum", acrescentar capabilities, permitir múltiplas contas do mesmo provider.
 alter table public.integrations drop constraint integrations_kind_check;
+alter table public.integrations drop constraint integrations_client_id_kind_key;
 alter table public.integrations add column capabilities text[] not null default '{}';
-alter table public.integrations add column label text;
+alter table public.integrations add column label text;                 -- "EVO — Unidade Centro", por ex.
+alter table public.integrations add unique (client_id, kind, label);   -- agora permite 2+ contas do mesmo kind (multiunidade EVO, Teste 5 da seção "Testes mentais")
 -- kind vira livre (validado em código contra o registry `PROVIDERS`, não no banco —
 -- assim adicionar um provider nunca precisa de migration só para liberar o kind).
+-- "evo" e "evo_pagamentos" (seção P) entram como kinds distintos, mesmo sendo do mesmo fornecedor.
 ```
 
 ```sql
@@ -208,11 +217,58 @@ create table public.contracts (
 ```
 **Necessário agora** (o EVO não existe sem isto — mensalidade de academia é literalmente o que o EVO gerencia).
 
-### A decisão que falta: `Payment`
+### [EVO real] Modelo financeiro: `Sale` continua, `Receivable` + `Payment` + `PaymentAttempt` são novas
 
-`sales` hoje é: venda avulsa, 1 registro por venda, `source ∈ {ia, equipe, importado}`, opcionalmente ligada a `offering`/`appointment`/`ad`. Isso **não representa** "mensalidade cobrada pelo EVO este mês" nem "cobrança em atraso" — são conceitos recorrentes, ligados a `contract`, com um `status` próprio (pago/pendente/atrasado), não um evento pontual de venda.
+Você confirmou (rodada 2): não estender `sales`, separar `Sale`/`Payment`/`Receivable`/`PaymentAttempt`/`PaymentLink` quando houver justificativa de domínio. Com o endpoint de Receivables do EVO confirmado, a justificativa existe — proponho este modelo conceitual, respondendo às três cadeias que você pediu:
 
-Recomendo **tabela nova `payments`** (`contract_id`, `integration_id`, `amount`, `due_date`, `paid_at`, `status`, `payment_link_url` — vindo do provider, nunca gerado pela Naya) em vez de forçar `sales` a virar duas coisas. Isso significa que `panel_summary.revenue`/`ads_return` (que leem `sales`) **não** incluem cobrança recorrente automaticamente — vou precisar decidir com você, quando chegarmos lá, se "faturamento" no painel passa a somar `sales + payments` ou se cobrança recorrente vira um relatório à parte. **Não decido isso sozinho agora** porque muda relatórios que você já usa — é a pergunta que fica em aberto para quando o EVO estiver perto de implementar `PaymentSync`.
+```
+Customer ──▶ Contract ──▶ Receivable ──▶ PaymentAttempt (0..N, quando a Naya tenta cobrar)
+                                    └──▶ Payment (0..N, liquidação de verdade, vinda do provider)
+
+Customer ──▶ Sale (como hoje, avulso, sem mudança)         ← nenhuma relação nova aqui, de propósito
+
+Customer ──▶ Cart ──▶ Order ──▶ Payment                     ← FUTURO (e-commerce); Order ocupa o mesmo
+                                                                papel que Receivable ocupa para academia
+```
+
+- **`Receivable`** (nova) = "o que é devido" — mapeia direto no recurso Receivables do EVO/W12. É o dono do `status` (pendente/cobrado/pago/cancelado) e do `payment_link_url` **quando o provider fornecer um** (nunca gerado pela Naya).
+- **`Payment`** (nova) = o fato de que dinheiro mudou de mãos — liquida um `Receivable` (academia, V1) ou, no futuro, um `Order` (e-commerce). Por isso `payments.receivable_id` e `payments.order_id` são ambos opcionais desde já no desenho, mas só `receivable_id` é usado no V1 (`order_id` fica `null` até `Order` existir — sem `check` de exclusividade agora, porque só um dos dois é alcançável na prática).
+- **`PaymentAttempt`** (nova, mas **DEPOIS**, não V1) = mapeia `charge-attempts` do EVO — só passa a existir quando a Naya realmente inicia uma tentativa de cobrança (`ReceivableAction.chargeAttempt`, seção E), que é write financeiro, gated pelo mecanismo de confirmação (seção L). Até lá, `integration_sync_logs` já registra cada sincronização de Receivables — não preciso da tabela nova só para ler.
+- **`sales`** fica exatamente como está — nenhuma migration nela, nenhuma relação nova com `Payment`. Continua sendo "a Naya/a equipe registrou uma venda avulsa", um conceito que não se sobrepõe a cobrança recorrente.
+
+```sql
+create table public.receivables (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients (id) on delete cascade,
+  contract_id uuid references public.contracts (id) on delete set null,
+  contact_id uuid not null references public.contacts (id) on delete cascade,
+  integration_id uuid not null references public.integrations (id) on delete cascade,
+  external_id text not null,
+  amount numeric(12,2) not null check (amount >= 0),
+  due_date date not null,
+  status text not null check (status in ('pendente', 'cobrado', 'pago', 'cancelado')),
+  payment_link_url text,          -- só quando o provider fornecer; nunca gerado pela Naya
+  last_synced_at timestamptz not null default now(),
+  unique (integration_id, external_id)
+);
+
+create table public.payments (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients (id) on delete cascade,
+  receivable_id uuid references public.receivables (id) on delete cascade,
+  order_id uuid,                  -- FUTURO: fk para `orders` quando essa tabela existir
+  integration_id uuid not null references public.integrations (id) on delete cascade,
+  external_id text not null,
+  amount numeric(12,2) not null check (amount >= 0),
+  method text, paid_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  unique (integration_id, external_id)
+);
+```
+
+`payment_attempts` fica **DEPOIS** (só quando `ReceivableAction` sair do papel), com a forma óbvia (`receivable_id`, `attempted_at`, `channel`, `status`, `external_id`, `error`) — não desenho a tabela agora para não fixar um formato antes de saber exatamente o que `charge-attempts/batch` devolve.
+
+**O que muda em relatórios existentes**: `panel_summary.revenue`/`ads_return` continuam lendo só `sales`, sem mudança — cobrança recorrente (`receivables`/`payments`) não entra automaticamente no "faturamento" que já existe. Ver a seção **"Evolução de vendas e receita"** abaixo para a pergunta de produto (quando/se isso deve aparecer nalguma tela).
 
 **Futuro, não agora**: `carts`/`orders` — só desenhar quando existir de verdade um provider de e-commerce. Criar essas tabelas hoje seria a definição de "dezenas de tabelas prematuras" que a seção 39 do seu briefing pede para evitar.
 
@@ -220,31 +276,57 @@ Recomendo **tabela nova `payments`** (`contract_id`, `integration_id`, `amount`,
 
 ## E. Arquitetura Provider / Adapter / Capability
 
-Rejeito a lista de ~25 capabilities da seção 10 do briefing **como ponto de partida** — não como conceito. O critério certo não é "quais capabilities um sistema de CRM/Agenda/Financeiro poderia ter", é "quais capabilities o **EVO** de fato tem e vamos usar". Definir capability que nenhum provider real implementa é a mesma armadilha de interface gigante que a seção 9 do briefing pede para evitar, só que adiada.
+Rejeito a lista de ~25 capabilities da seção 10 do briefing **como ponto de partida** — não como conceito. O critério certo não é "quais capabilities um sistema de CRM/Agenda/Financeiro poderia ter", é "quais capabilities o **EVO** de fato tem e vamos usar". Com os endpoints reais que você trouxe, esse critério agora tem base concreta — cada capability abaixo cita o endpoint do EVO que a justifica, nenhuma é suposição.
 
-**Conjunto inicial (só o que o EVO precisa, seção P confirma):**
+**[EVO real] Conjunto V1 — 8 capabilities, todas rastreáveis a um endpoint real do EVO/W12:**
 
 ```ts
 // src/lib/connect/capabilities.ts
-export interface CustomerSync    { pullCustomers(since?: Date): AsyncIterable<ExternalCustomer>; }
-export interface AppointmentSync { pullAppointments(since?: Date): AsyncIterable<ExternalAppointment>; }
-export interface ContractSync    { pullContracts(since?: Date): AsyncIterable<ExternalContract>; }
-export interface PaymentSync     { pullPayments(since?: Date): AsyncIterable<ExternalPayment>; } // leitura só, ver seção H/L sobre ações financeiras
+
+// READ — todas necessárias para o V1 (seção P)
+export interface CustomerSync    { pullCustomers(since?: Date): AsyncIterable<ExternalCustomer>; }                 // GET .../members (a confirmar nome exato)
+export interface ProspectSync    { pullProspects(since?: Date): AsyncIterable<ExternalProspect>;
+                                    createProspect(p: NewProspect): Promise<ExternalRef>;                          // POST /api/v1/prospects
+                                    updateProspect(id: string, p: Partial<NewProspect>): Promise<void>;            // PATCH /api/v1/prospects
+                                    convertProspect(id: string): Promise<ExternalRef>; }                           // POST /api/v1/prospects/convert — write controlado, seção L
+export interface ContractSync    { pullContracts(since?: Date): AsyncIterable<ExternalContract>; }                 // membership/contrato do EVO
+export interface AppointmentSync { pullAppointments(since?: Date): AsyncIterable<ExternalAppointment>;
+                                    pullAvailability(day: string): Promise<ExternalSlot[]>;                        // consulta em tempo real, não sync agendado (seção O)
+                                    createAppointment(a: NewAppointment): Promise<ExternalRef>;                    // POST /api/v2/activities/booking ou /enroll — write controlado
+                                    cancelAppointment(externalId: string): Promise<void>; }                        // quando suportado — write controlado
+export interface ReceivableSync  { pullReceivables(since?: Date): AsyncIterable<ExternalReceivable>;               // GET .../receivables
+                                    pullDebtors(): AsyncIterable<ExternalDebtor>; }                                 // devedores — leitura só no V1
+
+// FINANCIAL WRITE — capability separada de propósito (seção L: nunca a mesma tier de risco das de cima)
+export interface ReceivableAction { chargeAttempt(receivableId: string): Promise<void>;                            // POST /receivables/charge-attempts/batch
+                                     collect(receivableId: string): Promise<void>;                                 // POST /receivables/collect
+                                     markReceived(receivableId: string): Promise<void>;                            // PUT /receivables/mark-received
+                                     cancel(receivableId: string): Promise<void>; }                                 // POST /receivables/cancel — FUTURO, seção L
+
+// Independente do EVO/W12 — só existe se a empresa também configurar EVO Checkout (seção P explica por quê)
+export interface PaymentLinkCapability { getPaymentLink(receivableId: string): Promise<{ url: string } | null>; }
 ```
 
-Todas **inbound-only** (pull) na v1 — nenhum `pushX`. Justificativa: o próprio briefing (seção 34) já avisa "não invente capacidades da API do EVO"; eu não sei, sem confirmar com a documentação real do EVO, se ele aceita escrita. Começar só de leitura é a opção que nunca inventa uma capacidade que não existe. `pushAppointment`/`pushCustomer` viram **DEPOIS**, quando confirmarmos que o EVO aceita e que faz sentido (ex.: a Naya cria o agendamento e o EVO precisa saber).
+`ReceivableAction` fica deliberadamente separada de `ReceivableSync` — um provider pode ler recebíveis sem que a Naya tenha permissão (ou intenção, no V1) de agir sobre eles. É a mesma lógica de "capability pequena e independente" aplicada dentro do próprio domínio financeiro, não só entre domínios.
+
+`pushX` de agenda (`createAppointment`/`cancelAppointment`) **existe desde o V1** agora que sabemos que o EVO aceita escrita — mas entra como **WRITE CONTROLADO** (seção L: sempre via `pending_actions`, nunca automático), não como leitura livre. `ReceivableAction` (financeiro) fica **DEPOIS**, mesmo tendo endpoint confirmado — o motivo não é técnico, é o mecanismo de confirmação (seção L) ainda não existir; construí-lo é pré-requisito, não parte do mesmo PR.
 
 ```ts
 export type Provider = {
-  kind: string;                 // "evo" | "google_calendar" | "f360" | ...
+  kind: string;                 // "evo" | "evo_pagamentos" | "google_calendar" | "f360" | ...
   label: string;
-  authKind: "api_key" | "oauth2" | "basic";
-  capabilities: Partial<{ customer: CustomerSync; appointment: AppointmentSync; contract: ContractSync; payment: PaymentSync }>;
+  authKind: "api_key" | "oauth2" | "basic" | "jwt" | "client_credentials" | "certificado";
+  capabilities: Partial<{
+    customer: CustomerSync; prospect: ProspectSync; contract: ContractSync; appointment: AppointmentSync;
+    receivable: ReceivableSync; receivableAction: ReceivableAction; paymentLink: PaymentLinkCapability;
+  }>;
 };
-export const PROVIDERS: Record<string, Provider> = { evo: evoProvider /* , google_calendar, f360... */ };
+export const PROVIDERS: Record<string, Provider> = { evo: evoProvider, evo_pagamentos: evoPagamentosProvider /* , google_calendar, f360... */ };
 ```
 
-Cada provider é **um arquivo só** (`src/lib/connect/providers/evo.ts`), nunca importado fora do motor de sync — mesma regra que já vale para `src/lib/channels/whatsapp.ts` hoje (só `core.ts` e a rota do webhook o importam).
+`authKind` ganhou `basic`/`jwt`/`client_credentials`/`certificado` — mas **isso é só o enum de metadados**; quem sabe que "usuário = DNS da academia" é o adapter do EVO, não o Core nem o Naya Connect. Concordo com a seção 2 do seu retorno: Basic Auth com DNS-como-usuário é particularidade do EVO, não vira conceito do Naya Connect. Guarda de credencial não muda: `secrets` já aceita múltiplos segredos nomeados por `owner_id` (`unique nulls not distinct (client_id, owner_kind, owner_id, name)`), então o EVO grava dois segredos (`dns`, `secret_key`) sob o mesmo `integration_id` sem precisar de coluna nova — outro provider com OAuth2 grava `access_token`/`refresh_token` do mesmo jeito.
+
+Cada provider é **um arquivo só** (`src/lib/connect/providers/evo.ts`), nunca importado fora do motor de sync — mesma regra que já vale para `src/lib/channels/whatsapp.ts` hoje (só `core.ts` e a rota do webhook o importam). Quando uma capability não existe num provider, o registry devolve o equivalente a "capability não suportada" (`provider.capabilities.receivable === undefined`) — **nunca** um `if (provider.kind === 'evo')` em código fora do arquivo do provider (seção 9 do seu retorno).
 
 **Teste do briefing, respondido com o que já vimos no código:**
 - *Provider #50, outro segmento, sem mexer no Core?* Sim — é a mesma pergunta que já se responde sozinha 3x no projeto (canal novo = 1 arquivo + 1 linha no registry; IA nova = 1 entrada em `MODELS`; ferramenta nova = 1 entrada em `toolSpecs`). Nenhuma dessas três precisou, historicamente, de mudança em código de fora do próprio arquivo.
@@ -295,6 +377,12 @@ automation_runs: automation_id, contact_id, appointment_id?, step, due_at, statu
 
 **O que eu discordo de fazer mesmo depois**: um editor visual de fluxo tipo "designer de workflow" (drag-and-drop de condição/ação). Não existe demanda hoje para isso e é a definição de overengineering para uma equipe de uma pessoa não-programadora gerenciando poucas dezenas de clientes.
 
+### O loop EVENT → WORKFLOW → CONDITION → ACTION → EVENT (seção 5 do seu retorno) — concordo na forma, discordo na infraestrutura
+
+O loop está certo conceitualmente, e ele já fecha sozinho com o desenho acima, sem precisar de barramento: `EVENT` = uma linha de estado mudou (`receivables.status`, `appointments.status`) — o worker faz *poll* disso, não assina uma fila; `WORKFLOW` = `automations` encontra o `kind` certo para aquele tipo de mudança; `CONDITION` = `stop_when` checado a cada `due_at`; `ACTION` = o step roda (mensagem, ou uma `pending_actions` quando o risco pede, seção L); `→ EVENT` de novo = a própria execução do step grava uma nova linha de estado (`automation_runs.status='enviado'`, ou um `payments` novo quando cobrança é paga) que o próximo `poll` do worker naturalmente enxerga. O loop fecha por causa do `poll`, não apesar dele.
+
+**Duas naturezas de trabalho agendado, não confundir no mesmo worker**: (a) **sync** — `integration_syncs` (nova, simples: `integration_id`, `capability`, `next_run_at`, `interval_minutes`) para pull periódico de `receivables`/`contracts`/`customers`, sem "steps" nem mensagem; (b) **automation** — `automations`/`automation_runs` (existente) para sequências de mensagem com espera/condição. Os dois podem ser disparados pelo **mesmo** `pg_cron`, mas são tabelas e funções diferentes — sync não tem "step de mensagem", automação não tem "capability de provider". Misturar os dois numa tabela só criaria colunas que não fazem sentido para metade das linhas.
+
 **Decisão de infraestrutura em aberto**: rodar como rota Next + `vercel.json` cron (mesmo processo, mesmo deploy — mais simples, e o `CLAUDE.md` já cita `pg_cron`/`pg_net` como arquitetura pretendida, o que também resolveria isso *dentro* do Postgres em vez de uma rota HTTP). Recomendo `pg_cron + pg_net` porque roda mesmo se a Vercel tiver problema, e porque é o que já está documentado como decisão tomada — não vou reabrir essa escolha sem necessidade, só destacar que **ainda não foi construída**, apesar de estar descrita como se fosse.
 
 ---
@@ -304,7 +392,7 @@ automation_runs: automation_id, contact_id, appointment_id?, step, due_at, statu
 Fluxo, usando o motor da seção G:
 
 ```
-provider informa contrato inadimplente (PaymentSync, via sync)
+provider informa contrato inadimplente (ReceivableSync, via sync)
   → cria/atualiza `payments.status = 'atrasado'`
   → dispara automation kind='cobranca' (1 run por contrato em atraso, não duplicado — unique já existe em automation_runs)
   → step 1: WhatsApp com o link OFICIAL do provider (nunca gerado pela Naya)
@@ -313,7 +401,7 @@ provider informa contrato inadimplente (PaymentSync, via sync)
   → encerra
 ```
 
-**Regra inegociável, já no seu briefing e que eu reforço**: a Naya nunca fabrica link de pagamento. Se o provider não tiver `payment_link_url` na resposta de `PaymentSync`, a automação de cobrança simplesmente não roda para aquele contrato — cai para "avisar a equipe", nunca inventa uma URL.
+**Regra inegociável, já no seu briefing e que eu reforço**: a Naya nunca fabrica link de pagamento. Se `receivables.payment_link_url` estiver vazio (sem `evo_pagamentos`/`PaymentLinkCapability` configurado, seção J), a automação de cobrança simplesmente não manda link para aquele recebível — cai para "avisar a equipe", nunca inventa uma URL.
 
 ### Collection State Machine (seção 22 do briefing)
 
@@ -332,10 +420,10 @@ Isso não é uma máquina de estados nova para construir do zero — **mapeia di
 - **Sem cobrança depois do pagamento**: a checagem de `payments.status` antes de cada step (acima), não uma trava textual em algum lugar do código de mensagem.
 - **Sem workflows conflitantes**: um `automation_id` por `kind='cobranca'` por contrato — dois contratos do mesmo cliente rodam automações independentes, nunca se cruzam, porque a chave inclui o contrato (via `appointment_id`-like FK, a confirmar se vira `contract_id` na tabela generalizada).
 
-**READ vs COMMUNICATION vs FINANCIAL ACTION** (pedido na seção 20 do briefing):
-- READ (`PaymentSync.pullPayments`): sempre disponível como capability, baixo risco.
-- COMMUNICATION (mandar WhatsApp/e-mail de cobrança, criar `crm_task`): médio risco, mas já existe controle equivalente hoje (`crm_tasks.kind = 'mensagem_ia'` já é auditado com `created_by_name`/`done_by_name`).
-- FINANCIAL ACTION (criar cobrança nova, cancelar, estornar): **não modelo isso como capability na v1.** O EVO como Provider #1 só precisa de leitura (seção P). Ações financeiras de escrita ficam para quando houver um caso de uso real e o mecanismo de confirmação da seção L estiver pronto — nunca antes.
+**READ vs COMMUNICATION vs FINANCIAL ACTION** (pedido na seção 20/23 do briefing, risco formalizado na seção L):
+- READ (`ReceivableSync.pullReceivables`/`pullDebtors`): sempre disponível como capability, risco `baixo`.
+- COMMUNICATION (mandar WhatsApp/e-mail de cobrança, criar `crm_task`): risco `medio`, mas já existe controle equivalente hoje (`crm_tasks.kind = 'mensagem_ia'` já é auditado com `created_by_name`/`done_by_name`).
+- FINANCIAL ACTION (`ReceivableAction`: tentar cobrar, marcar como recebido, cancelar): risco `alto`/`critico` conforme a tabela da seção L — **não entra no V1 do EVO** (seção P), mesmo tendo endpoint confirmado. Só entra depois de `pending_actions` estar construído e testado, nunca antes.
 
 ---
 
@@ -349,28 +437,34 @@ Mesmo motor da seção H/G, gatilho diferente (`cart.abandoned` do provider de e
 
 ## J. Arquitetura de pagamentos
 
-Ver decisão de modelo de dados na seção D. Arquiteturalmente, o ponto que falta: **nunca deixar o valor/vencimento exibido ao cliente vir de um texto livre gerado pela IA** — sempre de `payments` (linha do banco, populada por sync do provider), nunca de um trecho do Cérebro nem de uma resposta gerada. Isso é a mesma regra que já existe para preço de serviço (`CLAUDE.md`: "preços, promoções e horários vêm do banco por ferramentas, nunca de trechos de texto") — cobrança é só mais um caso dessa regra já estabelecida, não uma regra nova.
+Ver decisão de modelo de dados na seção D. Arquiteturalmente, o ponto que falta: **nunca deixar o valor/vencimento exibido ao cliente vir de um texto livre gerado pela IA** — sempre de `receivables`/`payments` (linhas do banco, populadas por sync do provider), nunca de um trecho do Cérebro nem de uma resposta gerada. Isso é a mesma regra que já existe para preço de serviço (`CLAUDE.md`: "preços, promoções e horários vêm do banco por ferramentas, nunca de trechos de texto") — cobrança é só mais um caso dessa regra já estabelecida, não uma regra nova.
+
+### Estratégia de Payment Link (seção 10 do seu retorno)
+
+Concordo em não assumir que todo link vem do EVO/W12. `PaymentLinkCapability` (seção E) é uma capability própria, separada de `ReceivableSync` — um provider pode ter uma sem a outra. Na prática, para o EVO especificamente: **`receivables.payment_link_url` só é preenchido quando a empresa também tiver a integração `evo_pagamentos` configurada** (seção P explica a separação); sem ela, o campo fica `null` e a automação de cobrança (seção H) nunca manda link — avisa a equipe do valor/vencimento e para por aí, exatamente a regra inegociável que você reforçou.
 
 ### Evolução de vendas e receita (seção 42 do briefing) — respondendo com o achado da seção A
 
 A regra atual do `CLAUDE.md` ("nenhuma tela mostra faturamento, ticket ou vendas") foi escrita para um mundo sem cobrança nem carrinho — onde "vendas" era só um número interno de acompanhamento do dono, não algo que precisa aparecer para alguém agir sobre ele. Cobrança de inadimplência **quebra essa premissa por definição**: não dá para recuperar receita sem mostrar, em algum lugar, quanto o cliente deve e desde quando. Não decido isso sozinho, mas a resposta técnica, ponto por ponto do briefing:
 
-1. **O que precisa mudar no Core?** Nada no Core existente — `contracts`/`payments` são tabelas novas, não uma mudança em `contacts`/`appointments`/`offerings`.
+1. **O que precisa mudar no Core?** Nada no Core existente — `contracts`/`receivables`/`payments` são tabelas novas, não uma mudança em `contacts`/`appointments`/`offerings`.
 2. **O que pode continuar fora do Core?** Faturamento agregado (painel, relatórios) — continua não sendo exibido por padrão, exatamente como hoje, a não ser que você decida abrir isso junto (é uma decisão de produto, não uma consequência técnica obrigatória do Connect).
-3. **O que pertence ao Naya Connect?** A leitura de `payments`/`contracts` via `PaymentSync`/`ContractSync` — a "verdade" de quanto e desde quando.
+3. **O que pertence ao Naya Connect?** A leitura de `receivables`/`payments`/`contracts` via `ReceivableSync`/`ContractSync` — a "verdade" de quanto e desde quando.
 4. **O que pertence ao Workflow/Automation Engine?** Quando e quantas vezes cobrar, quando parar (seção H).
 5. **O que pertence ao módulo de comunicação?** O texto da mensagem de cobrança e o canal certo — reaproveita infraestrutura de canal já existente, nada novo.
 6. **O que continua sendo do provider?** O valor certo, o vencimento certo, o link de pagamento, a confirmação de que pagou — a Naya nunca calcula nem arredonda isso, só repassa.
-7. **O que implementar agora?** As tabelas `contracts`/`payments` como snapshot e a leitura (`PaymentSync`), porque sem isso o EVO nem entra.
+7. **O que implementar agora?** As tabelas `contracts`/`receivables`/`payments` como snapshot e a leitura (`ReceivableSync`), porque sem isso o EVO nem entra.
 8. **O que fica para depois?** A tela que mostra "quanto isso está recuperando" (o número agregado que quebraria a regra do `CLAUDE.md`) — **essa é a peça que exige uma decisão sua explícita**: quando a cobrança automática existir de verdade, quero sua confirmação para atualizar a frase do `CLAUDE.md` de "nenhuma tela mostra" para algo como "faturamento aparece só nos relatórios de cobrança/carrinho, não no painel geral" (ou o que você decidir) — não vou mudar essa regra sozinho só porque a funcionalidade técnica permite.
 
 ---
 
 ## K. Arquitetura de campanhas (segmentos orientados a Connect)
 
-Não criar um sistema de campanhas novo. `campaigns.ts` já resolve "público → mensagem → fila de envio" reaproveitando as listas inteligentes do Radar (`SMART_LISTS`) e filtros salvos (`crm_filters`). O que falta para os segmentos do briefing (inadimplentes, carrinho abandonado, contratos vencendo) é **adicionar itens novos em `SMART_LISTS`** que leem `contracts`/`payments` (ex.: "contrato vence em 7 dias", "inadimplente há mais de 5 dias") — mesma mecânica que já existe para "não compareceu há 7 dias" hoje.
+Não criar um sistema de campanhas novo. `campaigns.ts` já resolve "público → mensagem → fila de envio" reaproveitando as listas inteligentes do Radar (`SMART_LISTS`) e filtros salvos (`crm_filters`). O que falta para os segmentos do briefing (inadimplentes, carrinho abandonado, contratos vencendo) é **adicionar itens novos em `SMART_LISTS`** que leem `contracts`/`receivables` (ex.: "contrato vence em 7 dias", "inadimplente há mais de 5 dias") — mesma mecânica que já existe para "não compareceu há 7 dias" hoje.
 
-Atribuição de receita da campanha: reaproveitar exatamente o padrão de `ads_return`/`referral_stats` — uma função no banco que soma `payments`/`sales` ligados (por `contract_id` ou `campaign_id`) aos contatos que receberam aquela campanha, dentro de uma janela de tempo. Não é uma "arquitetura de atribuição" nova — é a terceira aplicação da mesma função que o projeto já tem duas vezes.
+### Uma função de atribuição só, reaproveitada por tudo (seção 13 do seu retorno)
+
+Você pediu explicitamente para eu avaliar o reaproveitamento entre campanhas, workflows, carrinho, cobrança, indicações e anúncios — a resposta é: **é literalmente a mesma função, parametrizada pela origem**, não seis implementações. `ads_return` e `referral_stats` já têm o mesmo formato interno (contato → ação esperada → conversão → valor, numa janela); a generalização natural é uma função `revenue_attribution(client_id, source_type, source_id, window)` no banco, onde `source_type ∈ {'ad', 'referral', 'campaign', 'automation_run'}` — cobrança e carrinho abandonado, por rodarem dentro do Automation Engine, usam `source_type='automation_run'` e o `automation_id` como chave, exatamente como uma campanha usaria `campaign_id`. Não crio essa função agora (é **DEPOIS**, só faz sentido quando `receivables`/cobrança existir de verdade), mas o desenho já nasce unificado — nenhuma das seis frentes ganha uma tabela de atribuição própria.
 
 ---
 
@@ -378,9 +472,47 @@ Atribuição de receita da campanha: reaproveitar exatamente o padrão de `ads_r
 
 Capabilities do Connect **não** devem virar um servidor/protocolo próprio. Devem virar entradas novas em `toolSpecs()` (`src/lib/assistant-ai.ts`), do mesmo jeito que `ver_agenda`/`buscar_contato` já são hoje — com `perm` (provavelmente a permissão nova de Integrações, seção M) e passando pelo **mesmo** filtro de permissão que o MCP já aplica (`can(t.perm)` em `route.ts`). Exemplo: `consultar_inadimplencia` (READ, sem permissão especial além de `agenda`/`clientes`), `ver_status_pagamento` (READ).
 
-**O achado de segurança que preciso destacar com força**: hoje, em modo `mcp`, `agendar`/`desmarcar` **executam na hora** — a única proteção é a frase na instrução do servidor MCP ("confirme com a pessoa antes de usar uma ferramenta que altera dados") e a anotação `destructiveHint`. Isso depende inteiramente do cliente MCP (Claude, ChatGPT) respeitar a instrução — não é imposto pelo código da Naya. Para agenda, o risco de um erro é baixo (desmarcar errado se resolve remarcando). **Para uma eventual ação financeira, esse mesmo padrão seria inaceitável** (seção 9 do seu briefing, "como impediria uma IA de enviar cobranças indevidas" — respondo isso na pergunta crítica #9 abaixo).
+### O achado de segurança, e por que o precedente certo não é o que eu tinha achado antes
 
-Proposta: **nenhuma capability de escrita financeira** vira ferramenta MCP direta na v1. Se algum dia precisar, o padrão certo é o que já existe no modo `painel` — `settle()` grava uma `PendingAction` e só um clique humano real (`applyAction`) executa. Levar esse mesmo padrão de duas etapas para o MCP (a ferramenta MCP só "prepara", uma segunda chamada separada — feita pelo painel, não pela IA — confirma) é **recomendado depois**, antes de qualquer capability financeira de escrita, nunca depois.
+Hoje existem **dois** padrões de "confirmar antes de agir" na Naya, e são bem diferentes:
+
+1. **`PendingAction` da barra "Peça para a Naya"** (`assistant-ai.ts`): existe só **na memória do navegador**, entre o momento em que a IA propõe e o clique em "Confirmar" — `confirmAssistantAction` recebe o objeto de volta do próprio cliente (`src/app/c/[slug]/assistant-actions.ts`) e confia nele. Funciona para o painel (mesma sessão, mesmo navegador), mas **não existe versão persistida no banco** — não daria para usar em MCP (que não tem "estado de navegador" entre uma chamada e outra) sem virar tabela.
+2. **`appointments.status='pendente'`** (Etapa 6C, agendamento online com aprovação — já em produção): esse sim é **persistido no banco**, com botões Aprovar/Recusar numa tela (`src/app/c/[slug]/agenda/page.tsx`), visível a qualquer um com a permissão certa, de qualquer sessão. É o precedente certo para generalizar — não o `PendingAction`.
+
+### Mecanismo genérico de confirmação (pedido explícito da seção 6 do seu retorno — não exclusivo de pagamento)
+
+```sql
+create table public.pending_actions (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients (id) on delete cascade,
+  kind text not null,                 -- 'agendar' | 'desmarcar' | 'criar_prospect' | 'cobrar_recebivel' | 'campanha_massa' | ...
+  risk text not null check (risk in ('baixo', 'medio', 'alto', 'critico')),
+  label text not null,                -- descrição pronta para mostrar a um humano
+  payload jsonb not null,
+  requested_by text not null check (requested_by in ('ia_painel', 'ia_mcp', 'equipe')),
+  requested_by_name text,
+  status text not null default 'pendente' check (status in ('pendente', 'aprovada', 'recusada', 'expirada', 'executada', 'falhou')),
+  expires_at timestamptz,
+  decided_by_name text, decided_at timestamptz,
+  executed_at timestamptz, error text,
+  created_at timestamptz not null default now()
+);
+```
+
+Fluxo (seção 6 do seu retorno, literal): `REQUEST` = a tool cria a linha `pendente`; `PENDING CONFIRMATION` = aparece num alerta/tela (mesmo padrão visual do Aprovar/Recusar de agendamento, seção 6C) — via MCP, a ferramenta responde só "Pedido registrado, peça para alguém confirmar no painel", nunca executa; `USER CONFIRMATION` = clique real, autenticado, **nunca disparado pela mesma ferramenta que propôs**; `EXECUTION` = roda a ação de verdade contra o Core/Connect; `AUDIT` = a própria linha já é o log (quem pediu, quem decidiu, quando executou, erro se houver) — mesmo raciocínio de "log de tentativa" que `ai_usage`/`integration_sync_logs` já usam.
+
+Isso **substitui** o `PendingAction` em memória (que deixa de existir como conceito próprio — vira só o formato do `payload` desta tabela) e generaliza o padrão já provado do agendamento pendente para qualquer `kind`, qualquer origem (painel, MCP, equipe), qualquer risco.
+
+### Risk level (seção 7 do seu retorno)
+
+| Risco | Exemplo | Regra |
+|---|---|---|
+| `baixo` | Qualquer READ (`consultar_inadimplencia`, `ver_agenda`) | Nunca passa por `pending_actions` — executa na hora, sempre, em qualquer modo |
+| `medio` | Agendar, desmarcar, criar/atualizar prospect | No painel: `pending_actions` com auto-aprovação se quem pediu confirmar na mesma sessão (como hoje). No MCP: **sempre** vira `pending_actions` — nunca executa direto, fechando o achado de segurança |
+| `alto` | Campanha em massa, cancelar contrato, criar cobrança/tentativa (`ReceivableAction`) | `pending_actions` sempre, aprovação de alguém com a permissão do módulo — nunca da mesma pessoa/ferramenta que pediu quando vier da IA |
+| `critico` | Estornar pagamento, cancelar recebível já cobrado | **Nunca vira ferramenta de IA/MCP, nem no modo "propor"** — só executável direto por um humano na tela, com a permissão específica. Não é uma capability que a IA "pede para alguém confirmar": é uma capability que a IA nunca vê |
+
+Isso responde de forma concreta a "como impediria uma IA de enviar cobrança indevida" (pergunta crítica #9): risco `alto`/`crítico` nunca é uma decisão de uma linha de prompt — é uma decisão de schema (`pending_actions.risk`) e de quais `kind` sequer aparecem em `toolSpecs()`.
 
 ---
 
@@ -416,15 +548,33 @@ Proposta: **nenhuma capability de escrita financeira** vira ferramenta MCP diret
 
 ## P. Como implementar o EVO (Provider #1)
 
-Sem inventar nada da API real do EVO (não tenho a documentação dela nesta análise — isso precisa ser confirmado com a doc oficial antes de codar):
+### [EVO real] Dois providers, não um — W12 (gestão) separado de EVO Pagamentos/Checkout
+
+Concordo com o alerta da seção 3 do seu retorno e recomendo **não misturar as duas APIs num "EVO" só**. Motivo, além do que você já apontou (APIs/credenciais separadas): uma academia pode ter W12 (gestão) sem ter o módulo de Checkout (usar outro gateway) — se fossem um provider só, `PaymentLinkCapability` ficaria "meio implementada" dentro do mesmo arquivo, quebrando a regra de capability = tudo ou nada dentro dela. Como dois `kind` no registry (`evo` e `evo_pagamentos`), cada um com sua própria credencial em `secrets` e seu próprio conjunto de capabilities, a empresa pode ter só o `evo`, só o `evo_pagamentos` (improvável, mas a arquitetura não impede), ou os dois — e o `payment_link_url` de um `receivable` só é preenchido quando `evo_pagamentos` também está conectado (seção J).
+
+### Escopo V1 (seção 8 do seu retorno) — pequeno de propósito, valida a arquitetura, não o Swagger inteiro
+
+| Domínio | V1 | Capability |
+|---|---|---|
+| Customer | busca/consulta, identificação por telefone/CPF | `CustomerSync.pullCustomers` |
+| Prospect | busca, criação, atualização, conversão | `ProspectSync` (READ + WRITE controlado, seção E/L) |
+| Services | leitura | dado auxiliar de `AppointmentSync`, sem capability própria |
+| Agenda | disponibilidade em tempo real, consulta, **criação e cancelamento** (write controlado) | `AppointmentSync` |
+| Contracts/Membership | leitura | `ContractSync` |
+| Receivables/Debtors | consulta | `ReceivableSync` |
+| Payment | status apenas (via Receivables) | dentro de `ReceivableSync`, sem ação |
+| Webhooks | **a levantar**: preciso saber quais eventos o EVO permite assinar antes de desenhar isso — não presumo | fica **DEPOIS**, V1 é só pull agendado (seção O) |
+
+`ReceivableAction` (tentar cobrar, marcar recebido, cancelar) **fica fora do V1**, mesmo confirmada no Swagger — motivo já explicado na seção L: o mecanismo de confirmação de risco alto ainda não existe, e construí-lo é pré-requisito do PR, não parte dele.
 
 1. `CustomerSync.pullCustomers` → `EVO Member → contacts` (upsert por `integration_links`, `naya_type='contact'`).
-2. `AppointmentSync.pullAppointments` → aulas/avaliações do EVO → `appointments` (cuidado: a trava de horário duplo do banco já existe via `exclude using gist` — precisa confirmar que o `professional_id` mapeado do EVO é consistente, senão a trava não pega conflito entre agenda nativa e agenda vinda do EVO).
-3. `ContractSync.pullContracts` → plano/mensalidade → tabela `contracts` nova.
-4. `PaymentSync.pullPayments` → cobranças do EVO → tabela `payments` nova (seção D), **status e link oficial, nunca gerados pela Naya**.
-5. Auth: **a confirmar com você/documentação do EVO** — o rascunho anterior assumia "API key por unidade"; preciso confirmar antes de fixar `authKind`.
+2. `ProspectSync` → `EVO Prospect ↔ contacts` (mesma tabela de Customer — Naya já unifica lead/cliente em `contacts.pipeline_stage`, não crio tabela `prospects` separada).
+3. `AppointmentSync.pullAppointments`/`pullAvailability` → aulas/avaliações do EVO → `appointments` (cuidado: a trava de horário duplo do banco já existe via `exclude using gist` — precisa confirmar que o `professional_id` mapeado do EVO é consistente, senão a trava não pega conflito entre agenda nativa e agenda vinda do EVO). `createAppointment`/`cancelAppointment` entram como write controlado desde o V1 (POST `/api/v2/activities/booking` ou `/enroll`, confirmados).
+4. `ContractSync.pullContracts` → plano/mensalidade → tabela `contracts` nova.
+5. `ReceivableSync.pullReceivables`/`pullDebtors` → tabela `receivables` nova (seção D), **status e link oficial (quando `evo_pagamentos` existir), nunca gerados pela Naya**.
+6. Auth (**[EVO real], confirmado**): Basic Auth — usuário é o DNS da academia, senha é a Secret Key/Token. Credenciais por unidade, com suporte multiunidade — cada unidade vira uma linha própria em `integrations` (`kind='evo', label='Unidade X'`, seção D) com seus próprios dois segredos (`dns`, `secret_key`) em `secrets`. Isso é particularidade do adapter do EVO — o `authKind: "basic"` no registry é só o rótulo; quem sabe que o "usuário" é um DNS é só `providers/evo.ts`.
 
-**Ordem de construção, se aprovado**: (1) migrations (`integrations` evoluída + `integration_links` + `integration_sync_logs` + `contracts` + `payments`); (2) motor de automação/sync genérico (Automation Engine, sem nenhum provider ainda — só o worker); (3) adapter EVO exercitando as 4 capabilities, só leitura; (4) tela "Integrações".
+**Ordem de construção, se aprovado**: (1) migrations (`integrations` evoluída + `integration_links` + `integration_sync_logs` + `contracts` + `receivables` + `payments` + `pending_actions`); (2) motor de sync/automação genérico (Automation Engine + `integration_syncs`, sem nenhum provider ainda — só o worker); (3) adapter `evo` exercitando `CustomerSync`/`ProspectSync`/`ContractSync`/`ReceivableSync` (leitura) + `AppointmentSync` completo (leitura e escrita controlada, via `pending_actions`); (4) tela "Integrações"; (5) `evo_pagamentos` como integração separada, só quando fizer sentido pra sua base de clientes (nenhuma urgência técnica em antecipar isso).
 
 ---
 
@@ -432,7 +582,9 @@ Sem inventar nada da API real do EVO (não tenho a documentação dela nesta an�
 
 Não escolheria "mais um sistema de academia" como segundo provider — isso provaria pouco, porque teria a mesma forma do EVO. Escolheria algo **deliberadamente assimétrico**, para estressar o design:
 
-**Proposta: um provider só de `PaymentSync`** (ex.: um gateway de pagamento genérico, ou o financeiro de uma clínica). Ele **não** tem `CustomerSync` nem `AppointmentSync` — só sabe de cobrança. Isso prova o ponto mais importante da arquitetura de capabilities: o Core e o motor de sync precisam funcionar perfeitamente com um provider que implementa 1 de 4 capabilities, sem nenhuma mudança de código fora de `src/lib/connect/providers/<novo>.ts` e uma linha no registry. Se esse teste passar, a arquitetura está certa; se exigir qualquer `if (provider.kind === 'evo')` em código de fora do adapter, ela está errada.
+**Proposta: um provider só de `ReceivableSync`/`PaymentLinkCapability`** (ex.: um gateway de pagamento genérico, ou o financeiro de uma clínica). Ele **não** tem `CustomerSync` nem `AppointmentSync` — só sabe de cobrança. Isso prova o ponto mais importante da arquitetura de capabilities: o Core e o motor de sync precisam funcionar perfeitamente com um provider que implementa 1 ou 2 de 7 capabilities, sem nenhuma mudança de código fora de `src/lib/connect/providers/<novo>.ts` e uma linha no registry. Se esse teste passar, a arquitetura está certa; se exigir qualquer `if (provider.kind === 'evo')` em código de fora do adapter, ela está errada.
+
+Vale registrar: **`evo_pagamentos` (seção P) já é, na prática, esse mesmo teste** — mesmo sendo do mesmo fornecedor do Provider #1, ele só implementa `PaymentLinkCapability` (e talvez `ReceivableSync`, a confirmar no Swagger de Checkout), então o dia que ele for construído já valida boa parte deste teste "de graça". Um segundo provider de fornecedor totalmente diferente (Shopify, RD Station) continua valendo a pena depois, para provar o caso de segmento diferente também — não substitui o teste, só antecipa uma fatia dele.
 
 ---
 
@@ -440,41 +592,43 @@ Não escolheria "mais um sistema de academia" como segundo provider — isso pro
 
 | Fase | O quê | Classificação |
 |---|---|---|
-| 0 | Migrations: `integrations` evoluída, `integration_links`, `integration_sync_logs`, `contracts`, `payments` | **AGORA** (bloqueio de tudo abaixo) |
-| 0 | Fechar o buraco de confirmação no modo MCP (seção L) antes de qualquer capability de escrita | **AGORA** (segurança, não específico do Connect) |
-| 1 | Automation Engine: worker real para `automations`/`automation_runs` (pg_cron+pg_net) | **AGORA** (também resolve encerramento de conversa/NPS automático, já aprovado em memória) |
-| 1 | Adapter EVO — 4 capabilities, só leitura | **AGORA** |
-| 1 | Tela "Integrações" + permissão nova | **AGORA** |
-| 2 | Ferramentas MCP/painel novas (`consultar_inadimplencia`, `ver_status_pagamento`) | **DEPOIS** |
-| 2 | Cobrança automática (usa Automation Engine + `payments`) | **DEPOIS** |
-| 2 | Segundo provider (só `PaymentSync`, seção Q) — valida capability parcial | **DEPOIS** |
-| 3 | `pushAppointment`/`pushCustomer` (escrita de volta para o provider) | **FUTURO** — só se confirmado que o EVO aceita e há caso de uso |
+| 0 | Migrations: `integrations` evoluída, `integration_links`, `integration_sync_logs`, `contracts`, `receivables`, `payments`, `pending_actions` | **AGORA** (bloqueio de tudo abaixo) |
+| 0 | `pending_actions` + risk level (seção L) — fecha o buraco de confirmação do MCP para `medio`/`alto`/`critico` | **AGORA** (segurança, não específico do Connect — vale para agenda hoje mesmo, antes do Connect existir) |
+| 1 | Automation Engine: worker real para `automations`/`automation_runs` + `integration_syncs` (pg_cron+pg_net) | **AGORA** (também resolve encerramento de conversa/NPS automático, já aprovado em memória) |
+| 1 | Adapter `evo` — `CustomerSync`/`ProspectSync`/`ContractSync`/`ReceivableSync` (leitura) + `AppointmentSync` (leitura + escrita controlada via `pending_actions`) | **AGORA** |
+| 1 | Tela "Integrações" + permissão `integracoes` nova | **AGORA** |
+| 2 | Ferramentas MCP/painel novas (`consultar_inadimplencia`, `ver_status_pagamento`) — sempre risco `baixo` | **DEPOIS** |
+| 2 | Cobrança automática (usa Automation Engine + `receivables`/`payments`, sem `ReceivableAction` ainda — só aviso, sem cobrar de fato) | **DEPOIS** |
+| 2 | Segundo provider (só `PaymentSync`/`ReceivableSync` de outro fornecedor, seção Q) — valida capability parcial | **DEPOIS** |
+| 3 | `ReceivableAction` (tentar cobrar, marcar recebido, cancelar) + `payment_attempts` | **FUTURO**, condicionado a `pending_actions` estar testado em produção para ações `medio`/`alto` primeiro (agenda) |
+| 3 | `evo_pagamentos` como integração separada (`PaymentLinkCapability`) | **FUTURO** — só quando um cliente real precisar de link oficial automático |
+| 3 | `pushCustomer`/`pushContract` (escrita de volta que o EVO não force via booking) | **FUTURO** — caso de uso a confirmar |
 | 3 | `CartOrderSync` + carrinho abandonado | **FUTURO** — só quando existir provider de e-commerce real |
-| 3 | Ações financeiras de escrita via Connect (criar cobrança, estornar) | **FUTURO**, condicionado ao mecanismo de confirmação de duas etapas estar pronto e testado |
+| 4 | Estorno/cancelamento de recebível já cobrado | **FUTURO**, risco `critico` — nunca via IA/MCP, mesmo depois (seção L) |
 
 ---
 
 ## Respostas às perguntas críticas (seção 41 do primeiro briefing = seção 47 deste)
 
-As 14 perguntas do briefing detalhado são as mesmas do anterior, com a mesma redação — as respostas abaixo continuam valendo, sem mudança.
+As 14 perguntas do briefing detalhado são as mesmas do anterior, com a mesma redação — as respostas abaixo continuam valendo. Cinco delas (3, 4, 6, 9, 13) ganharam uma nota **(atualizado)** porque a informação real do EVO ou uma decisão sua nesta rodada mudou a resposta.
 
 **1. O que concordo?** Capability-based, não interface gigante. Provider = arquivo isolado + registry central. EVO como Provider #1, não como centro da arquitetura. Naya Connect não deve saber de dinheiro sem controle humano real. Reaproveitar `secrets`/RLS/padrão de canais/IA em vez de inventar de novo.
 
 **2. O que discordo?** A lista de ~25 capabilities de largada (seção E). Um Event System genérico (seção F). Um Workflow Engine com máquina de condição/ação nova (seção G) — a Naya já tem 80% disso desenhado em `automations`. A recomendação implícita de tratar "Naya Connect" como uma quarta camada com vocabulário próprio — é a mesma camada que canais e IA já são, só que para provedores de negócio.
 
-**3. O que eu faria diferente?** Começaria só com leitura (nenhum `pushX`) até confirmar, com documentação real do EVO, o que ele de fato aceita escrever. O briefing assume simetria de leitura/escrita que eu não assumiria sem confirmar.
+**3. O que eu faria diferente? (atualizado)** Com o Swagger real confirmado, a resposta virou outra: não é mais "só leitura", é "leitura ampla + escrita controlada de agenda/prospect desde o V1, escrita financeira separada e adiada" (seção E/P) — a diferença que eu faria é manter a escrita financeira fora mesmo tendo o endpoint, até `pending_actions` existir.
 
-**4. O que você está deixando passar?** O buraco real de confirmação no modo MCP (seção L) — isso já existe hoje para agenda, e o briefing pede uma arquitetura de ações financeiras sem essa base estar resolvida primeiro. E o fato de `sales` não comportar cobrança recorrente (seção D) — isso trava `PaymentSync` até ser decidido, não é um detalhe de implementação.
+**4. O que você está deixando passar? (atualizado)** O buraco real de confirmação no modo MCP virou a peça central da seção L (`pending_actions` + risk level), não mais um "achado" solto — se isso não for construído antes do EVO, o V1 já nasceria com `AppointmentSync.createAppointment` sem lugar seguro para pousar. O modelo de Payment (`sales` vs. tabela nova) você já resolveu nesta rodada — o que falta agora é confirmar a separação `evo`/`evo_pagamentos` (seção P), que tem o mesmo tipo de risco de retrabalho se decidida tarde.
 
 **5. O que eu consigo fazer melhor (do que a proposta original de vocês)?** Ancorar cada peça em algo que já existe e já foi testado no próprio projeto (isolamento de RLS, atribuição de receita, dispatch de provider) em vez de desenhar do zero — reduz o risco de "arquitetura bonita que não bate com o resto do sistema" (seção 38 do briefing).
 
-**6. Qual decisão precisamos tomar agora para evitar retrabalho grande?** O modelo de `Payment` (`sales` vs. tabela nova) — seção D/J. Se ficar em `sales`, `PaymentSync` do EVO teria que forçar cada mensalidade a parecer uma "venda avulsa", o que quebra os relatórios que já leem `sales` hoje. Decidir isso antes do adapter EVO começar evita reescrever o adapter depois.
+**6. Qual decisão precisamos tomar agora para evitar retrabalho grande? (atualizado — a de antes já foi resolvida)** Agora é a separação `evo`/`evo_pagamentos` em dois providers (seção P). Se tratarmos como um só e depois precisarmos separar (uma academia com W12 mas sem Checkout, por exemplo), o adapter inteiro — credencial, capabilities, registry — precisa ser desmontado; decidido antes, é só dois arquivos desde o início.
 
 **7. Arquitetura ideal para o Naya Connect?** A da seção C/E — capability mínima e crescente, nunca capability especulativa.
 
 **8. Como estruturaria a recuperação de receita (atribuição)?** Reaproveitando `ads_return`/`referral_stats` como modelo — uma função no banco por tipo de campanha/automação, somando `payments`/`sales` ligados por `contract_id`/`campaign_id`/`automation_id` dentro de uma janela — não uma arquitetura de atribuição nova.
 
-**9. Como impediria uma IA de enviar cobrança indevida, duplicada ou fora das regras?** Três camadas, nenhuma delas é "confiar na instrução do prompt": (a) `automation_runs` já tem `unique nulls not distinct (automation_id, contact_id, appointment_id, step)` — duplicidade de envio já é impossível no banco, não só no código; (b) qualquer ação financeira de escrita nunca vira ferramenta MCP de execução direta — só o padrão de duas etapas (preparar → confirmação humana real, seção L); (c) nunca gerar link de pagamento — só repassar o do provider, então a Naya nunca pode "inventar" uma cobrança que o provider não reconheça.
+**9. Como impediria uma IA de enviar cobrança indevida, duplicada ou fora das regras? (atualizado, agora com mecanismo concreto)** Quatro camadas, nenhuma delas é "confiar na instrução do prompt": (a) `automation_runs` já tem `unique nulls not distinct (automation_id, contact_id, appointment_id, step)` — duplicidade de envio já é impossível no banco; (b) `ReceivableAction` (risco `alto`) nunca vira ferramenta de IA/MCP direta — só via `pending_actions`, aprovada por alguém que não seja a mesma ferramenta que pediu (seção L); (c) capabilities de risco `critico` (estorno) nem chegam a existir como ferramenta — a IA nunca as vê, não é uma questão de confirmação; (d) nunca gerar link de pagamento — só repassar o do provider (`evo_pagamentos`, seção P), então a Naya nunca pode "inventar" uma cobrança que o provider não reconheça.
 
 **10. Como estruturaria atribuição de receita?** Respondido na 8 — é a mesma resposta, atribuição de receita É o problema de "recuperação de receita".
 
@@ -482,7 +636,7 @@ As 14 perguntas do briefing detalhado são as mesmas do anterior, com a mesma re
 
 **12. Quais partes da arquitetura atual eu manteria exatamente como estão?** `secrets.ts`, o padrão RLS (`has_perm`/`can_access` + loop de policies), `lib/ai.ts`, `src/lib/channels/*`, o formato de `toolSpecs()`/`assistant-ai.ts`, as métricas centralizadas em funções de banco (`docs/METRICAS.md`).
 
-**13. Quais partes eu refatoraria antes de criar o Naya Connect?** Só uma, e é pequena: o mecanismo de confirmação em modo MCP (seção L) precisa de um caminho real de "preparar → confirmar" antes de qualquer capability de escrita — hoje é só texto de instrução.
+**13. Quais partes eu refatoraria antes de criar o Naya Connect? (atualizado)** Uma só, mas já não é pequena: o `PendingAction` em memória (`assistant-ai.ts`) precisa virar a tabela `pending_actions` persistida (seção L) — isso é refatoração de código que já existe hoje (a barra "Peça para a Naya"), não só uma peça nova do Connect. Vale fazer antes, porque o V1 do EVO (`AppointmentSync` com escrita) já nasce dependendo dela.
 
 **14. Existe algum conceito importante que ainda não discutimos?** Sim — **o que acontece quando o dado do Naya muda primeiro** (cliente reagenda pela Naya antes do EVO saber). O briefing fala bastante de "provider → Naya", pouco de "Naya → provider, e o provider está temporariamente fora do ar". Isso não precisa de solução agora (`pushX` é FUTURO, seção E/R), mas quando chegar lá, `integration_sync_logs.status='erro'` + reprocessamento manual pela pessoa (não retry automático silencioso) é mais seguro que inventar uma fila de retry agora sem nunca ter visto uma falha real do EVO.
 
@@ -492,14 +646,14 @@ As 14 perguntas do briefing detalhado são as mesmas do anterior, com a mesma re
 
 | Teste | Resultado |
 |---|---|
-| **1 — EVO** | Passa: `customer + appointment + contract + payment`, só leitura, é exatamente o desenho da seção P |
+| **1 — EVO (atualizado)** | Passa: `customer + prospect + appointment(leitura+escrita controlada) + contract + receivable`, exatamente o desenho da seção P — deixou de ser só leitura, mas a escrita financeira (`receivableAction`) continua fora, por decisão de risco (seção L), não por limitação da API |
 | **2 — E-commerce** (`Customer + Cart + Order + Payment`) | Passa **desde que `CartOrderSync` seja implementado como capability nova** (FUTURO) — o registry e o Core não mudam, só o adapter ganha uma capability que o EVO nunca teve. Esse é o teste que justifica escolher esse tipo de provider como 2º/3º (seção Q) |
-| **3 — Clínica** (`Patient + Appointment + Procedure + Payment`) | Passa sem capability nova: `Patient→Customer`, `Procedure` é `Service`/`offerings` com `metadata jsonb` (seção A do rascunho anterior já cobria isso) — prova que nem todo segmento novo pede capability nova, só tradução |
-| **4 — Financeiro puro** (`Payment + Payment Link + Refund + Webhook`) | Passa com `PaymentSync` sozinho — é literalmente a proposta da seção Q (2º provider só de pagamento). `Refund` entraria como `FINANCIAL ACTION`, que a seção L já deixa fora da v1 |
-| **5 — Multi-provider** (EVO + Google Agenda + gateway + RD Station simultâneos) | Passa por desenho: `integrations` já é 1-para-N por `client_id` (`unique (client_id, kind)` hoje vira `unique (client_id, kind, label)` ou similar para permitir 2 contas do mesmo `kind`, ex. duas unidades EVO — pequeno ajuste de constraint a fazer na migration, registrado aqui para não esquecer) |
-| **6 — IA: "encontrar inadimplentes e iniciar recuperação"** | Passa como **duas ferramentas separadas**, nunca uma: `consultar_inadimplencia` (READ, MCP direto) + a automação de cobrança já rodando sozinha via Automation Engine. A IA nunca "inicia" a cobrança na hora por comando de chat — ela só consulta o que já está em andamento. Isso é intencional, não uma limitação: é a resposta prática à pergunta crítica #9 |
-| **7 — Evento `payment.paid` interrompe workflow de cobrança** | Passa pelo desenho da seção H: o worker confere `payments.status` antes de cada step, não precisa de um listener de evento dedicado |
-| **8 — Provider indisponível durante uma operação** | `PaymentSync`/`ContractSync` (pull agendado): falha vira uma linha `integration_sync_logs.status='erro'`, tentativa seguinte no próximo ciclo — sem retry agressivo nem fila dedicada (não há hoje volume que justifique). Disponibilidade de horário (tempo real, seção O): se o provider cair no meio de uma consulta de horário livre, a resposta é "não consegui confirmar agora, tente novamente" — nunca reservar um horário sem confirmação do provider |
+| **3 — Clínica** (`Patient + Appointment + Procedure + Payment`) | Passa sem capability nova: `Patient→Customer`, `Procedure` é `Service`/`offerings` com `metadata jsonb` — prova que nem todo segmento novo pede capability nova, só tradução |
+| **4 — Financeiro puro** (`Payment + Payment Link + Refund + Webhook`) | Passa com `ReceivableSync` + `PaymentLinkCapability` sozinhos — é literalmente a proposta da seção Q (2º provider só de recebível/pagamento), e é também, coincidentemente, o que `evo_pagamentos` seria se tratado como provider próprio (seção P). `Refund` entraria como `ReceivableAction`, risco `critico`, nunca via IA (seção L) |
+| **5 — Multi-provider** (EVO + Google Agenda + gateway + RD Station simultâneos) | Passa por desenho: `integrations` já é 1-para-N por `client_id` com a constraint relaxada para `unique (client_id, kind, label)` (seção D) — cobre tanto "vários providers diferentes" quanto "duas unidades EVO" com a mesma mudança |
+| **6 — IA: "encontrar inadimplentes e iniciar recuperação"** | Passa como **duas ferramentas separadas**, nunca uma: `consultar_inadimplencia` (READ, risco `baixo`, MCP direto) + a automação de cobrança já rodando sozinha via Automation Engine. A IA nunca "inicia" a cobrança na hora por comando de chat — ela só consulta o que já está em andamento. Isso é intencional, não uma limitação: é a resposta prática à pergunta crítica #9 |
+| **7 — Evento `payment.paid` interrompe workflow de cobrança** | Passa pelo desenho da seção H: o worker confere `receivables.status` antes de cada step, não precisa de um listener de evento dedicado |
+| **8 — Provider indisponível durante uma operação** | `ReceivableSync`/`ContractSync` (pull agendado): falha vira uma linha `integration_sync_logs.status='erro'`, tentativa seguinte no próximo ciclo — sem retry agressivo nem fila dedicada (não há hoje volume que justifique). Disponibilidade de horário (tempo real, seção O): se o provider cair no meio de uma consulta de horário livre, a resposta é "não consegui confirmar agora, tente novamente" — nunca reservar um horário sem confirmação do provider |
 
 ## Avaliação da visão de longo prazo — "System of Intelligence" (seção 50)
 
@@ -507,19 +661,29 @@ A visão está tecnicamente correta e é, na prática, uma boa descrição do qu
 
 ---
 
-## Resposta final (seção 52): o que eu mudaria antes de escrever a primeira linha do Naya Connect
+## Resposta final (seção 52, refeita com a informação real do EVO): o que eu mudaria antes de escrever a primeira linha do Naya Connect
 
-Se esta fosse minha plataforma, nesta ordem:
+Com o modelo de Payment e o risco de ações já decididos por você nesta rodada, a lista mudou — dois itens da rodada anterior já foram resolvidos, um novo apareceu:
 
-1. **Fecharia o buraco de confirmação do modo MCP primeiro**, antes de qualquer coisa relacionada a Connect. Não é um item do roadmap do Connect — é uma dívida de segurança que já existe hoje, em produção, para agenda. Ignorá-la e construir Connect por cima só aumenta o que está exposto quando alguém perceber.
-2. **Decidiria o modelo de `Payment` (`sales` vs. tabela nova) antes de escrever o adapter EVO**, porque é a única decisão deste documento que, se errada, obriga a reescrever código já testado (o adapter e os relatórios que leem `sales`), não só a acrescentar uma coluna.
-3. **Construiria o worker do Automation Engine uma vez só**, sabendo que ele serve 4 frentes que já existem hoje separadamente na sua cabeça (encerramento de conversa/NPS, Etapa 7 do plano, cobrança, carrinho abandonado) — é a peça que, não construída agora, vai ser reinventada 4 vezes de formas ligeiramente diferentes se cada frente for tocada isoladamente.
-4. **Não tocaria na regra "vendas fora do sistema" do `CLAUDE.md` até cobrança estar perto de existir de verdade** — mudar uma regra de produto documentada porque "agora dá pra fazer tecnicamente" é exatamente o tipo de decisão que deveria vir de você, não de uma consequência automática de arquitetura.
+1. **Construiria `pending_actions` primeiro, antes de qualquer coisa do Connect** — não é mais só "fechar um buraco", é a peça que a seção L, a seção 6 e a seção 7 do seu retorno pedem ao mesmo tempo (confirmação genérica + risco). Sem ela, nem `AppointmentSync.createAppointment` (write controlado, V1) tem onde pousar.
+2. **Decidiria agora, antes do adapter, se `evo` e `evo_pagamentos` são dois `kind` ou um só** (seção P) — é a decisão que, se errada, obriga a reescrever o adapter inteiro depois (credencial, capability, tudo junto vs. separado), não só ajustar uma coluna.
+3. **Construiria o worker do Automation Engine uma vez só**, já desenhado para as duas naturezas de trabalho (sync de integração + automação de mensagem, seção G) — ele serve 5 frentes agora (as 4 de antes + `integration_syncs`).
+4. **Levantaria os webhooks do EVO antes de fechar a estratégia de sincronização (seção O)** — hoje o V1 assume só *pull* agendado; se o EVO oferecer webhook de pagamento confirmado, isso muda a latência da cobrança (reage em segundos, não no próximo ciclo de poll) e vale saber antes de fixar o desenho como "só poll".
 
-Nenhuma dessas quatro coisas é "construir o Naya Connect" — são todas pré-requisitos. É por isso que, tecnicamente, eu discordaria de começar pelo adapter EVO mesmo que fosse a parte mais visível/empolgante para mostrar progresso.
+O item "não tocar na regra de vendas fora do sistema" da rodada anterior **continua valendo**, sem mudança — não virou menos importante, só não é mais a única pendência de produto em aberto.
+
+## Decisões que ainda preciso que você tome antes da implementação (pergunta explícita da seção 16)
+
+Das decisões da rodada anterior, você já resolveu duas (modelo de Payment = Receivable/Payment/PaymentAttempt; tendência para permissão `integracoes`). O que fica em aberto agora:
+
+1. **`evo` vs. `evo_pagamentos` como dois providers separados** (minha recomendação, seção P) — confirma?
+2. **Webhooks do EVO**: você tem acesso para eu levantar quais eventos são suportados, ou isso fica como pergunta para quando formos implementar de verdade?
+3. **`integrations.kind` livre validado só em código** (seção D) — ok, ou prefere manter alguma validação no banco mesmo abrindo o enum?
+4. **Se/quando a regra "vendas fora do sistema" do `CLAUDE.md` deve ser revisada** para acomodar a tela que mostraria cobrança recuperada (seção "Evolução de vendas e receita") — ainda em aberto, não decidi sozinho.
+5. **Onde mora o Automation Engine**: confirmar `pg_cron`/`pg_net` (minha recomendação, já documentada como arquitetura pretendida) em vez de rota Next + cron da Vercel.
 
 ---
 
 ## Próximo passo
 
-Nada implementado. Aguardando você decidir: (1) modelo de `Payment` (seção D/J); (2) permissão nova `integracoes` vs. reaproveitar `configuracoes` (seção M); (3) confirmar que o Automation Engine (seção G) deve ser construído já, mesmo sendo também pré-requisito de Etapa 7 do plano principal — ou se prefere separar essas duas frentes; (4) se/quando a regra "vendas fora do sistema" do `CLAUDE.md` deve ser revisada para acomodar cobrança (seção "Evolução de vendas e receita").
+Nada implementado. Aguardando as 5 decisões acima, mais a leitura sua desta rodada — em particular a separação `evo`/`evo_pagamentos` (seção P) e o mecanismo de `pending_actions` (seção L), que agora são os dois blocos que mais mudam o desenho anterior.
