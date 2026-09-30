@@ -20,8 +20,6 @@ const STATUS_FILTERS = [
   { key: "todas", label: "Todas" }, { key: "minhas", label: "Minhas conversas" }, { key: "espera", label: "Esperando" },
   { key: "humano", label: "Com a equipe" }, { key: "ia", label: "Com a IA" }, { key: "encerrada", label: "Encerradas" },
 ];
-// Ícone de cada filtro no rail fino do computador (só ícone + número, sem nome, pra caber em pouca largura).
-const STATUS_ICON: Record<string, string> = { todas: "💬", minhas: "👤", espera: "⏳", humano: "👥", ia: "🤖", encerrada: "✅" };
 const CHANNELS = ["whatsapp", "instagram", "site", "telegram"];
 
 type Row = { id: string; status: string; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string; contacts: { name: string | null; tags: string[] } | null; channels: { kind: string } | null };
@@ -101,9 +99,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const audioPaths = ((msgs ?? []) as Msg[]).filter((m) => m.kind === "audio" && m.media_path).map((m) => m.media_path!);
   const { data: signed } = audioPaths.length ? await supabase.storage.from("conversas").createSignedUrls(audioPaths, 3600) : { data: [] };
   const audioUrl = new Map((signed ?? []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl]));
-  const meta = (user.user_metadata ?? {}) as { signature?: string; full_name?: string; sign_messages?: boolean };
   const myName = (me as string | null) ?? "";
-  const signature = meta.sign_messages === false ? "" : (meta.signature || meta.full_name || myName).trim();
 
   const base = `/c/${slug}/conversas`;
   const link = (over: Record<string, string | null>) => {
@@ -143,19 +139,20 @@ export default async function Conversations({ params, searchParams }: PageProps<
         ))}
       </div>
 
-      <div className="grid gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[88px_260px_1fr]">
-        <aside className="hidden w-[88px] shrink-0 flex-col items-center gap-1 overflow-y-auto py-1 lg:flex">
+      <div className="grid gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[max-content_260px_1fr]">
+        {/* Largura automática (max-content): o mais fina possível sem cortar o nome dos filtros. */}
+        <aside className="hidden flex-col gap-0.5 overflow-y-auto lg:flex">
           {STATUS_FILTERS.map((f) => (
-            <Link key={f.key} href={link({ status: f.key, c: null })} title={f.label} className={`flex w-full flex-col items-center gap-0.5 rounded-xl px-1 py-2 ${status === f.key ? "bg-accent-soft text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>
-              <span className="text-base leading-none" aria-hidden>{STATUS_ICON[f.key]}</span>
-              <span className="text-[11px] font-semibold tabular-nums">{counts[f.key]}</span>
+            <Link key={f.key} href={link({ status: f.key, c: null })} className={`flex items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-sm ${status === f.key ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>
+              <span>{f.label}</span>
+              <span className="text-xs tabular-nums opacity-70">{counts[f.key]}</span>
             </Link>
           ))}
-          <div className="my-1 h-px w-8 bg-line" />
-          <Link href={link({ canal: null, c: null })} title="Todos os canais" className={`flex size-9 items-center justify-center rounded-full border text-[10px] font-medium ${!canal ? "border-accent bg-accent-soft text-accent-ink" : "border-line text-muted hover:bg-ground hover:text-ink"}`}>Tds</Link>
+          <div className="my-1.5 h-px bg-line" />
+          <Link href={link({ canal: null, c: null })} className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm ${!canal ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>Todos os canais</Link>
           {CHANNELS.map((k) => (
-            <Link key={k} href={link({ canal: k, c: null })} title={CHANNEL_LABEL[k]} className={`flex size-9 items-center justify-center rounded-full border ${canal === k ? "border-accent bg-accent-soft" : "border-line hover:bg-ground"}`}>
-              <ChannelBadge kind={k} short />
+            <Link key={k} href={link({ canal: k, c: null })} className={`flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm ${canal === k ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>
+              <ChannelBadge kind={k} short /> {CHANNEL_LABEL[k]}
             </Link>
           ))}
         </aside>
@@ -186,12 +183,11 @@ export default async function Conversations({ params, searchParams }: PageProps<
               <li key={r.id} className="border-b border-line last:border-0">
                 <Link href={link({ c: r.id })} className={`flex items-start gap-3 px-3 py-3 ${r.id === conv?.id ? "bg-accent-soft" : "hover:bg-accent-soft/50"}`}>
                   <Avatar name={r.contacts?.name ?? "?"} />
+                  {/* Sem "truncate": o nome do contato nunca é cortado, mesmo que quebre em duas linhas. */}
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium">{r.contacts?.name ?? "Sem nome"}</span>
-                      <span className="shrink-0 text-xs text-muted">{formatDay(r.last_message_at)} {formatTime(r.last_message_at)}</span>
-                    </span>
-                    <span className="flex flex-wrap items-center gap-2">
+                    <span className="break-words font-medium">{r.contacts?.name ?? "Sem nome"}</span>
+                    <span className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                      <span>{formatDay(r.last_message_at)} {formatTime(r.last_message_at)}</span>
                       <ChannelBadge kind={r.channels?.kind ?? ""} short />
                       {(r.contacts?.tags ?? []).slice(0, 2).map((t) => <span key={t} className="rounded-full bg-ground px-1.5 text-[11px] text-muted">#{t}</span>)}
                       {waitingIds.has(r.id) ? <Pill tone="bad">Esperando</Pill> : <Pill tone={r.status === "humano" ? "warn" : r.status === "ia" ? "brand" : "muted"}>{CONVERSATION_STATUS[r.status]}</Pill>}
@@ -280,9 +276,8 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 audio={sendStaffAudio.bind(null, slug, conv.id)} clientId={client.id} conversationId={conv.id}
                 quick={(quick ?? []) as { shortcut: string; title: string; body: string }[]}
                 vars={{ primeiro_nome: (conv.contacts?.name ?? "").split(" ")[0] ?? "", nome: conv.contacts?.name ?? "", atendente: myName, empresa: client.name }}
-                signature={signature} humanMode={conv.status === "humano"}
+                humanMode={conv.status === "humano"}
                 translateTo={translatorConfigured() ? { default: lang && lang !== "auto" ? lang : null, defaultName: lang && lang !== "auto" ? languageName(lang) : null } : null}
-                manageHref={hasPerm(perms, "configuracoes") ? `/c/${slug}/configuracoes/conversas` : null}
               />
             )}
             {client.demo && <p className="px-4 pb-4 text-xs text-muted">Na empresa de exemplo, a resposta fica só no painel. Com os canais conectados, ela vai direto para o cliente.</p>}

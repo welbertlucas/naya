@@ -87,11 +87,42 @@ export function Avatar({ name, size = "size-9 text-xs" }: { name: string; size?:
   return <span className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${size} ${AVATAR_TONES[hash % AVATAR_TONES.length]}`}>{initials}</span>;
 }
 
+// Ícone de cada canal (em vez de só uma bolinha colorida). Traço simples, no mesmo estilo dos outros ícones do painel.
+function ChannelIcon({ kind, className }: { kind: string; className: string }) {
+  const stroke = { fill: "none" as const, stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  if (kind === "whatsapp") {
+    return <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92Z" /></svg>;
+  }
+  if (kind === "instagram") {
+    return (
+      <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden>
+        <rect x="3" y="3" width="18" height="18" rx="5" />
+        <circle cx="12" cy="12" r="4" />
+        <circle cx="17.3" cy="6.7" r=".6" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  if (kind === "telegram") {
+    return <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>;
+  }
+  // Chat do site, Messenger e outros: balão de conversa genérico.
+  return <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" /></svg>;
+}
+
 export function ChannelBadge({ kind, short = false }: { kind: string; short?: boolean }) {
-  if (short) return <span className="size-2.5 shrink-0 rounded-full" style={{ background: CHANNEL_COLOR[kind] ?? "#999" }} title={CHANNEL_LABEL[kind] ?? kind} />;
+  const color = CHANNEL_COLOR[kind] ?? "#999";
+  if (short) {
+    return (
+      <span className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full text-white" style={{ background: color }} title={CHANNEL_LABEL[kind] ?? kind}>
+        <ChannelIcon kind={kind} className="size-[11px]" />
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface px-2 py-0.5 text-xs">
-      <span className="size-2 rounded-full" style={{ background: CHANNEL_COLOR[kind] ?? "#999" }} aria-hidden />
+      <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-full text-white" style={{ background: color }}>
+        <ChannelIcon kind={kind} className="size-2.5" />
+      </span>
       {CHANNEL_LABEL[kind] ?? kind}
     </span>
   );

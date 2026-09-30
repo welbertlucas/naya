@@ -13,10 +13,10 @@ export type QuickReply = { shortcut: string; title: string; body: string; image_
 
 // Caixa de resposta da equipe: "Responder" (vai para o cliente, com assinatura) ou "Nota interna" (só a equipe vê).
 // Digite "/" para usar uma resposta rápida; {primeiro_nome}, {nome}, {atendente} e {empresa} são preenchidos sozinhos.
-export function ConversationComposer({ reply, note, audio, clientId, conversationId, quick, vars, signature, humanMode, manageHref, translateTo }: {
+export function ConversationComposer({ reply, note, audio, clientId, conversationId, quick, vars, humanMode, translateTo }: {
   reply: (form: FormData) => void; note: (form: FormData) => void; quick: QuickReply[];
   audio: (path: string, seconds: number) => Promise<{ ok: boolean; error?: string }>; clientId: string; conversationId: string;
-  vars: Record<string, string>; signature: string; humanMode: boolean; manageHref: string | null;
+  vars: Record<string, string>; humanMode: boolean;
   // Tradução automática ligada: a equipe escreve em português e escolhe o idioma em que o cliente recebe.
   translateTo?: { default: string | null; defaultName: string | null } | null;
 }) {
@@ -84,7 +84,6 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
           <button type="button" onClick={() => setMode("note")} title="Nota interna (o cliente não vê)" aria-pressed={isNote} className={`flex size-8 shrink-0 items-center justify-center rounded-full border text-sm ${isNote ? "border-warn bg-warn-soft text-warn" : "border-line text-muted hover:text-ink"}`}>🔒</button>
           <button type="button" onClick={insertSlash} title="Respostas rápidas (digite /)" className="flex size-8 shrink-0 items-center justify-center rounded-full border border-line text-sm text-muted hover:border-accent hover:text-accent">⚡</button>
           {!isNote && <AudioRecorder clientId={clientId} conversationId={conversationId} onSend={audio} />}
-          {!isNote && signature && <span className="text-xs text-muted">✍️ Assinando como <b className="text-ink">{signature}</b></span>}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           {!isNote && translateTo && (
@@ -97,7 +96,6 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
               </select>
             </label>
           )}
-          {quick.length ? <span className="hidden sm:inline">{quick.length} resposta(s) rápida(s)</span> : manageHref ? <a href={manageHref} className="hidden text-accent hover:underline sm:inline">Criar respostas rápidas</a> : null}
           {isNote ? (
             <button className="rounded-full bg-warn px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50">Salvar nota</button>
           ) : (
