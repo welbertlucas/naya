@@ -63,6 +63,7 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
   await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);
+  await db.query("insert into meeting_minutes (client_id, title, content, created_by, created_by_name) values ($1, 'Reunião de setembro', 'Discutimos metas do próximo mês.', $2, 'Dona')", [c, owner]);
   await add("program", "insert into referral_programs (client_id, name, reward_type, reward_value, trigger) values ($1, 'Indique e ganhe', 'desconto_pct', 10, 'compareceu') returning id");
   await add("referrer", "insert into referrers (client_id, program_id, contact_id, code) values ($1, $2, $3, $4) returning id", [ids.program, ids.contact, `C${s.replace(/[^a-z0-9]/g, "").toUpperCase().slice(0, 12)}`]);
   await add("friend", "insert into contacts (client_id, name, source) values ($1, 'Amiga indicada', 'indicacao') returning id");
@@ -71,7 +72,10 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into content_arts (client_id, title) values ($1, 'Promoção')", [c]);
   await db.query("insert into content_copies (client_id, objective, channel, body) values ($1, 'promocao', 'instagram', 'Texto')", [c]);
   await db.query("insert into departments (client_id, name) values ($1, 'Recepção')", [c]);
-  await db.query("insert into booking_holds (client_id, professional_id, starts_at, ends_at, token) values ($1, $2, now() + interval '1 day', now() + interval '25 hours', 'x')", [c, ids.professional]);
+  // Data fixa (e distante de qualquer data usada por outros testes de agenda): antes era relativa a now(),
+  // o que fazia essa reserva "flutuar" com o relógio real e ocasionalmente cair em cima da janela fixa que
+  // outro teste verifica, tornando o resultado dependente da hora em que a suíte roda.
+  await db.query("insert into booking_holds (client_id, professional_id, starts_at, ends_at, token) values ($1, $2, '2027-06-15 10:00-03', '2027-06-15 11:00-03', 'x')", [c, ids.professional]);
   await db.query("insert into campaigns (client_id, name) values ($1, 'Primavera')", [c]);
   const general = await one(db, "select id from team_rooms where client_id = $1 and is_general", [c]);
   await db.query("insert into team_messages (client_id, room_id, user_id, author_name, body) values ($1, $2, $3, 'Dona', 'Bom dia, equipe!')", [c, general, owner]);
