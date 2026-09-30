@@ -4,7 +4,7 @@ import { ClientNav, DesktopSidebar, MobileMenu } from "@/components/client-nav";
 import { NewMessageSound } from "@/components/new-message-sound";
 import { ProfileMenu } from "@/components/profile-menu";
 import { setViewAs } from "./view-as-actions";
-import { Logo } from "@/components/ui";
+import { EyeIcon, Logo } from "@/components/ui";
 import { WeatherSlot } from "@/components/weather-slot";
 import { OnboardingSlot } from "@/components/onboarding-slot";
 import { AlertsSlot } from "@/components/alerts-slot";
@@ -27,10 +27,10 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   ]);
   // "Ver como": só para o dono (ou equipe Naya), com os perfis da empresa.
   const { data: roles } = real.includes("*") ? await supabase.from("roles").select("id, name").eq("client_id", client.id).order("name") : { data: null };
-  const bell = (dark?: boolean) => <Suspense fallback={null}><AlertsSlot clientId={client.id} slug={slug} perms={perms} dark={dark} /></Suspense>;
-  const weather = (dark?: boolean) => (
+  const bell = () => <Suspense fallback={null}><AlertsSlot clientId={client.id} slug={slug} perms={perms} /></Suspense>;
+  const weather = () => (
     <Suspense fallback={null}>
-      <WeatherSlot slug={slug} city={client.city} segment={client.segment} enabled={settings?.weather_enabled ?? true} dark={dark} />
+      <WeatherSlot slug={slug} city={client.city} segment={client.segment} enabled={settings?.weather_enabled ?? true} />
     </Suspense>
   );
   const meta = (user.user_metadata ?? {}) as { full_name?: string; avatar_url?: string };
@@ -52,18 +52,18 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   const teamUnread = ((unread ?? []) as { unread: number }[]).reduce((sum, r) => sum + Number(r.unread), 0);
   const badges: Record<string, number> = { ...(waiting.length ? { "/conversas": waiting.length } : {}), ...(teamUnread ? { "/equipe": teamUnread } : {}) };
   const clientBox = staff ? (
-    <Link href="/painel" className="flex flex-col gap-0.5 rounded-xl border border-[#2c313b] bg-side-hover px-3 py-2.5 text-white">
+    <Link href="/painel" className="flex flex-col gap-0.5 rounded-xl border border-line bg-side-hover px-3 py-2.5 text-ink">
       <span className="font-medium">{client.name}</span>
       <span className="text-xs text-side-muted">Trocar de empresa</span>
     </Link>
   ) : (
-    <div className="px-2.5 font-medium text-white">{client.name}</div>
+    <div className="px-2.5 font-medium text-ink">{client.name}</div>
   );
 
   const viewBar = viewing ? (
     <form action={setViewAs} className="flex flex-wrap items-center justify-center gap-2 bg-warn px-4 py-1.5 text-sm text-white">
       <input type="hidden" name="slug" value={slug} />
-      <span>👁️ Você está vendo o sistema como <b>{viewing.name}</b>. Menus, telas e alertas seguem esse perfil; salvar e apagar seguem as suas permissões.</span>
+      <span className="flex items-center gap-1.5"><EyeIcon /> Você está vendo o sistema como <b>{viewing.name}</b>. Menus, telas e alertas seguem esse perfil; salvar e apagar seguem as suas permissões.</span>
       <button className="rounded-full bg-white/20 px-3 py-0.5 font-medium hover:bg-white/30">Voltar para a minha visão</button>
     </form>
   ) : null;
@@ -73,7 +73,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
     {hasPerm(perms, "conversas") && <NewMessageSound slug={slug} />}
     <div className="flex min-h-screen flex-col lg:flex-row">
       {/* Celular e tablet: barra no topo com menu recolhido */}
-      <header className="sticky top-0 z-30 flex flex-col gap-3 bg-side px-4 py-3 text-side-text lg:hidden">
+      <header className="sticky top-0 z-30 flex flex-col gap-3 border-b border-line bg-side px-4 py-3 text-side-text lg:hidden">
         <div className="flex items-center gap-3">
           <MobileMenu>
             <div className="flex flex-col gap-4">
@@ -83,12 +83,12 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
             </div>
           </MobileMenu>
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <Logo light />
-            <span className="truncate text-sm text-white">{client.name}</span>
+            <Logo />
+            <span className="truncate text-sm text-ink">{client.name}</span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {bell(true)}
-            <ProfileMenu {...profile} dark />
+            {bell()}
+            <ProfileMenu {...profile} />
           </div>
         </div>
         <div className="w-full">
@@ -97,7 +97,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
       </header>
 
       {/* Computador: menu lateral (recolhível) */}
-      <DesktopSidebar slug={slug} perms={perms} badges={badges} logo={<Logo light />} clientBox={clientBox} onboarding={onboarding} />
+      <DesktopSidebar slug={slug} perms={perms} badges={badges} logo={<Logo />} clientBox={clientBox} onboarding={onboarding} />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="sticky top-0 z-20 hidden border-b border-line bg-ground/90 px-10 py-3 backdrop-blur lg:block">
           <div className="flex items-center justify-end gap-3">

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArtCreateForm } from "@/components/art-create-form";
-import { Card, Notice } from "@/components/ui";
+import { Card, Notice, PaletteIcon } from "@/components/ui";
 import { PLACEMENTS, type PlacementKey } from "@/lib/arts";
 import { getBrand } from "@/lib/brand-kit-data";
 import { getClientBySlug } from "@/lib/data";
@@ -23,9 +23,10 @@ export default async function ArtsPage({ params, searchParams }: PageProps<"/c/[
     <div className="flex flex-col gap-5">
       <Notice message={aviso} />
       {!brand.custom && (
-        <p className="rounded-xl border border-dashed border-line bg-surface px-4 py-3 text-sm text-muted">
-          🎨 As artes saem nas cores do Naya.ia, com o nome e o telefone da empresa ({brand.name}{brand.whatsapp ? ` · ${brand.whatsapp}` : ""}). O kit da marca de cada empresa (logo, cores e fontes) chega em breve.{" "}
-          <Link href={`/c/${slug}/configuracoes`} className="text-accent hover:underline">Conferir os dados da empresa</Link>
+        <p className="flex items-start gap-1.5 rounded-xl border border-dashed border-line bg-surface px-4 py-3 text-sm text-muted">
+          <PaletteIcon />
+          <span>As artes saem nas cores do Naya.ia, com o nome e o telefone da empresa ({brand.name}{brand.whatsapp ? ` · ${brand.whatsapp}` : ""}). O kit da marca de cada empresa (logo, cores e fontes) chega em breve.{" "}
+          <Link href={`/c/${slug}/configuracoes`} className="text-accent hover:underline">Conferir os dados da empresa</Link></span>
         </p>
       )}
       <Card title="Nova arte"><ArtCreateForm slug={slug} /></Card>

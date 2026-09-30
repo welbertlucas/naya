@@ -48,7 +48,7 @@ export function TemperatureSelect({ slug, contactId, initial, canEdit }: { slug:
   return (
     <div ref={box} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)} disabled={pending} aria-expanded={open} title="Temperatura do contato"
-        className="flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium text-white shadow-sm animate-[temp-glow_2.6s_ease-in-out_infinite] disabled:opacity-60"
+        className="flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium text-white shadow-sm disabled:opacity-60"
         style={{ background: `linear-gradient(135deg, ${current.from}, ${current.to})` }}>
         <ThermoIcon id={`${gradId}-btn`} from="#ffffff" to="#ffffff" fill={current.fill} />
         {current.label}

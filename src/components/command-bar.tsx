@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
 import { askAssistant, type AssistantState, confirmAssistantAction } from "@/app/c/[slug]/assistant-actions";
 import type { PendingAction } from "@/lib/assistant-ai";
+import { MicIcon } from "@/components/ui";
 
 // Ação preparada pela IA: só acontece quando a pessoa clica em Confirmar.
 function PendingButtons({ slug, action }: { slug: string; action: PendingAction }) {
@@ -156,7 +157,7 @@ export function CommandBar({ slug, placeholder }: { slug: string; placeholder: s
 
       {open && (
         <div className="absolute inset-x-0 top-full z-40 mt-2 max-h-[70vh] overflow-y-auto rounded-xl border border-line bg-surface p-3 shadow-xl">
-          {voiceNote && <p className={`mb-2 rounded-lg px-3 py-1.5 text-sm ${listening ? "bg-bad-soft text-bad" : "bg-accent-soft text-accent-ink"}`} role="status">🎙️ {voiceNote}</p>}
+          {voiceNote && <p className={`mb-2 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm ${listening ? "bg-bad-soft text-bad" : "bg-accent-soft text-accent-ink"}`} role="status"><MicIcon size={13} /> {voiceNote}</p>}
           {history.length === 0 && !pending && (
             <div className="flex flex-col gap-2">
               <p className="text-sm text-muted">

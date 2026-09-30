@@ -86,7 +86,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
     ? await supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
     : { data: null };
   const conv = (selected ?? (sel as unknown as Row | null));
-  const [{ data: msgs }, { data: notes }, { data: quick }, { data: reasons }, { data: me }, contactInfo] = conv
+  const [{ data: msgs }, { data: notes }, { data: quick }, { data: reasons }, { data: me }, contactInfo, { data: journeyData }] = conv
     ? await Promise.all([
         supabase.from("messages").select("id, direction, author, body, created_at, delivery_status, kind, media_path, transcript, translation, payload").eq("conversation_id", conv.id).order("created_at").order("id"),
         supabase.from("conversation_notes").select("id, user_id, author_name, body, created_at").eq("conversation_id", conv.id).order("created_at"),
@@ -94,8 +94,10 @@ export default async function Conversations({ params, searchParams }: PageProps<
         supabase.from("close_reasons").select("name").eq("client_id", client.id).eq("active", true).order("sort"),
         supabase.rpc("my_name", { target: client.id }),
         contactSummary(conv.contact_id),
+        supabase.rpc("contact_journey", { contact: conv.contact_id }),
       ])
-    : [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }, null];
+    : [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }, null, { data: null }];
+  const journey = (journeyData ?? []) as { step: string; at: string }[];
   const canReply = hasPerm(perms, "conversas");
   // Conversa em outro idioma: a equipe vê o português e pode responder com tradução automática.
   const lang = conv ? conversationLang((msgs ?? []) as Msg[]) : null;
@@ -331,6 +333,25 @@ export default async function Conversations({ params, searchParams }: PageProps<
               <div className="flex justify-between gap-2"><dt className="text-muted">Receita</dt><dd className="text-right">{contactInfo && contactInfo.revenue > 0 ? contactInfo.revenue.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—"}</dd></div>
               <div className="flex justify-between gap-2"><dt className="text-muted">Última nota (NPS)</dt><dd className="text-right">{contactInfo?.last_nps ?? "—"}</dd></div>
             </dl>
+            {journey.length > 0 && (
+              <div>
+                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">Jornada</p>
+                <ol className="flex flex-col gap-3">
+                  {journey.map((step, i) => (
+                    <li key={step.step} className="relative flex gap-2.5 pb-0.5 pl-0.5">
+                      <span className="flex flex-col items-center">
+                        <span className="size-2 shrink-0 rounded-full bg-accent" />
+                        {i < journey.length - 1 && <span className="mt-0.5 w-px flex-1 bg-line" />}
+                      </span>
+                      <span className="-mt-1 flex flex-col pb-1">
+                        <span className="text-sm font-medium">{step.step}</span>
+                        <span className="text-xs text-muted">{formatDay(step.at)} · {formatTime(step.at)}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
           </aside>
         )}
       </div>

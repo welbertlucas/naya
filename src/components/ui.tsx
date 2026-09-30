@@ -39,13 +39,46 @@ export function RefreshIcon({ size = 14, spinning = false }: { size?: number; sp
     </svg>
   );
 }
+export function PersonIcon({ size = 15 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="10" cy="6.5" r="3.5" /><path d="M3 17c0-3.5 3-6 7-6s7 2.5 7 6" /></svg>;
+}
+export function KeyIcon({ size = 15 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="7" cy="13" r="3.2" /><path d="M9.3 10.7 16 4M13.5 7.5l2 2M16 4l2 2" /></svg>;
+}
+export function GearIcon({ size = 15 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="10" cy="10" r="2.6" /><path d="M10 2.7v2M10 15.3v2M17.3 10h-2M4.7 10h-2M15.2 4.8l-1.4 1.4M6.2 13.8l-1.4 1.4M15.2 15.2l-1.4-1.4M6.2 6.2 4.8 4.8" /></svg>;
+}
+export function ReceiptIcon({ size = 15 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 2.5h10v15l-2-1.3-1.5 1.3-1.5-1.3-1.5 1.3L7 16.2l-2 1.3v-15Z" /><path d="M7.3 6.5h5.4M7.3 9.5h5.4" /></svg>;
+}
+export function ChecklistIcon({ size = 15 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 5.5 4.3 6.8 6.5 4.5M3 11.5l1.3 1.3 2.2-2.3M3 17.5l1.3 1.3 2.2-2.3" /><path d="M9.5 5.5h7.5M9.5 11.5h7.5M9.5 17.5h7.5" /></svg>;
+}
+export function SwitchIcon({ size = 15 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 6h11l-2.5-2.5M17 14H6l2.5 2.5" /></svg>;
+}
+export function LogoutIcon({ size = 15 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M8 17H4.5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1H8M13.5 14l3.5-4-3.5-4M17 10H7.5" /></svg>;
+}
+export function AttachIcon({ size = 15 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M13.5 6.5 8 12a2 2 0 0 0 2.8 2.8L16.5 9a4 4 0 1 0-5.6-5.6L5 9.3a5.8 5.8 0 0 0 8.2 8.2" /></svg>;
+}
+export function PaletteIcon({ size = 15 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10 17.5A7.5 7.5 0 1 1 17.5 10c0 1.4-.9 2.2-2.2 2.2h-1.6c-.9 0-1.4 1-.8 1.7l.2.2c.6.7.1 1.9-.8 1.9A7.5 7.5 0 0 1 10 17.5Z" /><circle cx="7" cy="8.3" r=".9" fill="currentColor" stroke="none" /><circle cx="10.5" cy="6.3" r=".9" fill="currentColor" stroke="none" /><circle cx="13.5" cy="8.5" r=".9" fill="currentColor" stroke="none" /></svg>;
+}
+export function ImageIcon({ size = 13 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="2.5" y="3.5" width="15" height="13" rx="1.8" /><circle cx="7" cy="8" r="1.4" /><path d="m4 15 4.2-4.2a1.5 1.5 0 0 1 2.1 0L14 14.5M12.5 12l1-1a1.5 1.5 0 0 1 2.1 0l1.9 1.9" /></svg>;
+}
+export function MicIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><rect x="7" y="2.5" width="6" height="10" rx="3" /><path d="M4 9.5a6 6 0 0 0 12 0M10 15.5V18" /></svg>;
+}
 
-export function Logo({ light = false }: { light?: boolean }) {
+export function Logo() {
   return (
-    <span className={`inline-flex items-center gap-2 font-display text-2xl font-bold ${light ? "text-white" : ""}`}>
+    <span className="inline-flex items-center gap-2 font-display text-2xl font-bold">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/logo.svg" alt="" width={30} height={30} className="size-[30px]" />
-      <span>naya<span className={light ? "text-[#b9a4ff]" : "text-accent"}>.ia</span></span>
+      <span>naya<span className="text-accent">.ia</span></span>
     </span>
   );
 }

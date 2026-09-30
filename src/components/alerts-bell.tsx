@@ -9,7 +9,7 @@ import { BellIcon } from "@/components/ui";
 const TONE = { bad: "bg-bad-soft text-bad", warn: "bg-warn-soft text-warn", info: "bg-accent-soft text-accent-ink" };
 
 // Sininho: total de avisos e a lista ao clicar.
-export function AlertsBell({ alerts, dark }: { alerts: Alert[]; dark?: boolean }) {
+export function AlertsBell({ alerts }: { alerts: Alert[] }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
@@ -23,7 +23,7 @@ export function AlertsBell({ alerts, dark }: { alerts: Alert[]; dark?: boolean }
   return (
     <div ref={box} className="relative shrink-0">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={`Avisos: ${total}`}
-        className={`relative grid size-9 place-items-center rounded-lg ${dark ? "border border-[#2c313b] text-white" : "border border-line bg-surface hover:bg-ground"}`}>
+        className="relative grid size-9 place-items-center rounded-lg border border-line bg-surface hover:bg-ground">
         <BellIcon size={18} />
         {total > 0 && <span className={`absolute -right-1.5 -top-1.5 min-w-5 rounded-full px-1 text-[11px] font-bold text-white ${urgent ? "bg-bad" : "bg-accent"}`}>{total > 99 ? "99+" : total}</span>}
       </button>

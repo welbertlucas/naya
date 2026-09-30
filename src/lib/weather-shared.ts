@@ -2,17 +2,19 @@
 export type Day = { date: string; code: number; max: number; min: number; rain: number };
 export type Weather = { city: string; temp: number; code: number; days: Day[]; tips: string[] };
 
-// Códigos WMO → ícone e descrição.
-export function describe(code: number): { icon: string; label: string } {
-  if (code === 0) return { icon: "☀️", label: "Céu limpo" };
-  if (code <= 2) return { icon: "🌤️", label: "Poucas nuvens" };
-  if (code === 3) return { icon: "☁️", label: "Nublado" };
-  if (code <= 48) return { icon: "🌫️", label: "Neblina" };
-  if (code <= 57) return { icon: "🌦️", label: "Garoa" };
-  if (code <= 67) return { icon: "🌧️", label: "Chuva" };
-  if (code <= 77) return { icon: "🌨️", label: "Neve" };
-  if (code <= 82) return { icon: "🌧️", label: "Pancadas de chuva" };
-  return { icon: "⛈️", label: "Tempestade" };
+export type WeatherKind = "sol" | "poucas-nuvens" | "nublado" | "neblina" | "garoa" | "chuva" | "neve" | "tempestade";
+
+// Códigos WMO → tipo (pro ícone colorido animado) e descrição.
+export function describe(code: number): { kind: WeatherKind; label: string } {
+  if (code === 0) return { kind: "sol", label: "Céu limpo" };
+  if (code <= 2) return { kind: "poucas-nuvens", label: "Poucas nuvens" };
+  if (code === 3) return { kind: "nublado", label: "Nublado" };
+  if (code <= 48) return { kind: "neblina", label: "Neblina" };
+  if (code <= 57) return { kind: "garoa", label: "Garoa" };
+  if (code <= 67) return { kind: "chuva", label: "Chuva" };
+  if (code <= 77) return { kind: "neve", label: "Neve" };
+  if (code <= 82) return { kind: "chuva", label: "Pancadas de chuva" };
+  return { kind: "tempestade", label: "Tempestade" };
 }
 
 export const WEEKDAY = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];

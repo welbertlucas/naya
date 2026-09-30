@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { setViewAs } from "@/app/c/[slug]/view-as-actions";
 import { signOut } from "@/app/login/actions";
+import { ChecklistIcon, EyeIcon, GearIcon, KeyIcon, LogoutIcon, PersonIcon, ReceiptIcon, SwitchIcon } from "@/components/ui";
 
 function Avatar({ src, initials, size }: { src: string | null; initials: string; size: string }) {
   return src
@@ -17,8 +18,8 @@ export type ProfileLinks = { settings: string | null; billing: string | null; on
 // Perfil no canto de cima: foto (ou iniciais) e o menu da conta.
 export type ViewAsOptions = { slug: string; roles: { id: string; name: string }[]; current: string | null };
 
-export function ProfileMenu({ name, hasName, role, avatar, links, dark, viewAs }: {
-  name: string; hasName: boolean; role: string; avatar: string | null; links: ProfileLinks; dark?: boolean; viewAs?: ViewAsOptions | null;
+export function ProfileMenu({ name, hasName, role, avatar, links, viewAs }: {
+  name: string; hasName: boolean; role: string; avatar: string | null; links: ProfileLinks; viewAs?: ViewAsOptions | null;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -34,7 +35,7 @@ export function ProfileMenu({ name, hasName, role, avatar, links, dark, viewAs }
   return (
     <div ref={box} className="relative shrink-0">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Minha conta"
-        className={`flex items-center gap-2 rounded-full p-0.5 pr-2 ${dark ? "text-white" : "hover:bg-ground"}`}>
+        className="flex items-center gap-2 rounded-full p-0.5 pr-2 hover:bg-ground">
         <Avatar src={avatar} initials={initials} size="size-9" />
         <span className="hidden max-w-32 truncate text-sm xl:inline">{hasName ? name.split(" ")[0] : "Minha conta"}</span>
         <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className="hidden xl:inline"><path d="M5 8l5 5 5-5" /></svg>
@@ -46,17 +47,17 @@ export function ProfileMenu({ name, hasName, role, avatar, links, dark, viewAs }
             <span className="min-w-0">{hasName ? <b className="block truncate">{name}</b> : <a href="/conta" className="block text-sm font-semibold text-accent hover:underline">Defina seu nome</a>}<span className="text-xs text-muted">{role}</span></span>
           </div>
           <nav className="flex flex-col py-1" onClick={() => setOpen(false)}>
-            <Link href="/conta" className={item}>👤 Minha conta e foto</Link>
-            <Link href="/conta/senha" className={item}>🔑 Alterar senha</Link>
-            {links.settings && <Link href={links.settings} className={item}>⚙️ Configurações</Link>}
-            {links.billing && <Link href={links.billing} className={item}>🧾 Assinatura e faturas</Link>}
-            {links.onboarding && <Link href={links.onboarding} className={item}>🚀 Primeiros passos</Link>}
-            {links.switchTo && <Link href={links.switchTo.href} className={item}>🔁 {links.switchTo.label}</Link>}
+            <Link href="/conta" className={item}><PersonIcon /> Minha conta e foto</Link>
+            <Link href="/conta/senha" className={item}><KeyIcon /> Alterar senha</Link>
+            {links.settings && <Link href={links.settings} className={item}><GearIcon /> Configurações</Link>}
+            {links.billing && <Link href={links.billing} className={item}><ReceiptIcon /> Assinatura e faturas</Link>}
+            {links.onboarding && <Link href={links.onboarding} className={item}><ChecklistIcon /> Primeiros passos</Link>}
+            {links.switchTo && <Link href={links.switchTo.href} className={item}><SwitchIcon /> {links.switchTo.label}</Link>}
           </nav>
           {viewAs && (
             <form action={setViewAs} className="flex flex-col gap-1.5 border-t border-line px-2 py-2">
               <input type="hidden" name="slug" value={viewAs.slug} />
-              <label className="text-xs text-muted" htmlFor="ver-como">👁️ Ver o sistema como (para testar os perfis)</label>
+              <label className="flex items-center gap-1.5 text-xs text-muted" htmlFor="ver-como"><EyeIcon /> Ver o sistema como (para testar os perfis)</label>
               <div className="flex gap-2">
                 <select id="ver-como" name="role_id" defaultValue={viewAs.current ?? ""} className="min-w-0 flex-1 rounded-lg border border-line bg-ground px-2 py-1.5 text-sm">
                   <option value="">Eu mesmo (dono)</option>
@@ -67,7 +68,7 @@ export function ProfileMenu({ name, hasName, role, avatar, links, dark, viewAs }
             </form>
           )}
           <form action={signOut} className="border-t border-line pt-1">
-            <button className={`${item} w-full text-left text-bad`}>↩ Sair</button>
+            <button className={`${item} w-full text-left text-bad`}><LogoutIcon /> Sair</button>
           </form>
         </div>
       )}

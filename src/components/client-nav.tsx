@@ -113,7 +113,7 @@ function MenuSearch({ base, perms }: { base: string; perms: string[] }) {
 
   return (
     <div className="flex flex-col gap-1">
-      <label className="flex items-center gap-2 rounded-lg border border-[#2c313b] bg-side-hover px-2.5 py-2 text-side-muted focus-within:border-white/30 focus-within:text-white">
+      <label className="flex items-center gap-2 rounded-lg border border-line bg-side-hover px-2.5 py-2 text-side-muted focus-within:border-accent focus-within:text-ink">
         <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
           <circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.8 3.8" />
         </svg>
@@ -124,7 +124,7 @@ function MenuSearch({ base, perms }: { base: string; perms: string[] }) {
           onKeyDown={onKeyDown}
           placeholder="Buscar"
           aria-label="Buscar nos menus"
-          className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-side-muted"
+          className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-side-muted"
         />
       </label>
       {terms.length > 0 && (
@@ -135,7 +135,7 @@ function MenuSearch({ base, perms }: { base: string; perms: string[] }) {
                 type="button"
                 onMouseEnter={() => setSel(i)}
                 onClick={() => go(r.href)}
-                className={`flex w-full flex-col rounded-lg px-2.5 py-1.5 text-left ${i === sel ? "bg-side-active text-white" : "hover:bg-side-hover hover:text-white"}`}
+                className={`flex w-full flex-col rounded-lg px-2.5 py-1.5 text-left ${i === sel ? "bg-side-active text-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}
               >
                 <span>{r.label}</span>
                 {r.parent !== r.label && <span className="text-[11px] text-side-muted">{r.parent}</span>}
@@ -169,7 +169,7 @@ export function ClientNav({ slug, perms, badges = {}, collapsed = false }: { slu
               href={href}
               title={collapsed ? link.label : undefined}
               aria-current={active ? "page" : undefined}
-              className={`relative flex items-center rounded-lg py-2 ${collapsed ? "size-10 justify-center" : "justify-between px-2.5"} ${active ? "bg-side-active font-semibold text-white" : "hover:bg-side-hover hover:text-white"}`}
+              className={`relative flex items-center rounded-lg py-2 ${collapsed ? "size-10 justify-center" : "justify-between px-2.5"} ${active ? "bg-accent-soft font-semibold text-accent-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}
             >
               <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}><NavIcon name={link.icon} />{!collapsed && link.label}</span>
               {badge ? (
@@ -205,11 +205,11 @@ export function DesktopSidebar({ slug, perms, badges, logo, clientBox, onboardin
   const toggle = () => setCollapsed((c) => { localStorage.setItem(NAV_KEY, c ? "0" : "1"); return !c; });
 
   return (
-    <nav className={`hidden shrink-0 flex-col gap-4 bg-side px-3 py-6 text-side-text transition-[width] lg:flex ${collapsed ? "w-[72px] items-center" : "w-60"}`}>
+    <nav className={`hidden shrink-0 flex-col gap-4 border-r border-line bg-side px-3 py-6 text-side-text transition-[width] lg:flex ${collapsed ? "w-[72px] items-center" : "w-60"}`}>
       <div className={`flex items-center ${collapsed ? "flex-col gap-2" : "justify-between px-1.5"}`}>
         {!collapsed && logo}
         <button type="button" onClick={toggle} title={collapsed ? "Expandir menu" : "Recolher menu"} aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-side-muted hover:bg-side-hover hover:text-white">
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-side-muted hover:bg-side-hover hover:text-ink">
           <ChevronIcon open={!collapsed} />
         </button>
       </div>
@@ -225,13 +225,13 @@ export function MobileMenu({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   return (
     <details key={pathname} className="group lg:hidden">
-      <summary aria-label="Abrir o menu" className="flex shrink-0 cursor-pointer list-none items-center gap-2 rounded-lg border border-[#2c313b] px-2.5 py-2 text-sm text-white [&::-webkit-details-marker]:hidden">
+      <summary aria-label="Abrir o menu" className="flex shrink-0 cursor-pointer list-none items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-sm text-side-text [&::-webkit-details-marker]:hidden">
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
           <path d="M3 6h14M3 10h14M3 14h14" />
         </svg>
         <span className="hidden sm:inline">Menu</span>
       </summary>
-      <div className="absolute inset-x-0 top-full z-20 max-h-[80vh] overflow-y-auto border-t border-[#2c313b] bg-side px-4 py-4 shadow-xl">
+      <div className="absolute inset-x-0 top-full z-20 max-h-[80vh] overflow-y-auto border-t border-line bg-side px-4 py-4 shadow-xl">
         {children}
       </div>
     </details>

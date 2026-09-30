@@ -247,6 +247,24 @@ describe("Prévia da última mensagem (lista de Conversas)", () => {
   });
 });
 
+describe("Jornada do contato", () => {
+  it("junta só os marcos que aconteceram de verdade, em ordem, e nada de outra empresa", async () => {
+    const c = A.id;
+    const contact = String((await db.query("insert into contacts (client_id, name, created_at) values ($1, 'Marcos da Jornada', '2026-09-01 10:00-03') returning id", [c])).rows[0].id);
+    await db.query("insert into appointments (client_id, contact_id, starts_at, ends_at, status, created_at) values ($1, $2, '2026-09-10 14:00-03', '2026-09-10 15:00-03', 'compareceu', '2026-09-05 09:00-03')", [c, contact]);
+    await db.query("insert into sales (client_id, contact_id, amount, sold_at) values ($1, $2, 200, '2026-09-10 16:00-03')", [c, contact]);
+    const j = (await db.query("select public.contact_journey($1) as j", [contact])).rows[0].j as { step: string; at: string }[];
+    expect(j.map((x) => x.step)).toEqual(["Iniciou uma conversa", "Agendou", "Compareceu", "Comprou"]);
+    const other = (await db.as({ user: B.owner }, "select public.contact_journey($1) as j", [contact])).rows[0].j as unknown[];
+    expect(other).toEqual([]);
+  });
+
+  it("contato sem agendamento nem compra mostra só o começo", async () => {
+    const j = (await db.query("select public.contact_journey($1) as j", [A.ids.friend])).rows[0].j as { step: string }[];
+    expect(j.map((x) => x.step)).toEqual(["Iniciou uma conversa"]);
+  });
+});
+
 describe("Satisfação por ponto de contato", () => {
   it("pontos de contato separados e profissionais juntos numa linha, só da própria empresa", async () => {
     const mine = (await db.as({ user: A.owner }, "select nps_report($1, now() - interval '30 days', now() + interval '1 day') as r", [A.id])).rows[0].r as {

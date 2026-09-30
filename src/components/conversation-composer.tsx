@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioRecorder } from "@/components/audio-recorder";
-import { ChatIcon, GlobeIcon, LockIcon } from "@/components/ui";
+import { ChatIcon, GlobeIcon, ImageIcon, LockIcon } from "@/components/ui";
 
 // Idiomas para a equipe responder com tradução automática (códigos do Microsoft Translator).
 const SEND_LANGS: [string, string][] = [
@@ -85,7 +85,7 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
                 <li key={r.shortcut}>
                   <button type="button" onMouseDown={(e) => { e.preventDefault(); use(r); }} className={`flex w-full flex-col px-3 py-2 text-left text-sm ${i === pick ? "bg-accent-soft" : "hover:bg-ground"}`}>
                     <span><b>/{r.shortcut}</b> <span className="text-muted">{r.title}</span></span>
-                    <span className="truncate text-xs text-muted">{r.image_url ? "🖼️ " : ""}{fill(r.body)}</span>
+                    <span className="flex items-center gap-1 truncate text-xs text-muted">{r.image_url && <ImageIcon />}{fill(r.body)}</span>
                   </button>
                 </li>
               ))}

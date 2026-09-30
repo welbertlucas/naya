@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/browser";
+import { AttachIcon } from "@/components/ui";
 import { MEDIA_MAX_BYTES, MEDIA_TYPES } from "@/lib/media";
 
 // Botão "Adicionar imagem": envia direto para a pasta da empresa e guarda o link num campo escondido do formulário.
@@ -39,7 +40,7 @@ export function ImageField({ clientId, name = "image_url", defaultUrl, label = "
         </div>
       ) : (
         <label className={`inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2 text-sm hover:border-accent ${busy ? "opacity-60" : ""}`}>
-          <span aria-hidden>🖼️</span> {busy ? "Enviando…" : "Adicionar imagem"}
+          <AttachIcon /> {busy ? "Enviando…" : "Adicionar imagem"}
           <input type="file" accept={MEDIA_TYPES.join(",")} className="sr-only" disabled={busy} onChange={(e) => pick(e.target.files?.[0])} />
         </label>
       )}
