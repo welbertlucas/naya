@@ -18,10 +18,12 @@ export type ProfileLinks = { settings: string | null; billing: string | null; on
 // Perfil no canto de cima: foto (ou iniciais) e o menu da conta.
 export type ViewAsOptions = { slug: string; roles: { id: string; name: string }[]; current: string | null };
 
-export function ProfileMenu({ name, hasName, role, avatar, links, viewAs, openUp, collapsed }: {
+export function ProfileMenu({ name, hasName, role, avatar, links, viewAs, openUp, collapsed, companyName }: {
   name: string; hasName: boolean; role: string; avatar: string | null; links: ProfileLinks; viewAs?: ViewAsOptions | null;
   // No canto de baixo do menu lateral, o balão abre para cima em vez de para baixo.
   openUp?: boolean; collapsed?: boolean;
+  // No celular, o nome da empresa não cabe sempre na barra de cima: aparece aqui, só quando abre o menu.
+  companyName?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -46,7 +48,11 @@ export function ProfileMenu({ name, hasName, role, avatar, links, viewAs, openUp
         <div className={`absolute z-50 w-72 rounded-xl border border-line bg-surface p-2 text-ink shadow-xl ${openUp ? "bottom-full left-0 mb-2" : "right-0 top-full mt-2"}`}>
           <div className="flex items-center gap-3 border-b border-line px-2 pb-3 pt-1">
             <Avatar src={avatar} initials={initials} size="size-11" />
-            <span className="min-w-0">{hasName ? <b className="block truncate">{name}</b> : <a href="/conta" className="block text-sm font-semibold text-accent hover:underline">Defina seu nome</a>}<span className="text-xs text-muted">{role}</span></span>
+            <span className="min-w-0">
+              {companyName && <span className="block truncate text-xs font-medium text-muted">{companyName}</span>}
+              {hasName ? <b className="block truncate">{name}</b> : <a href="/conta" className="block text-sm font-semibold text-accent hover:underline">Defina seu nome</a>}
+              <span className="text-xs text-muted">{role}</span>
+            </span>
           </div>
           <nav className="flex flex-col py-1" onClick={() => setOpen(false)}>
             <Link href="/conta" className={item}><PersonIcon /> Minha conta e foto</Link>

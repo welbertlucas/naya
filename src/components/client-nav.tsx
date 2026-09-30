@@ -19,12 +19,17 @@ function NavIcon({ name }: { name: IconName }) {
     case "radar": return <svg {...p}><circle cx="10" cy="10" r="7.5" /><circle cx="10" cy="10" r="3.8" /><circle cx="10" cy="10" r=".8" fill="currentColor" /></svg>;
     case "agenda": return <svg {...p}><rect x="2.5" y="3.5" width="15" height="14" rx="2" /><path d="M2.5 8h15M6.5 2v3M13.5 2v3" /></svg>;
     case "contatos": return <svg {...p}><circle cx="10" cy="6.5" r="3.5" /><path d="M3 17c0-3.5 3-6 7-6s7 2.5 7 6" /></svg>;
-    case "campanhas": return <svg {...p}><path d="M2.5 8v4h2.7L11 15.5v-11L5.2 8H2.5Z" /><path d="M14 7.3a3 3 0 0 1 0 5.4M16.3 5a6 6 0 0 1 0 10" /></svg>;
+    case "campanhas": return <svg {...p}><path d="M2.5 15.5 7.5 10l3 3 6-7" /><path d="M14.5 6h3v3" /></svg>;
     case "nps": return <svg {...p} strokeLinejoin="round"><path d="M10 2.5l2.35 4.76 5.25.76-3.8 3.7.9 5.23L10 14.5l-4.7 2.45.9-5.23-3.8-3.7 5.25-.76L10 2.5Z" /></svg>;
-    case "cerebro": return <svg {...p}><path d="M8 3.5a2.5 2.5 0 0 0-2.5 2.5v.2A2.5 2.5 0 0 0 4 8.5v1a2.5 2.5 0 0 0 1 2 2.5 2.5 0 0 0 2.2 3.9H8V3.5Z" /><path d="M12 3.5a2.5 2.5 0 0 1 2.5 2.5v.2A2.5 2.5 0 0 1 16 8.5v1a2.5 2.5 0 0 1-1 2 2.5 2.5 0 0 1-2.2 3.9H12V3.5Z" /></svg>;
+    case "cerebro": return <svg {...p}><path d="M7 3.8c-1.8.3-3 1.8-2.8 3.5-1 .6-1.6 1.8-1.3 3 .2 1 1 1.8 1.9 2-.3 1.5.6 3 2.1 3.4.6.2 1.3.2 1.9 0M13 3.8c1.8.3 3 1.8 2.8 3.5 1 .6 1.6 1.8 1.3 3-.2 1-1 1.8-1.9 2 .3 1.5-.6 3-2.1 3.4-.6.2-1.3.2-1.9 0M10 3.5v13" /></svg>;
     case "relatorios": return <svg {...p}><rect x="2.5" y="2.5" width="15" height="15" rx="2" /><path d="M6 13.5V9M10 13.5V6M14 13.5v-3" /></svg>;
-    case "conectores": return <svg {...p}><path d="M8 8 4.5 11.5a2.5 2.5 0 0 0 3.5 3.5L11.5 12M12 12l3.5-3.5a2.5 2.5 0 0 0-3.5-3.5L8.5 8M7 13l6-6" /></svg>;
-    case "config": return <svg {...p}><circle cx="10" cy="10" r="2.6" /><path d="M10 2.7v2M10 15.3v2M17.3 10h-2M4.7 10h-2M15.2 4.8l-1.4 1.4M6.2 13.8l-1.4 1.4M15.2 15.2l-1.4-1.4M6.2 6.2 4.8 4.8" /></svg>;
+    case "conectores": return <svg {...p}><path d="M10 3v4M10 13v4M3 10h4M13 10h4M5.2 5.2l2.8 2.8M12 12l2.8 2.8M14.8 5.2 12 8M8 12l-2.8 2.8" /></svg>;
+    case "config": return (
+      <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+        <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+      </svg>
+    );
   }
 }
 
@@ -36,7 +41,7 @@ const LINKS: { href: string; label: string; icon: IconName; perm?: string | stri
   { href: "/radar", label: "Radar (CRM)", icon: "radar", perm: "radar" },
   { href: "/agenda", label: "Agenda", icon: "agenda", perm: "agenda" },
   { href: "/contatos", label: "Contatos", icon: "contatos", perm: "clientes" },
-  { href: "/campanhas", label: "Campanhas", icon: "campanhas", perm: "campanhas" },
+  { href: "/campanhas", label: "Marketing Digital", icon: "campanhas", perm: "campanhas" },
   { href: "/nps", label: "Satisfação (NPS)", icon: "nps", perm: "nps" },
   { href: "/cerebro", label: "Cérebro da IA", icon: "cerebro", perm: "cerebro" },
   { href: "/relatorios", label: "Relatórios", icon: "relatorios", perm: "relatorios" },
@@ -50,15 +55,15 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/equipe", label: "Chat da equipe", parent: "Chat da equipe", words: "chat interno equipe colaboradores funcionarios grupo setor departamento recado mensagem interna" },
   { href: "/conversas", label: "Conversas", parent: "Conversas", words: "whatsapp instagram telegram site chat mensagens atendimento caixa de entrada transferir humano" },
   { href: "/radar", label: "Recomendações da IA", parent: "Radar (CRM)", words: "com quem falar crm listas aniversariantes sumiram faltaram detratores promotores mais frequentes leads quentes filtro cerebro" },
-  { href: "/radar?aba=funil", label: "Pipeline", parent: "Radar (CRM)", words: "funil etapas novos qualificados agendados" },
+  { href: "/radar?aba=funil", label: "Kanban", parent: "Radar (CRM)", words: "funil pipeline etapas novos qualificados agendados" },
   { href: "/radar?aba=fila", label: "Fila de mensagens", parent: "Radar (CRM)", words: "tarefas lembretes enviar" },
   { href: "/radar?aba=modelos", label: "Modelos de mensagem", parent: "Radar (CRM)", words: "templates textos prontos meta whatsapp aprovado" },
   { href: "/agenda", label: "Agenda", parent: "Agenda", words: "horarios agendamentos marcar remarcar desmarcar confirmar faltas profissionais calendario semana mes grade quem esta livre" },
   { href: "/contatos", label: "Contatos", parent: "Contatos", words: "clientes leads pacientes alunos memoria perfil" },
-  { href: "/campanhas/criador", label: "Criador de campanhas", parent: "Campanhas", words: "campanha disparo envio em massa mensagem lista público etiqueta agendar envio" },
-  { href: "/campanhas/indicacoes", label: "Indicações", parent: "Campanhas", words: "indique e ganhe link de afiliado indicador recompensa presente convite amigo" },
-  { href: "/campanhas/artes", label: "Criador de artes", parent: "Campanhas", words: "arte post stories feed imagem canva design foto" },
-  { href: "/campanhas/legendas", label: "Textos e copys", parent: "Campanhas", words: "texto legenda copy instagram whatsapp status hashtag escrever com ia" },
+  { href: "/campanhas/criador", label: "Criador de campanhas", parent: "Marketing Digital", words: "campanha disparo envio em massa mensagem lista público etiqueta agendar envio" },
+  { href: "/campanhas/indicacoes", label: "Indicações", parent: "Marketing Digital", words: "indique e ganhe link de afiliado indicador recompensa presente convite amigo" },
+  { href: "/campanhas/artes", label: "Criador de artes", parent: "Marketing Digital", words: "arte post stories feed imagem canva design foto" },
+  { href: "/campanhas/legendas", label: "Textos e copys", parent: "Marketing Digital", words: "texto legenda copy instagram whatsapp status hashtag escrever com ia" },
   { href: "/nps", label: "Satisfação (NPS)", parent: "Satisfação (NPS)", words: "pesquisa nota avaliacao google promotores detratores responder" },
   { href: "/cerebro", label: "Cérebro da IA", parent: "Cérebro da IA", words: "base de conhecimento questionario faq perguntas ensinar maturidade" },
   { href: "/relatorios", label: "Gerar relatórios e histórico", parent: "Relatórios", words: "apresentacao slides powerpoint canva pdf reuniao dono historico planilha excel" },
@@ -66,7 +71,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/primeiros-passos", label: "Primeiros passos", parent: "Primeiros passos", words: "configurar comecar checklist onboarding", perm: "configuracoes" },
   { href: "/configuracoes", label: "Empresa", parent: "Configurações", words: "nome cidade segmento fuso cnpj cep endereco telefone email inauguracao previsao do tempo clima" },
   { href: "/configuracoes/cadastros", label: "Serviços e profissionais", parent: "Configurações", words: "catalogo precos promocao duracao equipe profissionais" },
-  { href: "/configuracoes/conversas", label: "Respostas rápidas e motivos", parent: "Configurações", words: "respostas rapidas atalho barra texto pronto motivo de encerramento finalizacao etiqueta" },
+  { href: "/configuracoes/conversas", label: "Respostas rápidas e motivos", parent: "Configurações", words: "respostas rapidas atalho barra texto pronto motivo de encerramento finalizacao etiqueta menu com numeros numerado opcoes" },
   { href: "/configuracoes/atendimento", label: "Atendimento e agenda", parent: "Configurações", words: "horario de funcionamento agendamento online link da agenda antecedencia cancelamento horario silencioso avaliacao google" },
   { href: "/configuracoes/resumo", label: "Resumo diário", parent: "Configurações", words: "email e-mail 8h relatorio diario avisos notificacoes" },
   { href: "/configuracoes/canais", label: "Canais", parent: "Configurações", words: "whatsapp instagram telegram site messenger conectar" },

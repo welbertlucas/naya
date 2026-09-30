@@ -1,20 +1,25 @@
-import { deleteMenuItem, saveAi, saveMenuItem } from "../actions";
+import { saveAi } from "../actions";
 import { AiConnectGuide } from "@/components/ai-connect-guide";
-import { MenuItemsOrder } from "@/components/menu-items-order";
-import { Card, DragHandleIcon, Field, Notice, Pill, buttonClass, inputClass } from "@/components/ui";
+import { VoicePreviewButton } from "@/components/voice-preview-button";
+import { Card, ExternalLinkIcon, Field, Notice, Pill, buttonClass, inputClass } from "@/components/ui";
 import { aiKeys } from "@/lib/ai";
 import { AI_PROVIDERS, type AiProvider, DEFAULT_MODEL, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { maskSecret } from "@/lib/secrets";
 import { speechConfigured } from "@/lib/speech";
 import { TRANSLATE_MONTHLY_CAP, translationUsedThisMonth, translatorConfigured } from "@/lib/translate";
 import { getClientBySlug } from "@/lib/data";
-import { MENU_OPTIONS } from "@/lib/reply";
 import { createClient } from "@/lib/supabase/server";
 
 const NOTES: Record<AiProvider, string> = {
   openai: "Conversa natural e barata. Cerca de US$ 0,0005 por resposta.",
   anthropic: "Muito bom para seguir regras e o jeito de falar da empresa. Cerca de US$ 0,003 por resposta.",
   google: "Tem cota grátis para testes. Cerca de US$ 0,002 por resposta.",
+};
+// Conta de cada IA onde a empresa gera a própria chave da API (mesmos endereços do passo a passo abaixo).
+const ACCOUNT_URL: Record<AiProvider, string> = {
+  openai: "https://platform.openai.com/api-keys",
+  anthropic: "https://platform.claude.com",
+  google: "https://aistudio.google.com/apikey",
 };
 
 export default async function AiSettings({ params, searchParams }: PageProps<"/c/[slug]/configuracoes/ia">) {
@@ -29,7 +34,6 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
     aiKeys(client.id),
     translatorConfigured() ? translationUsedThisMonth() : Promise.resolve(0),
   ]);
-  const { data: items } = await supabase.from("menu_items").select("id, label, answer").eq("client_id", client.id).order("sort").order("created_at");
   const saved = new Map(keys.map((k) => [k.name, maskSecret(k.value_enc)]));
   const main = ai?.chat_provider ?? "sistema";
   const fallback = (ai?.fallback as string[] | null) ?? [];
@@ -39,13 +43,6 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
 
   return (
     <>
-    <form id="menu-novo" action={saveMenuItem}><input type="hidden" name="slug" value={slug} /></form>
-    {(items ?? []).map((m) => (
-      <span key={m.id} hidden>
-        <form id={`menu-${m.id}`} action={saveMenuItem}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={m.id} /></form>
-        <form id={`menu-del-${m.id}`} action={deleteMenuItem}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={m.id} /></form>
-      </span>
-    ))}
     <form action={saveAi} className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={slug} />
       <Notice message={aviso} />
@@ -61,44 +58,23 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
             </label>
           ))}
         </fieldset>
-        <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
-          <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="menu_enabled" defaultChecked={ai?.menu_enabled ?? true} /> Usar o menu com números</label>
+        <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
+          <span className="text-sm font-medium">Idiomas que a Naya atende</span>
           <div className="flex flex-wrap gap-2">
-            {Object.entries(MENU_OPTIONS).map(([k, v]) => (
+            <label className="flex items-center gap-1.5 rounded-lg border border-accent bg-accent-soft px-2.5 py-1.5 text-sm"><input type="checkbox" checked disabled /> Português</label>
+            {[["en", "Inglês"], ["es", "Espanhol"], ["outros", "Outros idiomas (tradução automática)"]].map(([k, v]) => (
               <label key={k} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-sm has-[:checked]:border-accent">
-                <input type="checkbox" name="menu_options" value={k} defaultChecked={((ai?.menu_options as string[] | null) ?? Object.keys(MENU_OPTIONS)).includes(k)} />{v}
+                <input type="checkbox" name="languages" value={k} defaultChecked={((ai?.languages as string[] | null) ?? ["pt"]).includes(k)} />{v}
               </label>
             ))}
           </div>
-          {/* Opções próprias: cada uma com o próprio formulário (atributo "form"), salvas na hora. */}
-          <div className="flex flex-col gap-2 rounded-lg border border-line p-3">
-            <span className="text-sm font-medium">Opções próprias do menu</span>
-            <span className="text-xs text-muted">Crie opções com o texto que a Naya responde quando o cliente escolher o número (ex.: “Planos da academia”). Aparecem depois das opções acima. Arraste pelo <DragHandleIcon /> para mudar a ordem (e o número) de cada uma.</span>
-            {(items ?? []).length > 0 && <MenuItemsOrder slug={slug} items={items ?? []} />}
-            <div className="flex flex-col gap-1.5 border-t border-line pt-2 sm:flex-row sm:items-start">
-              <input form="menu-novo" name="label" maxLength={60} placeholder="Nome da opção" autoComplete="off" className={`${inputClass} sm:w-48`} />
-              <textarea form="menu-novo" name="answer" maxLength={2000} rows={2} placeholder="O que a Naya responde quando o cliente escolher esta opção" className={`${inputClass} flex-1`} />
-              <button form="menu-novo" className="rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white">Adicionar opção</button>
-            </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">Idiomas que a Naya atende</span>
-            <div className="flex flex-wrap gap-2">
-              <label className="flex items-center gap-1.5 rounded-lg border border-accent bg-accent-soft px-2.5 py-1.5 text-sm"><input type="checkbox" checked disabled /> Português</label>
-              {[["en", "Inglês"], ["es", "Espanhol"], ["outros", "Outros idiomas (tradução automática)"]].map(([k, v]) => (
-                <label key={k} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-sm has-[:checked]:border-accent">
-                  <input type="checkbox" name="languages" value={k} defaultChecked={((ai?.languages as string[] | null) ?? ["pt"]).includes(k)} />{v}
-                </label>
-              ))}
-            </div>
-            <span className="text-xs text-muted">Quando o cliente escreve em outro idioma, a IA responde no idioma dele usando o Cérebro. Sem IA, a tradução automática passa a pergunta para o português, responde pelo Cérebro e traduz a resposta de volta, sem gastar crédito de IA.</span>
-            <span className="text-xs text-muted">
-              {translatorConfigured()
-                ? <>Tradução automática: <b className="text-ok">ligada</b> (Microsoft Translator). Usado este mês, somando todas as empresas da Naya: {Math.round(translated / 1000).toLocaleString("pt-BR")} mil de {(TRANSLATE_MONTHLY_CAP / 1_000_000).toLocaleString("pt-BR")} milhão de caracteres.</>
-                : <>Tradução automática: <b>desligada</b>. Sem ela, a Naya responde pelo Cérebro com as informações em português, avisando no idioma do cliente.</>}
-            </span>
-          </div>
-          <Field label="Mensagem de boas-vindas do menu (opcional)"><input name="menu_greeting" autoComplete="off" data-1p-ignore data-lpignore="true" defaultValue={ai?.menu_greeting ?? ""} maxLength={300} placeholder="Oi! Eu sou a Naya, do Studio Exemplo. Como posso ajudar?" className={inputClass} /></Field>
+          <span className="text-xs text-muted">Quando o cliente escreve em outro idioma, a IA responde no idioma dele usando o Cérebro. Sem IA, a tradução automática passa a pergunta para o português, responde pelo Cérebro e traduz a resposta de volta, sem gastar crédito de IA.</span>
+          <span className="text-xs text-muted">
+            {translatorConfigured()
+              ? <>Tradução automática: <b className="text-ok">ligada</b> (Microsoft Translator). Usado este mês, somando todas as empresas da Naya: {Math.round(translated / 1000).toLocaleString("pt-BR")} mil de {(TRANSLATE_MONTHLY_CAP / 1_000_000).toLocaleString("pt-BR")} milhão de caracteres.</>
+              : <>Tradução automática: <b>desligada</b>. Sem ela, a Naya responde pelo Cérebro com as informações em português, avisando no idioma do cliente.</>}
+          </span>
+          <p className="text-xs text-muted">O menu com números (quando o Cérebro não acha a resposta) agora fica em Configurações → Conversas.</p>
         </div>
       </Card>
       <Card title="Inteligências artificiais conectadas" note="conecte quantas quiser: a principal responde e as outras entram se ela falhar">
@@ -108,25 +84,30 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
             <span><b>Só o sistema (sem custo)</b> <span className="text-muted">— responde pelo Cérebro, pelo catálogo e pelo menu; o que não souber vai para a equipe</span></span>
           </label>
           {AI_PROVIDERS.map((p) => (
-            <div key={p} className="flex flex-col gap-2 rounded-lg border border-line p-2.5 has-[input[name=chat_provider]:checked]:border-accent has-[input[name=chat_provider]:checked]:bg-accent-soft">
-              <div className="flex flex-wrap items-center gap-2 text-sm">
+            <details key={p} open={main === p} className="relative rounded-lg border border-line p-2.5 has-[input[name=chat_provider]:checked]:border-accent has-[input[name=chat_provider]:checked]:bg-accent-soft">
+              <summary className="flex flex-wrap items-center gap-2 pr-16 text-sm cursor-pointer">
                 <label className="flex items-center gap-2 font-semibold"><input type="radio" name="chat_provider" value={p} defaultChecked={main === p} /> {PROVIDER_LABEL[p]}</label>
                 {saved.has(p) ? <Pill tone="ok">chave salva {saved.get(p)}</Pill> : <Pill>sem chave</Pill>}
                 {main === p && <Pill tone="brand">principal</Pill>}
                 {main !== p && fallback.includes(p) && <Pill tone="warn">plano B</Pill>}
                 <span className="text-xs text-muted">{NOTES[p]}</span>
-              </div>
-              <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              </summary>
+              {/* Fora do <summary> de propósito: clicar aqui abre a conta, sem abrir/fechar o quadro. */}
+              <a href={ACCOUNT_URL[p]} target="_blank" rel="noreferrer" title="Abrir a conta" aria-label="Abrir a conta"
+                className="absolute right-2.5 top-2.5 flex items-center gap-1 text-xs text-accent hover:underline">
+                <ExternalLinkIcon /> Conta
+              </a>
+              <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
                 <Field label={saved.has(p) ? "Chave da API (preencha só para trocar)" : "Chave da API"}>
                   <input name={`key_${p}`} type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" placeholder={saved.has(p) ? "•••• salva" : "Cole a chave aqui"} className={inputClass} />
                 </Field>
                 <Field label="Modelo (vazio = o pequeno e barato)"><input name={`model_${p}`} autoComplete="off" defaultValue={models[p] ?? ""} placeholder={DEFAULT_MODEL[p]} className={inputClass} /></Field>
               </div>
-              <div className="flex flex-wrap gap-4 text-sm">
+              <div className="mt-2 flex flex-wrap gap-4 text-sm">
                 <label className="flex items-center gap-2"><input type="checkbox" name="fallback" value={p} defaultChecked={fallback.includes(p)} /> Plano B: usar se a principal falhar</label>
                 {saved.has(p) && <label className="flex items-center gap-2 text-bad"><input type="checkbox" name={`remove_${p}`} /> Remover a chave</label>}
               </div>
-            </div>
+            </details>
           ))}
           <p className="text-xs text-muted">Marque uma como <b>principal</b>. As marcadas como <b>plano B</b> respondem, nesta ordem, quando a principal está sem crédito, fora do ar ou com a chave vencida. As chaves ficam criptografadas e nunca aparecem na tela de novo.</p>
         </div>
@@ -162,8 +143,8 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
                 <span className="text-muted">Por padrão ela sempre responde por escrito, mesmo quando o cliente manda áudio. Só responde em voz se ele pedir — digitando ou falando (&quot;manda em áudio&quot;, &quot;responde falando&quot;). O texto vai junto, na legenda. A voz fala no idioma do cliente. Grátis dentro da cota da Naya.</span>
               </span>
             </label>
-            <Field label="Voz"><select name="voice_gender" defaultValue={ai?.voice_gender ?? "feminina"} className={inputClass}><option value="feminina">Feminina</option><option value="masculina">Masculina</option></select></Field>
-            <p className="text-xs text-muted">{speechConfigured() ? "Voz da Naya: ligada." : "Voz da Naya: ainda não configurada pela equipe Naya. Enquanto isso, as respostas vão só por escrito."}</p>
+            <p className="text-xs text-muted">{speechConfigured() ? "Voz da Naya: ligada (feminina)." : "Voz da Naya: ainda não configurada pela equipe Naya. Enquanto isso, as respostas vão só por escrito."}</p>
+            {speechConfigured() && <VoicePreviewButton slug={slug} />}
           </Card>
           <Card title="Modo sugestão">
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="suggestion_mode" defaultChecked={ai?.suggestion_mode ?? true} className="mt-1" /> <span>Nas primeiras semanas, a IA sugere a resposta e a equipe aprova com um toque antes de enviar. Bom para ganhar confiança e ensinar a Naya.</span></label>

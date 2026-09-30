@@ -46,7 +46,12 @@ export function KeyIcon({ size = 15 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="7" cy="13" r="3.2" /><path d="M9.3 10.7 16 4M13.5 7.5l2 2M16 4l2 2" /></svg>;
 }
 export function GearIcon({ size = 15 }: { size?: number }) {
-  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="10" cy="10" r="2.6" /><path d="M10 2.7v2M10 15.3v2M17.3 10h-2M4.7 10h-2M15.2 4.8l-1.4 1.4M6.2 13.8l-1.4 1.4M15.2 15.2l-1.4-1.4M6.2 6.2 4.8 4.8" /></svg>;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    </svg>
+  );
 }
 export function ReceiptIcon({ size = 15 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 2.5h10v15l-2-1.3-1.5 1.3-1.5-1.3-1.5 1.3L7 16.2l-2 1.3v-15Z" /><path d="M7.3 6.5h5.4M7.3 9.5h5.4" /></svg>;
@@ -121,12 +126,12 @@ export function PageHeader({ eyebrow, title, subtitle, actions, children }: { ey
   );
 }
 
-export function Card({ title, note, children, className = "", actions, dense = false }: { title?: string; note?: string; children: ReactNode; className?: string; actions?: ReactNode; dense?: boolean }) {
+export function Card({ title, note, children, className = "", actions }: { title?: string; note?: string; children: ReactNode; className?: string; actions?: ReactNode }) {
   return (
-    <section className={`flex flex-col rounded-xl border border-line bg-surface ${dense ? "gap-2 p-3.5" : "gap-4 p-5"} ${className}`}>
+    <section className={`flex flex-col gap-4 rounded-xl border border-line bg-surface p-5 ${className}`}>
       {(title || actions) && (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          {title && <h2 className={dense ? "font-display text-base font-semibold" : "font-display text-lg font-semibold"}>{title}</h2>}
+          {title && <h2 className="font-display text-lg font-semibold">{title}</h2>}
           {note && <span className="text-xs text-muted">{note}</span>}
           {actions}
         </div>

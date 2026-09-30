@@ -30,8 +30,8 @@ export function AiCopyForm({ slug }: { slug: string }) {
             <button key={s} type="button" onClick={() => setPrompt(s)} className="rounded-full border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">{s}</button>
           ))}
         </div>
-        <textarea name="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} required rows={4} maxLength={800}
-          placeholder="Descreva o que você precisa escrever: para quem é, o assunto, o tom (formal, descontraído...) e qualquer detalhe importante."
+        <textarea name="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} required rows={5} maxLength={3000}
+          placeholder="Descreva o que você precisa escrever (ou cole o texto a que está respondendo): para quem é, o assunto, o tom (formal, descontraído...) e qualquer detalhe importante."
           className="rounded-lg border border-line bg-ground px-3 py-2 text-sm" />
         <button disabled={pending} className="flex w-fit items-center gap-1.5 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-white hover:bg-accent-ink disabled:opacity-60">
           <SparkleIcon /> {pending ? "Escrevendo…" : "Escrever com IA"}

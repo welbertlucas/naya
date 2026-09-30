@@ -15,7 +15,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: 
 const dayLabel = (d: string) => new Date(`${d}T12:00:00-03:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: TZ });
 const spIso = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00-03:00`).toISOString();
 const nextDay = (day: string) => new Date(Date.parse(`${day}T12:00:00-03:00`) + 86400000).toLocaleDateString("sv-SE", { timeZone: TZ });
-const LABEL: Record<string, string> = { agenda: "Agenda", conversas: "Conversas", radar: "Radar", contatos: "Contatos", nps: "Satisfação", cerebro: "Cérebro da IA", campanhas: "Campanhas", relatorios: "Relatórios", configuracoes: "Configurações", atendimento: "Dashboard" };
+const LABEL: Record<string, string> = { agenda: "Agenda", conversas: "Conversas", radar: "Radar", contatos: "Contatos", nps: "Satisfação", cerebro: "Cérebro da IA", campanhas: "Marketing Digital", relatorios: "Relatórios", configuracoes: "Configurações", atendimento: "Dashboard" };
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 export type Ctx = { supabase: Supabase; client: { id: string; slug: string; name: string } };

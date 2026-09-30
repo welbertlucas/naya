@@ -41,6 +41,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
     role: viewing ? `Vendo como: ${viewing.name}` : staff ? "Equipe Naya" : real.includes("*") ? "Dono do negócio" : "Equipe",
     viewAs: roles ? { slug, roles, current: viewing?.roleId ?? null } : null,
     avatar: meta.avatar_url ?? null,
+    companyName: client.name,
     links: {
       settings: hasPerm(perms, "configuracoes") ? `/c/${slug}/configuracoes` : null,
       billing: hasPerm(perms, "configuracoes") ? `/c/${slug}/assinatura` : null,
@@ -84,7 +85,6 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
           </MobileMenu>
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <Logo />
-            <span className="truncate text-sm text-ink">{client.name}</span>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {bell()}

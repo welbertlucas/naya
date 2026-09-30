@@ -10,6 +10,7 @@ import { validWhatsAppId, validWhatsAppToken, whatsappPhoneInfo, whatsappSubscri
 import { ownMediaUrl } from "@/lib/media";
 import { MENU_OPTIONS } from "@/lib/reply";
 import { decrypt, encrypt } from "@/lib/secrets";
+import { speechConfigured, synthesize } from "@/lib/speech";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -150,12 +151,8 @@ export async function saveAi(form: FormData) {
     assistant_ai: form.get("assistant_ai") === "on",
     report_ai: form.get("report_ai") === "on",
     voice_reply: form.get("voice_reply") === "on",
-    voice_gender: str(form, "voice_gender") === "masculina" ? "masculina" : "feminina",
+    voice_gender: "feminina",
     reply_mode: str(form, "reply_mode") === "ia_primeiro" ? "ia_primeiro" : "cerebro_primeiro",
-    menu_enabled: form.get("menu_enabled") === "on",
-    menu_options: form.getAll("menu_options").map(String).filter((o) => o in MENU_OPTIONS),
-    // Um e-mail sozinho aqui é o navegador preenchendo o campo por engano (gerenciador de senhas): ignora.
-    menu_greeting: /^\S+@\S+\.\S+$/.test(str(form, "menu_greeting", 300)) ? null : str(form, "menu_greeting", 300) || null,
     languages: ["pt", ...form.getAll("languages").map(String).filter((l) => l === "en" || l === "es" || l === "outros")],
     own_key: provider !== "sistema" && saved.has(provider), updated_at: now,
   }).eq("client_id", client.id);
@@ -165,6 +162,32 @@ export async function saveAi(form: FormData) {
     : missing.length ? `Salvo, mas falta a chave de: ${missing.map((p) => PROVIDER_LABEL[p]).join(", ")}. Sem chave, essa IA é pulada.`
     : changedAi ? "Inteligência artificial salva. Você trocou a IA: rode a Prova do Cérebro (Cérebro → Prova) para conferir as respostas."
     : "Inteligência artificial salva.");
+}
+
+export type VoicePreviewState = { audioUrl?: string; error?: string } | null;
+
+// Amostra curta da voz da Naya, para a pessoa ouvir antes de ligar "Responder em áudio".
+export async function previewVoice(_prev: VoicePreviewState, form: FormData): Promise<VoicePreviewState> {
+  const slug = str(form, "slug");
+  const supabase = await createClient();
+  const { data: client } = await supabase.from("clients").select("id").eq("slug", slug).maybeSingle();
+  if (!client) return { error: "Empresa não encontrada." };
+  if (!speechConfigured()) return { error: "A voz da Naya ainda não foi configurada pela equipe Naya." };
+  const audio = await synthesize({ clientId: client.id, text: "Oi! Eu sou a Naya, a inteligência artificial que atende os seus clientes.", lang: "pt", gender: "feminina" });
+  if (!audio) return { error: "Não foi possível gerar o áudio agora. Tente de novo em instantes." };
+  return { audioUrl: `data:audio/ogg;base64,${Buffer.from(audio).toString("base64")}` };
+}
+
+// Menu com números: só os campos do menu (o resto da IA continua em saveAi), para poder morar em Configurações → Conversas.
+export async function saveMenuSettings(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { error } = await supabase.from("ai_settings").update({
+    menu_enabled: form.get("menu_enabled") === "on",
+    menu_options: form.getAll("menu_options").map(String).filter((o) => o in MENU_OPTIONS),
+    // Um e-mail sozinho aqui é o navegador preenchendo o campo por engano (gerenciador de senhas): ignora.
+    menu_greeting: /^\S+@\S+\.\S+$/.test(str(form, "menu_greeting", 300)) ? null : str(form, "menu_greeting", 300) || null,
+  }).eq("client_id", client.id);
+  done(client.slug, "/conversas", error ? "Não foi possível salvar o menu com números." : "Menu com números salvo.");
 }
 
 // Serviços e profissionais ---------------------------------------------------------------

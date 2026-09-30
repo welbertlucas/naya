@@ -39,6 +39,7 @@ export async function chat(input: {
   clientId: string; chain: { provider: AiProvider; model: string }[]; instructions: string; messages: ChatMessage[]; conversationId?: string | null;
   // Barra "Peça para a Naya": ferramentas que consultam o sistema, em vários passos.
   task?: "chat" | "assistant" | "report" | "copy" | "interview" | "summary" | "classify"; tools?: ToolSet; maxSteps?: number;
+  maxOutputTokens?: number; // textos mais longos (ex.: resposta formal) pedem mais espaço que uma resposta de chat
 }): Promise<ChatResult> {
   if (!input.chain.length) return { ok: false, error: "Nenhuma IA com chave salva. Cole a chave em Configurações → IA.", failed: [] };
   const admin = createAdminClient();
@@ -61,7 +62,7 @@ export async function chat(input: {
         instructions: input.instructions,
         messages: input.messages,
         ...(input.tools ? { tools: input.tools, stopWhen: isStepCount(input.maxSteps ?? 6) } : {}),
-        maxOutputTokens: 800,
+        maxOutputTokens: input.maxOutputTokens ?? 800,
         maxRetries: 1,
         abortSignal: AbortSignal.timeout(input.tools ? 45000 : 25000),
       });

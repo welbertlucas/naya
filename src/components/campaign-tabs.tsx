@@ -15,7 +15,7 @@ export function CampaignTabs({ slug }: { slug: string }) {
   const pathname = usePathname();
   const base = `/c/${slug}`;
   return (
-    <nav aria-label="Campanhas" className="flex gap-1 overflow-x-auto border-b border-line print:hidden">
+    <nav aria-label="Marketing Digital" className="flex gap-1 overflow-x-auto border-b border-line print:hidden">
       {TABS.map((t) => {
         const href = base + t.href;
         const active = pathname.startsWith(href);

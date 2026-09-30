@@ -1,18 +1,23 @@
-import { addCloseReason, deleteQuickReply, saveQuickReply, toggleCloseReason } from "../actions";
+import { addCloseReason, deleteMenuItem, deleteQuickReply, saveMenuItem, saveMenuSettings, saveQuickReply, toggleCloseReason } from "../actions";
 import { ImageField } from "@/components/image-field";
-import { Card, Field, Notice, buttonClass, inputClass } from "@/components/ui";
+import { MenuItemsOrder } from "@/components/menu-items-order";
+import { MenuOptionsOrder } from "@/components/menu-options-order";
+import { Card, DragHandleIcon, Field, Notice, buttonClass, inputClass } from "@/components/ui";
 import { getClientBySlug } from "@/lib/data";
+import { MENU_OPTIONS } from "@/lib/reply";
 import { createClient } from "@/lib/supabase/server";
 
-// Respostas rápidas (a equipe digita "/atalho" na conversa) e motivos de encerramento (viram relatório no Dashboard).
+// Respostas rápidas (a equipe digita "/atalho" na conversa), menu com números e motivos de encerramento.
 export default async function ConversationSettings({ params, searchParams }: PageProps<"/c/[slug]/configuracoes/conversas">) {
   const { slug } = await params;
   const { aviso, editar } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const [{ data: quick }, { data: reasons }] = await Promise.all([
+  const [{ data: quick }, { data: reasons }, { data: ai }, { data: items }] = await Promise.all([
     supabase.from("quick_replies").select("id, shortcut, title, body, category, image_url, created_by_name").eq("client_id", client.id).order("category").order("shortcut"),
     supabase.from("close_reasons").select("id, name, active").eq("client_id", client.id).order("sort"),
+    supabase.from("ai_settings").select("menu_enabled, menu_options, menu_greeting").eq("client_id", client.id).maybeSingle(),
+    supabase.from("menu_items").select("id, label, answer").eq("client_id", client.id).order("sort").order("created_at"),
   ]);
   const editing = (quick ?? []).find((q) => q.id === editar) ?? null;
   const hidden = <input type="hidden" name="slug" value={slug} />;
@@ -20,6 +25,35 @@ export default async function ConversationSettings({ params, searchParams }: Pag
   return (
     <div className="flex flex-col gap-5">
       <Notice message={aviso} />
+      <Card title="Usar o menu com números" note="quando o Cérebro não acha a resposta, a Naya manda esse menu para o cliente escolher com um número">
+        <form id="menu-novo" action={saveMenuItem}>{hidden}</form>
+        {(items ?? []).map((m) => (
+          <span key={m.id} hidden>
+            <form id={`menu-${m.id}`} action={saveMenuItem}>{hidden}<input type="hidden" name="id" value={m.id} /></form>
+            <form id={`menu-del-${m.id}`} action={deleteMenuItem}>{hidden}<input type="hidden" name="id" value={m.id} /></form>
+          </span>
+        ))}
+        <form action={saveMenuSettings} className="flex flex-col gap-3">
+          {hidden}
+          <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="menu_enabled" defaultChecked={ai?.menu_enabled ?? true} /> Usar o menu com números</label>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-muted">Opções prontas — arraste pelo <DragHandleIcon /> para mudar a ordem (e o número)</span>
+            <MenuOptionsOrder options={Object.entries(MENU_OPTIONS).map(([key, label]) => ({ key, label }))} selected={(ai?.menu_options as string[] | null) ?? Object.keys(MENU_OPTIONS)} />
+          </div>
+          <div className="flex flex-col gap-2 rounded-lg border border-line p-3">
+            <span className="text-sm font-medium">Opções próprias do menu</span>
+            <span className="text-xs text-muted">Crie opções com o texto que a Naya responde quando o cliente escolher o número (ex.: “Planos da academia”). Aparecem depois das opções acima. Arraste pelo <DragHandleIcon /> para mudar a ordem (e o número) de cada uma.</span>
+            {(items ?? []).length > 0 && <MenuItemsOrder slug={slug} items={items ?? []} />}
+            <div className="flex flex-col gap-1.5 border-t border-line pt-2 sm:flex-row sm:items-start">
+              <input form="menu-novo" name="label" maxLength={60} placeholder="Nome da opção" autoComplete="off" className={`${inputClass} sm:w-48`} />
+              <textarea form="menu-novo" name="answer" maxLength={2000} rows={2} placeholder="O que a Naya responde quando o cliente escolher esta opção" className={`${inputClass} flex-1`} />
+              <button form="menu-novo" className="rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white">Adicionar opção</button>
+            </div>
+          </div>
+          <Field label="Mensagem de boas-vindas do menu (opcional)"><input name="menu_greeting" autoComplete="off" data-1p-ignore data-lpignore="true" defaultValue={ai?.menu_greeting ?? ""} maxLength={300} placeholder="Oi! Eu sou a Naya, do Studio Exemplo. Como posso ajudar?" className={inputClass} /></Field>
+          <button className={`${buttonClass} self-start`}>Salvar menu com números</button>
+        </form>
+      </Card>
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1.4fr_1fr]">
         <div className="flex flex-col gap-4">
           <Card title={editing ? `Editar /${editing.shortcut}` : "Nova resposta rápida"}>

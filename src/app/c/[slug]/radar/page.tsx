@@ -43,7 +43,7 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
 
   const tabs = [
     { key: "listas", label: "Recomendações da IA" },
-    { key: "funil", label: "Pipeline" },
+    { key: "funil", label: "Kanban" },
     { key: "fila", label: "Fila de mensagens" },
     { key: "modelos", label: "Modelos de mensagem" },
   ];
@@ -231,19 +231,20 @@ function reasonForFilter(r: CrmRow) {
   return "—";
 }
 
+// Mesmo layout dos grupos de "Sugestões do Cérebro da IA" nos relatórios: selo redondo + título, item com barra à esquerda.
 function ListCard({ href, title, why, count, active, custom = false }: { href: string; title: string; why: string; count: number; active: boolean; custom?: boolean }) {
   return (
     <Link
       href={href}
       aria-current={active ? "true" : undefined}
-      className={`flex flex-col gap-1.5 rounded-xl border p-3.5 ${active ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-accent/50 hover:bg-accent-soft/30"}`}
+      className={`flex flex-col gap-2.5 overflow-hidden rounded-xl border p-4 ${active ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-accent/50 hover:bg-accent-soft/30"}`}
     >
-      <span className="flex items-center justify-between gap-2">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-ink"><BrainIcon size={12} /></span>
-        <span className="font-display text-xl font-bold tabular-nums">{formatInt(count)}</span>
+      <span className="flex items-center gap-2">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-white"><BrainIcon size={14} /></span>
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold leading-tight">{title}</span>
+        <span className="shrink-0 font-display text-lg font-bold tabular-nums">{formatInt(count)}</span>
       </span>
-      <span className="text-sm font-semibold leading-tight">{title}</span>
-      <span className="text-xs text-muted">{custom ? "Filtro personalizado" : why}</span>
+      <span className="border-l-2 border-accent pl-3 text-xs leading-snug text-muted">{custom ? "Filtro personalizado" : why}</span>
     </Link>
   );
 }

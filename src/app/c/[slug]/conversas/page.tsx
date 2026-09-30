@@ -5,7 +5,6 @@ import { ConversationTags } from "@/components/conversation-tags";
 import { TemperatureSelect } from "@/components/temperature-select";
 import { tagsInUse } from "@/lib/campaigns";
 import { CopyButton } from "@/components/copy-button";
-import { ExportButton } from "@/components/export-button";
 import { Avatar, ChannelBadge, Empty, GlobeIcon, LockIcon, Pill } from "@/components/ui";
 import { RefreshButton } from "@/components/refresh-button";
 import { ScrollToBottom } from "@/components/scroll-to-bottom";
@@ -25,11 +24,11 @@ const CHANNELS = ["whatsapp", "instagram", "site", "telegram"];
 const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
 
 type Row = {
-  id: string; status: string; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string;
+  id: string; status: string; assignee: string | null; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string;
   contacts: { name: string | null; tags: string[]; source: string | null; temperature: string | null; ads: { name: string } | null } | null;
   channels: { kind: string } | null;
 };
-type Msg = { id: number; direction: string; author: string; body: string; created_at: string; delivery_status: string; kind: string; media_path: string | null; transcript: string | null; translation: string | null; payload: { lang_code?: string; language?: string; delivery_error?: string } | null };
+type Msg = { id: number; direction: string; author: string; author_user: string | null; body: string; created_at: string; delivery_status: string; kind: string; media_path: string | null; transcript: string | null; translation: string | null; payload: { lang_code?: string; language?: string; delivery_error?: string } | null };
 type Note = { id: string; user_id: string | null; author_name: string | null; body: string; created_at: string };
 
 export default async function Conversations({ params, searchParams }: PageProps<"/c/[slug]/conversas">) {
@@ -41,19 +40,23 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const supabase = await createClient();
   const user = await getUser();
   const base0 = () => supabase.from("conversations").select("id", { count: "exact", head: true }).eq("client_id", client.id);
-  const [perms, waiting, tags, cTodas, cIa, cHumano, cEncerrada, cMinhas] = await Promise.all([
+  const [perms, waiting, tags, cTodas, cIa, cHumano, cEncerrada, cMinhas, members] = await Promise.all([
     myPerms(client.id), waitingReply(client.id), tagsInUse(client.id),
     base0().then((r) => r.count ?? 0),
     base0().eq("status", "ia").then((r) => r.count ?? 0),
     base0().eq("status", "humano").then((r) => r.count ?? 0),
     base0().eq("status", "encerrada").then((r) => r.count ?? 0),
     base0().eq("assignee", user.id).neq("status", "encerrada").then((r) => r.count ?? 0),
+    supabase.from("members").select("user_id, name").eq("client_id", client.id).then((r) => r.data ?? []),
   ]);
   const waitingIds = new Set(waiting.map((w) => w.conversation_id));
+  // Nome de quem assumiu (não "Com a equipe" genérico) e de quem mandou cada mensagem da equipe.
+  const nameByUser = new Map(members.map((m) => [m.user_id, m.name]));
+  const whoStatus = (r: { status: string; assignee: string | null }) => (r.status === "humano" ? (nameByUser.get(r.assignee ?? "") ?? "Equipe") : CONVERSATION_STATUS[r.status]);
   // Números da barra de filtros (contagem geral, sem levar em conta busca/etiqueta em uso agora).
   const counts: Record<string, number> = { todas: cTodas, minhas: cMinhas, espera: waiting.length, humano: cHumano, ia: cIa, encerrada: cEncerrada };
 
-  let q = supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey!inner(name, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
+  let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey!inner(name, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
   if (canal) q = q.eq("channels.kind", canal);
   // Busca única por protocolo, nome, telefone ou CPF (os dois últimos comparados só pelos números). O PostgREST não
   // filtra uma tabela relacionada (contacts.name) dentro de um "or"; por isso acha os contatos antes, à parte.
@@ -83,12 +86,12 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const selectedId = typeof sp.c === "string" ? sp.c : null;
   const selected = selectedId ? rows.find((r) => r.id === selectedId) ?? null : null;
   const { data: sel } = selectedId && !selected
-    ? await supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
+    ? await supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
     : { data: null };
   const conv = (selected ?? (sel as unknown as Row | null));
   const [{ data: msgs }, { data: notes }, { data: quick }, { data: reasons }, { data: me }, contactInfo, { data: journeyData }] = conv
     ? await Promise.all([
-        supabase.from("messages").select("id, direction, author, body, created_at, delivery_status, kind, media_path, transcript, translation, payload").eq("conversation_id", conv.id).order("created_at").order("id"),
+        supabase.from("messages").select("id, direction, author, author_user, body, created_at, delivery_status, kind, media_path, transcript, translation, payload").eq("conversation_id", conv.id).order("created_at").order("id"),
         supabase.from("conversation_notes").select("id, user_id, author_name, body, created_at").eq("conversation_id", conv.id).order("created_at"),
         supabase.from("quick_replies").select("shortcut, title, body, image_url").eq("client_id", client.id).order("shortcut"),
         supabase.from("close_reasons").select("name").eq("client_id", client.id).eq("active", true).order("sort"),
@@ -134,9 +137,6 @@ export default async function Conversations({ params, searchParams }: PageProps<
             <RefreshButton compact />
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <ExportButton href={`/c/${slug}/exportar?tipo=conversas&dias=90`} label="Planilha (90 dias)" />
-        </div>
       </div>
 
       {/* Celular e tablet: filtros em pílulas horizontais (o rail fino ao lado é só para telas grandes). */}
@@ -155,7 +155,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
         ))}
       </div>
 
-      <div className={`grid gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[max-content_260px_1fr] ${conv ? "2xl:grid-cols-[max-content_260px_1fr_260px]" : ""}`}>
+      <div className={`grid gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[max-content_300px_1fr] ${conv ? "2xl:grid-cols-[max-content_300px_1fr_260px]" : ""}`}>
         {/* Largura automática (max-content): o mais fina possível sem cortar o nome dos filtros. */}
         <aside className="hidden flex-col gap-0.5 overflow-y-auto lg:flex">
           {STATUS_FILTERS.map((f) => (
@@ -211,7 +211,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                       <span className="flex items-center gap-1.5">
                         <ChannelBadge kind={r.channels?.kind ?? ""} short />
                         <span className="min-w-0 flex-1 truncate text-sm text-muted">{p ? `${p.is_out ? "Você: " : ""}${p.preview}` : ""}</span>
-                        {waitingIds.has(r.id) ? <Pill tone="bad">Esperando</Pill> : <Pill tone={r.status === "humano" ? "warn" : r.status === "ia" ? "brand" : "muted"}>{CONVERSATION_STATUS[r.status]}</Pill>}
+                        {waitingIds.has(r.id) ? <Pill tone="bad">Esperando</Pill> : <Pill tone={r.status === "humano" ? "warn" : r.status === "ia" ? "brand" : "muted"}>{whoStatus(r)}</Pill>}
                       </span>
                       {(r.contacts?.tags ?? []).length > 0 && (
                         <span className="flex flex-wrap gap-1">
@@ -252,7 +252,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-12 text-xs text-muted">
-                <span>{CHANNEL_LABEL[conv.channels?.kind ?? ""]} · {CONVERSATION_STATUS[conv.status]}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</span>
+                <span>{CHANNEL_LABEL[conv.channels?.kind ?? ""]} · {whoStatus(conv)}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</span>
                 {conv.protocol && <span className="flex items-center gap-1">· Protocolo <b className="font-mono text-ink">{conv.protocol}</b> <CopyButton text={conv.protocol} label="copiar" /></span>}
                 <ConversationTags key={conv.contact_id} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.tags ?? []} suggestions={tags.map((t) => t.tag)} canEdit={canReply} />
                 <TemperatureSelect key={`${conv.contact_id}-temp`} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.temperature ?? null} canEdit={canReply} />
@@ -295,7 +295,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                       ) : m.body.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}
                     </span>
                     {m.translation && <span className="flex max-w-full items-start gap-1.5 whitespace-pre-wrap rounded-xl border border-dashed border-line bg-white/70 px-3 py-2 text-sm text-muted"><GlobeIcon size={13} /> {m.translation.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>}
-                    <span className="text-xs text-muted">{m.author === "ia" ? "Naya (IA)" : m.author === "equipe" ? "Equipe" : ""} {formatTime(m.created_at)}{m.direction === "out" && <DeliveryMark status={m.delivery_status} error={m.payload?.delivery_error} />}</span>
+                    <span className="text-xs text-muted">{m.author === "equipe" ? (nameByUser.get(m.author_user ?? "") ?? "Equipe") : ""} {formatTime(m.created_at)}{m.direction === "out" && <DeliveryMark status={m.delivery_status} error={m.payload?.delivery_error} />}</span>
                   </li>
                 );
               })}

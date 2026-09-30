@@ -57,15 +57,16 @@ export default async function Connectors({ params }: PageProps<"/c/[slug]/conect
   return (
     <div className="flex flex-col gap-5">
       <PageHeader eyebrow={client.name} title="Naya via MCP" subtitle="Converse com a Naya de dentro do seu Claude ou ChatGPT, no computador ou no celular" />
-      <Card title="Use a Naya pelo seu Claude ou ChatGPT" note="conector MCP">
-        <p className="mb-4 text-sm text-muted">
+      <details open={active.length === 0} className="rounded-2xl border border-line bg-surface p-5">
+        <summary className="cursor-pointer font-display text-lg font-semibold">Use a Naya pelo seu Claude ou ChatGPT <span className="ml-1 text-xs font-normal text-muted">conector MCP</span></summary>
+        <p className="mb-4 mt-4 text-sm text-muted">
           Com o conector, você conversa com a Naya de dentro do Claude ou do ChatGPT, no computador ou no celular, sem abrir o painel:
           “quem está esperando resposta?”, “como foi a semana?”, “quem está livre sexta às 10h?”, “marque a Carla quinta às 15h”.
           A IA usa a <b>sua assinatura</b> (sem custo para a empresa) e só vê o que o <b>seu perfil</b> pode ver. Agendar e desmarcar sempre pedem a sua confirmação.
           Cada pessoa gera o próprio endereço. <b>Trate o endereço como uma senha</b>: não mande em grupo nem cole em lugar público. Se vazar, revogue aqui e gere outro.
         </p>
         <McpConnect slug={slug} />
-      </Card>
+      </details>
 
       <Card title="Conexões ativas" note="cada endereço funciona até ser revogado ou a pessoa sair da empresa">
         {active.length === 0 ? <Empty>Nenhuma conexão ainda. Gere um endereço acima.</Empty> : (

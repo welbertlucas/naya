@@ -91,12 +91,15 @@ export default async function ReferralsPage({ params, searchParams }: PageProps<
       </div>
       <Notice message={sp.aviso} />
 
-      {!program ? (
-        <Card title="Crie seu programa de indicação" note="seus clientes trazem novos clientes">
-          <p className="text-sm text-muted">Cada cliente ganha um link próprio. Quem chega pelo link vira contato com origem “indicação”; quando for atendido, quem indicou ganha a recompensa que você definir. Tudo é medido: indicações, agendamentos e atendimentos de cada pessoa.</p>
-          {manager ? <ProgramForm slug={slug} offerings={offerings ?? []} /> : <p className="text-sm text-muted">Peça ao dono do negócio para criar o programa.</p>}
-        </Card>
-      ) : (
+      {manager ? (
+        <details open={!program} className="rounded-xl border border-line bg-surface p-5">
+          <summary className="cursor-pointer font-display text-lg font-semibold">Criar programas de indicação</summary>
+          <p className="mb-4 mt-3 text-sm text-muted">Cada cliente ganha um link próprio. Quem chega pelo link vira contato com origem “indicação”; quando for atendido, quem indicou ganha a recompensa que você definir. Tudo é medido: indicações, agendamentos e atendimentos de cada pessoa.</p>
+          <ProgramForm slug={slug} p={program} offerings={offerings ?? []} />
+        </details>
+      ) : !program && <p className="text-sm text-muted">Peça ao dono do negócio para criar o programa.</p>}
+
+      {program && (
         <>
           <section className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface p-4 text-sm">
             <span className={`size-2.5 rounded-full ${program.active ? "animate-pulse bg-ok" : "bg-muted"}`} />
@@ -219,12 +222,6 @@ export default async function ReferralsPage({ params, searchParams }: PageProps<
             </div>
           </Card>
 
-          {manager && (
-            <details className="rounded-xl border border-line bg-surface p-5">
-              <summary className="cursor-pointer font-display text-lg font-semibold">Regras do programa</summary>
-              <div className="mt-4"><ProgramForm slug={slug} p={program} offerings={offerings ?? []} /></div>
-            </details>
-          )}
         </>
       )}
     </div>
