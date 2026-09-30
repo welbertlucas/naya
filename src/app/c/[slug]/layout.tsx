@@ -52,7 +52,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   const teamUnread = ((unread ?? []) as { unread: number }[]).reduce((sum, r) => sum + Number(r.unread), 0);
   const badges: Record<string, number> = { ...(waiting.length ? { "/conversas": waiting.length } : {}), ...(teamUnread ? { "/equipe": teamUnread } : {}) };
   const clientBox = staff ? (
-    <Link href="/painel" className="flex flex-col gap-0.5 rounded-xl border border-[#33423b] bg-side-hover px-3 py-2.5 text-white">
+    <Link href="/painel" className="flex flex-col gap-0.5 rounded-xl border border-[#2c313b] bg-side-hover px-3 py-2.5 text-white">
       <span className="font-medium">{client.name}</span>
       <span className="text-xs text-side-muted">Trocar de empresa</span>
     </Link>

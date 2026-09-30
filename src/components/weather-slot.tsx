@@ -9,7 +9,7 @@ export async function WeatherSlot({ slug, city, segment, enabled, dark }: { slug
   if (!w) {
     return (
       <Link href={`/c/${slug}/configuracoes`} title={city ? `Não encontrei a previsão para “${city}”` : "Informe a cidade para ver a previsão do tempo"}
-        className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm ${dark ? "border border-[#33423b] text-white" : "border border-line bg-surface text-muted hover:bg-ground"}`}>
+        className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm ${dark ? "border border-[#2c313b] text-white" : "border border-line bg-surface text-muted hover:bg-ground"}`}>
         <span aria-hidden>🌤️</span><span className="hidden xl:inline">{city ? "Previsão indisponível" : "Definir cidade"}</span>
       </Link>
     );

@@ -16,7 +16,7 @@ export function WeatherChip({ w, today, dark }: { w: Weather; today: string; dar
   return (
     <div ref={box} className="relative shrink-0">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={`${now.label} em ${w.city}`}
-        className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm ${dark ? "border border-[#33423b] text-white" : "border border-line bg-surface hover:bg-ground"}`}>
+        className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm ${dark ? "border border-[#2c313b] text-white" : "border border-line bg-surface hover:bg-ground"}`}>
         <span aria-hidden>{now.icon}</span><b className="tabular-nums">{w.temp}°</b><span className={`hidden xl:inline ${dark ? "text-white/70" : "text-muted"}`}>{w.city}</span>
       </button>
       {open && (

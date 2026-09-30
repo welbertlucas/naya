@@ -110,7 +110,7 @@ function MenuSearch({ base, perms }: { base: string; perms: string[] }) {
 
   return (
     <div className="flex flex-col gap-1">
-      <label className="flex items-center gap-2 rounded-lg border border-[#33423b] bg-side-hover px-2.5 py-2 text-side-muted focus-within:border-[#a48bff] focus-within:text-white">
+      <label className="flex items-center gap-2 rounded-lg border border-[#2c313b] bg-side-hover px-2.5 py-2 text-side-muted focus-within:border-[#a48bff] focus-within:text-white">
         <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
           <circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.8 3.8" />
         </svg>
@@ -180,13 +180,13 @@ export function MobileMenu({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   return (
     <details key={pathname} className="group lg:hidden">
-      <summary aria-label="Abrir o menu" className="flex shrink-0 cursor-pointer list-none items-center gap-2 rounded-lg border border-[#33423b] px-2.5 py-2 text-sm text-white [&::-webkit-details-marker]:hidden">
+      <summary aria-label="Abrir o menu" className="flex shrink-0 cursor-pointer list-none items-center gap-2 rounded-lg border border-[#2c313b] px-2.5 py-2 text-sm text-white [&::-webkit-details-marker]:hidden">
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
           <path d="M3 6h14M3 10h14M3 14h14" />
         </svg>
         <span className="hidden sm:inline">Menu</span>
       </summary>
-      <div className="absolute inset-x-0 top-full z-20 max-h-[80vh] overflow-y-auto border-t border-[#33423b] bg-side px-4 py-4 shadow-xl">
+      <div className="absolute inset-x-0 top-full z-20 max-h-[80vh] overflow-y-auto border-t border-[#2c313b] bg-side px-4 py-4 shadow-xl">
         {children}
       </div>
     </details>
