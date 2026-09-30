@@ -1,7 +1,7 @@
 import { saveAi } from "../actions";
 import { AiConnectGuide } from "@/components/ai-connect-guide";
 import { VoicePreviewButton } from "@/components/voice-preview-button";
-import { Card, ExternalLinkIcon, Field, Notice, Pill, buttonClass, inputClass } from "@/components/ui";
+import { Card, ChatIcon, ExternalLinkIcon, Field, Notice, Pill, buttonClass, inputClass } from "@/components/ui";
 import { aiKeys } from "@/lib/ai";
 import { AI_PROVIDERS, type AiProvider, DEFAULT_MODEL, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { maskSecret } from "@/lib/secrets";
@@ -20,6 +20,12 @@ const ACCOUNT_URL: Record<AiProvider, string> = {
   openai: "https://platform.openai.com/api-keys",
   anthropic: "https://platform.claude.com",
   google: "https://aistudio.google.com/apikey",
+};
+// App de chat de cada IA (conversar direto, não gerar chave).
+const CHAT_URL: Record<AiProvider, string> = {
+  openai: "https://chatgpt.com",
+  anthropic: "https://claude.ai",
+  google: "https://gemini.google.com",
 };
 
 export default async function AiSettings({ params, searchParams }: PageProps<"/c/[slug]/configuracoes/ia">) {
@@ -85,18 +91,24 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
           </label>
           {AI_PROVIDERS.map((p) => (
             <details key={p} open={main === p} className="relative rounded-lg border border-line p-2.5 has-[input[name=chat_provider]:checked]:border-accent has-[input[name=chat_provider]:checked]:bg-accent-soft">
-              <summary className="flex flex-wrap items-center gap-2 pr-16 text-sm cursor-pointer">
+              <summary className="flex flex-wrap items-center gap-2 pr-32 text-sm cursor-pointer">
                 <label className="flex items-center gap-2 font-semibold"><input type="radio" name="chat_provider" value={p} defaultChecked={main === p} /> {PROVIDER_LABEL[p]}</label>
                 {saved.has(p) ? <Pill tone="ok">chave salva {saved.get(p)}</Pill> : <Pill>sem chave</Pill>}
                 {main === p && <Pill tone="brand">principal</Pill>}
                 {main !== p && fallback.includes(p) && <Pill tone="warn">plano B</Pill>}
                 <span className="text-xs text-muted">{NOTES[p]}</span>
               </summary>
-              {/* Fora do <summary> de propósito: clicar aqui abre a conta, sem abrir/fechar o quadro. */}
-              <a href={ACCOUNT_URL[p]} target="_blank" rel="noreferrer" title="Abrir a conta" aria-label="Abrir a conta"
-                className="absolute right-2.5 top-2.5 flex items-center gap-1 text-xs text-accent hover:underline">
-                <ExternalLinkIcon /> Conta
-              </a>
+              {/* Fora do <summary> de propósito: clicar aqui abre a conta/chat, sem abrir/fechar o quadro. */}
+              <div className="absolute right-2.5 top-2.5 flex items-center gap-3 text-xs">
+                <a href={CHAT_URL[p]} target="_blank" rel="noreferrer" title="Abrir o chat da IA" aria-label="Abrir o chat da IA"
+                  className="flex items-center gap-1 text-accent hover:underline">
+                  <ChatIcon /> Chat
+                </a>
+                <a href={ACCOUNT_URL[p]} target="_blank" rel="noreferrer" title="Abrir a conta" aria-label="Abrir a conta"
+                  className="flex items-center gap-1 text-accent hover:underline">
+                  <ExternalLinkIcon /> Conta
+                </a>
+              </div>
               <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
                 <Field label={saved.has(p) ? "Chave da API (preencha só para trocar)" : "Chave da API"}>
                   <input name={`key_${p}`} type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" placeholder={saved.has(p) ? "•••• salva" : "Cole a chave aqui"} className={inputClass} />

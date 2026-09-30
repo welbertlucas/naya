@@ -6,6 +6,15 @@ import { createClient } from "@/lib/supabase/server";
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca");
 
+// Adivinha qual IA a conexão usa pelo nome que a pessoa deu (ex.: "Claude da recepção"), para linkar direto pro app dela.
+const guessGuide = (name: string) => {
+  const n = name.toLowerCase();
+  if (n.includes("claude")) return GUIDES.find((g) => g.key === "claude");
+  if (n.includes("chatgpt") || n.includes("gpt")) return GUIDES.find((g) => g.key === "chatgpt");
+  if (n.includes("gemini")) return GUIDES.find((g) => g.key === "gemini");
+  return undefined;
+};
+
 const GUIDES = [
   {
     key: "claude", title: "Claude (funciona no plano grátis)", tag: "grátis", url: "https://claude.ai",
@@ -71,18 +80,28 @@ export default async function Connectors({ params }: PageProps<"/c/[slug]/conect
       <Card title="Conexões ativas" note="cada endereço funciona até ser revogado ou a pessoa sair da empresa">
         {active.length === 0 ? <Empty>Nenhuma conexão ainda. Gere um endereço acima.</Empty> : (
           <ul className="flex flex-col divide-y divide-line">
-            {active.map((t) => (
-              <li key={t.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
-                <b>{t.name}</b>
-                <span className="text-muted">{t.user_id === auth.user?.id ? "sua" : `de ${t.user_name ?? "alguém da equipe"}`}</span>
-                <span className="text-xs text-muted">criada em {date(t.created_at)} · último uso: {date(t.last_used_at)}</span>
-                <form action={revokeMcpToken} className="ml-auto">
-                  <input type="hidden" name="slug" value={slug} />
-                  <input type="hidden" name="id" value={t.id} />
-                  <button className={`${ghostButtonClass} text-bad`}>Revogar</button>
-                </form>
-              </li>
-            ))}
+            {active.map((t) => {
+              const guide = guessGuide(t.name);
+              return (
+                <li key={t.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
+                  <b>{t.name}</b>
+                  <span className="text-muted">{t.user_id === auth.user?.id ? "sua" : `de ${t.user_name ?? "alguém da equipe"}`}</span>
+                  <span className="text-xs text-muted">criada em {date(t.created_at)} · último uso: {date(t.last_used_at)}</span>
+                  <div className="ml-auto flex items-center gap-2">
+                    {guide && (
+                      <a href={guide.url} target="_blank" rel="noreferrer" title={`Abrir ${guide.title.split(" (")[0]}`} className={`${ghostButtonClass} flex items-center gap-1.5`}>
+                        <ExternalLinkIcon /> Abrir {guide.title.split(" (")[0]}
+                      </a>
+                    )}
+                    <form action={revokeMcpToken}>
+                      <input type="hidden" name="slug" value={slug} />
+                      <input type="hidden" name="id" value={t.id} />
+                      <button className={`${ghostButtonClass} text-bad`}>Revogar</button>
+                    </form>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
         {revoked.length > 0 && <p className="mt-3 text-xs text-muted">Revogadas recentemente: {revoked.map((t) => t.name).join(", ")}.</p>}

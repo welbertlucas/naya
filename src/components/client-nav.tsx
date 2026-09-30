@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ProfileMenu, type ProfileLinks, type ViewAsOptions } from "@/components/profile-menu";
+import { SparkleIcon } from "@/components/ui";
 
 const NAV_KEY = "naya_nav_collapsed";
 
@@ -23,7 +24,7 @@ function NavIcon({ name }: { name: IconName }) {
     case "nps": return <svg {...p} strokeLinejoin="round"><path d="M10 2.5l2.35 4.76 5.25.76-3.8 3.7.9 5.23L10 14.5l-4.7 2.45.9-5.23-3.8-3.7 5.25-.76L10 2.5Z" /></svg>;
     case "cerebro": return <svg {...p}><path d="M7 3.8c-1.8.3-3 1.8-2.8 3.5-1 .6-1.6 1.8-1.3 3 .2 1 1 1.8 1.9 2-.3 1.5.6 3 2.1 3.4.6.2 1.3.2 1.9 0M13 3.8c1.8.3 3 1.8 2.8 3.5 1 .6 1.6 1.8 1.3 3-.2 1-1 1.8-1.9 2 .3 1.5-.6 3-2.1 3.4-.6.2-1.3.2-1.9 0M10 3.5v13" /></svg>;
     case "relatorios": return <svg {...p}><rect x="2.5" y="2.5" width="15" height="15" rx="2" /><path d="M6 13.5V9M10 13.5V6M14 13.5v-3" /></svg>;
-    case "conectores": return <svg {...p}><path d="M10 3v4M10 13v4M3 10h4M13 10h4M5.2 5.2l2.8 2.8M12 12l2.8 2.8M14.8 5.2 12 8M8 12l-2.8 2.8" /></svg>;
+    case "conectores": return <SparkleIcon size={18} />;
     case "config": return (
       <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
         <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
