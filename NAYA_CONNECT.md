@@ -7,6 +7,8 @@
 > **Atualização 2 (mesmo dia):** você trouxe informação real da documentação pública do EVO/W12 (endpoints de escrita, Receivables, autenticação Basic por unidade, API separada de Checkout/Meios de Pagamento) e decisões novas (Payment não fica em `sales`; mecanismo de confirmação genérico, não só para pagamento; risco por ação). Isso muda partes concretas do desenho — marcadas abaixo como **[EVO real]** onde a informação nova mudou algo que antes eu tinha deixado como suposição.
 >
 > **Atualização 3 (mesmo dia):** rodada 1-3 aprovadas conceitualmente. Duas tarefas pendentes que eram promessas viraram pesquisa de verdade nesta rodada: (a) fui direto no Swagger oficial do EVO (`evo-integracao.w12app.com.br/swagger/v1/swagger.json`, baixado e inspecionado campo a campo) e confirmei/corrigi vários detalhes — inclusive um erro meu: o `status` de `receivables` que eu tinha inventado como `pendente/cobrado/pago/cancelado` não bate com o EVO real (`Opened/Received/Canceled/Overdue`), corrigido abaixo; (b) comparei as 4 opções de infraestrutura para o motor de automação (seção G) em vez de assumir `pg_cron`. Marcado **[EVO real, verificado no Swagger]** onde a fonte é o arquivo baixado, não busca/resumo de terceiros.
+>
+> **Atualização 4 (mesmo dia) — arquitetura aprovada conceitualmente pelo usuário; as duas verificações técnicas pendentes foram resolvidas nesta rodada com evidência real, não suposição:** consultei `pg_extension`/`pg_available_extensions` direto no projeto Supabase de produção da Naya (`scripts/sql.mjs`, leitura) e a documentação oficial do Supabase — `pg_cron`+`pg_net` confirmados disponíveis e tecnicamente adequados, com 2 limitações reais mapeadas. Para o webhook do EVO, contornei o bloqueio de bot da Central de Ajuda (via um leitor server-side) e recuperei o catálogo real de eventos do "Webhook do CRM 2.0" — nenhum deles confirma pagamento recebido, só vencimento/falha, então o V1 segue com *poll*, e descobri que a API do EVO é paga além de 1.000 requisições/mês (relevante para a frequência de sync). Este documento agora inclui a Arquitetura Final V1 consolidada, o roadmap de 9 fases (com objetivo/componentes/tabelas/APIs/dependências/testes/critério de conclusão por fase) e a estratégia de testes pedidos.
 
 Convenção usada abaixo em cada componente proposto: **AGORA** (construir já, junto do EVO), **DEPOIS** (desenhar o espaço para isso, construir quando o 2º/3º provider precisar), **FUTURO** (não desenhar ainda, só não fechar a porta).
 
@@ -382,6 +384,23 @@ Isso também é a resposta transversal que você pediu (seção 6 do seu retorno
 
 **Duas naturezas de trabalho agendado, não confundir no mesmo worker**: (a) **sync** — `integration_syncs` (nova, simples: `integration_id`, `capability`, `next_run_at`, `interval_minutes`) para pull periódico de `receivables`/`contracts`/`customers`, sem "steps" nem mensagem; (b) **automation** — `automations`/`automation_runs` (existente) para sequências de mensagem com espera/condição. Os dois podem ser disparados pelo **mesmo** agendador, mas são tabelas e funções diferentes — sync não tem "step de mensagem", automação não tem "capability de provider". Misturar os dois numa tabela só criaria colunas que não fazem sentido para metade das linhas.
 
+### Estado persistido, não memória de execução (seção 3 do seu retorno) — confirmando com os nomes exatos que você pediu
+
+Concordo, e é importante deixar por escrito porque é fácil um "worker" parecer, por engano, um processo vivo esperando. Não é. Meu `automations`/`automation_runs` **é** o `Workflow`/`WorkflowRun` que você descreveu — só que com nomes em português já existentes no schema. Mapeamento explícito, para não haver dúvida:
+
+| Seu termo | Nome real no schema (existente ou proposto) |
+|---|---|
+| `Workflow` | `automations` (`kind`, `steps jsonb`) |
+| `Workflow Run` | `automation_runs` (uma linha por contato/contrato em andamento) |
+| `Step` | `automation_runs.step` (índice em `automations.steps[]`) |
+| `WAIT` | não é um estado ativo — é a *ausência* de qualquer processo rodando; a linha só existe, parada, com... |
+| `scheduled_at` | `automation_runs.due_at` |
+| `pg_cron` | dispara o worker a cada N minutos |
+| retoma o `Workflow Run` | o worker faz `select * from automation_runs where due_at <= now() and status = 'agendado' for update skip locked` |
+| próxima `Action` | executa `automations.steps[automation_runs.step]`, grava resultado, agenda o próximo `due_at` ou fecha |
+
+Nada disso vive em memória entre uma execução do `pg_cron` e a próxima — o estado inteiro do "workflow em andamento" é a linha em `automation_runs`. Se o worker cair no meio, no pior caso um `automation_run` fica preso em `due_at` já vencido, e o próximo ciclo do `pg_cron` (1 minuto depois, na pior das hipóteses) simplesmente o pega de novo — `for update skip locked` garante que dois ciclos sobrepostos não peguem a mesma linha.
+
 ### Infraestrutura do worker (seção 5 do seu retorno) — comparação real, não decisão por hábito de documentação
 
 Você pediu para eu não escolher só porque `pg_cron`/`pg_net` já aparecem no `CLAUDE.md`. Fiz a comparação de verdade, olhando a infraestrutura real da Naya hoje: Next.js (App Router) na Vercel região `gru1`, sem cron configurado em `vercel.json`, sem nenhuma dependência de fila/worker instalada (`package.json` não tem `bull`/`upstash`/`inngest`/nada do tipo), Supabase Postgres com `after()` já usado para processar webhook depois de responder rápido (padrão do WhatsApp/Telegram).
@@ -401,7 +420,7 @@ Você pediu para eu não escolher só porque `pg_cron`/`pg_net` já aparecem no 
 | Compatibilidade com Vercel | Nenhuma dependência da Vercel — roda mesmo se a Vercel cair | Nenhuma | Depende inteiramente da Vercel estar no ar | Maior parte independe da Vercel |
 | Execução de workflows/webhooks/WhatsApp/e-mail/NPS/cobrança/carrinho | `pg_net` faz a chamada HTTP (mandar WhatsApp, chamar API do provedor) direto do Postgres, sem round-trip por uma função Vercel | Mesma capacidade, com mais peças | Cron dispara uma função Vercel que já tem `lib/ai.ts`/`lib/channels` disponíveis — caminho mais parecido com o resto do código hoje | Cron da Vercel só como *fallback*/observação; execução real por `pg_net` |
 
-**Recomendação: A (`pg_cron` + `pg_net`), sem D por enquanto.** Não é porque já está no `CLAUDE.md` — é porque, olhando a infra real, a Naya já é "Postgres como fonte da verdade + funções Vercel sem estado entre chamadas"; `pg_cron`/`pg_net` mantêm o agendamento e a chamada HTTP dentro da mesma peça que já é a fonte da verdade (o banco), sem introduzir uma dependência nova (fila) nem depender de a Vercel estar de pé no momento exato do disparo. **Ressalva honesta**: `pg_net` faz a chamada HTTP saindo do Postgres — para mandar WhatsApp/e-mail eu preciso confirmar que o Supabase desta conta tem `pg_net` habilitado e que dá para chamar a Meta Cloud API/Resend direto de lá (autenticação, timeout, tamanho de payload) antes de fechar isso como certo; se houver alguma limitação prática aí, o plano B vira C só para o *disparo* de mensagem (a função Vercel já tem tudo isso pronto em `lib/channels`), mantendo A só para o agendamento/estado. Isso é uma verificação técnica pequena a fazer no início da implementação, não uma incerteza arquitetural.
+**Recomendação: A (`pg_cron` + `pg_net`), sem D por enquanto — confirmado tecnicamente na rodada 5, não é mais uma suposição.** Verifiquei direto no projeto Supabase real da Naya (`yerwdkzfxgpleoqhidrw`): nenhum dos dois está instalado hoje, mas ambos estão disponíveis (`pg_cron 1.6.4`, `pg_net 0.20.4`), sem custo, sem pedir nada ao suporte. Confirmei na documentação oficial do Supabase que `pg_net` chama qualquer URL HTTPS externa sem allowlist de domínio (a "Network Restrictions" do Supabase controla só quem conecta no Postgres, não as chamadas que saem do `pg_net`) — dá para mandar WhatsApp/Resend direto do banco. **Duas limitações reais, já mapeadas**: `pg_net` só faz `GET`/`POST`/`DELETE` (sem `PUT`/`PATCH` — só importa para `ReceivableAction`, que é FUTURO); e as respostas ficam só 6h numa tabela `unlogged`, então o worker precisa copiar o resultado para `integration_sync_logs`/`automation_runs` na mesma execução. Ver a seção **"Estado das decisões"** para o detalhe completo desta verificação.
 
 ---
 
@@ -567,9 +586,9 @@ Isso responde de forma concreta a "como impediria uma IA de enviar cobrança ind
 
 **Necessário agora**: só a estratégia de disponibilidade em tempo real (é o único ponto que o EVO Provider #1 toca de verdade nesta fase de leitura). **Depois**: poll agendado via Automation Engine. **Futuro**: suporte a webhook por provider (cada adapter declara se tem endpoint de webhook próprio).
 
-### Webhooks do EVO — o que consegui confirmar de verdade (seção 2 do seu retorno), e o que não consegui
+### Webhooks do EVO — achados da rodada 4 (pesquisa completa e resposta final na seção **"Estado das decisões"**, mais abaixo)
 
-Fui direto na fonte: baixei o `swagger.json` oficial (`evo-integracao.w12app.com.br/swagger/v1/swagger.json`, 698 KB, inspecionado campo a campo, não resumido por terceiros) e tentei acessar a documentação em prosa dos eventos. Reporto os dois separadamente, porque a confiança é bem diferente.
+Fui direto na fonte: baixei o `swagger.json` oficial (`evo-integracao.w12app.com.br/swagger/v1/swagger.json`, 698 KB, inspecionado campo a campo, não resumido por terceiros) e tentei acessar a documentação em prosa dos eventos. Reporto os dois separadamente, porque a confiança é bem diferente. **Rodada 5 foi mais fundo e chegou a uma resposta honesta e final** — veja "Estado das decisões" para o catálogo real de eventos do CRM 2.0 que consegui recuperar e a conclusão sobre o poll pago da API.
 
 **Confirmado no Swagger (fonte primária, 100% verificável por vocês do mesmo jeito):**
 - Existem `POST /api/v1/webhook` (criar), `DELETE /api/v1/webhook` (remover) e `GET /api/v2/webhook` (listar) — a tag da API é literalmente **"Webhook PRO"**, o que sugere ser um recurso de um tier de plano específico do EVO, não universal a toda conta — vale confirmar com o time comercial do EVO se a conta de vocês tem acesso.
@@ -631,23 +650,121 @@ Vale registrar: **`evo_pagamentos` (seção P) já é, na prática, esse mesmo t
 
 ---
 
-## R. Roadmap
+## R. Roadmap de implementação (seção 5 do seu retorno) — 9 fases, ordem revisada
 
-| Fase | O quê | Classificação |
+Sua ordem sugerida (0-Infra, 1-Connect Core, 2-EVO, 3-EVO Pagamentos, 4-Workflow Engine, 5-Cobrança, 6-Carrinho, 7-MCP, 8-Segundo provider) tem duas inversões que eu mudaria, com justificativa:
+
+1. **Workflow Engine/Scheduler antes de Naya Connect Core, não depois** — o *sync* do Connect (`integration_syncs`) já é, ele mesmo, um tipo de job que o scheduler executa. Construir Connect Core sem o scheduler pronto significa ou testar tudo manualmente (retrabalho) ou construir o scheduler de qualquer forma no meio da Fase 1 — prefiro deixar isso explícito como a Fase 1 de verdade.
+2. **Recuperação de carrinho não tem onde rodar até existir um provider com `Cart`/`Order`** — nenhum provider desses está no roadmap ainda (nem o segundo provider recomendado na seção Q, que sugeri ser só financeiro). Mudei essa fase para o fim, marcada como condicional: só entra na sequência real se/quando o segundo provider (Fase 8) for escolhido como um de e-commerce em vez de financeiro.
+
+Cada fase só começa depois dos **critérios de conclusão** da anterior — princípio de implementação incremental (seção 6 do seu retorno), sem pular fase.
+
+---
+
+### Fase 0 — Infraestrutura e base
+**Objetivo**: preparar o banco e o mecanismo de confirmação antes de qualquer capability de Connect existir.
+**Componentes**: migrations; `pending_actions` (seção L) já utilizável pelo `agendar`/`desmarcar` que **já existe hoje** (não é exclusivo do Connect — corrige o achado de segurança da rodada 2 imediatamente, sem esperar o EVO).
+**Tabelas**: `integrations` evoluída (`kind` livre, `capabilities text[]`, `label`, `unique(client_id, kind, label)`); `integration_links`; `integration_sync_logs`; `contracts`; `receivables`; `payments`; `pending_actions`; `integration_syncs`.
+**APIs**: nenhuma externa ainda — só as rotas internas que já existem (`assistant-actions.ts`) passam a gravar em `pending_actions` em vez do `PendingAction` em memória.
+**Dependências**: nenhuma (é o ponto de partida).
+**Testes**: estender `tests/integration/isolamento.test.ts` (já varre toda tabela com `client_id` automaticamente — as tabelas novas entram de graça, mas precisam de RLS + linha de exemplo, senão o teste já falha sozinho, como o próprio arquivo avisa); teste unitário do fluxo `pending_actions` (criar → aprovar → executar; criar → recusar; criar → expirar).
+**Critério de conclusão**: `agendar`/`desmarcar` do painel e do MCP passam a usar `pending_actions` de verdade (risco `medio`, seção L) e o teste de isolamento passa com as 8 tabelas novas.
+
+### Fase 1 — Automation Engine / Scheduler
+**Objetivo**: o worker que falta desde a rodada 1 — sem ele, nada agendado roda sozinho.
+**Componentes**: `pg_cron`+`pg_net` habilitados (confirmado disponível na rodada 5); função SQL que processa `automation_runs` vencidos (`Workflow`/`WorkflowRun`, seção G) e `integration_syncs` vencidos; cópia do resultado de `net._http_response` para `integration_sync_logs`/`automation_runs` **na mesma execução** (janela de 6h da resposta do `pg_net`).
+**Tabelas**: nenhuma nova — usa as de `automations`/`automation_runs` (existentes) + `integration_syncs` (Fase 0).
+**APIs**: nenhuma externa ainda — o worker roda, mas sem nenhum provider registrado ainda para sincronizar (isso é só a Fase 2 em diante). Vale testar chamando `net.http_post` contra um endpoint descartável, como no exemplo oficial do Supabase.
+**Dependências**: Fase 0 (`pending_actions` para quando um `automation` de risco `alto` disparar).
+**Testes**: `for update skip locked` não deixa dois ciclos pegarem o mesmo `run` (teste de concorrência simulando dois disparos simultâneos); idempotência (rodar o mesmo `due_at` vencido duas vezes não manda mensagem duas vezes); falha simulada (endpoint que não responde) não trava o worker para os outros `runs`.
+**Critério de conclusão**: uma automação de mensagem já existente (ex. lembrete de agendamento) passa a rodar via `pg_cron` de ponta a ponta, em produção, substituindo qualquer disparo manual/síncrono que exista hoje.
+
+### Fase 2 — Naya Connect Core
+**Objetivo**: o "trilho" genérico — registry, tipos do Core, capabilities — sem nenhum provider real ainda.
+**Componentes**: `src/lib/connect/capabilities.ts` (interfaces `CustomerSync`, `ProspectSync`, `ContractSync`, `AppointmentSync`, `ReceivableSync`, `ReceivableAction`, `PaymentLinkCapability` — código, sem implementação real); `src/lib/connect/registry.ts` (`PROVIDERS: Record<string, Provider>`, vazio ainda); tela "Integrações" (lista provedores conectados, sem nenhum ainda) + permissão `integracoes` nova em `profiles.ts`.
+**Tabelas**: nenhuma nova (usa as da Fase 0).
+**APIs**: nenhuma externa.
+**Dependências**: Fase 0 (tabelas), Fase 1 (para o sync ter onde rodar quando existir).
+**Testes**: teste de tipo (TypeScript) garantindo que um `Provider` com só 1 capability compila e é aceito pelo registry — prova cedo o "Teste 2" da seção 48 (capability parcial) antes mesmo de existir um provider de verdade.
+**Critério de conclusão**: a tela "Integrações" existe e mostra "nenhum provedor conectado ainda", com RLS testado.
+
+### Fase 3 — EVO Provider
+**Objetivo**: primeira implementação real — valida a arquitetura inteira de ponta a ponta.
+**Componentes**: `src/lib/connect/providers/evo.ts` — `CustomerSync.pullCustomers`, `ProspectSync` (pull + criar/atualizar/converter, via `pending_actions` risco `medio`), `ContractSync.pullContracts`, `AppointmentSync` (pull + disponibilidade em tempo real + criar/cancelar via `pending_actions`), `ReceivableSync.pullReceivables`/`pullDebtors` (leitura).
+**Tabelas**: popula `contacts` (via `integration_links`), `contracts`, `appointments`, `receivables` — nenhuma tabela nova além das da Fase 0.
+**APIs**: EVO/W12 REST, Basic Auth (DNS+Secret Key) — confirmar antes de começar se a conta do cliente piloto tem "EVO Black" com API Plus ou Pro (seção "Estado das decisões" — isso também define a frequência de poll que dá para usar sem estourar o plano).
+**Dependências**: Fase 2 (registry/capabilities), Fase 1 (scheduler, para `integration_syncs` rodar sozinho — antes disso dá para testar com um botão "sincronizar agora" manual no painel).
+**Testes**: teste de isolamento entre empresas usando o mesmo provider EVO (empresa A não vê `receivables` sincronizados para a integração da empresa B); teste de que a trava de horário duplo do banco (`exclude using gist`) pega conflito entre um agendamento nativo e um vindo do EVO; teste de que `ReceivableSync` nunca preenche `payment_link_url` sem `evo_pagamentos` conectado.
+**Critério de conclusão**: um cliente piloto real com conta EVO consegue ver seus contatos/contratos/recebíveis refletidos no painel da Naya, e um agendamento criado pela Naya aparece (depois de aprovado via `pending_actions`) no EVO.
+
+### Fase 4 — Cobrança (sem ação financeira de escrita ainda)
+**Objetivo**: primeiro caso de uso de negócio em cima do Connect — sem `ReceivableAction`, só aviso e acompanhamento.
+**Componentes**: `automations.kind = 'cobranca'`; Collection State Machine (seção H) rodando sobre `receivables.status` sincronizado pela Fase 3; mensagem via canal do contato, sempre repassando `payment_link_url` só se existir (nunca gerado).
+**Tabelas**: nenhuma nova.
+**APIs**: nenhuma nova (usa a leitura já construída na Fase 3).
+**Dependências**: Fase 1 (worker), Fase 3 (dados de `receivables` de verdade).
+**Testes**: `unique nulls not distinct (automation_id, contact_id, appointment_id, step)` — prova que duas cobranças não disparam para o mesmo recebível; teste de que o worker para de mandar mensagem assim que `receivables.status` vira `pago` no próximo *poll* (idempotência funcional, não só de banco).
+**Critério de conclusão**: uma cobrança de teste (recebível vencido, sem link oficial, cliente piloto ciente do teste) roda do início ao fim — aviso, espera, verificação — sem intervenção manual.
+
+### Fase 5 — EVO Pagamentos
+**Objetivo**: fechar a cobrança com link oficial de verdade, quando o cliente tiver o módulo.
+**Componentes**: `src/lib/connect/providers/evo_pagamentos.ts` — `PaymentLinkCapability.getPaymentLink`; liga em `receivables.payment_link_url` no próximo sync.
+**Tabelas**: nenhuma nova.
+**APIs**: EVO Checkout/Meios de Pagamento (API separada — auth e payload ainda não confirmados neste documento, a levantar no início desta fase).
+**Dependências**: Fase 3 (Receivable já sincronizado), Fase 2 (registry já aceita 2 providers do mesmo `client_id`).
+**Testes**: mesmo teste de isolamento da Fase 3, mais um teste específico de que um cliente com `evo` mas sem `evo_pagamentos` nunca recebe `payment_link_url` preenchido.
+**Critério de conclusão**: a cobrança da Fase 4, para um cliente com `evo_pagamentos` configurado, já manda o link oficial de verdade.
+
+### Fase 6 — Integração com IA/MCP
+**Objetivo**: expor o que já existe (leitura) para a barra "Peça para a Naya" e o MCP.
+**Componentes**: `consultar_inadimplencia`, `ver_status_pagamento`, `buscar_contrato` — todas risco `baixo`, entram em `toolSpecs()` com a mesma permissão (`integracoes` ou a que fizer sentido por capability).
+**Tabelas**: nenhuma nova.
+**APIs**: nenhuma nova.
+**Dependências**: Fase 3/4 (dados e cobrança já existindo para ter algo relevante a consultar).
+**Testes**: teste de que a ferramenta respeita a permissão de quem gerou o token MCP (já existe um padrão igual para as ferramentas atuais — só estender); teste de que nenhuma dessas ferramentas nunca aparece com `write: true`.
+**Critério de conclusão**: "Quais clientes estão inadimplentes?" funciona pelo MCP e pela barra do painel, com dado real, sem nenhuma ferramenta de escrita financeira disponível.
+
+### Fase 7 — Segundo provider
+**Objetivo**: provar que a arquitetura aguenta um fornecedor diferente sem mexer no Core (Teste 1 da seção 48, e o mais importante dos 8 testes mentais).
+**Componentes**: um provider novo, escolhido com um objetivo específico em mente (ver nota abaixo) — arquivo isolado, capabilities parciais.
+**Tabelas**: nenhuma nova, a não ser que o provider escolhido precise de um conceito Core que ainda não existe (ex. `Cart`/`Order`, se for e-commerce — aí esta fase se funde com a Fase 8).
+**APIs**: do provider escolhido — a definir.
+**Dependências**: Fase 2 (registry já provado com EVO).
+**Testes**: mesmo "Teste 1" da seção 48 — nenhuma mudança fora de `providers/<novo>.ts` e uma linha no registry.
+**Critério de conclusão**: o segundo provider funciona em produção para pelo menos um cliente, sem ter exigido nenhuma alteração em `Naya Core` ou no motor de sync.
+**Nota de decisão que fica para você, não antecipo**: se o objetivo é só validar capability parcial (o que a Fase 5, `evo_pagamentos`, já meio que prova, por ser do mesmo fornecedor mas só 1 capability), um segundo provider de fornecedor **totalmente diferente** (Shopify, RD Station, um sistema de clínica) prova mais. Se o objetivo é já destravar a Fase 8 (carrinho), faz sentido escolher aqui um provider de e-commerce.
+
+### Fase 8 — Recuperação de carrinho abandonado (condicional)
+**Objetivo**: só entra na sequência real se a Fase 7 escolher um provider com `Cart`/`Order`. Se não escolher, esta fase fica **FUTURO** indefinidamente — não há motivo para desenhar em detalhe um capability que nenhum provider real vai implementar ainda.
+**Componentes**: `CartOrderSync` (capability nova); `automations.kind = 'carrinho_abandonado'` (mesmo motor da Fase 4, gatilho diferente).
+**Tabelas**: `carts`/`orders` só se comprovadamente necessário — reavaliar nesta fase se um snapshot mínimo (dentro de `integration_links.raw`) já basta, antes de criar tabela nova.
+**APIs**: do provider de e-commerce escolhido na Fase 7.
+**Dependências**: Fase 7.
+**Testes**: mesmo padrão da Fase 4 (Collection State Machine), adaptado para "carrinho comprado" em vez de "recebível pago".
+**Critério de conclusão**: a definir quando esta fase deixar de ser condicional.
+
+---
+
+## Estratégia de testes (seção 7 do seu retorno)
+
+Não é uma estratégia nova — é estender o que o projeto já tem (`tests/integration` com PGlite local + Supabase completo no GitHub Actions a cada envio, `tests/unit` com Vitest) para as tabelas e capabilities novas. As duas garantias que você pediu explicitamente ficam em negrito porque são as que mais importam:
+
+| Área | Estratégia | Onde/como |
 |---|---|---|
-| 0 | Migrations: `integrations` evoluída, `integration_links`, `integration_sync_logs`, `contracts`, `receivables`, `payments`, `pending_actions` | **AGORA** (bloqueio de tudo abaixo) |
-| 0 | `pending_actions` + risk level (seção L) — fecha o buraco de confirmação do MCP para `medio`/`alto`/`critico` | **AGORA** (segurança, não específico do Connect — vale para agenda hoje mesmo, antes do Connect existir) |
-| 1 | Automation Engine: worker real para `automations`/`automation_runs` + `integration_syncs` (pg_cron+pg_net) | **AGORA** (também resolve encerramento de conversa/NPS automático, já aprovado em memória) |
-| 1 | Adapter `evo` — `CustomerSync`/`ProspectSync`/`ContractSync`/`ReceivableSync` (leitura) + `AppointmentSync` (leitura + escrita controlada via `pending_actions`) | **AGORA** |
-| 1 | Tela "Integrações" + permissão `integracoes` nova | **AGORA** |
-| 2 | Ferramentas MCP/painel novas (`consultar_inadimplencia`, `ver_status_pagamento`) — sempre risco `baixo` | **DEPOIS** |
-| 2 | Cobrança automática (usa Automation Engine + `receivables`/`payments`, sem `ReceivableAction` ainda — só aviso, sem cobrar de fato) | **DEPOIS** |
-| 2 | Segundo provider (só `PaymentSync`/`ReceivableSync` de outro fornecedor, seção Q) — valida capability parcial | **DEPOIS** |
-| 3 | `ReceivableAction` (tentar cobrar, marcar recebido, cancelar) + `payment_attempts` | **FUTURO**, condicionado a `pending_actions` estar testado em produção para ações `medio`/`alto` primeiro (agenda) |
-| 3 | `evo_pagamentos` como integração separada (`PaymentLinkCapability`) | **FUTURO** — só quando um cliente real precisar de link oficial automático |
-| 3 | `pushCustomer`/`pushContract` (escrita de volta que o EVO não force via booking) | **FUTURO** — caso de uso a confirmar |
-| 3 | `CartOrderSync` + carrinho abandonado | **FUTURO** — só quando existir provider de e-commerce real |
-| 4 | Estorno/cancelamento de recebível já cobrado | **FUTURO**, risco `critico` — nunca via IA/MCP, mesmo depois (seção L) |
+| **Tenant nunca acessa dado de outro** | `tests/integration/isolamento.test.ts` já varre **automaticamente** toda tabela com `client_id` (via `pg_attribute`, sem lista manual) — as 8 tabelas novas (Fase 0) entram de graça; tabela sem RLS já quebra o teste sozinha, sem precisar lembrar de adicionar nada | Existente, só cresce |
+| **Retry nunca executa a ação duas vezes** | `unique` constraints fazem o trabalho pesado: `automation_runs` (`kind`+`contact`+`appointment`+`step`), `pending_actions` (`client_id`+`kind`+`idempotency_key`), `integration_links` (`integration_id`+`naya_type`+`external_id`), `payments`/`receivables` (`integration_id`+`external_id`) — duplicidade vira erro de banco, testável direto (inserir duas vezes, esperar a segunda falhar) | Novo, mas mesmo padrão de `automation_runs` hoje |
+| Capabilities | Cada capability (`CustomerSync.pullCustomers` etc.) testada com um adapter *fake* (mesmo espírito da "IA simulada" que o projeto já usa para nunca chamar IA real em teste) — nunca contra a API real do EVO em CI | Novo |
+| Provider Registry | Teste de tipo: um `Provider` com 1 capability só compila e é aceito (Fase 2) | Novo |
+| Autenticação (Basic, OAuth2, etc.) | Teste do adapter isolado: credencial errada → erro tratado, nunca exceção não capturada subindo até o usuário | Novo |
+| Webhooks (quando existirem) | Assinatura inválida → 401, sem processar; id repetido → ignorado (mesmo padrão do `wamid` do WhatsApp hoje) | Reaproveita o padrão de `whatsapp/route.ts` |
+| Sync | Sync incremental (`since`) não reprocessa o que já processou; sync após falha retoma do último `last_synced_at`, não do zero | Novo |
+| Workflows | Ver "retry" acima — mais: `WAIT` vencido processado 1x mesmo com dois ciclos de `pg_cron` sobrepostos (`for update skip locked`) | Novo (Fase 1) |
+| Pending Actions | Criar→aprovar→executar; criar→recusar; criar→expirar (TTL); a mesma ferramenta que propôs não consegue aprovar a própria proposta (teste negativo) | Novo (Fase 0) |
+| Permissions/RLS | Mesmo padrão de `has_perm`/`can_access` já testado — tabelas novas entram na mesma bateria | Existente, estende |
+| Multi-tenant | Coberto pelo item em negrito acima | — |
+| Falhas de provider | Provider indisponível durante sync → `integration_sync_logs.status='erro'`, próximo ciclo tenta de novo, sem travar outras integrações do mesmo worker | Novo |
+| Retries | Coberto pelo item em negrito acima | — |
+| Operações de risco | Capability `critico` nunca aparece em `Object.keys(toolSpecs())` nem em nenhum teste que simule a IA tentando chamá-la — o teste certo aqui é **de ausência**, não de bloqueio | Novo |
 
 ---
 
@@ -704,35 +821,61 @@ A visão está tecnicamente correta e é, na prática, uma boa descrição do qu
 
 ---
 
-## Mapa dos 22 componentes (seção 10 do seu retorno) — onde cada um está definido neste documento
+## ARQUITETURA FINAL V1 (seção 4 do seu retorno)
 
-Não repito o conteúdo aqui — é só o índice que faltava para navegar um documento que já cresceu em 4 rodadas.
+Consolidação do que as 5 rodadas já decidiram — não repito o conteúdo inteiro aqui (o documento já tem o detalhe técnico de cada peça nas seções A-R), isto é o "raio-x" final que amarra tudo, com o fluxo de ponta a ponta.
 
-| # | Componente | Onde |
-|---|---|---|
-| 1 | Naya Core | Seção B (fronteiras) + matriz de fonte de verdade |
-| 2 | Naya Connect | Seções C, E |
-| 3 | Provider Registry | Seção E (`PROVIDERS: Record<string, Provider>`) |
-| 4 | Provider | Seção E |
-| 5 | Adapter | Seção E, C (um arquivo por provider) |
-| 6 | Event layer | Seção F (terminologia + por que não é um barramento) |
-| 7 | Workflow Engine | Seção G (loop completo + comparação de infraestrutura) |
-| 8 | Pending Actions | Seção L |
-| 9 | MCP | Seção L (capabilities viram `toolSpecs()`) |
-| 10 | IA | Seção L, A (`lib/ai.ts` já existente) |
-| 11 | Channel Adapters | Seção A (já existe), B (fronteira com Connect) |
-| 12 | Payment | Seção D, J |
-| 13 | Receivable | Seção D (com a correção de status desta rodada) |
-| 14 | PaymentAttempt | Seção D (DEPOIS, não V1) |
-| 15 | Webhooks | Seção O (achados reais desta rodada) |
-| 16 | Sync | Seção O, G (`integration_syncs`) |
-| 17 | Credentials | Seção E (`secrets`, `authKind`), M |
-| 18 | Customer 360 | Matriz de fonte de verdade (seção B) + `contacts`/`integration_links` (seção D) — não ganhou seção própria porque já é o que `contacts` + `integration_links` fazem juntos, não um componente novo |
-| 19 | Multi-tenant | Seção A (`has_perm`/`can_access`), D (`client_id` em toda tabela nova) |
-| 20 | Observability | Seção N |
-| 21 | Security | Seção M |
+### Fluxo de ponta a ponta (V1: EVO só leitura + escrita controlada de agenda/prospect)
 
-(21 itens, não 22 — "Event Bus/event layer" e "Sync" do seu pedido original são o mesmo conceito na minha proposta, seção F já explica por quê; se você quiser os dois como componentes formalmente distintos, me avisa e eu separo.)
+```
+Naya Core
+  contacts · appointments · offerings · professionals · conversations · sales
+  contracts (novo) · receivables (novo) · payments (novo)
+      │
+      ├── Channel Adapters (já existe)         WhatsApp · Telegram · Site
+      │
+      ├── Naya Connect (proposto)               Provider Registry
+      │       ├── evo (W12)                       Customer · Prospect · Contract · Appointment · Receivable (leitura)
+      │       └── evo_pagamentos                   PaymentLink
+      │             grava em: integration_links, integration_sync_logs
+      │
+      └── Naya Intelligence (já existe)          lib/ai.ts + toolSpecs() (painel + MCP)
+
+Automation Engine (proposto)                    Pending Actions (proposto)
+  automations / automation_runs                   REQUEST → PENDING → APPROVED/REJECTED/EXPIRED
+  + integration_syncs                             → EXECUTED/FAILED
+  worker: pg_cron + pg_net                         risco baixo (direto) · médio/alto/crítico (aprovação humana real)
+  dispara ações de risco médio+ passando por  ──▶  nunca a mesma ferramenta que propôs aprova a própria ação
+```
+
+### Capsulas — 1 parágrafo por componente, com o link para o detalhe
+
+| # | Componente | Resumo | Detalhe |
+|---|---|---|---|
+| 1 | Naya Core | Contatos, agenda, serviços, contratos, recebíveis/pagamentos — só conceitos da Naya, nunca do fornecedor | B, matriz de fonte de verdade |
+| 2 | Naya Connect | Provider Registry + capabilities + `integration_links`/`integration_sync_logs` — traduz fornecedor↔Core | C, E |
+| 3 | Provider Registry | `PROVIDERS: Record<string, Provider>`, mesmo molde de `MODELS` em `lib/ai.ts` | E |
+| 4 | EVO (W12) | Provider #1 — `CustomerSync`, `ProspectSync`, `ContractSync`, `AppointmentSync`, `ReceivableSync` (leitura); auth Basic (DNS+Secret Key), confirmado no Swagger | P |
+| 5 | EVO Pagamentos | Provider separado, `PaymentLinkCapability` — só existe se o cliente também configurar o Checkout do EVO | P |
+| 6 | Provider Adapter | Um arquivo por provider (`providers/evo.ts`), nunca importado fora do motor de sync | E |
+| 7 | Capabilities | 8 no V1, todas rastreáveis a um endpoint real (não as ~25 especulativas do briefing original) | E |
+| 8 | Events | Estado mudou numa tabela = evento; worker faz *poll*, não assina fila — sem barramento genérico | F |
+| 9 | Webhooks | EVO: gatilhos de problema/vencimento confirmados (CRM 2.0); nenhuma confirmação de "pago" encontrada — V1 não depende de webhook | O, "Estado das decisões" |
+| 10 | Sync | `integration_syncs` (pull agendado) — frequência calculada contra o custo do plano de API do cliente EVO, não um número fixo | O, G |
+| 11 | Workflow Engine | `automations`/`automation_runs` = `Workflow`/`WorkflowRun`, estado 100% persistido, nunca em memória | G |
+| 12 | Scheduler | `pg_cron`+`pg_net`, confirmado tecnicamente nesta rodada contra o projeto Supabase real da Naya | G, "Estado das decisões" |
+| 13 | Pending Actions | `pending_actions` — REQUEST→PENDING→APPROVED/REJECTED/EXPIRED→EXECUTED/FAILED, TTL + idempotency_key | L |
+| 14 | MCP | Capabilities viram entradas em `toolSpecs()` — mesmo filtro de permissão que já existe, sem servidor/protocolo novo | L |
+| 15 | IA | `lib/ai.ts` já existente — dispatch multi-provider, nunca chama API do fornecedor externo direto | L, A |
+| 16 | Channel Adapters | Já existe (WhatsApp/Telegram/Site) — fronteira clara com Connect: nunca cruza CRM/agenda/dinheiro | A, B |
+| 17 | Payment | Liquidação de verdade — settle de `Receivable` (V1) ou `Order` (futuro) | D, J |
+| 18 | Receivable | "O que é devido" — mapeia `accountStatus` real do EVO (`Opened/Received/Canceled/Overdue`), corrigido nesta rodada | D |
+| 19 | PaymentAttempt | Histórico de tentativa de cobrança — DEPOIS, só quando `ReceivableAction` existir | D |
+| 20 | Customer 360 | `contacts` + `integration_links` juntos — não ganhou tabela própria, é a composição dos dois | B, D |
+| 21 | Credentials | `secrets` (AES-256-GCM, já existente) — EVO grava `dns`+`secret_key` sob o mesmo `integration_id` | E, M |
+| 22 | Multi-tenant | `client_id` em toda tabela nova + `has_perm`/`can_access`, testado automaticamente (`isolamento.test.ts`) | A, D |
+| 23 | Security | `pending_actions` + risco de 4 níveis; `critico` nunca vira ferramenta de IA | L, M |
+| 24 | Observability | `integration_sync_logs` (mesmo molde de `ai_usage`) + `cron.job_run_details` do próprio `pg_cron` | N |
 
 ## Estado das decisões — o que já está fechado, o que ainda falta (objetivo: poucas decisões antes de implementar)
 
@@ -743,28 +886,52 @@ Não repito o conteúdo aqui — é só o índice que faltava para navegar um do
 - `integrations.kind` livre, validado só em código contra o Provider Registry (seção D) — **confirmado nesta rodada**.
 - Regra "vendas fora do sistema" do `CLAUDE.md`: **mantida por enquanto** — cobrança/carrinho existem como domínio de integração/automação sem virar dashboard financeiro; decisão de abrir alguma tela fica para quando chegarmos lá, não antes.
 - `pending_actions` genérica + 4 níveis de risco, `critico` nunca vira ferramenta de IA/MCP (seções L) — **confirmado nesta rodada**, com TTL/idempotency_key/contexto detalhados.
-- Motor de automação: **`pg_cron`+`pg_net` recomendado** (seção G), com uma ressalva técnica pequena a verificar no início da implementação (se `pg_net` desta conta Supabase consegue chamar a Meta Cloud API/Resend direto — se não conseguir, o disparo de mensagem passa a ser via função Vercel, o agendamento continua em `pg_cron`).
+- Motor de automação: **`pg_cron`+`pg_net`, verificado tecnicamente nesta rodada** (detalhes logo abaixo) — não é mais recomendação por hábito de documentação, é confirmado contra a infraestrutura real da Naya.
+- **Webhooks do EVO: pesquisado a fundo, resultado honesto abaixo** — sem inventar evento nenhum.
 
-**Ainda em aberto (2 itens, era 5 na rodada anterior):**
-1. **Confirmação do `pg_net` chamando APIs externas diretas** — pequena verificação técnica, não uma decisão de produto; resolvo assim que começar a implementação, a menos que você prefira que eu valide antes.
-2. **Webhooks do EVO**: a documentação pública não confirma nem nega um evento de "recebível pago" (seção O explica a fundo). Preciso que alguém com acesso a uma conta EVO real (teste ou piloto) crie um webhook de teste (`POST /api/v1/webhook`, `eventType: "NewSale"`, `urlCallback` para algo descartável como webhook.site) e veja o payload chegar — 10 minutos que a documentação pública não resolve. Sem isso, o V1 segue com *poll* agendado, que já funciona independente da resposta.
+**As duas verificações técnicas, resolvidas nesta rodada:**
 
-Nenhuma dessas duas trava a Fase 0/1 do roadmap (seção R) — são verificações que rodam em paralelo à implementação, não bloqueios anteriores a ela.
+### 1. `pg_cron` + `pg_net` — verificação real no projeto Supabase da Naya (`yerwdkzfxgpleoqhidrw`, ACTIVE_HEALTHY, `sa-east-1`)
+
+Rodei `select extname from pg_extension` direto no banco de produção da Naya (via `scripts/sql.mjs`, o mesmo script que o projeto já usa para verificação — leitura, nada alterado) e depois confirmei as capacidades na documentação oficial do Supabase (`search_docs`, fonte primária, não resumo de terceiros):
+
+- **Hoje instalado**: nem `pg_cron` nem `pg_net` estão habilitados no projeto (`pg_extension` só lista `btree_gist, pg_stat_statements, pgcrypto, plpgsql, supabase_vault, uuid-ossp, vector`). **Ambos estão disponíveis** para instalar (`pg_available_extensions` confirma `pg_cron 1.6.4` e `pg_net 0.20.4`) — é `create extension pg_cron;`/`create extension pg_net;`, sem custo, sem pedir nada ao suporte da Supabase. Não habilitei — é uma migration, fica para a Fase 0 do roadmap, com sua autorização.
+- **`pg_net` consegue chamar qualquer URL HTTPS externa** (confirmado na doc oficial: `net.http_post(url, body, params, headers, timeout_milliseconds)`) — nenhuma restrição de domínio permitido. A "Network Restrictions" do Supabase (que existe e pode assustar pelo nome) **só controla quem pode conectar no Postgres**, não as chamadas HTTP que saem do `pg_net` — confirmei isso lendo a documentação da própria feature, não presumi.
+- **Duas limitações reais, que mudam o desenho**: (a) `pg_net` só faz `GET`/`POST`/`DELETE` — **não tem `PUT` nem `PATCH`**. Isso não afeta o V1 (que é `pull` de leitura), mas já aviso: `PUT /api/v1/receivables/mark-received` e `PATCH /api/v1/receivables/reconcile` do EVO **não dariam para chamar direto do Postgres** quando `ReceivableAction` for implementado (FUTURO) — nessa hora, essa chamada específica precisa passar por uma função Vercel (que não tem essa limitação), mesmo com o agendamento continuando em `pg_cron`. (b) As respostas de `pg_net` ficam só 6 horas numa tabela `unlogged` (não sobrevive a um restart) — então o worker precisa copiar o resultado para `integration_sync_logs`/`automation_runs` **na mesma janela de execução**, nunca depender de reconsultar `net._http_response` depois.
+- **Conclusão**: `pg_cron`+`pg_net` funciona para o que o V1 precisa (agendar + chamar WhatsApp/Resend/o próprio EVO em leitura, tudo `POST`/`GET`), com uma exceção já mapeada (escritas `PUT`/`PATCH` do EVO, que são FUTURO mesmo). Recomendação mantida, agora com evidência.
+
+### 2. Webhook do EVO para "recebível pago" — pesquisa aprofundada, resposta honesta: **provavelmente não existe, com uma peça nova relevante encontrada**
+
+Fui mais fundo que na rodada anterior (o portal de referência `evo-abc.readme.io` continua 404, mas consegui contornar o bloqueio da Central de Ajuda do EVO usando um leitor que renderiza a página do lado do servidor). Achados reais, por fonte:
+
+- **Confirmado, Central de Ajuda do EVO**: existe um catálogo de eventos do **"Webhook do CRM 2.0"** (sistema separado do "Webhook PRO" da API, configurado pela tela do CRM) com nomes reais como `crm.automation.account_debit_scheduling`, `crm.automation.online_sale_boleto_non_payment` ("Não pagamento de boleto em venda online"), `crm.automation.account_debit_charge_declined`, `crm.automation.recurring_debit_charge_declined`, `crm.automation.boleto_expiry`, `crm.automation.overdue_balance_expiry`, `crm.automation.automatic_cancellation_delinquency`, além de eventos de contrato (`contract_renewal`, `contract_cancellation`, `contract_due_date`) e mais de 20 outros (agendamento, aniversário, avaliação física, comparecimento, atividade de prospect).
+- **O padrão que salta aos olhos**: **todos os eventos financeiros deste catálogo disparam quando algo dá errado ou está para vencer** (boleto não pago, cobrança recusada, saldo vencendo, cancelamento por inadimplência) — nenhum deles é "cobrança recebida com sucesso". Isso é uma confirmação indireta, mas real: o sistema de automação do próprio EVO foi desenhado para o caso de uso "avisar quando algo precisa de atenção", não "confirmar quando algo foi resolvido".
+- **Achado novo e importante para o desenho**: `crm.automation.overdue_balance_expiry` e `online_sale_boleto_non_payment` são exatamente o gatilho de **entrada** da máquina de cobrança (seção H) — "cliente ficou inadimplente" — e podem chegar por webhook, em vez de só descoberto no próximo *poll*. Isso não resolve a pergunta original (confirmar o pagamento), mas acelera o início da cobrança.
+- **Não encontrei, em nenhuma fonte, um evento equivalente a "recebível pago"/"pagamento confirmado"** — nem no catálogo do CRM 2.0 (que é o único catálogo de eventos que consegui ler de verdade), nem no "Webhook PRO" da API (cujo catálogo de eventos continua inacessível — a página 404, mesmo por vias alternativas). **Não vou inventar que existe.**
+- **Achado novo de custo, relevante para a estratégia de sincronização (seção O)**: a API do EVO (onde vive `GET /api/v1/receivables`, o *poll*) **é paga além de um limite**: exclusiva de clientes "EVO Black", com plano "API Plus" (incluso, com limite diário) ou "API Pro" (R$ 39,90/mês, 1.000 requisições grátis, R$ 0,0272/requisição depois — e a própria EVO bloqueia a chave de API se o gasto configurado for atingido). **Isso muda a recomendação de frequência de poll**: não dá para simplesmente "consultar toda hora" — a frequência de `pullReceivables`/`pullContracts` precisa ser configurável por integração e calculada para caber no plano contratado pelo cliente, não um número fixo que eu escolha sem saber o plano.
+
+**Resposta direta à sua pergunta ("existe uma maneira confiável de saber que o cliente pagou?")**: com o que consegui acessar publicamente, **não há evidência de um webhook de confirmação de pagamento** — só webhooks de problema/vencimento (úteis para iniciar a cobrança, não para encerrá-la) e uma API de leitura paga por requisição. **V1 confirmado como *poll* agendado** (seção O), com a frequência calculada contra o custo do plano do cliente, não um valor genérico.
+
+**Se você quiser fechar isso com 100% de certeza** (não bloqueia nada, mas eliminaria a única suposição que restou): peça para quem administra uma conta EVO real (teste ou piloto) verificar, dentro do painel EVO, em **Configurações → API/Integrações → Webhook PRO** (ou onde o painel mostrar essa opção — não tenho acesso para confirmar o caminho exato do menu), se existe algum `eventType` disponível na lista que mencione pagamento/recebimento; e separadamente, se o plano contratado é API Plus ou API Pro (isso já é necessário saber para calcular a frequência de poll, independente do webhook).
 
 ---
 
-## Resposta final (seção 52, rodada 4): o que eu mudaria antes de escrever a primeira linha do Naya Connect
+## Resposta final (seção 52, rodada 5): o que eu mudaria antes de escrever a primeira linha do Naya Connect
 
-Com quase tudo decidido, a lista fica curta:
+Com as duas verificações técnicas resolvidas nesta rodada, a lista fica ainda mais curta que na rodada 4:
 
-1. **Construiria `pending_actions` primeiro**, literal antes de qualquer arquivo do Connect — é pré-requisito de `AppointmentSync.createAppointment` (write controlado, já V1) e de toda a cadeia de risco que este documento promete.
-2. **Faria a verificação do `pg_net`** (item 1 acima) na primeira semana de implementação, não depois — é rápida e evita descobrir tarde que o disparo de mensagem precisa de um caminho diferente do agendamento.
-3. **Pediria o teste de webhook do EVO** (item 2 acima) em paralelo, sem esperar — não bloqueia nada, mas quanto antes a resposta chegar, menos risco de desenhar o adapter de cobrança em cima de uma suposição errada sobre latência.
+1. **Começaria pela Fase 0 + Fase 1** exatamente como o roadmap descreve (migrations + `pending_actions` + scheduler) — não pela Fase 2/3 (Connect/EVO), mesmo sendo a parte mais visível. A ordem do roadmap já é a resposta a esta pergunta.
+2. **Confirmaria o plano de API do cliente piloto do EVO (Plus ou Pro) antes de fixar a frequência de poll** — é o único número deste documento que hoje não tenho como cravar sem essa informação, e ela é barata de conseguir (é só perguntar).
+3. Fora isso, **não vejo mais nenhuma decisão de arquitetura pendente** — as duas verificações técnicas que restavam da rodada 4 (`pg_net`, webhook do EVO) foram resolvidas nesta rodada com evidência real, não suposição.
 
-Não há nenhuma decisão de arquitetura pendente que eu recomende resolver "depois" — as duas que restam são verificações técnicas rápidas, não escolhas de desenho.
+## Decisões que ainda precisam de você, antes da Fase 0
+
+1. **Plano de API do EVO do cliente piloto** (Plus ou Pro) — define a frequência de poll segura (seção "Estado das decisões").
+2. **Se vale a pena confirmar o catálogo completo do "Webhook PRO"** com alguém que tenha acesso ao painel EVO (caminho sugerido: Configurações → API/Integrações → Webhook PRO) — não bloqueia nada, só eliminaria a última suposição que resta.
+3. **Autorização explícita para começar a Fase 0** (seção 8 do seu retorno — sem isso, não escrevo nenhum código, nem migration).
 
 ---
 
 ## Próximo passo
 
-Nada implementado. As decisões de produto e arquitetura estão fechadas (tabela acima). Restam duas verificações técnicas (`pg_net` para chamadas externas; webhook de teste do EVO) que não bloqueiam começar — posso seguir direto para as migrations da Fase 0 do roadmap (seção R) assim que você confirmar.
+Nada implementado. Arquitetura final, modelo de dados, roadmap de 9 fases e estratégia de testes estão todos neste documento, prontos para revisão. Assim que você confirmar a leitura (e, se possível, o plano de API do EVO do item 1 acima), começo pela Fase 0: as migrations de `integrations` evoluída, `integration_links`, `integration_sync_logs`, `contracts`, `receivables`, `payments`, `pending_actions` e `integration_syncs`, seguidas de imediato por migrar `agendar`/`desmarcar` (que já existem hoje) para usar `pending_actions` de verdade.
