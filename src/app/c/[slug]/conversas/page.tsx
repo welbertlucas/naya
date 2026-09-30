@@ -104,6 +104,8 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const audioUrl = new Map((signed ?? []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl]));
   const myName = (me as string | null) ?? "";
 
+  // Na lista, só o primeiro nome (cabe sempre, sem cortar); o nome completo (se houver) fica pra quando abre a conversa.
+  const firstName = (n: string) => n.trim().split(/\s+/)[0] ?? n;
   const base = `/c/${slug}/conversas`;
   const link = (over: Record<string, string | null>) => {
     const u = new URLSearchParams();
@@ -192,7 +194,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex items-start justify-between gap-2">
                         {/* Sem "truncate": o nome do contato nunca é cortado, mesmo que quebre em duas linhas. */}
-                        <span className="min-w-0 flex-1 break-words font-medium">{r.contacts?.name ?? "Sem nome"}</span>
+                        <span className="min-w-0 flex-1 break-words font-medium">{r.contacts?.name ? firstName(r.contacts.name) : "Sem nome"}</span>
                         <span className="shrink-0 text-xs text-muted">{formatDay(r.last_message_at)} {formatTime(r.last_message_at)}</span>
                       </span>
                       <span className="flex items-center gap-1.5">
@@ -217,10 +219,11 @@ export default async function Conversations({ params, searchParams }: PageProps<
           <section className="flex min-h-[60vh] flex-col overflow-hidden rounded-2xl border border-line bg-surface lg:h-full lg:min-h-0">
             {/* Cabeçalho fino, no estilo do WhatsApp Web: uma linha com avatar+nome+ações, outra com canal/status/etiquetas/protocolo. */}
             <header className="flex flex-col gap-1 border-b border-line px-4 py-2">
-              <div className="flex items-center gap-3">
+              <div className="flex items-start gap-3">
                 <Link href={link({ c: null })} className="text-sm text-accent lg:hidden">←</Link>
                 <Avatar name={conv.contacts?.name ?? "?"} size="size-9 text-xs" />
-                <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="min-w-0 flex-1 truncate font-display text-base font-semibold hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
+                {/* Nome completo aqui (sem "truncate"): na lista mostra só o primeiro nome, mas aberto o chat pode mostrar tudo. */}
+                <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="min-w-0 flex-1 break-words font-display text-base font-semibold leading-tight hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
                 {canReply && (
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     {conv.status !== "humano" && <form action={assumeConversation.bind(null, slug, conv.id)}><button className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs hover:bg-ground">Assumir</button></form>}
