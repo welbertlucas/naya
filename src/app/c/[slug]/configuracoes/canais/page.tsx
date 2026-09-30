@@ -59,12 +59,12 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
   return (
     <div className="flex flex-col gap-4">
       <Notice message={aviso} />
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
         {["whatsapp", "instagram", "site", "telegram", "messenger"].map((k) => {
           const c = k === "telegram" ? tg ?? byKind.get(k) : k === "site" ? web ?? byKind.get(k) : k === "whatsapp" ? wa ?? byKind.get(k) : byKind.get(k);
           const real = (k === "telegram" && tg) || (k === "site" && web) || (k === "whatsapp" && wa);
           return (
-            <Card key={k} title={CHANNEL_LABEL[k]}>
+            <Card key={k} title={CHANNEL_LABEL[k]} dense>
               <div className="flex flex-wrap items-center gap-3">
                 <ChannelBadge kind={k} />
                 {c ? <Pill tone={c.status === "conectado" ? "ok" : c.status === "erro" ? "bad" : "muted"}>{c.status === "conectado" ? (real ? "Conectado" : client.demo ? "Conectado (exemplo)" : "Conectado") : c.status === "erro" ? "Com erro" : "Desconectado"}</Pill> : <Pill>Não conectado</Pill>}

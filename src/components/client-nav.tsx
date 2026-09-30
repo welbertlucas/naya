@@ -49,7 +49,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "", label: "Dashboard", parent: "Dashboard", words: "inicio visao geral painel de atendimento resumo numeros tempo de resposta espera atendente setor departamento ia equipe mapa de calor horario madrugada respondidas anuncios nps" },
   { href: "/equipe", label: "Chat da equipe", parent: "Chat da equipe", words: "chat interno equipe colaboradores funcionarios grupo setor departamento recado mensagem interna" },
   { href: "/conversas", label: "Conversas", parent: "Conversas", words: "whatsapp instagram telegram site chat mensagens atendimento caixa de entrada transferir humano" },
-  { href: "/radar", label: "Com quem falar", parent: "Radar (CRM)", words: "crm listas aniversariantes sumiram faltaram detratores promotores mais frequentes leads quentes filtro" },
+  { href: "/radar", label: "Recomendações da IA", parent: "Radar (CRM)", words: "com quem falar crm listas aniversariantes sumiram faltaram detratores promotores mais frequentes leads quentes filtro cerebro" },
   { href: "/radar?aba=funil", label: "Pipeline", parent: "Radar (CRM)", words: "funil etapas novos qualificados agendados" },
   { href: "/radar?aba=fila", label: "Fila de mensagens", parent: "Radar (CRM)", words: "tarefas lembretes enviar" },
   { href: "/radar?aba=modelos", label: "Modelos de mensagem", parent: "Radar (CRM)", words: "templates textos prontos meta whatsapp aprovado" },

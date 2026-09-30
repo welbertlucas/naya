@@ -1,6 +1,7 @@
 import { deleteMenuItem, saveAi, saveMenuItem } from "../actions";
 import { AiConnectGuide } from "@/components/ai-connect-guide";
-import { Card, Field, Notice, Pill, buttonClass, inputClass } from "@/components/ui";
+import { MenuItemsOrder } from "@/components/menu-items-order";
+import { Card, DragHandleIcon, Field, Notice, Pill, buttonClass, inputClass } from "@/components/ui";
 import { aiKeys } from "@/lib/ai";
 import { AI_PROVIDERS, type AiProvider, DEFAULT_MODEL, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { maskSecret } from "@/lib/secrets";
@@ -72,17 +73,8 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
           {/* Opções próprias: cada uma com o próprio formulário (atributo "form"), salvas na hora. */}
           <div className="flex flex-col gap-2 rounded-lg border border-line p-3">
             <span className="text-sm font-medium">Opções próprias do menu</span>
-            <span className="text-xs text-muted">Crie opções com o texto que a Naya responde quando o cliente escolher o número (ex.: “Planos da academia”). Aparecem depois das opções acima.</span>
-            {(items ?? []).map((m) => (
-              <div key={m.id} className="flex flex-col gap-1.5 border-t border-line pt-2 sm:flex-row sm:items-start">
-                <input form={`menu-${m.id}`} name="label" defaultValue={m.label} maxLength={60} required autoComplete="off" className={`${inputClass} sm:w-48`} />
-                <textarea form={`menu-${m.id}`} name="answer" defaultValue={m.answer} maxLength={2000} required rows={2} className={`${inputClass} flex-1`} />
-                <span className="flex gap-2">
-                  <button form={`menu-${m.id}`} className="rounded-lg border border-line px-3 py-2 text-xs hover:bg-ground">Salvar</button>
-                  <button form={`menu-del-${m.id}`} className="rounded-lg px-2 py-2 text-xs text-muted hover:text-bad">Remover</button>
-                </span>
-              </div>
-            ))}
+            <span className="text-xs text-muted">Crie opções com o texto que a Naya responde quando o cliente escolher o número (ex.: “Planos da academia”). Aparecem depois das opções acima. Arraste pelo <DragHandleIcon /> para mudar a ordem (e o número) de cada uma.</span>
+            {(items ?? []).length > 0 && <MenuItemsOrder slug={slug} items={items ?? []} />}
             <div className="flex flex-col gap-1.5 border-t border-line pt-2 sm:flex-row sm:items-start">
               <input form="menu-novo" name="label" maxLength={60} placeholder="Nome da opção" autoComplete="off" className={`${inputClass} sm:w-48`} />
               <textarea form="menu-novo" name="answer" maxLength={2000} rows={2} placeholder="O que a Naya responde quando o cliente escolher esta opção" className={`${inputClass} flex-1`} />
@@ -110,20 +102,20 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
         </div>
       </Card>
       <Card title="Inteligências artificiais conectadas" note="conecte quantas quiser: a principal responde e as outras entram se ela falhar">
-        <div className="flex flex-col gap-3">
-          <label className="flex gap-3 rounded-lg border border-line p-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
-            <input type="radio" name="chat_provider" value="sistema" defaultChecked={main === "sistema"} className="mt-1" />
-            <span><b className="block">Só o sistema (sem custo)</b><span className="text-muted">Responde pelo Cérebro, pelo catálogo e pelo menu. O que não souber vai para a equipe. As chaves salvas ficam guardadas.</span></span>
+        <div className="flex flex-col gap-2">
+          <label className="flex items-center gap-3 rounded-lg border border-line px-3 py-2 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+            <input type="radio" name="chat_provider" value="sistema" defaultChecked={main === "sistema"} />
+            <span><b>Só o sistema (sem custo)</b> <span className="text-muted">— responde pelo Cérebro, pelo catálogo e pelo menu; o que não souber vai para a equipe</span></span>
           </label>
           {AI_PROVIDERS.map((p) => (
-            <div key={p} className="flex flex-col gap-3 rounded-lg border border-line p-3 has-[input[name=chat_provider]:checked]:border-accent has-[input[name=chat_provider]:checked]:bg-accent-soft">
+            <div key={p} className="flex flex-col gap-2 rounded-lg border border-line p-2.5 has-[input[name=chat_provider]:checked]:border-accent has-[input[name=chat_provider]:checked]:bg-accent-soft">
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <label className="flex items-center gap-2 font-semibold"><input type="radio" name="chat_provider" value={p} defaultChecked={main === p} /> {PROVIDER_LABEL[p]}</label>
                 {saved.has(p) ? <Pill tone="ok">chave salva {saved.get(p)}</Pill> : <Pill>sem chave</Pill>}
                 {main === p && <Pill tone="brand">principal</Pill>}
                 {main !== p && fallback.includes(p) && <Pill tone="warn">plano B</Pill>}
+                <span className="text-xs text-muted">{NOTES[p]}</span>
               </div>
-              <p className="-mt-1 text-xs text-muted">{NOTES[p]}</p>
               <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                 <Field label={saved.has(p) ? "Chave da API (preencha só para trocar)" : "Chave da API"}>
                   <input name={`key_${p}`} type="password" autoComplete="new-password" data-1p-ignore data-lpignore="true" placeholder={saved.has(p) ? "•••• salva" : "Cole a chave aqui"} className={inputClass} />

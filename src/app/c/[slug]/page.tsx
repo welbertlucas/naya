@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Bars, Card, ChannelBadge, Empty, Kpi, PageHeader, Pill } from "@/components/ui";
-import { CHANNEL_COLOR, CHANNEL_LABEL, TALK_REASON } from "@/lib/channels";
+import { PieChart, StackedBars } from "@/components/charts";
+import { Card, Empty, Kpi, PageHeader } from "@/components/ui";
+import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug } from "@/lib/data";
-import { formatDuration, formatInt, formatTime } from "@/lib/format";
-import { adsReturn, afterHours, alerts, change, closeReasons, messageHeatmap, panelCompare, replyLayers, type ServiceRow, serviceDashboard, talkToday, waitingReply } from "@/lib/metrics";
+import { formatDuration, formatInt } from "@/lib/format";
+import { adsReturn, afterHours, alerts, change, closeReasons, messageHeatmap, panelCompare, replyLayers, type ServiceRow, serviceDashboard, waitingReply } from "@/lib/metrics";
 import { PERIODS, panelPeriod } from "@/lib/period";
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
@@ -17,10 +18,10 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
   const { periodo } = await searchParams;
   const client = await getClientBySlug(slug);
   const period = panelPeriod(typeof periodo === "string" ? periodo : undefined);
-  const [{ current: s, previous: p }, d, heat, off, layers, ads, waiting, talk, reasons, a] = await Promise.all([
+  const [{ current: s, previous: p }, d, heat, off, layers, ads, waiting, reasons, a] = await Promise.all([
     panelCompare(client.id, period.from, period.to), serviceDashboard(client.id, period.from, period.to), messageHeatmap(client.id, period.from, period.to),
     afterHours(client.id, period.from, period.to), replyLayers(client.id, period.from, period.to), adsReturn(client.id, period.from, period.to),
-    waitingReply(client.id), talkToday(client.id), closeReasons(client.id, period.from, period.to), alerts(client.id),
+    waitingReply(client.id), closeReasons(client.id, period.from, period.to), alerts(client.id),
   ]);
   const max = Math.max(1, ...heat.map((h) => h.inbound));
   const cell = (dow: number, hour: number) => heat.find((h) => h.dow === dow && h.hour === hour);
@@ -80,118 +81,40 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
       </section>
 
       <Card title="Naya (IA) × equipe" note="quem fez o quê no período">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
-            <thead className="text-left text-xs text-muted">
-              <tr><th className="py-1.5 font-medium">Indicador</th><th className="py-1.5 font-medium text-accent">Naya (IA)</th><th className="py-1.5 font-medium">Equipe</th><th className="w-1/3 py-1.5 font-medium">Divisão</th></tr>
-            </thead>
-            <tbody>
-              {[
-                { label: "Conversas atendidas", ai: d.by_ai, team: d.by_team, fmt: formatInt },
-                { label: "Agendamentos feitos", ai: d.booked_ai, team: d.booked_team, fmt: formatInt },
-              ].map((r) => (
-                <tr key={r.label} className="border-t border-line">
-                  <td className="py-2">{r.label}</td>
-                  <td className="py-2 tabular-nums">{r.fmt(r.ai)} <span className="text-xs text-muted">({share(r.ai, r.ai + r.team)})</span></td>
-                  <td className="py-2 tabular-nums">{r.fmt(r.team)} <span className="text-xs text-muted">({share(r.team, r.ai + r.team)})</span></td>
-                  <td className="py-2">
-                    <div className="flex h-2.5 overflow-hidden rounded-full bg-ground" aria-hidden>
-                      <span className="bg-accent" style={{ width: share(r.ai, r.ai + r.team) === "—" ? "0%" : share(r.ai, r.ai + r.team) }} />
-                      <span className="bg-side" style={{ width: share(r.team, r.ai + r.team) === "—" ? "0%" : share(r.team, r.ai + r.team) }} />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              <tr className="border-t border-line">
-                <td className="py-2">1ª resposta (tempo médio)</td>
-                <td className="py-2 tabular-nums">{formatDuration(d.avg_first_response_ai_s)}</td>
-                <td className="py-2 tabular-nums">{formatDuration(d.avg_first_response_team_s)}</td>
-                <td className="py-2 text-xs text-muted">{d.avg_first_response_ai_s && d.avg_first_response_team_s ? `a IA responde ${Math.max(1, Math.round(d.avg_first_response_team_s / Math.max(1, d.avg_first_response_ai_s)))}× mais rápido` : ""}</td>
-              </tr>
-              <tr className="border-t border-line">
-                <td className="py-2">NPS</td>
-                <td className="py-2 tabular-nums">{d.nps_ai ?? "—"} <span className="text-xs text-muted">({formatInt(d.nps_ai_responses ?? 0)} resp.)</span></td>
-                <td className="py-2 tabular-nums">{d.nps_team ?? "—"} <span className="text-xs text-muted">({formatInt(d.nps_team_responses ?? 0)} resp.)</span></td>
-                <td className="py-2" />
-              </tr>
-            </tbody>
-          </table>
+        <StackedBars
+          items={[
+            { label: "Conversas atendidas", values: [d.by_ai, d.by_team] },
+            { label: "Agendamentos feitos", values: [d.booked_ai, d.booked_team] },
+          ]}
+          parts={[{ label: "Naya (IA)", color: "#6B46E5" }, { label: "Equipe", color: "#15181e" }]}
+          format={formatInt}
+        />
+        <div className="mt-4 grid grid-cols-1 gap-x-6 gap-y-1.5 border-t border-line pt-3 text-sm sm:grid-cols-2">
+          <p>1ª resposta: <b>{formatDuration(d.avg_first_response_ai_s)}</b> (IA) × <b>{formatDuration(d.avg_first_response_team_s)}</b> (equipe)</p>
+          <p>NPS: <b>{d.nps_ai ?? "—"}</b> (IA, {formatInt(d.nps_ai_responses ?? 0)} resp.) × <b>{d.nps_team ?? "—"}</b> (equipe, {formatInt(d.nps_team_responses ?? 0)} resp.)</p>
         </div>
-        <p className="mt-2 flex gap-4 text-xs text-muted"><span><span className="mr-1 inline-block size-2 rounded-full bg-accent" />Naya (IA)</span><span><span className="mr-1 inline-block size-2 rounded-full bg-side" />Equipe</span></p>
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Com quem falar hoje">
-          {talk.length ? (
-            <ul className="flex flex-col divide-y divide-line">
-              {talk.slice(0, 8).map((t) => (
-                <li key={t.contact_id} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="min-w-0">
-                    <Link href={`${base}/contatos/${t.contact_id}`} className="font-medium hover:text-accent">{t.contact_name}</Link>
-                    <p className="truncate text-sm text-muted">{t.detail}</p>
-                  </div>
-                  <Pill tone={t.reason === "insatisfeito" ? "bad" : t.reason === "confirmar" ? "brand" : "warn"}>{TALK_REASON[t.reason]}</Pill>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Empty>Ninguém na lista hoje.</Empty>
-          )}
-        </Card>
-
-        <Card title="Esperando resposta da equipe">
-          {waiting.length ? (
-            <ul className="flex flex-col divide-y divide-line">
-              {waiting.map((w) => (
-                <li key={w.conversation_id} className="py-2.5">
-                  <Link href={`${base}/conversas?c=${w.conversation_id}`} className="flex items-center justify-between gap-3 hover:text-accent">
-                    <span className="font-medium">{w.contact_name}</span>
-                    <span className="flex items-center gap-2 text-xs text-muted"><ChannelBadge kind={w.channel} short /> desde {formatTime(w.since)}</span>
-                  </Link>
-                  <p className="truncate text-sm text-muted">{w.last_text}</p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Empty>Ninguém esperando. 🎉</Empty>
-          )}
-        </Card>
-
         <Card title="Conversas por canal">
           {d.by_channel.length ? (
-            <>
-              <Bars rows={d.by_channel.map((c) => ({ label: CHANNEL_LABEL[c.channel] ?? c.channel, value: c.conversations, color: CHANNEL_COLOR[c.channel] }))} />
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-muted"><tr><th className="py-1.5 font-medium">Canal</th><th className="py-1.5 text-right font-medium">Conversas</th><th className="py-1.5 text-right font-medium">Respondidas</th><th className="py-1.5 text-right font-medium">Só pela IA</th></tr></thead>
-                <tbody>
-                  {d.by_channel.map((c) => (
-                    <tr key={c.channel} className="border-t border-line">
-                      <td className="py-1.5">{CHANNEL_LABEL[c.channel] ?? c.channel}</td>
-                      <td className="py-1.5 text-right tabular-nums">{formatInt(c.conversations)}</td>
-                      <td className="py-1.5 text-right tabular-nums">{formatInt(c.answered)}</td>
-                      <td className="py-1.5 text-right tabular-nums">{formatInt(c.by_ai)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
+            <PieChart items={d.by_channel.map((c) => ({ label: CHANNEL_LABEL[c.channel] ?? c.channel, value: c.conversations, color: CHANNEL_COLOR[c.channel] }))} format={formatInt} center={formatInt(s.conversations)} />
           ) : <Empty>Sem conversas no período.</Empty>}
         </Card>
 
         <Card title="Quem respondeu pela Naya" note={`${pct(layers.without_ai_rate)} sem usar IA`}>
           {layers.total ? (
             <>
-              <Bars rows={[
+              <PieChart items={[
                 { label: "Cérebro direto (sem IA)", value: layers.cerebro, color: "#1D7A45" },
                 { label: "Dados da empresa: preços e agenda (sem IA)", value: layers.dados, color: "#4CA36F" },
                 { label: "Menu com números (sem IA)", value: layers.menu, color: "#B9A4FF" },
                 { label: "IA", value: layers.ia, color: "#6B46E5" },
-              ]} />
+              ]} format={formatInt} center={formatInt(layers.total)} />
               <p className="mt-3 text-xs text-muted">Quanto mais perguntas e respostas no Cérebro, mais a Naya responde sem IA (e sem custo). Configure a ordem em Configurações → Inteligência artificial.</p>
             </>
           ) : <Empty>Sem respostas da Naya no período.</Empty>}
         </Card>
-
       </div>
 
       <Card title="Quando as mensagens chegam" note="mais escuro = mais mensagens · passe o mouse para ver quem respondeu">
@@ -259,7 +182,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card title="Motivos de encerramento" note="escolhidos pela equipe ao encerrar">
-          {reasons.length ? <Bars rows={reasons.map((r) => ({ label: r.reason, value: r.total }))} /> : <Empty>Nenhuma conversa encerrada no período.</Empty>}
+          {reasons.length ? <PieChart items={reasons.map((r) => ({ label: r.reason, value: r.total }))} format={formatInt} /> : <Empty>Nenhuma conversa encerrada no período.</Empty>}
         </Card>
         <Card title="Por setor">
           <ServiceTable rows={d.by_department} empty="Nenhuma conversa transferida para um setor no período." />

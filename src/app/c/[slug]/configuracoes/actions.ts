@@ -375,6 +375,18 @@ export async function deleteMenuItem(form: FormData) {
   done(client.slug, "/ia", "Opção removida do menu.");
 }
 
+// Arrastar para reordenar (sem redirecionar a página, para não perder o arraste em andamento).
+export async function reorderMenuItems(slug: string, ids: string[]) {
+  const supabase = await createClient();
+  const { data: client } = await supabase.from("clients").select("id").eq("slug", slug).maybeSingle();
+  if (!client) return;
+  const { data: perms } = await supabase.rpc("my_perms", { target: client.id });
+  const list = (perms as string[] | null) ?? [];
+  if (!list.includes("*") && !list.includes("configuracoes")) return;
+  await Promise.all(ids.map((id, i) => supabase.from("menu_items").update({ sort: i }).eq("id", id).eq("client_id", client.id)));
+  revalidatePath(`/c/${slug}/configuracoes/ia`);
+}
+
 // Canais: chat do site -------------------------------------------------------------------
 const hostOf = (line: string) => {
   const t = line.trim().toLowerCase();

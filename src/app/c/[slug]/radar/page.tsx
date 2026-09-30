@@ -6,7 +6,7 @@ import { suggestedReply, whatsappNumber } from "@/lib/nps";
 import { ImageField } from "@/components/image-field";
 import { TemplateEditor, TemplatePicker } from "@/components/template-editor";
 import { exampleVars, VARIABLES } from "@/lib/templates";
-import { buttonClass, Card, ChannelBadge, CheckIcon, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
+import { BrainIcon, buttonClass, Card, ChannelBadge, CheckIcon, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt } from "@/lib/format";
@@ -42,7 +42,7 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
   const base = `/c/${slug}/radar`;
 
   const tabs = [
-    { key: "listas", label: "Com quem falar" },
+    { key: "listas", label: "Recomendações da IA" },
     { key: "funil", label: "Pipeline" },
     { key: "fila", label: "Fila de mensagens" },
     { key: "modelos", label: "Modelos de mensagem" },
@@ -110,13 +110,16 @@ async function Lists({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5">
-        {SMART_LISTS.map((l, i) => (
-          <ListCard key={l.key} href={withQuick({ lista: l.key })} title={l.title} why={l.why} count={counts[i]} active={smart?.key === l.key} />
-        ))}
-        {filters.map((f, i) => (
-          <ListCard key={f.id} href={withQuick({ filtro: f.id })} title={f.name} why="Filtro criado pelo negócio" count={counts[SMART_LISTS.length + i]} active={custom?.id === f.id} custom />
-        ))}
+      <div className="flex flex-col gap-2.5">
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-accent-ink"><BrainIcon /> Recomendações do Cérebro da IA</span>
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5">
+          {SMART_LISTS.map((l, i) => (
+            <ListCard key={l.key} href={withQuick({ lista: l.key })} title={l.title} why={l.why} count={counts[i]} active={smart?.key === l.key} />
+          ))}
+          {filters.map((f, i) => (
+            <ListCard key={f.id} href={withQuick({ filtro: f.id })} title={f.name} why="Filtro criado pelo negócio" count={counts[SMART_LISTS.length + i]} active={custom?.id === f.id} custom />
+          ))}
+        </div>
       </div>
 
       {replying && (
@@ -233,12 +236,13 @@ function ListCard({ href, title, why, count, active, custom = false }: { href: s
     <Link
       href={href}
       aria-current={active ? "true" : undefined}
-      className={`flex flex-col gap-1 rounded-xl border p-3.5 ${active ? "border-accent bg-accent-soft" : "border-line bg-surface hover:bg-ground"}`}
+      className={`flex flex-col gap-1.5 rounded-xl border p-3.5 ${active ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-accent/50 hover:bg-accent-soft/30"}`}
     >
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="text-sm font-semibold leading-tight">{title}</span>
+      <span className="flex items-center justify-between gap-2">
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-ink"><BrainIcon size={12} /></span>
         <span className="font-display text-xl font-bold tabular-nums">{formatInt(count)}</span>
       </span>
+      <span className="text-sm font-semibold leading-tight">{title}</span>
       <span className="text-xs text-muted">{custom ? "Filtro personalizado" : why}</span>
     </Link>
   );
@@ -339,7 +343,7 @@ async function Queue({ slug, clientId }: { slug: string; clientId: string }) {
             </li>
           );
         })}
-        {(data ?? []).length === 0 && <li className="py-4 text-sm text-muted">A fila está vazia. Escolha uma lista em “Com quem falar” e coloque contatos na fila.</li>}
+        {(data ?? []).length === 0 && <li className="py-4 text-sm text-muted">A fila está vazia. Escolha uma lista em “Recomendações da IA” e coloque contatos na fila.</li>}
       </ul>
     </Card>
   );

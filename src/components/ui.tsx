@@ -79,6 +79,23 @@ export function ExternalLinkIcon({ size = 13 }: { size?: number }) {
 export function SparkleIcon({ size = 14 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor" aria-hidden><path d="M9 2.5c.3 2.9 1 4.5 2 5.5s2.6 1.7 5.5 2c-2.9.3-4.5 1-5.5 2s-1.7 2.6-2 5.5c-.3-2.9-1-4.5-2-5.5S4.4 10.3 1.5 10c2.9-.3 4.5-1 5.5-2s1.7-2.6 2-5.5Z" /></svg>;
 }
+export function BrainIcon({ size = 15 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M8 3.5a2.5 2.5 0 0 0-2.5 2.5v.2A2.5 2.5 0 0 0 4 8.5v1a2.5 2.5 0 0 0 1 2 2.5 2.5 0 0 0 2.2 3.9H8V3.5Z" />
+      <path d="M12 3.5a2.5 2.5 0 0 1 2.5 2.5v.2A2.5 2.5 0 0 1 16 8.5v1a2.5 2.5 0 0 1-1 2 2.5 2.5 0 0 1-2.2 3.9H12V3.5Z" />
+    </svg>
+  );
+}
+export function DragHandleIcon({ size = 15 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+      <circle cx="7" cy="5" r="1.3" /><circle cx="13" cy="5" r="1.3" />
+      <circle cx="7" cy="10" r="1.3" /><circle cx="13" cy="10" r="1.3" />
+      <circle cx="7" cy="15" r="1.3" /><circle cx="13" cy="15" r="1.3" />
+    </svg>
+  );
+}
 
 export function Logo() {
   return (
@@ -104,12 +121,12 @@ export function PageHeader({ eyebrow, title, subtitle, actions, children }: { ey
   );
 }
 
-export function Card({ title, note, children, className = "", actions }: { title?: string; note?: string; children: ReactNode; className?: string; actions?: ReactNode }) {
+export function Card({ title, note, children, className = "", actions, dense = false }: { title?: string; note?: string; children: ReactNode; className?: string; actions?: ReactNode; dense?: boolean }) {
   return (
-    <section className={`flex flex-col gap-4 rounded-xl border border-line bg-surface p-5 ${className}`}>
+    <section className={`flex flex-col rounded-xl border border-line bg-surface ${dense ? "gap-2 p-3.5" : "gap-4 p-5"} ${className}`}>
       {(title || actions) && (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          {title && <h2 className="font-display text-lg font-semibold">{title}</h2>}
+          {title && <h2 className={dense ? "font-display text-base font-semibold" : "font-display text-lg font-semibold"}>{title}</h2>}
           {note && <span className="text-xs text-muted">{note}</span>}
           {actions}
         </div>
