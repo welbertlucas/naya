@@ -6,12 +6,14 @@ import { createClient } from "@/lib/supabase/server";
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca");
 
-// Adivinha qual IA a conexão usa pelo nome que a pessoa deu (ex.: "Claude da recepção"), para linkar direto pro app dela.
+// Adivinha qual IA a conexão usa pelo nome que a pessoa deu (ex.: "Claude da recepção"), para linkar direto pro app
+// dela — só faz sentido para Claude e ChatGPT, onde "abrir o site" é de fato o próximo passo pra colar o endereço.
+// O Gemini fica de fora: o app dele no site/celular ainda não aceita conector personalizado (só o Gemini CLI, que
+// conecta por um arquivo de configuração no computador, sem nenhum site pra abrir) — ver o aviso na lista abaixo.
 const guessGuide = (name: string) => {
   const n = name.toLowerCase();
   if (n.includes("claude")) return GUIDES.find((g) => g.key === "claude");
   if (n.includes("chatgpt") || n.includes("gpt")) return GUIDES.find((g) => g.key === "chatgpt");
-  if (n.includes("gemini")) return GUIDES.find((g) => g.key === "gemini");
   return undefined;
 };
 
@@ -86,6 +88,7 @@ export default async function Connectors({ params }: PageProps<"/c/[slug]/conect
           <ul className="flex flex-col divide-y divide-line">
             {active.map((t) => {
               const guide = guessGuide(t.name);
+              const isGemini = t.name.toLowerCase().includes("gemini");
               return (
                 <li key={t.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
                   <b>{t.name}</b>
@@ -96,6 +99,11 @@ export default async function Connectors({ params }: PageProps<"/c/[slug]/conect
                       <a href={guide.url} target="_blank" rel="noreferrer" title={`Abrir ${guide.title.split(" (")[0]}`} className={`${ghostButtonClass} flex items-center gap-1.5`}>
                         <ExternalLinkIcon /> Abrir {guide.title.split(" (")[0]}
                       </a>
+                    )}
+                    {isGemini && (
+                      <span className="text-xs text-muted" title="O app do Gemini no site e no celular ainda não aceita conector personalizado. O Gemini CLI conecta por um arquivo de configuração no computador — não tem site pra abrir; veja o passo a passo em “Como conectar”.">
+                        Sem app pra abrir: conecta por arquivo de configuração
+                      </span>
                     )}
                     <form action={revokeMcpToken}>
                       <input type="hidden" name="slug" value={slug} />
