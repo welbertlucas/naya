@@ -251,8 +251,12 @@ async function decide(form: FormData, decision: "aprovada" | "recusada") {
   const r = await decidePendingAction({ supabase, client }, val(form, "id") ?? "", decision, (me as string | null) ?? null);
   back(client.slug, to, r.message);
 }
-export const confirmPendingAction = (form: FormData) => decide(form, "aprovada");
-export const rejectPendingAction = (form: FormData) => decide(form, "recusada");
+export async function confirmPendingAction(form: FormData) {
+  await decide(form, "aprovada");
+}
+export async function rejectPendingAction(form: FormData) {
+  await decide(form, "recusada");
+}
 
 // Resposta a quem avaliou: centralizada em dois jeitos, sempre pelo mesmo lugar por onde a empresa já fala com o
 // cliente — pelo canal da conversa (sai de verdade pelo canal conectado) ou por e-mail.
