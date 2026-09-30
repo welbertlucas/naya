@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { ProfileMenu, type ProfileLinks, type ViewAsOptions } from "@/components/profile-menu";
 
 const NAV_KEY = "naya_nav_collapsed";
 
@@ -195,8 +196,10 @@ function ChevronIcon({ open }: { open: boolean }) {
 
 // Menu do computador: a coluna escura inteira (logo, empresa, primeiros passos e os links do ClientNav).
 // Recolhe para só ícones (como o rail do Octadesk) ao clicar na seta; lembra a escolha entre visitas.
-export function DesktopSidebar({ slug, perms, badges, logo, clientBox, onboarding }: {
-  slug: string; perms: string[]; badges?: Record<string, number>; logo: ReactNode; clientBox: ReactNode; onboarding: ReactNode;
+type Profile = { name: string; hasName: boolean; role: string; avatar: string | null; links: ProfileLinks; viewAs?: ViewAsOptions | null };
+
+export function DesktopSidebar({ slug, perms, badges, logo, clientBox, onboarding, profile }: {
+  slug: string; perms: string[]; badges?: Record<string, number>; logo: ReactNode; clientBox: ReactNode; onboarding: ReactNode; profile: Profile;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   // Só lê a preferência salva no primeiro carregamento (o servidor não tem acesso ao localStorage).
@@ -205,7 +208,7 @@ export function DesktopSidebar({ slug, perms, badges, logo, clientBox, onboardin
   const toggle = () => setCollapsed((c) => { localStorage.setItem(NAV_KEY, c ? "0" : "1"); return !c; });
 
   return (
-    <nav className={`hidden shrink-0 flex-col gap-4 border-r border-line bg-side px-3 py-6 text-side-text transition-[width] lg:flex ${collapsed ? "w-[72px] items-center" : "w-60"}`}>
+    <nav className={`hidden shrink-0 flex-col border-r border-line bg-side py-6 text-side-text transition-[width] lg:flex ${collapsed ? "w-[72px] items-center px-3" : "w-60 px-3"}`}>
       <div className={`flex items-center ${collapsed ? "flex-col gap-2" : "justify-between px-1.5"}`}>
         {!collapsed && logo}
         <button type="button" onClick={toggle} title={collapsed ? "Expandir menu" : "Recolher menu"} aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
@@ -213,9 +216,15 @@ export function DesktopSidebar({ slug, perms, badges, logo, clientBox, onboardin
           <ChevronIcon open={!collapsed} />
         </button>
       </div>
-      {!collapsed && clientBox}
-      {!collapsed && onboarding}
-      <ClientNav slug={slug} perms={perms} badges={badges} collapsed={collapsed} />
+      <div className={`mt-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto ${collapsed ? "w-full items-center" : ""}`}>
+        {!collapsed && clientBox}
+        {!collapsed && onboarding}
+        <ClientNav slug={slug} perms={perms} badges={badges} collapsed={collapsed} />
+      </div>
+      {/* Perfil no canto de baixo, em vez do topo da tela. */}
+      <div className={`mt-3 w-full border-t border-line pt-3 ${collapsed ? "flex justify-center" : ""}`}>
+        <ProfileMenu {...profile} openUp collapsed={collapsed} />
+      </div>
     </nav>
   );
 }

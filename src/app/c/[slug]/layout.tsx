@@ -96,15 +96,14 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
         </div>
       </header>
 
-      {/* Computador: menu lateral (recolhível) */}
-      <DesktopSidebar slug={slug} perms={perms} badges={badges} logo={<Logo />} clientBox={clientBox} onboarding={onboarding} />
+      {/* Computador: menu lateral (recolhível); o perfil mora no canto de baixo dela agora. */}
+      <DesktopSidebar slug={slug} perms={perms} badges={badges} logo={<Logo />} clientBox={clientBox} onboarding={onboarding} profile={profile} />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="sticky top-0 z-20 hidden border-b border-line bg-ground/90 px-10 py-3 backdrop-blur lg:block">
           <div className="flex items-center justify-end gap-3">
             <div className="min-w-0 flex-1"><CommandBar slug={slug} placeholder="Peça para a Naya: “agende a Carla terça às 15h com a Ana”" /></div>
             {weather()}
             {bell()}
-            <ProfileMenu {...profile} />
           </div>
         </div>
         {client.demo && (

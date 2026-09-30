@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { dayName, describe, type Weather, type WeatherKind } from "@/lib/weather-shared";
 
 // Ícone do tempo colorido e com leve movimento (como o widget de tempo do iPhone), em vez do emoji.
@@ -51,7 +51,30 @@ export function WeatherIcon({ kind, size = 20 }: { kind: WeatherKind; size?: num
   );
 }
 
-// Tempo agora na barra de cima; ao clicar, os 7 dias e as dicas da semana.
+// Gradiente de céu conforme a hora do dia, como o widget do Apple Weather (madrugada, amanhecer, dia, entardecer).
+function skyGradient(hour: number) {
+  if (hour < 5 || hour >= 20) return { css: "linear-gradient(160deg, #0e1030 0%, #232a5c 55%, #3b4180 100%)", night: true };
+  if (hour < 7) return { css: "linear-gradient(160deg, #2c2f5c 0%, #7a5a8f 55%, #e08a5a 100%)", night: false };
+  if (hour < 17) return { css: "linear-gradient(160deg, #2f80c4 0%, #63b3e8 60%, #9fd4f5 100%)", night: false };
+  return { css: "linear-gradient(160deg, #2b3160 0%, #a1547a 55%, #e2793f 100%)", night: false };
+}
+
+function Stars({ seed }: { seed: number }) {
+  const stars = useMemo(() => Array.from({ length: 10 }, (_, i) => {
+    const r = (n: number) => ((seed + i * 37 + n * 91) % 100) / 100;
+    return { top: 8 + r(1) * 60, left: 10 + r(2) * 80, size: 1 + r(3) * 1.2, delay: r(4) * 3 };
+  }), [seed]);
+  return (
+    <>
+      {stars.map((s, i) => (
+        <span key={i} className="absolute rounded-full bg-white animate-[weather-twinkle_3s_ease-in-out_infinite]"
+          style={{ top: `${s.top}%`, left: `${s.left}%`, width: s.size, height: s.size, animationDelay: `${s.delay}s` }} />
+      ))}
+    </>
+  );
+}
+
+// Tempo agora na barra de cima: o botão inteiro vira o céu (cor conforme a hora do dia), como o widget do iPhone.
 export function WeatherChip({ w, today }: { w: Weather; today: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -61,11 +84,23 @@ export function WeatherChip({ w, today }: { w: Weather; today: string }) {
     return () => window.removeEventListener("mousedown", close);
   }, []);
   const now = describe(w.code);
+  const hour = new Date().getHours();
+  const sky = skyGradient(hour);
+  const todayRow = w.days.find((d) => d.date === today);
   return (
     <div ref={box} className="relative shrink-0">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={`${now.label} em ${w.city}`}
-        className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm hover:bg-ground">
-        <WeatherIcon kind={now.kind} /><b className="tabular-nums">{w.temp}°</b><span className="hidden text-muted xl:inline">{w.city}</span>
+        className="relative min-w-[150px] overflow-hidden rounded-2xl px-3.5 py-2.5 text-left text-white shadow-sm" style={{ background: sky.css }}>
+        {sky.night && <Stars seed={Math.round(w.temp * 7 + w.code)} />}
+        {!sky.night && <span className="absolute -right-3 -top-3 size-14 rounded-full bg-white/25 blur-lg" aria-hidden />}
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold leading-tight">{w.city}</p>
+            <p className="mt-0.5 flex items-center gap-1 text-[11px] text-white/75">{now.label}</p>
+          </div>
+          <span className="shrink-0 text-2xl font-light leading-none">{w.temp}°</span>
+        </div>
+        {todayRow && <p className="relative mt-1.5 text-[11px] text-white/75">Máx {todayRow.max}° · Mín {todayRow.min}°</p>}
       </button>
       {open && (
         <div className="absolute right-0 top-full z-50 mt-2 w-[min(22rem,90vw)] rounded-xl border border-line bg-surface p-4 text-ink shadow-xl">
@@ -77,7 +112,7 @@ export function WeatherChip({ w, today }: { w: Weather; today: string }) {
               <li key={d.date} className="flex items-center justify-between gap-2 py-1.5">
                 <span className="w-16">{dayName(d.date, today)}</span>
                 <span title={describe(d.code).label}><WeatherIcon kind={describe(d.code).kind} size={18} /></span>
-                <span className="w-16 text-xs text-muted">{d.rain ? `💧 ${d.rain}%` : ""}</span>
+                <span className="w-14 text-xs text-muted">{d.rain ? `${d.rain}% chuva` : ""}</span>
                 <span className="tabular-nums"><b>{d.max}°</b> <span className="text-muted">{d.min}°</span></span>
               </li>
             ))}

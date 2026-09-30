@@ -12,9 +12,9 @@
   --color-side-active: #e9ecf0;
   --color-side-text: #20222a;
   --color-side-muted: #6b7280;
-  --color-accent: #2563eb;
-  --color-accent-soft: #eaf1fe;
-  --color-accent-ink: #1d4ed8;
+  --color-accent: #52525b;
+  --color-accent-soft: #f0f0f2;
+  --color-accent-ink: #3f3f46;
   --color-ok: #15803d;
   --color-ok-soft: #e9f8ee;
   --color-warn: #b45309;
@@ -45,4 +45,8 @@ body {
   0% { transform: translateY(-2px); opacity: 0; }
   30% { opacity: 1; }
   100% { transform: translateY(3px); opacity: 0; }
+}
+@keyframes weather-twinkle {
+  0%, 100% { opacity: .25; }
+  50% { opacity: 1; }
 }

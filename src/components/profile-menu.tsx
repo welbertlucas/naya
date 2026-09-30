@@ -18,8 +18,10 @@ export type ProfileLinks = { settings: string | null; billing: string | null; on
 // Perfil no canto de cima: foto (ou iniciais) e o menu da conta.
 export type ViewAsOptions = { slug: string; roles: { id: string; name: string }[]; current: string | null };
 
-export function ProfileMenu({ name, hasName, role, avatar, links, viewAs }: {
+export function ProfileMenu({ name, hasName, role, avatar, links, viewAs, openUp, collapsed }: {
   name: string; hasName: boolean; role: string; avatar: string | null; links: ProfileLinks; viewAs?: ViewAsOptions | null;
+  // No canto de baixo do menu lateral, o balão abre para cima em vez de para baixo.
+  openUp?: boolean; collapsed?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -33,15 +35,15 @@ export function ProfileMenu({ name, hasName, role, avatar, links, viewAs }: {
   const initials = hasName ? name.replace(/^(Dra?\.?\s)/, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() : "?";
   const item = "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-ground";
   return (
-    <div ref={box} className="relative shrink-0">
+    <div ref={box} className={`relative shrink-0 ${openUp ? "w-full" : ""}`}>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Minha conta"
-        className="flex items-center gap-2 rounded-full p-0.5 pr-2 hover:bg-ground">
+        className={`flex items-center gap-2 rounded-full p-0.5 pr-2 hover:bg-ground ${openUp && !collapsed ? "w-full" : ""}`}>
         <Avatar src={avatar} initials={initials} size="size-9" />
-        <span className="hidden max-w-32 truncate text-sm xl:inline">{hasName ? name.split(" ")[0] : "Minha conta"}</span>
-        <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className="hidden xl:inline"><path d="M5 8l5 5 5-5" /></svg>
+        {!collapsed && <span className={`truncate text-sm ${openUp ? "inline" : "hidden xl:inline max-w-32"}`}>{hasName ? name.split(" ")[0] : "Minha conta"}</span>}
+        {!collapsed && <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className={openUp ? "ml-auto shrink-0" : "hidden xl:inline"}><path d="M5 8l5 5 5-5" /></svg>}
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-line bg-surface p-2 text-ink shadow-xl">
+        <div className={`absolute z-50 w-72 rounded-xl border border-line bg-surface p-2 text-ink shadow-xl ${openUp ? "bottom-full left-0 mb-2" : "right-0 top-full mt-2"}`}>
           <div className="flex items-center gap-3 border-b border-line px-2 pb-3 pt-1">
             <Avatar src={avatar} initials={initials} size="size-11" />
             <span className="min-w-0">{hasName ? <b className="block truncate">{name}</b> : <a href="/conta" className="block text-sm font-semibold text-accent hover:underline">Defina seu nome</a>}<span className="text-xs text-muted">{role}</span></span>
