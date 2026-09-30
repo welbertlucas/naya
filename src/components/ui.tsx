@@ -75,6 +75,10 @@ export function MicIcon({ size = 14 }: { size?: number }) {
 export function ExternalLinkIcon({ size = 13 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M8.5 4.5h-4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-4M11.5 3.5H16v4.5M15.5 4.5l-6.7 6.7" /></svg>;
 }
+// Estrelinha (mesmo espírito do "✦"/"✨" que a IA usava, agora em traço): botões que criam algo automaticamente.
+export function SparkleIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor" aria-hidden><path d="M9 2.5c.3 2.9 1 4.5 2 5.5s2.6 1.7 5.5 2c-2.9.3-4.5 1-5.5 2s-1.7 2.6-2 5.5c-.3-2.9-1-4.5-2-5.5S4.4 10.3 1.5 10c2.9-.3 4.5-1 5.5-2s1.7-2.6 2-5.5Z" /></svg>;
+}
 
 export function Logo() {
   return (

@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { createArt } from "@/app/c/[slug]/campanhas/artes/actions";
+import { SparkleIcon } from "@/components/ui";
 import { PLACEMENTS, PRESETS, TEMPLATES } from "@/lib/arts";
 
 function Submit() {
   const { pending } = useFormStatus();
-  return <button disabled={pending} className="rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-white hover:bg-accent-ink disabled:opacity-60">{pending ? "Criando…" : "✦ Criar arte"}</button>;
+  return <button disabled={pending} className="flex items-center gap-1.5 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-white hover:bg-accent-ink disabled:opacity-60"><SparkleIcon /> {pending ? "Criando…" : "Criar arte"}</button>;
 }
 
 // Pedido da arte: sobre o que é, onde vai ser usada e (opcional) o modelo.

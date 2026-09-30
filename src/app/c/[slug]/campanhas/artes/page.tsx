@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { createBlankArt } from "./actions";
 import { ArtCreateForm } from "@/components/art-create-form";
-import { Card, Notice, PaletteIcon } from "@/components/ui";
+import { AttachIcon, Card, Notice, PaletteIcon } from "@/components/ui";
 import { PLACEMENTS, type PlacementKey } from "@/lib/arts";
 import { getBrand } from "@/lib/brand-kit-data";
 import { getClientBySlug } from "@/lib/data";
@@ -29,7 +30,14 @@ export default async function ArtsPage({ params, searchParams }: PageProps<"/c/[
           <Link href={`/c/${slug}/configuracoes`} className="text-accent hover:underline">Conferir os dados da empresa</Link></span>
         </p>
       )}
-      <Card title="Nova arte"><ArtCreateForm slug={slug} /></Card>
+      <Card title="Nova arte">
+        <ArtCreateForm slug={slug} />
+        <form action={createBlankArt} className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+          <input type="hidden" name="slug" value={slug} />
+          <span className="text-xs text-muted">Já tem a imagem pronta e não quer criar uma arte do zero?</span>
+          <button className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm hover:border-accent hover:text-accent"><AttachIcon /> Anexar imagem</button>
+        </form>
+      </Card>
       <Card title="Suas artes" note={`${(arts ?? []).length} arte(s)`}>
         {(arts ?? []).length ? (
           <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">

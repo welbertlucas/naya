@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { artPublicUrl } from "@/lib/art-sign";
 import { writeArt } from "@/lib/art-text";
-import { cleanContent, isTemplate, PLACEMENTS, type PlacementKey } from "@/lib/arts";
+import { cleanContent, EMPTY_CONTENT, isTemplate, PLACEMENTS, type PlacementKey } from "@/lib/arts";
 import { getBrand } from "@/lib/brand-kit-data";
 import { listRows, SMART_LISTS } from "@/lib/radar";
 import { createClient } from "@/lib/supabase/server";
@@ -41,6 +41,22 @@ export async function createArt(form: FormData) {
   }).select("id").single();
   if (error || !data) done(slug, "artes", "Não foi possível criar a arte.");
   done(slug, `artes/${data.id}`, "Arte criada a partir do seu pedido. Ajuste os textos, o modelo e a foto como quiser.");
+}
+
+// Quem já tem a imagem pronta e não quer passar pelo texto: cria uma arte em branco e manda direto para o
+// editor, onde dá para anexar a foto (o editor já sabe enviar imagem para a pasta da marca).
+export async function createBlankArt(form: FormData) {
+  const slug = str(form, "slug");
+  const { supabase, client, allowed, who } = await context(slug);
+  if (!allowed) done(slug, "artes", "O seu perfil não tem acesso às campanhas.");
+  const chosen = placementsOf(form);
+  const placements: PlacementKey[] = chosen.length ? chosen : ["whatsapp_campanha"];
+  const { data, error } = await supabase.from("content_arts").insert({
+    client_id: client.id, title: "Minha imagem", placements, template: "foto", content: EMPTY_CONTENT, captions: {}, hashtags: [],
+    made_by_ai: false, created_by_name: who, updated_by_name: who,
+  }).select("id").single();
+  if (error || !data) done(slug, "artes", "Não foi possível criar o espaço para a imagem.");
+  done(slug, `artes/${data.id}`, "Agora é só anexar a sua foto (ou trocar depois) e ajustar os textos se quiser.");
 }
 
 export async function saveArt(slug: string, id: string, input: { title: string; template: string; content: unknown; captions: Record<string, string>; hashtags: string[]; placements: string[] }) {

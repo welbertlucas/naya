@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { artPublicUrl } from "@/lib/art-sign";
 import { writeArt } from "@/lib/art-text";
+import { EMPTY_CONTENT } from "@/lib/arts";
 import { audienceFromForm, isAudience } from "@/lib/campaign-audience";
 import { audienceRows } from "@/lib/campaigns";
 import { OBJECTIVES } from "@/lib/copies";
@@ -76,6 +77,20 @@ export async function saveArtChoice(form: FormData) {
   }
   await supabase.from("campaigns").update({ art_id: artId, updated_at: new Date().toISOString() }).eq("id", id).eq("client_id", client.id);
   go(client.slug, `/${id}?passo=${prompt ? "2&nova=1" : "3"}`, prompt ? "Arte criada. Confira abaixo (dá para ajustar no Criador de artes) e avance." : undefined);
+}
+
+// Quem já tem a imagem pronta: cria uma arte em branco, já ligada à campanha, e manda para o Criador de artes anexar a foto.
+export async function attachBlankArt(form: FormData) {
+  const { supabase, client, who } = await context(form);
+  const id = str(form, "id");
+  if (!(await editable(supabase, client.id, id))) go(client.slug, `/${id}`, "Essa campanha já foi disparada e não pode mudar.");
+  const { data, error } = await supabase.from("content_arts").insert({
+    client_id: client.id, title: "Minha imagem", placements: ["whatsapp_campanha"], template: "foto", content: EMPTY_CONTENT, captions: {}, hashtags: [],
+    made_by_ai: false, created_by_name: who, updated_by_name: who,
+  }).select("id").single();
+  if (error || !data) go(client.slug, `/${id}?passo=2`, "Não foi possível criar o espaço para a imagem.");
+  await supabase.from("campaigns").update({ art_id: data.id, updated_at: new Date().toISOString() }).eq("id", id).eq("client_id", client.id);
+  redirect(`/c/${client.slug}/campanhas/artes/${data.id}?aviso=${encodeURIComponent("Anexe a sua foto aqui. Depois volte na campanha para avançar.")}`);
 }
 
 // Passo 3: o público.

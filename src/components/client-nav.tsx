@@ -58,7 +58,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/campanhas/criador", label: "Criador de campanhas", parent: "Campanhas", words: "campanha disparo envio em massa mensagem lista público etiqueta agendar envio" },
   { href: "/campanhas/indicacoes", label: "Indicações", parent: "Campanhas", words: "indique e ganhe link de afiliado indicador recompensa presente convite amigo" },
   { href: "/campanhas/artes", label: "Criador de artes", parent: "Campanhas", words: "arte post stories feed imagem canva design foto" },
-  { href: "/campanhas/legendas", label: "Legendas e copys", parent: "Campanhas", words: "texto legenda copy instagram whatsapp status hashtag" },
+  { href: "/campanhas/legendas", label: "Textos e copys", parent: "Campanhas", words: "texto legenda copy instagram whatsapp status hashtag escrever com ia" },
   { href: "/nps", label: "Satisfação (NPS)", parent: "Satisfação (NPS)", words: "pesquisa nota avaliacao google promotores detratores responder" },
   { href: "/cerebro", label: "Cérebro da IA", parent: "Cérebro da IA", words: "base de conhecimento questionario faq perguntas ensinar maturidade" },
   { href: "/relatorios", label: "Gerar relatórios e histórico", parent: "Relatórios", words: "apresentacao slides powerpoint canva pdf reuniao dono historico planilha excel" },

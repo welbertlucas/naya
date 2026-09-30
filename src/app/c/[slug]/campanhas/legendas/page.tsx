@@ -1,6 +1,7 @@
 import { deleteCopy, saveCopy } from "./actions";
+import { AiCopyForm } from "@/components/ai-copy-form";
 import { CopyButton } from "@/components/copy-button";
-import { Card, Field, Notice, buttonClass, inputClass } from "@/components/ui";
+import { Card, Field, Notice, SparkleIcon, buttonClass, inputClass } from "@/components/ui";
 import { CHANNELS, type Channel, generateCopies, OBJECTIVES, type Objective, TONES, type Tone } from "@/lib/copies";
 import { getClientBySlug } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
@@ -8,7 +9,8 @@ import { createClient } from "@/lib/supabase/server";
 const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 const pick = <T extends string>(v: unknown, list: Record<string, unknown>, fallback: T) => (typeof v === "string" && v in list ? (v as T) : fallback);
 
-// Legendas e copys: 3 versões prontas por objetivo e canal, com o que está no Cérebro e no catálogo. Sem custo.
+// Textos e copys (antiga "Legendas e copys"): 3 versões prontas por objetivo e canal (sem custo), ou escrever
+// livre com a IA conectada da empresa para qualquer tipo de mensagem ao cliente.
 export default async function CopiesPage({ params, searchParams }: PageProps<"/c/[slug]/campanhas/legendas">) {
   const { slug } = await params;
   const sp = await searchParams;
@@ -37,6 +39,13 @@ export default async function CopiesPage({ params, searchParams }: PageProps<"/c
   return (
     <div className="flex flex-col gap-5">
       <Notice message={sp.aviso} />
+      <Card title="Escrever com IA" note="qualquer texto, para qualquer cliente">
+        <p className="mb-3 text-sm text-muted">
+          Descreva o que você precisa mandar para um cliente — cobrança de retorno, resposta a uma reclamação, aviso, convite,
+          parabéns — e a IA conectada da empresa escreve um texto natural, em bom português. Use como está ou ajuste antes de enviar.
+        </p>
+        <AiCopyForm slug={slug} />
+      </Card>
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[380px_1fr]">
         <Card title="O que você quer divulgar?">
           <form className="flex flex-col gap-3">
@@ -51,7 +60,7 @@ export default async function CopiesPage({ params, searchParams }: PageProps<"/c
             </Field>
             <Field label="Tom"><select name="tom" defaultValue={tone} className={inputClass}>{Object.entries(TONES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
             <Field label="Detalhes (opcional): data, condição, frase do cliente…"><textarea name="detalhes" rows={2} defaultValue={details} maxLength={300} className={inputClass} /></Field>
-            <button className={buttonClass}>✦ Gerar legendas</button>
+            <button className={`${buttonClass} flex items-center justify-center gap-1.5`}><SparkleIcon /> Gerar legendas</button>
             <p className="text-xs text-muted">O sistema usa o nome da empresa, o endereço, o catálogo (preço e promoção) e o nome da atendente. Sem custo.</p>
           </form>
         </Card>

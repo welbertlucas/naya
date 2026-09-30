@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cancelCampaign, deleteCampaign, dispatchCampaign, duplicateCampaign, saveArtChoice, saveAudience, saveMessage } from "../actions";
-import { Card, Field, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
+import { attachBlankArt, cancelCampaign, deleteCampaign, dispatchCampaign, duplicateCampaign, saveArtChoice, saveAudience, saveMessage } from "../actions";
+import { AttachIcon, Card, Field, Notice, Pill, SparkleIcon, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { isAudience } from "@/lib/campaign-audience";
 import { audienceRows, CAMPAIGN_STATUS, tagsInUse } from "@/lib/campaigns";
 import { generateCopies, OBJECTIVES, type Objective, TONES, type Tone } from "@/lib/copies";
@@ -101,7 +101,7 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
             </Field>
             <Field label="Tom"><select name="tom" defaultValue={tone} className={inputClass}>{Object.entries(TONES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
             <Field label="Detalhes (opcional): data, condição, frase do cliente…"><textarea name="detalhes" rows={2} defaultValue={details} maxLength={300} className={inputClass} /></Field>
-            <button className={buttonClass}>✦ Gerar 3 versões</button>
+            <button className={`${buttonClass} flex items-center justify-center gap-1.5`}><SparkleIcon /> Gerar 3 versões</button>
             <p className="text-xs text-muted">Sem custo. {"{primeiro_nome}"} vira o nome de cada contato no envio.</p>
           </form>
         </Card>
@@ -146,7 +146,7 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
               <div className="flex flex-col gap-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={img(c!.art_id, current ? String(Date.parse(current.updated_at)) : "")} alt={current?.title ?? "Arte"} className="aspect-square w-full rounded-xl bg-ground object-cover" />
-                <Link href={`/c/${slug}/campanhas/artes/${c!.art_id}`} className="text-xs text-accent hover:underline">Ajustar textos, modelo e foto no Criador de artes</Link>
+                <Link href={`/c/${slug}/campanhas/artes/${c!.art_id}`} className="block rounded-lg bg-accent-soft px-3 py-2 text-sm font-semibold text-accent-ink hover:underline">Ajustar textos, modelo e foto no Criador de artes →</Link>
                 <Link href={`${base}?passo=3`} className={`${buttonClass} text-center`}>Avançar →</Link>
               </div>
             ) : <p className="text-sm text-muted">Nenhuma arte escolhida. A campanha pode sair só com texto.</p>}
@@ -156,8 +156,13 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
             <form action={saveArtChoice} className="flex flex-col gap-3">
               {hidden}
               <textarea name="prompt" rows={3} maxLength={1500} required placeholder="Ex.: Promoção de limpeza de pele por R$ 129 até sexta" className={inputClass} />
-              <button className={buttonClass}>✦ Criar arte</button>
-              <p className="text-xs text-muted">Formato quadrado, nas cores da marca e com o telefone da empresa.</p>
+              <button className={`${buttonClass} flex items-center justify-center gap-1.5`}><SparkleIcon /> Criar arte (sem custo)</button>
+              <p className="text-xs text-muted">Formato quadrado, nas cores da marca e com o telefone da empresa. Monta o modelo na hora, sem gastar crédito de IA.</p>
+            </form>
+            <form action={attachBlankArt} className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
+              {hidden}
+              <span className="text-xs text-muted">Ou, se já tem a imagem pronta:</span>
+              <button className={`${ghostButtonClass} flex items-center justify-center gap-1.5`}><AttachIcon /> Anexar imagem</button>
             </form>
           </Card>
         </div>
