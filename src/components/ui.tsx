@@ -72,6 +72,9 @@ export function ImageIcon({ size = 13 }: { size?: number }) {
 export function MicIcon({ size = 14 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><rect x="7" y="2.5" width="6" height="10" rx="3" /><path d="M4 9.5a6 6 0 0 0 12 0M10 15.5V18" /></svg>;
 }
+export function ExternalLinkIcon({ size = 13 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M8.5 4.5h-4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-4M11.5 3.5H16v4.5M15.5 4.5l-6.7 6.7" /></svg>;
+}
 
 export function Logo() {
   return (

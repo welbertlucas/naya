@@ -1,6 +1,6 @@
 import { revokeMcpToken } from "./actions";
 import { McpConnect } from "@/components/mcp-connect";
-import { Card, Empty, NoAccess, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
+import { Card, Empty, ExternalLinkIcon, NoAccess, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -8,7 +8,7 @@ const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR"
 
 const GUIDES = [
   {
-    key: "claude", title: "Claude (funciona no plano grátis)", tag: "grátis",
+    key: "claude", title: "Claude (funciona no plano grátis)", tag: "grátis", url: "https://claude.ai",
     steps: [
       "Gere o endereço acima e copie.",
       "Abra claude.ai (ou o app do Claude no computador) e clique no seu nome → Configurações → Conectores.",
@@ -20,7 +20,7 @@ const GUIDES = [
     note: "No plano grátis do Claude cabe 1 conector personalizado: a Naya precisa ser o único. Depois de adicionado no site, ele aparece também no app do celular.",
   },
   {
-    key: "chatgpt", title: "ChatGPT (só nos planos pagos: Plus, Pro, Business)", tag: "pago",
+    key: "chatgpt", title: "ChatGPT (só nos planos pagos: Plus, Pro, Business)", tag: "pago", url: "https://chatgpt.com",
     steps: [
       "Gere o endereço acima e copie.",
       "Abra chatgpt.com no computador (no app do celular não funciona) → clique no seu nome → Configurações → Apps e conectores.",
@@ -31,7 +31,7 @@ const GUIDES = [
     note: "No ChatGPT grátis não existe conector personalizado. Quem não tem plano pago pode usar o Claude grátis ou a barra “Peça para a Naya”.",
   },
   {
-    key: "gemini", title: "Gemini CLI (grátis, para quem usa o terminal)", tag: "técnico",
+    key: "gemini", title: "Gemini CLI (grátis, para quem usa o terminal)", tag: "técnico", url: "https://gemini.google.com",
     steps: [
       "Gere o endereço acima e copie.",
       "Abra o arquivo de configuração do Gemini CLI (.gemini/settings.json na sua pasta de usuário).",
@@ -90,10 +90,15 @@ export default async function Connectors({ params }: PageProps<"/c/[slug]/conect
       <Card title="Como conectar" note="passo a passo">
         <div className="flex flex-col gap-2">
           {GUIDES.map((g, i) => (
-            <details key={g.key} open={i === 0 && active.length === 0} className="rounded-lg border border-line p-3">
-              <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+            <details key={g.key} open={i === 0 && active.length === 0} className="relative rounded-lg border border-line p-3">
+              <summary className="flex cursor-pointer items-center gap-2 pr-7 text-sm font-semibold">
                 {g.title} <Pill tone={g.tag === "grátis" ? "ok" : g.tag === "pago" ? "warn" : "muted"}>{g.tag}</Pill>
               </summary>
+              {/* Fora do <summary> de propósito: clicar aqui abre o site, sem abrir/fechar o passo a passo. */}
+              <a href={g.url} target="_blank" rel="noreferrer" title="Abrir e entrar na conta" aria-label="Abrir e entrar na conta"
+                className="absolute right-3 top-3 flex size-6 items-center justify-center rounded-md text-muted hover:bg-ground hover:text-accent">
+                <ExternalLinkIcon />
+              </a>
               <ol className="mt-3 flex list-decimal flex-col gap-1.5 pl-5 text-sm">{g.steps.map((s) => <li key={s}>{s}</li>)}</ol>
               <p className="mt-2 text-xs text-muted">{g.note}</p>
             </details>
