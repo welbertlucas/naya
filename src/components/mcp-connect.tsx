@@ -14,7 +14,7 @@ export function McpConnect({ slug }: { slug: string }) {
         <input type="hidden" name="slug" value={slug} />
         <label className="flex flex-col gap-1 text-xs text-muted">
           Nome da conexão
-          <input name="name" placeholder="Ex.: Claude da recepção" maxLength={60} className={inputClass} />
+          <input name="name" placeholder="Ex.: Claude da recepção" maxLength={60} required className={inputClass} />
         </label>
         <button disabled={pending} className={buttonClass}>{pending ? "Gerando…" : "Gerar endereço"}</button>
       </form>
