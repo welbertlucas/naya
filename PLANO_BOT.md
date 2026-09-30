@@ -19,7 +19,7 @@
 | Messenger | Depois do Instagram (exige página do Facebook) |
 | Google Chat, ClickUp Chat e Discord | **Descartados** (28/09/2026): a equipe conversa no Chat da equipe da Naya; avisos por e-mail e notificação. Se algum cliente pedir, avisos num grupo por webhook (colar o link do grupo). |
 | Vendas | Fora do sistema por enquanto (dados guardados, telas sem faturamento/ticket) |
-| Visual | Igual ao Motriz, com destaque violeta e logo de cérebro |
+| Visual | Layout ainda parte do Motriz, mas as **cores** mudaram (29/09/2026): visual neutro (branco/cinza), roxo só em botões e destaques, sem o tom esverdeado do Motriz. Logo de cérebro mantido. |
 
 ---
 
