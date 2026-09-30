@@ -15,6 +15,6 @@ export default async function SavedPresentationPage({ params }: PageProps<"/c/[s
   const base = `/c/${slug}/relatorios/r/${id}`;
   return (
     <SlideDeck meta={{ title: r.doc.title, client: r.doc.client, footer: slideFooter(r.doc), brand }} slides={r.slides}
-      exitHref={base} editHref={`${base}/editar`} fileName={`apresentacao-${slug}-${r.date_from}-a-${r.date_to}`} />
+      exitHref={base} slug={slug} id={id} fileName={`apresentacao-${slug}-${r.date_from}-a-${r.date_to}`} />
   );
 }

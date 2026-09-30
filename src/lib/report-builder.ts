@@ -72,7 +72,8 @@ type SlideBase = { id: string; hidden?: boolean };
 export type Slide = SlideBase & (
   | { kind: "cover"; eyebrow: string; title: string; subtitle: string; note: string }
   | { kind: "text"; title: string; body: string }
-  | { kind: "kpis"; title: string; kpis: Kpi[]; insights: string[] }
+  // "charts" aqui: até 2 gráficos da própria seção, juntos com os números (menos slides, mesmo conteúdo).
+  | { kind: "kpis"; title: string; kpis: Kpi[]; insights: string[]; charts?: Chart[] }
   | { kind: "charts"; title: string; charts: Chart[] }
   | { kind: "table"; title: string; subtitle: string; head: string[]; rows: string[][] }
   | { kind: "next"; title: string; subtitle: string; items: string[] }
@@ -99,10 +100,16 @@ export const slideId = () => `s${Date.now().toString(36)}${(seq++).toString(36)}
 
 export function toSlides(doc: ReportDoc): Slide[] {
   const out: Slide[] = [{ id: slideId(), kind: "cover", eyebrow: `${doc.client}${doc.unit ? ` · ${doc.unit}` : ""}`, title: doc.title, subtitle: doc.period, note: `Comparado com ${doc.compare}` }];
-  if (doc.notes) out.push({ id: slideId(), kind: "text", title: "Observações", body: doc.notes });
+  if (doc.notes) out.push({ id: slideId(), kind: "text", title: "Ata da reunião", body: doc.notes });
   for (const b of doc.blocks) {
-    if (b.kpis.length || b.insights.length) out.push({ id: slideId(), kind: "kpis", title: b.title, kpis: b.kpis.slice(0, 8), insights: b.insights });
-    for (let i = 0; i < b.charts.length; i += 2) out.push({ id: slideId(), kind: "charts", title: b.title, charts: b.charts.slice(i, i + 2) });
+    // Os 2 primeiros gráficos entram junto com os números, no mesmo slide (menos slides sem tirar conteúdo);
+    // o que sobrar (raro) segue como slide de gráficos à parte.
+    const inlineCharts = b.charts.slice(0, 2);
+    const overflowCharts = b.charts.slice(2);
+    if (b.kpis.length || b.insights.length || inlineCharts.length) {
+      out.push({ id: slideId(), kind: "kpis", title: b.title, kpis: b.kpis.slice(0, 8), insights: b.insights, charts: inlineCharts.length ? inlineCharts : undefined });
+    }
+    for (let i = 0; i < overflowCharts.length; i += 2) out.push({ id: slideId(), kind: "charts", title: b.title, charts: overflowCharts.slice(i, i + 2) });
     if (b.table?.rows.length) out.push({ id: slideId(), kind: "table", title: b.title, subtitle: b.table.title, head: b.table.head, rows: b.table.rows.slice(0, 10) });
     // Sugestões: um slide só (o último da apresentação), com até 6 grupos.
     const groups = (b.groups ?? []).filter((g) => g.items.length).slice(0, 6);
@@ -149,10 +156,13 @@ export function cleanSlides(input: unknown): Slide[] | null {
     const title = txt(s.title, 160);
     if (s.kind === "cover") out.push({ ...base, kind: "cover", eyebrow: txt(s.eyebrow, 160), title, subtitle: txt(s.subtitle, 200), note: txt(s.note, 200) });
     else if (s.kind === "text") out.push({ ...base, kind: "text", title, body: txt(s.body, 4000) });
-    else if (s.kind === "kpis") out.push({ ...base, kind: "kpis", title, insights: list(s.insights, 10, (x) => txt(x, 400)), kpis: list(s.kpis, 8, (x) => {
-      const k = rec(x);
-      return { label: txt(k.label, 80), value: txt(k.value, 40), hint: txt(k.hint, 80) || undefined, lowerIsBetter: k.lowerIsBetter === true, delta: typeof k.delta === "number" && Number.isFinite(k.delta) ? k.delta : null };
-    }) });
+    else if (s.kind === "kpis") {
+      const charts = list(s.charts, 2, cleanChart);
+      out.push({ ...base, kind: "kpis", title, insights: list(s.insights, 10, (x) => txt(x, 400)), charts: charts.length ? charts : undefined, kpis: list(s.kpis, 8, (x) => {
+        const k = rec(x);
+        return { label: txt(k.label, 80), value: txt(k.value, 40), hint: txt(k.hint, 80) || undefined, lowerIsBetter: k.lowerIsBetter === true, delta: typeof k.delta === "number" && Number.isFinite(k.delta) ? k.delta : null };
+      }) });
+    }
     else if (s.kind === "charts") out.push({ ...base, kind: "charts", title, charts: list(s.charts, 2, cleanChart) });
     else if (s.kind === "table") {
       const head = list(s.head, 10, (x) => txt(x, 60));

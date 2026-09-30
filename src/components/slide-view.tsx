@@ -49,15 +49,26 @@ function SlideBody({ slide, footer, brand }: { slide: Slide; footer: string; bra
       </div>
     );
   }
-  if (slide.kind === "text") return <Frame brand={brand} footer={footer} title={slide.title}><p className="whitespace-pre-wrap text-2xl leading-relaxed">{slide.body}</p></Frame>;
+  if (slide.kind === "text") return <Frame brand={brand} footer={footer} title={slide.title}><p className="whitespace-pre-wrap text-base leading-relaxed">{slide.body}</p></Frame>;
   if (slide.kind === "kpis") {
     const insights = slide.insights.filter((t) => t.trim());
+    const charts = slide.charts ?? [];
     return (
       <Frame brand={brand} footer={footer} title={slide.title}>
-        <div className="flex h-full flex-col gap-5">
+        <div className="flex h-full flex-col gap-4">
           {slide.kpis.length > 0 && <div className="grid grid-cols-4 gap-4 [&_span.text-2xl]:text-3xl">{slide.kpis.slice(0, 8).map((k, i) => <KpiCard key={i} k={k} />)}</div>}
+          {charts.length > 0 && (
+            <div className={`grid min-h-0 flex-1 gap-6 ${charts.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+              {charts.map((c, i) => (
+                <div key={i} className="flex min-h-0 flex-col gap-3 overflow-hidden rounded-xl border border-line bg-surface p-5 [&_svg.size-40]:size-48">
+                  <h3 className="text-lg font-semibold">{c.title}</h3>
+                  <div className="min-h-0 flex-1 text-base"><ReportChartView chart={c} /></div>
+                </div>
+              ))}
+            </div>
+          )}
           {insights.length > 0 && (
-            <ul className="flex flex-col gap-2 rounded-xl border-l-8 px-6 py-4 text-xl" style={{ borderColor: "var(--b-primary)", background: "color-mix(in srgb, var(--b-primary) 10%, white)" }}>
+            <ul className="flex flex-col gap-1.5 rounded-xl border-l-8 px-6 py-3 text-lg" style={{ borderColor: "var(--b-primary)", background: "color-mix(in srgb, var(--b-primary) 10%, white)" }}>
               {insights.map((t, i) => <li key={i}>• {t}</li>)}
             </ul>
           )}

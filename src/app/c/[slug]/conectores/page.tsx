@@ -74,10 +74,14 @@ export default async function Connectors({ params }: PageProps<"/c/[slug]/conect
           A IA usa a <b>sua assinatura</b> (sem custo para a empresa) e só vê o que o <b>seu perfil</b> pode ver. Agendar e desmarcar sempre pedem a sua confirmação.
           Cada pessoa gera o próprio endereço. <b>Trate o endereço como uma senha</b>: não mande em grupo nem cole em lugar público. Se vazar, revogue aqui e gere outro.
         </p>
-        <McpConnect slug={slug} />
       </details>
 
       <Card title="Conexões ativas" note="cada endereço funciona até ser revogado ou a pessoa sair da empresa">
+        <div className={active.length > 0 ? "border-b border-line pb-4" : ""}>
+          {/* Sempre visível: dá para gerar mais de um endereço (um por IA, ex.: um para o Claude e outro para o ChatGPT). */}
+          <span className="mb-2 block text-sm font-medium">Gerar nova conexão</span>
+          <McpConnect slug={slug} />
+        </div>
         {active.length === 0 ? <Empty>Nenhuma conexão ainda. Gere um endereço acima.</Empty> : (
           <ul className="flex flex-col divide-y divide-line">
             {active.map((t) => {

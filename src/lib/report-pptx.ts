@@ -76,25 +76,35 @@ export async function downloadPptx(meta: { title: string; client: string; footer
       else s.addText([{ text: "naya", options: { color: "FFFFFF", bold: true } }, { text: ".ia", options: { color: "B9A4FF", bold: true } }], { x: 0.8, y: 6.6, w: 3, h: 0.4, fontSize: 16 });
     } else if (slide.kind === "text") {
       header(s, slide.title);
-      s.addText(slide.body, { x: 0.6, y: 1.5, w: W - 1.2, h: 5.2, fontSize: 18, color: INK, valign: "top" });
+      s.addText(slide.body, { x: 0.6, y: 1.5, w: W - 1.2, h: 5.2, fontSize: 13, color: INK, valign: "top" });
     } else if (slide.kind === "kpis") {
       header(s, slide.title);
       const kpis = slide.kpis.slice(0, 8);
+      const charts = slide.charts ?? [];
+      const hasCharts = charts.length > 0;
       const per = Math.min(4, kpis.length || 1), cw = (W - 1.2 - (per - 1) * 0.25) / per;
+      const rowH = hasCharts ? 1.05 : 1.55, cardH = rowH - 0.15;
       kpis.forEach((k, i) => {
-        const x = 0.6 + (i % per) * (cw + 0.25), y = 1.55 + Math.floor(i / per) * 1.55;
-        s.addShape(pptx.ShapeType.roundRect, { x, y, w: cw, h: 1.35, fill: { color: "FFFFFF" }, line: { color: LINE }, rectRadius: 0.1 });
-        s.addText(k.label, { x: x + 0.2, y: y + 0.1, w: cw - 0.4, h: 0.35, fontSize: 11, color: MUTED });
-        s.addText(k.value, { x: x + 0.2, y: y + 0.42, w: cw - 0.4, h: 0.5, fontSize: 24, bold: true, color: INK });
+        const x = 0.6 + (i % per) * (cw + 0.25), y = 1.55 + Math.floor(i / per) * rowH;
+        s.addShape(pptx.ShapeType.roundRect, { x, y, w: cw, h: cardH, fill: { color: "FFFFFF" }, line: { color: LINE }, rectRadius: 0.1 });
+        s.addText(k.label, { x: x + 0.2, y: y + 0.07, w: cw - 0.4, h: hasCharts ? 0.22 : 0.35, fontSize: hasCharts ? 9 : 11, color: MUTED });
+        s.addText(k.value, { x: x + 0.2, y: y + (hasCharts ? 0.27 : 0.42), w: cw - 0.4, h: hasCharts ? 0.32 : 0.5, fontSize: hasCharts ? 17 : 24, bold: true, color: INK });
         const good = k.delta !== null && (k.lowerIsBetter ? k.delta < 0 : k.delta > 0);
         const sub = k.delta !== null ? `${k.delta > 0 ? "▲" : k.delta < 0 ? "▼" : "="} ${Math.abs(Math.round(k.delta * 100))}% vs. antes` : k.hint ?? "";
-        if (sub) s.addText(sub, { x: x + 0.2, y: y + 0.92, w: cw - 0.4, h: 0.3, fontSize: 10, color: k.delta === null || k.delta === 0 ? MUTED : good ? "1D7A45" : "B42323" });
+        if (sub) s.addText(sub, { x: x + 0.2, y: y + (hasCharts ? 0.60 : 0.92), w: cw - 0.4, h: hasCharts ? 0.22 : 0.3, fontSize: hasCharts ? 8 : 10, color: k.delta === null || k.delta === 0 ? MUTED : good ? "1D7A45" : "B42323" });
       });
       const insights = slide.insights.filter((t) => t.trim());
+      let y = kpis.length ? 1.55 + Math.ceil(kpis.length / per) * rowH + 0.1 : 1.55;
+      if (hasCharts) {
+        const chartsH = Math.max(1.8, (6.85 - (insights.length ? 0.65 : 0)) - y);
+        if (charts.length === 1) chart(s, charts[0], 0.6, y, W - 1.2, chartsH);
+        else charts.forEach((c, i) => chart(s, c, 0.6 + i * ((W - 1.2) / 2 + 0.1), y, (W - 1.2) / 2 - 0.1, chartsH));
+        y += chartsH + 0.1;
+      }
       if (insights.length) {
-        const y = kpis.length ? 1.55 + Math.ceil(kpis.length / per) * 1.55 + 0.1 : 1.55;
-        s.addShape(pptx.ShapeType.rect, { x: 0.6, y, w: W - 1.2, h: Math.max(0.8, 6.8 - y), fill: { color: SOFT }, line: { color: SOFT } });
-        s.addText(insights.map((t) => ({ text: t, options: { bullet: { indent: 14 }, breakLine: true } })), { x: 0.8, y: y + 0.1, w: W - 1.6, h: Math.max(0.6, 6.6 - y), fontSize: 14, color: INK, valign: "top", paraSpaceAfter: 6 });
+        const h = Math.max(0.5, 6.9 - y);
+        s.addShape(pptx.ShapeType.rect, { x: 0.6, y, w: W - 1.2, h, fill: { color: SOFT }, line: { color: SOFT } });
+        s.addText(insights.map((t) => ({ text: t, options: { bullet: { indent: 14 }, breakLine: true } })), { x: 0.8, y: y + 0.08, w: W - 1.6, h: Math.max(0.4, h - 0.16), fontSize: hasCharts ? 11 : 14, color: INK, valign: "top", paraSpaceAfter: 6 });
       }
     } else if (slide.kind === "charts") {
       header(s, slide.title);

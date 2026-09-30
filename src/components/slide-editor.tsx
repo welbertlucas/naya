@@ -11,13 +11,14 @@ import { EDITABLE, type Slide, type SlideKind } from "@/lib/report-builder";
 
 const input = "w-full rounded-lg border border-line bg-ground px-2.5 py-1.5 text-sm";
 const small = "rounded-md px-1.5 py-0.5 text-xs text-muted hover:bg-ground hover:text-ink disabled:opacity-30";
-const KIND_LABEL: Record<SlideKind, string> = { cover: "Capa", text: "Texto", kpis: "Números", charts: "Gráficos", table: "Tabela", next: "Próximos passos", tips: "Sugestões" };
+export const KIND_LABEL: Record<SlideKind, string> = { cover: "Capa", text: "Texto", kpis: "Números", charts: "Gráficos", table: "Tabela", next: "Próximos passos", tips: "Sugestões" };
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="flex flex-col gap-1 text-xs text-muted">{label}{children}</label>;
 }
 
-function SlideFields({ slide, set }: { slide: Slide; set: (s: Slide) => void }) {
+// Exportado: também usado no modal de edição rápida dentro da apresentação (slide-deck.tsx).
+export function SlideFields({ slide, set }: { slide: Slide; set: (s: Slide) => void }) {
   if (slide.kind === "cover") {
     return (
       <>

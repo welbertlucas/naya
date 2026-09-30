@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { generateReport } from "@/app/c/[slug]/relatorios/actions";
+import { MeetingMinutesField } from "@/components/meeting-minutes-field";
 import { SECTIONS, type SectionKey, TEMPLATES } from "@/lib/report-builder";
 import { PERIODS } from "@/lib/reports";
 
@@ -106,15 +107,12 @@ export function ReportBuilderForm({ slug, canFinance, initial }: {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <section className="flex flex-col gap-4">
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-display text-lg font-semibold">4. Título</span>
           <input name="titulo" defaultValue={initial.titulo} maxLength={120} placeholder="Relatório de resultados" className={field} />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-display text-lg font-semibold">Observações (opcional)</span>
-          <textarea name="obs" defaultValue={initial.obs} maxLength={1500} rows={3} placeholder="Ex.: contexto do mês, decisões que queremos tomar na reunião…" className={field} />
-        </label>
+        <MeetingMinutesField slug={slug} initial={initial.obs} />
       </section>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">

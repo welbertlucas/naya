@@ -103,7 +103,7 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
               if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); formRef.current?.requestSubmit(); }
             }}
             placeholder={isNote ? "Recado para a equipe (o cliente não vê)…" : humanMode ? "Escreva sua resposta. Digite / para respostas rápidas." : "Responder assume a conversa (a IA para de responder). Digite / para respostas rápidas."}
-            className="w-full resize-none rounded-3xl border border-line bg-white px-4 py-2 text-base leading-snug text-ink outline-none placeholder:text-muted" />
+            className="w-full resize-none rounded-3xl border border-line bg-white px-4 py-2 text-sm leading-snug text-ink outline-none placeholder:text-muted" />
         </div>
         <div className="flex shrink-0 items-center gap-1 pb-0.5">
           {!isNote && <AudioRecorder clientId={clientId} conversationId={conversationId} onSend={audio} />}

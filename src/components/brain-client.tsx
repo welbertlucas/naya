@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { registerBrainDocument, type SimTurn, simulateAudio, simulateReply } from "@/app/c/[slug]/cerebro/actions";
 import { toWav16k } from "@/lib/wav";
 import { LANG_LABEL, LAYER_LABEL, MENU_OPTIONS, type MenuOption } from "@/lib/reply";
-import { buttonClass } from "@/components/ui";
+import { MicIcon } from "@/components/ui";
 import { createClient } from "@/lib/supabase/browser";
 
 // Envio de documentos para o Cérebro: vai direto para a pasta privada e o sistema extrai o texto.
@@ -138,8 +138,7 @@ export function ReplySimulator({ slug, hasAI, clientId }: { slug: string; hasAI:
       <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="flex gap-2">
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="Escreva como um cliente…" className="min-w-0 flex-1 rounded-lg border border-line bg-ground px-3 py-2 text-sm" />
         <button type="button" onClick={toggleMic} disabled={pending && !recording} aria-pressed={recording} title={recording ? "Parar e enviar" : "Falar como cliente (até 30 s)"}
-          className={`rounded-lg border px-3 text-sm ${recording ? "animate-pulse border-bad bg-bad-soft text-bad" : "border-line hover:border-accent"}`}>{recording ? "■ Enviar áudio" : "🎤"}</button>
-        <button disabled={pending || !text.trim()} className={buttonClass}>Enviar</button>
+          className={`flex items-center gap-1.5 rounded-lg border px-3 text-sm ${recording ? "animate-pulse border-bad bg-bad-soft text-bad" : "border-line hover:border-accent"}`}>{recording ? "■ Enviar áudio" : <MicIcon />}</button>
       </form>
       {micNote && <p className="text-xs text-bad">{micNote}</p>}
       <div className="flex flex-wrap gap-1.5">
