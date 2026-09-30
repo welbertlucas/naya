@@ -70,7 +70,14 @@ export function AudioRecorder({ clientId, conversationId, onSend }: {
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      {state === "idle" && <button type="button" onClick={start} className="flex size-8 shrink-0 items-center justify-center rounded-full border border-line text-sm text-muted hover:border-accent hover:text-accent" title="Gravar áudio">🎤</button>}
+      {/* Mesmo ícone de microfone da barra "Peça para a Naya". */}
+      {state === "idle" && (
+        <button type="button" onClick={start} className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-ground hover:text-ink" title="Gravar áudio">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
+            <rect x="7" y="2.5" width="6" height="10" rx="3" /><path d="M4 9.5a6 6 0 0 0 12 0M10 15.5V18" />
+          </svg>
+        </button>
+      )}
       {state === "recording" && (
         <>
           <span className="flex items-center gap-2 rounded-full bg-bad-soft px-3 py-1.5 text-bad"><span className="size-2 animate-pulse rounded-full bg-bad" /> Gravando {fmt(seconds)}</span>

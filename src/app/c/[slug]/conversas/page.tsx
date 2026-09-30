@@ -2,17 +2,18 @@ import Link from "next/link";
 import { addNote, assumeConversation, closeConversation, deleteNote, replyAsStaff, returnToAi, sendStaffAudio, translateConversation } from "../actions";
 import { ConversationComposer } from "@/components/conversation-composer";
 import { ConversationTags } from "@/components/conversation-tags";
+import { TemperatureSelect } from "@/components/temperature-select";
 import { tagsInUse } from "@/lib/campaigns";
 import { CopyButton } from "@/components/copy-button";
 import { ExportButton } from "@/components/export-button";
-import { Avatar, ChannelBadge, Empty, Pill } from "@/components/ui";
+import { Avatar, ChannelBadge, Empty, GlobeIcon, LockIcon, Pill } from "@/components/ui";
 import { RefreshButton } from "@/components/refresh-button";
 import { ScrollToBottom } from "@/components/scroll-to-bottom";
 import { CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
 import { conversationLang, languageName } from "@/lib/conversation-lang";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatTime } from "@/lib/format";
-import { waitingReply } from "@/lib/metrics";
+import { contactSummary, waitingReply } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
 import { translatorConfigured } from "@/lib/translate";
 
@@ -21,8 +22,13 @@ const STATUS_FILTERS = [
   { key: "humano", label: "Com a equipe" }, { key: "ia", label: "Com a IA" }, { key: "encerrada", label: "Encerradas" },
 ];
 const CHANNELS = ["whatsapp", "instagram", "site", "telegram"];
+const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
 
-type Row = { id: string; status: string; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string; contacts: { name: string | null; tags: string[] } | null; channels: { kind: string } | null };
+type Row = {
+  id: string; status: string; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string;
+  contacts: { name: string | null; tags: string[]; source: string | null; temperature: string | null; ads: { name: string } | null } | null;
+  channels: { kind: string } | null;
+};
 type Msg = { id: number; direction: string; author: string; body: string; created_at: string; delivery_status: string; kind: string; media_path: string | null; transcript: string | null; translation: string | null; payload: { lang_code?: string; language?: string; delivery_error?: string } | null };
 type Note = { id: string; user_id: string | null; author_name: string | null; body: string; created_at: string };
 
@@ -47,7 +53,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   // Números da barra de filtros (contagem geral, sem levar em conta busca/etiqueta em uso agora).
   const counts: Record<string, number> = { todas: cTodas, minhas: cMinhas, espera: waiting.length, humano: cHumano, ia: cIa, encerrada: cEncerrada };
 
-  let q = supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey!inner(name, tags), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
+  let q = supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey!inner(name, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
   if (canal) q = q.eq("channels.kind", canal);
   // Busca única por protocolo, nome, telefone ou CPF (os dois últimos comparados só pelos números). O PostgREST não
   // filtra uma tabela relacionada (contacts.name) dentro de um "or"; por isso acha os contatos antes, à parte.
@@ -77,18 +83,19 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const selectedId = typeof sp.c === "string" ? sp.c : null;
   const selected = selectedId ? rows.find((r) => r.id === selectedId) ?? null : null;
   const { data: sel } = selectedId && !selected
-    ? await supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, tags), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
+    ? await supabase.from("conversations").select("id, status, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
     : { data: null };
   const conv = (selected ?? (sel as unknown as Row | null));
-  const [{ data: msgs }, { data: notes }, { data: quick }, { data: reasons }, { data: me }] = conv
+  const [{ data: msgs }, { data: notes }, { data: quick }, { data: reasons }, { data: me }, contactInfo] = conv
     ? await Promise.all([
         supabase.from("messages").select("id, direction, author, body, created_at, delivery_status, kind, media_path, transcript, translation, payload").eq("conversation_id", conv.id).order("created_at").order("id"),
         supabase.from("conversation_notes").select("id, user_id, author_name, body, created_at").eq("conversation_id", conv.id).order("created_at"),
         supabase.from("quick_replies").select("shortcut, title, body, image_url").eq("client_id", client.id).order("shortcut"),
         supabase.from("close_reasons").select("name").eq("client_id", client.id).eq("active", true).order("sort"),
         supabase.rpc("my_name", { target: client.id }),
+        contactSummary(conv.contact_id),
       ])
-    : [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }];
+    : [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }, null];
   const canReply = hasPerm(perms, "conversas");
   // Conversa em outro idioma: a equipe vê o português e pode responder com tradução automática.
   const lang = conv ? conversationLang((msgs ?? []) as Msg[]) : null;
@@ -144,7 +151,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
         ))}
       </div>
 
-      <div className="grid gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[max-content_260px_1fr]">
+      <div className={`grid gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[max-content_260px_1fr] ${conv ? "2xl:grid-cols-[max-content_260px_1fr_260px]" : ""}`}>
         {/* Largura automática (max-content): o mais fina possível sem cortar o nome dos filtros. */}
         <aside className="hidden flex-col gap-0.5 overflow-y-auto lg:flex">
           {STATUS_FILTERS.map((f) => (
@@ -189,7 +196,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
               return (
                 <li key={r.id} className="border-b border-line last:border-0">
                   {/* Como no WhatsApp Web: nome + hora em cima, canal + prévia da última mensagem + status embaixo. */}
-                  <Link href={link({ c: r.id })} className={`flex items-start gap-3 px-3 py-2.5 ${r.id === conv?.id ? "bg-accent-soft" : "hover:bg-accent-soft/50"}`}>
+                  <Link href={link({ c: r.id })} className={`flex items-start gap-3 px-3 py-2.5 ${r.id === conv?.id ? "bg-[#f0f2f5]" : "hover:bg-[#f5f6f6]"}`}>
                     <Avatar name={r.contacts?.name ?? "?"} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex items-start justify-between gap-2">
@@ -218,7 +225,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
         {conv ? (
           <section className="flex min-h-[60vh] flex-col overflow-hidden rounded-2xl border border-line bg-surface lg:h-full lg:min-h-0">
             {/* Cabeçalho fino, no estilo do WhatsApp Web: uma linha com avatar+nome+ações, outra com canal/status/etiquetas/protocolo. */}
-            <header className="flex flex-col gap-1 border-b border-line px-4 py-2">
+            <header className="flex flex-col gap-1 border-b border-line bg-[#f0f2f5] px-4 py-2">
               <div className="flex items-start gap-3">
                 <Link href={link({ c: null })} className="text-sm text-accent lg:hidden">←</Link>
                 <Avatar name={conv.contacts?.name ?? "?"} size="size-9 text-xs" />
@@ -244,22 +251,24 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 <span>{CHANNEL_LABEL[conv.channels?.kind ?? ""]} · {CONVERSATION_STATUS[conv.status]}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</span>
                 {conv.protocol && <span className="flex items-center gap-1">· Protocolo <b className="font-mono text-ink">{conv.protocol}</b> <CopyButton text={conv.protocol} label="copiar" /></span>}
                 <ConversationTags key={conv.contact_id} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.tags ?? []} suggestions={tags.map((t) => t.tag)} canEdit={canReply} />
+                <TemperatureSelect key={`${conv.contact_id}-temp`} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.temperature ?? null} canEdit={canReply} />
               </div>
             </header>
             {conv.summary && <p className="mx-5 mt-4 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn"><strong>Resumo para a equipe:</strong> {conv.summary}</p>}
             {canTranslate && untranslated && (
               <form action={translateConversation.bind(null, slug, conv.id)} className="mx-5 mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-accent-soft px-3 py-2 text-sm">
-                <span className="flex-1">🌐 Conversa em {languageName(lang!)}.</span>
+                <span className="flex flex-1 items-center gap-1.5"><GlobeIcon /> Conversa em {languageName(lang!)}.</span>
                 <button className="rounded-lg bg-accent px-3 py-1 text-xs font-medium text-white">Traduzir conversa para o português</button>
               </form>
             )}
-            <ol className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-6">
+            {/* Cores iguais às do WhatsApp: fundo bege, balão verde claro (nós) e branco (o cliente). */}
+            <ol className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto bg-[#efeae2] px-8 py-6">
               {timeline.map((t) => {
                 if (t.kind === "note") {
                   const n = t.n;
                   return (
                     <li key={`n${n.id}`} className="flex max-w-[85%] flex-col gap-1 self-center rounded-xl border border-warn/40 bg-warn-soft px-4 py-2 text-sm">
-                      <span className="text-xs font-semibold text-warn">🔒 Nota interna · {n.author_name ?? "Equipe"} · {formatTime(n.created_at)}</span>
+                      <span className="flex items-center gap-1 text-xs font-semibold text-warn"><LockIcon size={12} /> Nota interna · {n.author_name ?? "Equipe"} · {formatTime(n.created_at)}</span>
                       <p className="whitespace-pre-wrap">{n.body}</p>
                       {n.user_id === user.id && <form action={deleteNote.bind(null, slug, n.id)} className="self-end"><button className="text-[11px] text-muted hover:text-bad">apagar</button></form>}
                     </li>
@@ -267,10 +276,10 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 }
                 const m = t.m;
                 return m.author === "sistema" ? (
-                  <li key={m.id} className="self-center rounded-full bg-line px-3 py-1 text-xs text-muted">{m.body}</li>
+                  <li key={m.id} className="self-center rounded-full bg-white/90 px-3 py-1 text-xs text-muted shadow-sm">{m.body}</li>
                 ) : (
                   <li key={m.id} className={`flex max-w-[75%] flex-col gap-1.5 ${m.direction === "in" ? "self-start" : "self-end items-end"}`}>
-                    <span className={`whitespace-pre-wrap rounded-3xl px-5 py-3.5 text-base leading-relaxed ${m.direction === "in" ? "rounded-bl-md border border-line bg-ground" : m.author === "equipe" ? "rounded-br-md bg-side text-white" : "rounded-br-md bg-accent text-white"}`}>
+                    <span className={`whitespace-pre-wrap rounded-lg px-3 py-2 text-base leading-relaxed shadow-sm ${m.direction === "in" ? "rounded-tl-none bg-white text-[#111b21]" : "rounded-tr-none bg-[#d9fdd3] text-[#111b21]"}`}>
                       {m.kind === "audio" && m.media_path && audioUrl.get(m.media_path) ? (
                         <span className="flex flex-col gap-1"><audio src={audioUrl.get(m.media_path) ?? undefined} controls preload="none" className="h-9 max-w-[280px]" />{m.transcript && <span className="text-sm opacity-80">“{m.transcript}”</span>}</span>
                       ) : m.kind === "imagem" && m.media_path?.startsWith("https://") ? (
@@ -281,7 +290,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                         </span>
                       ) : m.body.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}
                     </span>
-                    {m.translation && <span className="max-w-full whitespace-pre-wrap rounded-xl border border-dashed border-line px-3 py-2 text-sm text-muted">🇧🇷 {m.translation.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>}
+                    {m.translation && <span className="flex max-w-full items-start gap-1.5 whitespace-pre-wrap rounded-xl border border-dashed border-line bg-white/70 px-3 py-2 text-sm text-muted"><GlobeIcon size={13} /> {m.translation.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>}
                     <span className="text-xs text-muted">{m.author === "ia" ? "Naya (IA)" : m.author === "equipe" ? "Equipe" : ""} {formatTime(m.created_at)}{m.direction === "out" && <DeliveryMark status={m.delivery_status} error={m.payload?.delivery_error} />}</span>
                   </li>
                 );
@@ -303,6 +312,27 @@ export default async function Conversations({ params, searchParams }: PageProps<
         ) : (
           <div className="hidden place-items-center rounded-2xl border border-dashed border-line p-10 text-center text-muted lg:grid">Escolha uma conversa.</div>
         )}
+
+        {/* Mais informações do contato (como no Motriz): só em telas bem largas, para não tomar espaço do chat nas demais. */}
+        {conv && (
+          <aside className="hidden w-[260px] shrink-0 flex-col gap-4 overflow-y-auto rounded-2xl border border-line bg-surface p-4 2xl:flex">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted">Contato</p>
+              <div className="mt-2 flex items-center gap-2.5">
+                <Avatar name={conv.contacts?.name ?? "?"} size="size-10 text-sm" />
+                <span className="min-w-0 flex-1 break-words font-display text-base font-semibold">{conv.contacts?.name ?? "Sem nome"}</span>
+              </div>
+              <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="mt-1.5 inline-block text-xs text-accent hover:underline">Ver perfil completo →</Link>
+            </div>
+            <dl className="flex flex-col gap-2 text-sm">
+              <div className="flex justify-between gap-2"><dt className="text-muted">Canal</dt><dd className="text-right">{CHANNEL_LABEL[conv.channels?.kind ?? ""] ?? "—"}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted">Origem</dt><dd className="text-right">{SOURCE[conv.contacts?.source ?? ""] ?? "—"}{conv.contacts?.ads ? ` · ${conv.contacts.ads.name}` : ""}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted">Visitas</dt><dd className="text-right">{contactInfo?.visits ?? 0}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted">Receita</dt><dd className="text-right">{contactInfo && contactInfo.revenue > 0 ? contactInfo.revenue.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—"}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted">Última nota (NPS)</dt><dd className="text-right">{contactInfo?.last_nps ?? "—"}</dd></div>
+            </dl>
+          </aside>
+        )}
       </div>
     </>
   );
@@ -310,8 +340,8 @@ export default async function Conversations({ params, searchParams }: PageProps<
 
 // Situação da entrega avisada pelo canal (WhatsApp): ✓ enviada, ✓✓ entregue, ✓✓ azul lida, ⚠️ não entregue.
 function DeliveryMark({ status, error }: { status: string; error?: string }) {
-  if (status === "falhou") return <span className="ml-1 text-bad" title={error ?? "O canal não entregou a mensagem"}>· ⚠️ não entregue</span>;
-  if (status === "lida") return <span className="ml-1 text-accent" title="Lida">✓✓</span>;
-  if (status === "entregue") return <span className="ml-1" title="Entregue">✓✓</span>;
+  if (status === "falhou") return <span className="ml-1 text-bad" title={error ?? "O canal não entregou a mensagem"}>· não entregue</span>;
+  if (status === "lida") return <span className="ml-1 text-[#53bdeb]" title="Lida">✓✓</span>;
+  if (status === "entregue") return <span className="ml-1 text-muted" title="Entregue">✓✓</span>;
   return null;
 }

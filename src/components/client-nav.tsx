@@ -4,20 +4,40 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
+// Ícone de cada item do menu: traço simples (não emoji), no mesmo estilo dos outros ícones do painel.
+type IconName = "dashboard" | "conversas" | "equipe" | "radar" | "agenda" | "contatos" | "campanhas" | "nps" | "cerebro" | "relatorios" | "conectores" | "config";
+function NavIcon({ name }: { name: IconName }) {
+  const p = { width: 18, height: 18, viewBox: "0 0 20 20", fill: "none" as const, stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const, className: "shrink-0" };
+  switch (name) {
+    case "dashboard": return <svg {...p}><rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1.3" /><rect x="11" y="2.5" width="6.5" height="6.5" rx="1.3" /><rect x="2.5" y="11" width="6.5" height="6.5" rx="1.3" /><rect x="11" y="11" width="6.5" height="6.5" rx="1.3" /></svg>;
+    case "conversas": return <svg {...p}><path d="M17.5 10a7.5 7.5 0 0 1-11.15 6.54L3 17.5l1.1-3.3A7.5 7.5 0 1 1 17.5 10Z" /></svg>;
+    case "equipe": return <svg {...p}><circle cx="7" cy="6.5" r="2.5" /><circle cx="14" cy="7.5" r="2" /><path d="M2.5 17c0-2.76 2-5 4.5-5s4.5 2.24 4.5 5M12.5 12.7c1.9.3 3.3 2.1 3.3 4.3" /></svg>;
+    case "radar": return <svg {...p}><circle cx="10" cy="10" r="7.5" /><circle cx="10" cy="10" r="3.8" /><circle cx="10" cy="10" r=".8" fill="currentColor" /></svg>;
+    case "agenda": return <svg {...p}><rect x="2.5" y="3.5" width="15" height="14" rx="2" /><path d="M2.5 8h15M6.5 2v3M13.5 2v3" /></svg>;
+    case "contatos": return <svg {...p}><circle cx="10" cy="6.5" r="3.5" /><path d="M3 17c0-3.5 3-6 7-6s7 2.5 7 6" /></svg>;
+    case "campanhas": return <svg {...p}><path d="M2.5 8v4h2.7L11 15.5v-11L5.2 8H2.5Z" /><path d="M14 7.3a3 3 0 0 1 0 5.4M16.3 5a6 6 0 0 1 0 10" /></svg>;
+    case "nps": return <svg {...p} strokeLinejoin="round"><path d="M10 2.5l2.35 4.76 5.25.76-3.8 3.7.9 5.23L10 14.5l-4.7 2.45.9-5.23-3.8-3.7 5.25-.76L10 2.5Z" /></svg>;
+    case "cerebro": return <svg {...p}><path d="M8 3.5a2.5 2.5 0 0 0-2.5 2.5v.2A2.5 2.5 0 0 0 4 8.5v1a2.5 2.5 0 0 0 1 2 2.5 2.5 0 0 0 2.2 3.9H8V3.5Z" /><path d="M12 3.5a2.5 2.5 0 0 1 2.5 2.5v.2A2.5 2.5 0 0 1 16 8.5v1a2.5 2.5 0 0 1-1 2 2.5 2.5 0 0 1-2.2 3.9H12V3.5Z" /></svg>;
+    case "relatorios": return <svg {...p}><rect x="2.5" y="2.5" width="15" height="15" rx="2" /><path d="M6 13.5V9M10 13.5V6M14 13.5v-3" /></svg>;
+    case "conectores": return <svg {...p}><path d="M8 8 4.5 11.5a2.5 2.5 0 0 0 3.5 3.5L11.5 12M12 12l3.5-3.5a2.5 2.5 0 0 0-3.5-3.5L8.5 8M7 13l6-6" /></svg>;
+    case "config": return <svg {...p}><circle cx="10" cy="10" r="2.6" /><path d="M10 2.7v2M10 15.3v2M17.3 10h-2M4.7 10h-2M15.2 4.8l-1.4 1.4M6.2 13.8l-1.4 1.4M15.2 15.2l-1.4-1.4M6.2 6.2 4.8 4.8" /></svg>;
+  }
+}
+
 // Menu lateral do Naya (mesmo desenho do Motriz). "perm" pode ser uma lista; "match" = outros caminhos que acendem o item.
-const LINKS: { href: string; label: string; perm?: string | string[]; match?: string[] }[] = [
-  { href: "", label: "Dashboard", match: ["/atendimento"] },
-  { href: "/conversas", label: "Conversas", perm: "conversas" },
-  { href: "/equipe", label: "Chat da equipe" },
-  { href: "/radar", label: "Radar (CRM)", perm: "radar" },
-  { href: "/agenda", label: "Agenda", perm: "agenda" },
-  { href: "/contatos", label: "Contatos", perm: "clientes" },
-  { href: "/campanhas", label: "Campanhas", perm: "campanhas" },
-  { href: "/nps", label: "Satisfação (NPS)", perm: "nps" },
-  { href: "/cerebro", label: "Cérebro da IA", perm: "cerebro" },
-  { href: "/relatorios", label: "Relatórios", perm: "relatorios" },
-  { href: "/conectores", label: "Naya via MCP", perm: "conectores" },
-  { href: "/configuracoes", label: "Configurações", perm: "configuracoes" },
+const LINKS: { href: string; label: string; icon: IconName; perm?: string | string[]; match?: string[] }[] = [
+  { href: "", label: "Dashboard", icon: "dashboard", match: ["/atendimento"] },
+  { href: "/conversas", label: "Conversas", icon: "conversas", perm: "conversas" },
+  { href: "/equipe", label: "Chat da equipe", icon: "equipe" },
+  { href: "/radar", label: "Radar (CRM)", icon: "radar", perm: "radar" },
+  { href: "/agenda", label: "Agenda", icon: "agenda", perm: "agenda" },
+  { href: "/contatos", label: "Contatos", icon: "contatos", perm: "clientes" },
+  { href: "/campanhas", label: "Campanhas", icon: "campanhas", perm: "campanhas" },
+  { href: "/nps", label: "Satisfação (NPS)", icon: "nps", perm: "nps" },
+  { href: "/cerebro", label: "Cérebro da IA", icon: "cerebro", perm: "cerebro" },
+  { href: "/relatorios", label: "Relatórios", icon: "relatorios", perm: "relatorios" },
+  { href: "/conectores", label: "Naya via MCP", icon: "conectores", perm: "conectores" },
+  { href: "/configuracoes", label: "Configurações", icon: "config", perm: "configuracoes" },
 ];
 
 // Telas internas e palavras que também levam a cada menu na busca.
@@ -145,7 +165,7 @@ export function ClientNav({ slug, perms, badges = {} }: { slug: string; perms: s
             aria-current={active ? "page" : undefined}
             className={`flex items-center justify-between rounded-lg px-2.5 py-2 ${active ? "bg-side-active font-semibold text-white" : "hover:bg-side-hover hover:text-white"}`}
           >
-            {link.label}
+            <span className="flex min-w-0 items-center gap-2.5"><NavIcon name={link.icon} />{link.label}</span>
             {badges[link.href] ? <span className="rounded-full bg-accent px-1.5 text-xs font-semibold text-white">{badges[link.href]}</span> : null}
           </Link>
         );

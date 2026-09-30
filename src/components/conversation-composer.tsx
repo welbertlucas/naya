@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioRecorder } from "@/components/audio-recorder";
+import { GlobeIcon, LockIcon } from "@/components/ui";
 
 // Idiomas para a equipe responder com tradução automática (códigos do Microsoft Translator).
 const SEND_LANGS: [string, string][] = [
@@ -46,12 +47,13 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   const grow = (el: HTMLTextAreaElement) => { el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 140)}px`; };
   // Recalcula a altura sempre que o texto muda, mesmo quando não veio de digitar (resposta rápida, limpar após enviar).
   useEffect(() => { if (area.current) grow(area.current); }, [text]);
+  const formRef = useRef<HTMLFormElement>(null);
 
   return (
-    <form action={(f) => { (isNote ? note : reply)(f); setText(""); setImage(null); if (area.current) area.current.style.height = "auto"; }}
-      className={`flex flex-col gap-1.5 border-t px-3 py-2 ${isNote ? "border-warn/40 bg-warn-soft/40" : "border-line bg-surface"}`}>
+    <form ref={formRef} action={(f) => { (isNote ? note : reply)(f); setText(""); setImage(null); if (area.current) area.current.style.height = "auto"; }}
+      className={`flex flex-col gap-1.5 border-t px-3 py-2 ${isNote ? "border-warn/40 bg-warn-soft/40" : "border-line bg-[#f0f2f5]"}`}>
       {!isNote && image && (
-        <div className="flex items-center gap-3 rounded-lg border border-line bg-ground p-2">
+        <div className="flex items-center gap-3 rounded-lg border border-line bg-white p-2">
           <input type="hidden" name="image_url" value={image} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={image} alt="Imagem que vai junto" className="size-14 rounded-md object-cover" />
@@ -60,25 +62,25 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
         </div>
       )}
       {!isNote && translateTo && (
-        <label className={`flex items-center gap-1.5 self-start text-xs text-muted ${lang ? "font-medium text-accent-ink" : ""}`}>
-          🌐
-          <select name="translate_to" value={lang} onChange={(e) => setLang(e.target.value)} className="rounded-md border border-line bg-surface px-1.5 py-0.5 text-xs text-ink">
+        <label className={`flex items-center gap-1.5 self-start text-xs text-muted ${lang ? "font-medium text-[#008069]" : ""}`}>
+          <GlobeIcon />
+          <select name="translate_to" value={lang} onChange={(e) => setLang(e.target.value)} className="rounded-md border border-line bg-white px-1.5 py-0.5 text-xs text-ink">
             <option value="">português (sem tradução)</option>
             {translateTo.default && !SEND_LANGS.some(([c]) => c === translateTo.default) && <option value={translateTo.default}>{translateTo.defaultName}</option>}
             {SEND_LANGS.map(([c, n]) => <option key={c} value={c}>{n}{c === translateTo.default ? " (idioma da conversa)" : ""}</option>)}
           </select>
         </label>
       )}
-      {/* Uma linha só, como a barra do WhatsApp: modo à esquerda, campo no meio (cresce com o texto), áudio/enviar à direita. */}
+      {/* Uma linha só, como a barra do WhatsApp: modo à esquerda, campo no meio (cresce com o texto), áudio à direita. Enter envia. */}
       <div className="flex items-end gap-1.5">
         <div className="flex shrink-0 items-center gap-1 pb-1">
-          <button type="button" onClick={() => setMode("reply")} title="Mensagem para o cliente" aria-pressed={!isNote} className={`flex size-8 items-center justify-center rounded-full border text-sm ${!isNote ? "border-accent bg-accent-soft text-accent-ink" : "border-line text-muted hover:text-ink"}`}>💬</button>
-          <button type="button" onClick={() => setMode("note")} title="Nota interna (o cliente não vê)" aria-pressed={isNote} className={`flex size-8 items-center justify-center rounded-full border text-sm ${isNote ? "border-warn bg-warn-soft text-warn" : "border-line text-muted hover:text-ink"}`}>🔒</button>
-          <button type="button" onClick={insertSlash} title="Respostas rápidas (digite /)" className="flex size-8 items-center justify-center rounded-full border border-line text-sm text-muted hover:border-accent hover:text-accent">⚡</button>
+          <button type="button" onClick={() => setMode("reply")} title="Mensagem para o cliente" aria-pressed={!isNote} className={`flex size-9 items-center justify-center rounded-full ${!isNote ? "bg-[#d9fdd3] text-[#008069]" : "text-muted hover:bg-ground hover:text-ink"}`}><ChatIcon /></button>
+          <button type="button" onClick={() => setMode("note")} title="Nota interna (o cliente não vê)" aria-pressed={isNote} className={`flex size-9 items-center justify-center rounded-full ${isNote ? "bg-warn-soft text-warn" : "text-muted hover:bg-ground hover:text-ink"}`}><LockIcon /></button>
+          <button type="button" onClick={insertSlash} title="Respostas rápidas (digite /)" className="flex size-9 items-center justify-center rounded-full text-muted hover:bg-ground hover:text-ink"><BoltIcon /></button>
         </div>
         <div className="relative min-w-0 flex-1">
           {matches.length > 0 && (
-            <ul className="absolute bottom-full left-0 z-10 mb-1 w-full max-w-md overflow-hidden rounded-xl border border-line bg-surface shadow-lg" role="listbox">
+            <ul className="absolute bottom-full left-0 z-10 mb-1 w-full max-w-md overflow-hidden rounded-xl border border-line bg-white shadow-lg" role="listbox">
               {matches.map((r, i) => (
                 <li key={r.shortcut}>
                   <button type="button" onMouseDown={(e) => { e.preventDefault(); use(r); }} className={`flex w-full flex-col px-3 py-2 text-left text-sm ${i === pick ? "bg-accent-soft" : "hover:bg-ground"}`}>
@@ -92,27 +94,30 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
           <textarea ref={area} name="body" rows={1} required value={text}
             onChange={(e) => { setText(e.target.value); setPick(0); }}
             onKeyDown={(e) => {
-              if (!matches.length) return;
-              if (e.key === "ArrowDown") { e.preventDefault(); setPick((p) => (p + 1) % matches.length); }
-              if (e.key === "ArrowUp") { e.preventDefault(); setPick((p) => (p - 1 + matches.length) % matches.length); }
-              if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); use(matches[pick]); }
+              if (matches.length) {
+                if (e.key === "ArrowDown") { e.preventDefault(); setPick((p) => (p + 1) % matches.length); return; }
+                if (e.key === "ArrowUp") { e.preventDefault(); setPick((p) => (p - 1 + matches.length) % matches.length); return; }
+                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); use(matches[pick]); return; }
+              }
+              // Enter envia (como no WhatsApp); Shift+Enter quebra a linha.
+              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); formRef.current?.requestSubmit(); }
             }}
             placeholder={isNote ? "Recado para a equipe (o cliente não vê)…" : humanMode ? "Escreva sua resposta. Digite / para respostas rápidas." : "Responder assume a conversa (a IA para de responder). Digite / para respostas rápidas."}
-            className="w-full resize-none rounded-3xl border border-line bg-ground px-4 py-2 text-base leading-snug text-ink outline-none placeholder:text-muted" />
+            className="w-full resize-none rounded-3xl border border-line bg-white px-4 py-2 text-base leading-snug text-ink outline-none placeholder:text-muted" />
         </div>
         <div className="flex shrink-0 items-center gap-1 pb-0.5">
           {!isNote && <AudioRecorder clientId={clientId} conversationId={conversationId} onSend={audio} />}
-          {isNote ? (
-            <button className="rounded-full bg-warn px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50">Salvar nota</button>
-          ) : (
-            <button title="Enviar" className="flex size-9 items-center justify-center rounded-full bg-accent text-white hover:bg-accent-ink disabled:opacity-50">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
-              </svg>
-            </button>
-          )}
+          {isNote && <button className="rounded-full bg-warn px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50">Salvar nota</button>}
         </div>
       </div>
     </form>
   );
+}
+
+// Ícones em traço, no mesmo estilo dos outros do painel (nada de emoji).
+function ChatIcon() {
+  return <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M17.5 10a7.5 7.5 0 0 1-11.15 6.54L3 17.5l1.1-3.3A7.5 7.5 0 1 1 17.5 10Z" /></svg>;
+}
+function BoltIcon() {
+  return <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden><path d="M11 2 4 11.5h4.2L8.6 18l7.4-10.5h-4.4L11 2Z" /></svg>;
 }

@@ -7,6 +7,14 @@ export const inputClass = "rounded-lg border border-line bg-ground px-3 py-2 tex
 export const buttonClass = "rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink disabled:opacity-50";
 export const ghostButtonClass = "rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground disabled:opacity-50";
 
+// Ícones pequenos reaproveitados em mais de um lugar (traço simples, nada de emoji).
+export function LockIcon({ size = 16 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="4.5" y="9" width="11" height="8" rx="1.8" /><path d="M6.8 9V6.3a3.2 3.2 0 0 1 6.4 0V9" /></svg>;
+}
+export function GlobeIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><circle cx="10" cy="10" r="7.5" /><path d="M2.5 10h15M10 2.5c2.2 2 3.3 4.8 3.3 7.5s-1.1 5.5-3.3 7.5c-2.2-2-3.3-4.8-3.3-7.5S7.8 4.5 10 2.5Z" /></svg>;
+}
+
 export function Logo({ light = false }: { light?: boolean }) {
   return (
     <span className={`inline-flex items-center gap-2 font-display text-2xl font-bold ${light ? "text-white" : ""}`}>
