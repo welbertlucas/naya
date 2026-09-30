@@ -1,6 +1,8 @@
 # Naya Connect — análise arquitetural e proposta (2026-09-30)
 
 > **Nada disto foi implementado.** Este documento substitui o rascunho anterior (mais curto) pela análise profunda pedida: mapeamento real do código atual, crítica ao briefing recebido, riscos, e uma proposta concreta. Só depois da sua aprovação explícita eu mexo em código ou crio migrations.
+>
+> **Atualização (mesmo dia):** você reenviou o briefing bem mais detalhado (52 seções). As perguntas críticas e os testes de qualidade são essencialmente os mesmos do briefing anterior — não refaço a análise do zero. O que junto de novo abaixo: matriz de fonte de verdade por domínio, a distinção evento×CRUD, a máquina de estados de cobrança explícita, os 8 testes mentais, e um achado novo, concreto, sobre a regra "vendas fora do sistema" do `CLAUDE.md`.
 
 Convenção usada abaixo em cada componente proposto: **AGORA** (construir já, junto do EVO), **DEPOIS** (desenhar o espaço para isso, construir quando o 2º/3º provider precisar), **FUTURO** (não desenhar ainda, só não fechar a porta).
 
@@ -53,6 +55,16 @@ Mapeado direto do código (não do que a documentação diz que deveria existir 
 - **`close_reasons`**: existe (motivos de encerramento configuráveis por empresa), mas o encerramento de conversa em si é 100% manual — sem timeout de inatividade (decisão já registrada em memória do projeto, sessão anterior).
 - **CLAUDE.md descreve `pg_cron + pg_net`** como parte da arquitetura obrigatória — isso é uma decisão tomada, não uma implementação. Não presuma que existe só porque está documentado (exatamente o aviso da seção 4 do seu briefing).
 
+### Achado novo: a regra "vendas fora do sistema" — quase inteiramente respeitada, com uma exceção concreta
+
+`CLAUDE.md` diz: *"Vendas ficam fora do sistema por enquanto: nenhuma tela mostra faturamento, ticket ou vendas."* Fui conferir se isso ainda é verdade, porque a seção 42 do seu briefing pede exatamente essa checagem antes de evoluir para pagamentos/cobrança. Resultado, verificado tela por tela (não só nas funções do banco):
+
+- `report_series`, `report_channels`, `report_professionals`, `report_offerings`, `ads_return`, `contact_summary` — todas essas funções do banco **já calculam** `sales`/`revenue`/`ticket` (`docs/METRICAS.md`, `src/lib/metrics.ts`, `src/lib/report-builder-data.ts`).
+- Nenhuma dessas telas (`/relatorios`, `/radar`, o painel principal `/c/[slug]`) **renderiza** esse número — confirmado por busca em todos os componentes React (`grep` por `revenue`/`.sales` em `src/app` e `src/components`).
+- **Uma exceção real**: `src/app/c/[slug]/conversas/page.tsx:335` mostra "Receita" no card lateral do contato, dentro da tela de Conversas. É a única tela do sistema hoje que quebra a regra do `CLAUDE.md`.
+
+Ou seja: a regra está viva e é seguida de propósito (o cálculo existe, a exibição foi deliberadamente segurada), não é uma regra esquecida — com uma exceção pequena e pontual que vale você saber que existe. Isso muda a pergunta da seção 42 do briefing: não é "será que vendas já vazou para a Naya", é "a regra vai precisar mudar de propósito quando cobrança existir, porque cobrança sem mostrar valor devido não funciona" — trato isso na seção **"Evolução de vendas e receita"** mais abaixo.
+
 ### Padrão que se repete 3 vezes (a evidência mais forte a favor do Naya Connect)
 
 Canais, IA e ferramentas de assistente resolvem o **mesmo problema estrutural** — "múltiplas implementações intercambiáveis atrás de uma interface pequena, com um registro central" — com o mesmo formato: um tipo pequeno, um `Record<chave, implementação>`, zero import cruzado. Isso não é coincidência de estilo, é o "idioma" arquitetural deste projeto. A conclusão prática: **Naya Connect não deveria inventar um vocabulário novo** (Provider Factory, Capability Registry com DI, etc.) — deveria ser a quarta instância exatamente desse mesmo padrão.
@@ -96,6 +108,29 @@ Canais, IA e ferramentas de assistente resolvem o **mesmo problema estrutural** 
 - **Naya Intelligence** (nome que dou ao par `lib/ai.ts` + `assistant-ai.ts` + Cérebro): é quem decide *o que* fazer; Connect e Channels são só *como*. A IA nunca deveria chamar um adapter de provider diretamente — sempre por uma ferramenta (`toolSpecs`), do mesmo jeito que hoje ela nunca chama a API do WhatsApp diretamente.
 - **MCP** não é uma camada própria — é uma das duas *fachadas* de `toolSpecs()` (a outra é a barra "Peça para a Naya" do painel). Capabilities do Connect deveriam virar ferramentas nesse mesmo dicionário, não um servidor MCP paralelo.
 - **Automation Engine**: fica entre Core e (Connect | Channels | Intelligence) — é quem decide *quando*.
+
+### Princípio: a Naya não vira um ERP
+
+Concordo integralmente com a seção 36 do seu briefing, e destaco porque é fácil violar sem perceber: cada capability nova que a Naya Connect ganha é uma tentação de "já que estamos lendo, por que não guardar aqui". A regra que aplico em toda decisão de modelo de dados deste documento (seção D) é: **a Naya só ganha uma tabela própria para um conceito quando ela precisa decidir ou agir sobre ele** (mandar mensagem, disparar automação, mostrar no painel). Se o único uso é "mostrar o que o provider disse", isso é `integration_links.raw`/cache, não uma tabela de domínio nova. É por isso que `Cart`/`Order` continuam **FUTURO** e não ganham tabela hoje — a Naya não vende nada sozinha ainda, só vai reagir a um evento de carrinho abandonado.
+
+### Matriz de fonte de verdade por domínio
+
+| Domínio | Fonte de verdade | Justificativa |
+|---|---|---|
+| Customer | **Naya** (`contacts`) | É quem a Naya atende e conversa; um provider pode enriquecer (tags, contrato), nunca substituir — a conversa é sempre da Naya |
+| Prospect | **Naya** (`contacts`, `pipeline_stage`) | Mesma tabela de Customer hoje (lead→cliente é uma jornada, não duas entidades) — já é assim no código, não mudar |
+| Appointment | **Híbrido** | Agenda nativa é fonte de verdade quando criada pela Naya; quando o provider tem agenda própria (EVO), o provider manda a verdade e a Naya reflete via `integration_links` — nunca as duas tentam ser dona ao mesmo tempo para o *mesmo* agendamento |
+| Service/Offering | **Naya** (`offerings`), enriquecido pelo provider | Preço/duração exibidos ao cliente sempre vêm de `offerings` (regra já existente no `CLAUDE.md` para preço); o provider pode alimentar esse cadastro, não substituí-lo em tempo real |
+| Contract | **Provider** | É o EVO que sabe se o plano está ativo/suspenso; a Naya guarda um snapshot sincronizado (`contracts`, nova) só para decidir automação e mostrar no painel — nunca escreve de volta sem confirmação humana |
+| Payment | **Provider** | Idem — quem sabe se pagou é o sistema financeiro/EVO, nunca a Naya; `payments` (nova) é snapshot, atualizado por sync, nunca calculado |
+| Payment Link | **Provider, sempre** | Regra inegociável do próprio briefing (seção 21/H) — a Naya nunca gera link de pagamento |
+| Cart | **Provider** (referência, não replicado) | Sem provider de e-commerce hoje — quando existir, `cart.abandoned` chega como evento, a Naya guarda só o necessário para a automação (contato, valor, link), não o carrinho inteiro |
+| Order | **Provider** (referência) | Mesma lógica de Cart |
+| Conversation | **Naya, sempre** | Núcleo do produto — nunca delegado a um provider, mesmo quando o gatilho da conversa vem de um evento externo |
+| Campaign | **Naya, sempre** | `campaigns`/`crm_filters`/Radar já são 100% nativos; um provider nunca "possui" uma campanha da Naya |
+| Workflow/Automation | **Naya, sempre** | `automations`/`automation_runs` — o provider só fornece o gatilho (evento), nunca a lógica de quando agir |
+
+Regra de leitura da tabela: sempre que a linha diz "Provider", a Naya guarda **snapshot sincronizado com timestamp** (`integration_links`/tabela própria como `contracts`/`payments`), nunca consulta a API do provider em tempo real dentro do fluxo de conversa (isso quebraria a latência do atendimento) — exceto disponibilidade de horário (seção O), que é a única leitura em tempo real aceitável.
 
 ---
 
@@ -219,6 +254,20 @@ Cada provider é **um arquivo só** (`src/lib/connect/providers/evo.ts`), nunca 
 
 ## F. Arquitetura de eventos
 
+### Terminologia (seção 18 do briefing) — para não misturar os 5 conceitos
+
+| Termo | Significado neste documento | Exemplo concreto |
+|---|---|---|
+| **Pull** | Naya pergunta ativamente ao provider | Worker de sync chama `pullContracts()` a cada N minutos |
+| **Push** | Naya manda uma mudança para o provider | `pushAppointment()` — **FUTURO**, seção E, não existe na v1 |
+| **Sync** | O resultado líquido de um Pull ou Push: linhas de `integration_links`/`contracts`/`payments` atualizadas | Rodada de sync grava 40 contratos novos |
+| **Event** | Um fato que já aconteceu, imutável, motivo de reação | `payment.overdue`, `appointment.cancelled` |
+| **Action** | Uma ordem que a Naya emite para que algo aconteça | `applyAction({kind:'agendar'})`, uma ferramenta MCP de escrita |
+
+### Eventos não são CRUD (seção 16 do briefing)
+
+Concordo com a distinção e ela já existe implicitamente no código, só não estava nomeada: `automation_runs` não é "um `INSERT` em `appointments`", é a reação a um **fato** (`appointment.created`, embora hoje chamado assim só informalmente). A diferença prática que uso para decidir se algo é operação (CRUD) ou evento: **uma operação CRUD tem um dono que a pediu na hora** (a pessoa clicou Confirmar); **um evento é um fato que outros pontos do sistema podem querer saber, independente de quem causou** (o pagamento entrou em atraso — isso interessa ao Automation Engine, ao painel de alertas e, no futuro, a uma campanha, sem que nenhum desses tenha "pedido" a mudança). Por isso a tabela `payments`/`contracts` muda de `status` (CRUD, dentro do sync), e é *essa mudança de status* que o Automation Engine vigia como evento — não preciso de um barramento para isso: a própria rotina do worker (seção G) faz `where status = 'atrasado' and not exists (automation_run correspondente)` a cada execução. É um evento sem infraestrutura de evento, porque o volume atual não justifica a infraestrutura.
+
 **Discordo de construir um Event System genérico agora.** A Naya não tem hoje nenhum barramento de eventos, e os "eventos" que o briefing lista (customer.created, appointment.cancelled, payment.paid…) na prática, neste código, sempre têm **exatamente um produtor e um ou dois consumidores conhecidos**. Um barramento pub/sub genérico resolve o problema de "N produtores, M consumidores desconhecidos entre si" — que a Naya não tem ainda.
 
 O que proponho no lugar (mais simples, mesmo poder para o volume atual):
@@ -266,6 +315,23 @@ provider informa contrato inadimplente (PaymentSync, via sync)
 
 **Regra inegociável, já no seu briefing e que eu reforço**: a Naya nunca fabrica link de pagamento. Se o provider não tiver `payment_link_url` na resposta de `PaymentSync`, a automação de cobrança simplesmente não roda para aquele contrato — cai para "avisar a equipe", nunca inventa uma URL.
 
+### Collection State Machine (seção 22 do briefing)
+
+```
+PENDING ──due_at vencido──▶ REMINDER_SENT ──sem pagar, +N dias──▶ SECOND_REMINDER
+                                                                         │
+                                                          sem pagar, +N dias
+                                                                         ▼
+                                                                    ESCALATED (aviso à equipe)
+   qualquer estado ──payment.status='pago' (via sync)──▶ PAID (encerra, nunca manda mais nada)
+   qualquer estado ──contrato cancelado/erro de sync──▶ CANCELLED / FAILED
+```
+
+Isso não é uma máquina de estados nova para construir do zero — **mapeia direto** para o que já existe: `PENDING/REMINDER_SENT/SECOND_REMINDER/ESCALATED` = `automation_runs.step` (0, 1, 2, 3, cada um correspondendo a um item de `automations.steps`); `PAID` = o worker, antes de disparar cada step, sempre confere `payments.status` de novo (via `pullPayments` mais recente) e só dispara se ainda estiver `'atrasado'` — se virou `'pago'` entre um step e outro, marca o `automation_run` como `'cancelado'` com `reason='pago'` em vez de mandar a próxima mensagem; `CANCELLED/FAILED` já são valores existentes de `automation_runs.status`. As três garantias que o briefing pede na seção 22 já vêm de graça:
+- **Sem cobrança duplicada**: `unique nulls not distinct (automation_id, contact_id, appointment_id, step)` já impede duas linhas para o mesmo passo do mesmo contrato.
+- **Sem cobrança depois do pagamento**: a checagem de `payments.status` antes de cada step (acima), não uma trava textual em algum lugar do código de mensagem.
+- **Sem workflows conflitantes**: um `automation_id` por `kind='cobranca'` por contrato — dois contratos do mesmo cliente rodam automações independentes, nunca se cruzam, porque a chave inclui o contrato (via `appointment_id`-like FK, a confirmar se vira `contract_id` na tabela generalizada).
+
 **READ vs COMMUNICATION vs FINANCIAL ACTION** (pedido na seção 20 do briefing):
 - READ (`PaymentSync.pullPayments`): sempre disponível como capability, baixo risco.
 - COMMUNICATION (mandar WhatsApp/e-mail de cobrança, criar `crm_task`): médio risco, mas já existe controle equivalente hoje (`crm_tasks.kind = 'mensagem_ia'` já é auditado com `created_by_name`/`done_by_name`).
@@ -284,6 +350,19 @@ Mesmo motor da seção H/G, gatilho diferente (`cart.abandoned` do provider de e
 ## J. Arquitetura de pagamentos
 
 Ver decisão de modelo de dados na seção D. Arquiteturalmente, o ponto que falta: **nunca deixar o valor/vencimento exibido ao cliente vir de um texto livre gerado pela IA** — sempre de `payments` (linha do banco, populada por sync do provider), nunca de um trecho do Cérebro nem de uma resposta gerada. Isso é a mesma regra que já existe para preço de serviço (`CLAUDE.md`: "preços, promoções e horários vêm do banco por ferramentas, nunca de trechos de texto") — cobrança é só mais um caso dessa regra já estabelecida, não uma regra nova.
+
+### Evolução de vendas e receita (seção 42 do briefing) — respondendo com o achado da seção A
+
+A regra atual do `CLAUDE.md` ("nenhuma tela mostra faturamento, ticket ou vendas") foi escrita para um mundo sem cobrança nem carrinho — onde "vendas" era só um número interno de acompanhamento do dono, não algo que precisa aparecer para alguém agir sobre ele. Cobrança de inadimplência **quebra essa premissa por definição**: não dá para recuperar receita sem mostrar, em algum lugar, quanto o cliente deve e desde quando. Não decido isso sozinho, mas a resposta técnica, ponto por ponto do briefing:
+
+1. **O que precisa mudar no Core?** Nada no Core existente — `contracts`/`payments` são tabelas novas, não uma mudança em `contacts`/`appointments`/`offerings`.
+2. **O que pode continuar fora do Core?** Faturamento agregado (painel, relatórios) — continua não sendo exibido por padrão, exatamente como hoje, a não ser que você decida abrir isso junto (é uma decisão de produto, não uma consequência técnica obrigatória do Connect).
+3. **O que pertence ao Naya Connect?** A leitura de `payments`/`contracts` via `PaymentSync`/`ContractSync` — a "verdade" de quanto e desde quando.
+4. **O que pertence ao Workflow/Automation Engine?** Quando e quantas vezes cobrar, quando parar (seção H).
+5. **O que pertence ao módulo de comunicação?** O texto da mensagem de cobrança e o canal certo — reaproveita infraestrutura de canal já existente, nada novo.
+6. **O que continua sendo do provider?** O valor certo, o vencimento certo, o link de pagamento, a confirmação de que pagou — a Naya nunca calcula nem arredonda isso, só repassa.
+7. **O que implementar agora?** As tabelas `contracts`/`payments` como snapshot e a leitura (`PaymentSync`), porque sem isso o EVO nem entra.
+8. **O que fica para depois?** A tela que mostra "quanto isso está recuperando" (o número agregado que quebraria a regra do `CLAUDE.md`) — **essa é a peça que exige uma decisão sua explícita**: quando a cobrança automática existir de verdade, quero sua confirmação para atualizar a frase do `CLAUDE.md` de "nenhuma tela mostra" para algo como "faturamento aparece só nos relatórios de cobrança/carrinho, não no painel geral" (ou o que você decidir) — não vou mudar essa regra sozinho só porque a funcionalidade técnica permite.
 
 ---
 
@@ -375,7 +454,9 @@ Não escolheria "mais um sistema de academia" como segundo provider — isso pro
 
 ---
 
-## Respostas às perguntas críticas (seção 41 do briefing)
+## Respostas às perguntas críticas (seção 41 do primeiro briefing = seção 47 deste)
+
+As 14 perguntas do briefing detalhado são as mesmas do anterior, com a mesma redação — as respostas abaixo continuam valendo, sem mudança.
 
 **1. O que concordo?** Capability-based, não interface gigante. Provider = arquivo isolado + registry central. EVO como Provider #1, não como centro da arquitetura. Naya Connect não deve saber de dinheiro sem controle humano real. Reaproveitar `secrets`/RLS/padrão de canais/IA em vez de inventar de novo.
 
@@ -407,6 +488,38 @@ Não escolheria "mais um sistema de academia" como segundo provider — isso pro
 
 ---
 
+## Testes mentais da arquitetura (seção 48 do briefing)
+
+| Teste | Resultado |
+|---|---|
+| **1 — EVO** | Passa: `customer + appointment + contract + payment`, só leitura, é exatamente o desenho da seção P |
+| **2 — E-commerce** (`Customer + Cart + Order + Payment`) | Passa **desde que `CartOrderSync` seja implementado como capability nova** (FUTURO) — o registry e o Core não mudam, só o adapter ganha uma capability que o EVO nunca teve. Esse é o teste que justifica escolher esse tipo de provider como 2º/3º (seção Q) |
+| **3 — Clínica** (`Patient + Appointment + Procedure + Payment`) | Passa sem capability nova: `Patient→Customer`, `Procedure` é `Service`/`offerings` com `metadata jsonb` (seção A do rascunho anterior já cobria isso) — prova que nem todo segmento novo pede capability nova, só tradução |
+| **4 — Financeiro puro** (`Payment + Payment Link + Refund + Webhook`) | Passa com `PaymentSync` sozinho — é literalmente a proposta da seção Q (2º provider só de pagamento). `Refund` entraria como `FINANCIAL ACTION`, que a seção L já deixa fora da v1 |
+| **5 — Multi-provider** (EVO + Google Agenda + gateway + RD Station simultâneos) | Passa por desenho: `integrations` já é 1-para-N por `client_id` (`unique (client_id, kind)` hoje vira `unique (client_id, kind, label)` ou similar para permitir 2 contas do mesmo `kind`, ex. duas unidades EVO — pequeno ajuste de constraint a fazer na migration, registrado aqui para não esquecer) |
+| **6 — IA: "encontrar inadimplentes e iniciar recuperação"** | Passa como **duas ferramentas separadas**, nunca uma: `consultar_inadimplencia` (READ, MCP direto) + a automação de cobrança já rodando sozinha via Automation Engine. A IA nunca "inicia" a cobrança na hora por comando de chat — ela só consulta o que já está em andamento. Isso é intencional, não uma limitação: é a resposta prática à pergunta crítica #9 |
+| **7 — Evento `payment.paid` interrompe workflow de cobrança** | Passa pelo desenho da seção H: o worker confere `payments.status` antes de cada step, não precisa de um listener de evento dedicado |
+| **8 — Provider indisponível durante uma operação** | `PaymentSync`/`ContractSync` (pull agendado): falha vira uma linha `integration_sync_logs.status='erro'`, tentativa seguinte no próximo ciclo — sem retry agressivo nem fila dedicada (não há hoje volume que justifique). Disponibilidade de horário (tempo real, seção O): se o provider cair no meio de uma consulta de horário livre, a resposta é "não consegui confirmar agora, tente novamente" — nunca reservar um horário sem confirmação do provider |
+
+## Avaliação da visão de longo prazo — "System of Intelligence" (seção 50)
+
+A visão está tecnicamente correta e é, na prática, uma boa descrição do que este documento já propõe — mas o risco real não é técnico, é de escopo de produto: a linha entre "orquestrar sistemas externos" e "virar o ERP" se apaga silenciosamente, uma tela de cada vez, cada uma parecendo pequena e razoável na hora. A âncora que proponho para não perder essa linha (formalizando o princípio já registrado logo após a seção B): **toda vez que uma tela nova pedir para mostrar/editar um dado que hoje é "Provider" na matriz de fonte de verdade, a pergunta correta não é "dá para fazer" — quase sempre dá — é "a Naya precisa decidir ou agir sobre isso, ou só está sendo pedida para exibir o financeiro de outra pessoa de um jeito mais bonito?"**. Se for só exibição sem decisão/ação da Naya por trás, isso é sinal de que a tela pertence ao ERP/financeiro do cliente, não à Naya.
+
+---
+
+## Resposta final (seção 52): o que eu mudaria antes de escrever a primeira linha do Naya Connect
+
+Se esta fosse minha plataforma, nesta ordem:
+
+1. **Fecharia o buraco de confirmação do modo MCP primeiro**, antes de qualquer coisa relacionada a Connect. Não é um item do roadmap do Connect — é uma dívida de segurança que já existe hoje, em produção, para agenda. Ignorá-la e construir Connect por cima só aumenta o que está exposto quando alguém perceber.
+2. **Decidiria o modelo de `Payment` (`sales` vs. tabela nova) antes de escrever o adapter EVO**, porque é a única decisão deste documento que, se errada, obriga a reescrever código já testado (o adapter e os relatórios que leem `sales`), não só a acrescentar uma coluna.
+3. **Construiria o worker do Automation Engine uma vez só**, sabendo que ele serve 4 frentes que já existem hoje separadamente na sua cabeça (encerramento de conversa/NPS, Etapa 7 do plano, cobrança, carrinho abandonado) — é a peça que, não construída agora, vai ser reinventada 4 vezes de formas ligeiramente diferentes se cada frente for tocada isoladamente.
+4. **Não tocaria na regra "vendas fora do sistema" do `CLAUDE.md` até cobrança estar perto de existir de verdade** — mudar uma regra de produto documentada porque "agora dá pra fazer tecnicamente" é exatamente o tipo de decisão que deveria vir de você, não de uma consequência automática de arquitetura.
+
+Nenhuma dessas quatro coisas é "construir o Naya Connect" — são todas pré-requisitos. É por isso que, tecnicamente, eu discordaria de começar pelo adapter EVO mesmo que fosse a parte mais visível/empolgante para mostrar progresso.
+
+---
+
 ## Próximo passo
 
-Nada implementado. Aguardando você decidir: (1) modelo de `Payment` (seção D/J); (2) permissão nova `integracoes` vs. reaproveitar `configuracoes` (seção M); (3) confirmar que o Automation Engine (seção G) deve ser construído já, mesmo sendo também pré-requisito de Etapa 7 do plano principal — ou se prefere separar essas duas frentes.
+Nada implementado. Aguardando você decidir: (1) modelo de `Payment` (seção D/J); (2) permissão nova `integracoes` vs. reaproveitar `configuracoes` (seção M); (3) confirmar que o Automation Engine (seção G) deve ser construído já, mesmo sendo também pré-requisito de Etapa 7 do plano principal — ou se prefere separar essas duas frentes; (4) se/quando a regra "vendas fora do sistema" do `CLAUDE.md` deve ser revisada para acomodar cobrança (seção "Evolução de vendas e receita").
