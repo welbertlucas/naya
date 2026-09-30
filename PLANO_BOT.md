@@ -34,7 +34,7 @@ Diferenciais:
 2. **Entende áudio:** transcreve e responde.
 3. **Transferência humana elegante:** avisa o cliente, chama o atendente com um resumo e volta quando a conversa termina.
 4. **Modo sugestão:** nas primeiras semanas a IA sugere e o dono aprova com 1 toque.
-5. **Agenda própria + Google Agenda opcional.**
+5. **Agenda própria da Naya**, fonte de verdade da disponibilidade operacional (sem integração com Google Agenda).
 6. **Conectores opcionais** (EVO etc., Fase 3).
 7. **Limites por segmento:** saúde e estética sem promessa de resultado nem diagnóstico.
 8. **Um cérebro, todos os canais**, com caixa de entrada única e o mesmo cliente reconhecido em canais diferentes (por telefone ou e-mail; no Instagram só quando a pessoa informa).
@@ -96,7 +96,6 @@ Todos os canais da Meta chegam por **um endereço só**; o sistema identifica o 
 | IA | Claude Haiku / GPT mini / Gemini Flash | Poucos dólares de crédito; Gemini grátis **só com dados fictícios** | Centavos por conversa, embutido na mensalidade |
 | Áudio | Transcrição do provedor mais barato | Centavos por minuto | Idem |
 | Vetores | Um modelo de vetores fixo para todo o sistema | Centavos por base | — |
-| Agenda | Google Agenda (compartilhada com o e-mail do sistema) | Grátis | — |
 | Domínio | nayaia.ai | Endereço grátis da Vercel | ~US$ 70–100 a cada 2 anos (.ai) |
 | Monitoramento | Verificador gratuito | Grátis | — |
 
@@ -145,8 +144,8 @@ Toda tabela tem `client_id` (a empresa) e regra de acesso (RLS) por empresa, **c
 - `secrets`: credenciais criptografadas de canais, IA e integrações. **Só o servidor lê.**
 - `ai_settings`: provedor e modelo por tarefa (conversar, classificar, transcrever), ordem do plano B, uso de chave própria.
 - `ai_usage`: provedor, modelo, tokens, custo, tempo, conversa.
-- `integrations`: Google Agenda (e-mail do sistema / agenda compartilhada), depois EVO etc.
-- `professionals`: quem atende, qual agenda do Google, quais serviços faz.
+- `integrations`: conectores externos (EVO etc.).
+- `professionals`: quem atende, escala de trabalho, quais serviços faz.
 - `offerings` (serviços): nome, duração, preço, preço promocional + validade, ativo.
 - `brain_items`: camada, pergunta, resposta, aprovado, origem, versão.
 - `brain_documents`: arquivo/link, status de leitura.
@@ -228,8 +227,7 @@ Piloto num estúdio próprio, com **número novo**.
   - ✅ **6B (2026-09-30): remarcar e cancelar pela conversa.** Detecta o pedido direto (sem precisar que a política de cancelamento esteja escrita no Cérebro), mostra qual agendamento quando há mais de um, e sempre confirma antes de mexer de verdade (`src/lib/reschedule-chat.ts`). Cancelar só pede confirmação; remarcar reaproveita a mesma busca de horários livres do agendamento novo. Desligado quando o agendamento online da empresa está desligado, como o 6A.
   - ~~sinal por Pix~~ — descartado a pedido do dono (2026-09-30).
   - ✅ **6C (2026-09-30): agendamento online só confirma depois da aprovação da equipe.** Pela conversa (WhatsApp, Telegram, site) ou pela página pública, o pedido já reserva o horário na hora (ninguém mais marca em cima, mesma trava do banco), mas fica com status "pendente" até a equipe aprovar ou recusar na Agenda — que mostra um aviso no topo com quem pediu, o serviço e o horário, com os botões Aprovar/Recusar ali mesmo. Aprovado, some do aviso e segue como um agendamento normal; recusado, é cancelado com o motivo "Não aprovado pela equipe". Configurável por empresa em Configurações → Atendimento → "Agendamento online" (ligado por padrão); desligando, a Naya volta a confirmar sozinha na hora. Também entrou no alerta geral do painel.
-  - agenda própria + Google Agenda compartilhado com o e-mail do sistema (conexão por login do Google só após a verificação);
-  - consulta dos horários ocupados no Google;
+  - ~~agenda própria + Google Agenda compartilhado~~ — descartado a pedido do dono (2026-09-30): a Agenda da Naya é a agenda operacional do estabelecimento, não a agenda pessoal de cada profissional; um compromisso pessoal no Google Agenda de um profissional não deve bloquear a disponibilidade dele enquanto estiver escalado para trabalhar. Sem Google OAuth, sem consulta de Free/Busy, sem sincronização com o Google Calendar.
   - **aviso ao profissional por e-mail** quando marca, remarca ou cancela — precisa de infraestrutura de e-mail (Resend), que ainda não existe no Naya; faz sentido montar junto da Etapa 8 (resumo diário por e-mail), que já precisa da mesma base, em vez de uma conta avulsa agora;
   - ✅ **"horário concorrido" na página pública (2026-09-29):** dias e horários marcados com 🔥 quando o histórico real de agendamentos (últimos 120 dias, função `public.booking_demand`) mostra que costumam lotar — sem número inventado, e só aparece com amostra suficiente (pelo menos 15 agendamentos no período; senão fica em silêncio). Continua junto com as reservas de verdade (`booking_holds`) que já apareciam (🔒 e "N pessoas estão escolhendo agora").
 - **Etapa 7 — Humano e automações:**
@@ -259,7 +257,6 @@ Piloto num estúdio próprio, com **número novo**.
 
 ### Fase 3 — Escala
 - Tech Provider da Meta: cliente conecta o próprio número e mantém o app do WhatsApp Business no celular (coexistência).
-- Verificação do Google para conexão da agenda por login.
 - Multiunidades, conectores (EVO, agendas de clínica), MCP para o dono.
 - E-mail/SMS sob demanda; avisos em grupo (Google Chat/Slack/Discord) por webhook, se pedirem.
 - Unificação avançada de contatos.
@@ -296,5 +293,4 @@ Piloto num estúdio próprio, com **número novo**.
 - [ ] Termos: o dono aprova o Cérebro e responde pelas informações do negócio.
 - [ ] Isolamento entre empresas testado automaticamente a cada mudança.
 - [ ] Vercel Pro no primeiro cliente pagante.
-- [ ] Google Agenda por compartilhamento até a verificação do Google.
 - [ ] Conflito de interesse: se um dia oferecer à World Gym, declarar formalmente e não participar da decisão.

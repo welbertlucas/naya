@@ -7,8 +7,8 @@ import { type BookingConfig, bookingConfig, daySlots, openDays, spIso, todayIso 
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Agendar pela conversa: o cliente diz o que quer solto ("quero limpeza de pele sábado de manhã"), a Naya mostra
-// os horários livres de verdade e só marca depois que o cliente confirma. Sem sinal por Pix e sem Google Agenda
-// ainda (vêm depois); a trava contra horário duplo é a mesma do banco (exclusão por profissional e horário).
+// os horários livres de verdade e só marca depois que o cliente confirma. Sem sinal por Pix ainda (vem depois);
+// a trava contra horário duplo é a mesma do banco (exclusão por profissional e horário).
 const MAX_SLOTS = 8; // no máximo 8 opções na lista, para não ficar gigante no WhatsApp
 
 export type BookingChatResult = { text: string; booking: BookingAsk | null; ok: boolean };
