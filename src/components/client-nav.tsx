@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+
+const NAV_KEY = "naya_nav_collapsed";
 
 // Ícone de cada item do menu: traço simples (não emoji), no mesmo estilo dos outros ícones do painel.
 type IconName = "dashboard" | "conversas" | "equipe" | "radar" | "agenda" | "contatos" | "campanhas" | "nps" | "cerebro" | "relatorios" | "conectores" | "config";
@@ -110,7 +113,7 @@ function MenuSearch({ base, perms }: { base: string; perms: string[] }) {
 
   return (
     <div className="flex flex-col gap-1">
-      <label className="flex items-center gap-2 rounded-lg border border-[#2c313b] bg-side-hover px-2.5 py-2 text-side-muted focus-within:border-[#a48bff] focus-within:text-white">
+      <label className="flex items-center gap-2 rounded-lg border border-[#2c313b] bg-side-hover px-2.5 py-2 text-side-muted focus-within:border-white/30 focus-within:text-white">
         <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
           <circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.8 3.8" />
         </svg>
@@ -147,31 +150,73 @@ function MenuSearch({ base, perms }: { base: string; perms: string[] }) {
 }
 
 // Cada item aparece se o perfil da pessoa libera. "*" = dono ou equipe Naya.
-export function ClientNav({ slug, perms, badges = {} }: { slug: string; perms: string[]; badges?: Record<string, number> }) {
+// "collapsed" (só faz sentido no computador) troca o nome pelo ícone sozinho, com o nome na dica ao passar o mouse.
+export function ClientNav({ slug, perms, badges = {}, collapsed = false }: { slug: string; perms: string[]; badges?: Record<string, number>; collapsed?: boolean }) {
   const pathname = usePathname();
   const base = `/c/${slug}`;
 
   return (
     <div className="flex flex-col gap-3">
-    <MenuSearch base={base} perms={perms} />
-    <div className="flex flex-col gap-0.5 text-sm">
-      {LINKS.filter((link) => !link.perm || perms.includes("*") || [link.perm].flat().some((x) => perms.includes(x))).map((link) => {
-        const href = base + link.href;
-        const active = link.href === "" ? pathname === base : [link.href, ...(link.match ?? [])].some((h) => pathname.startsWith(base + h));
-        return (
-          <Link
-            key={link.label}
-            href={href}
-            aria-current={active ? "page" : undefined}
-            className={`flex items-center justify-between rounded-lg px-2.5 py-2 ${active ? "bg-side-active font-semibold text-white" : "hover:bg-side-hover hover:text-white"}`}
-          >
-            <span className="flex min-w-0 items-center gap-2.5"><NavIcon name={link.icon} />{link.label}</span>
-            {badges[link.href] ? <span className="rounded-full bg-accent px-1.5 text-xs font-semibold text-white">{badges[link.href]}</span> : null}
-          </Link>
-        );
-      })}
+      {!collapsed && <MenuSearch base={base} perms={perms} />}
+      <div className={`flex flex-col gap-0.5 text-sm ${collapsed ? "w-full items-center" : ""}`}>
+        {LINKS.filter((link) => !link.perm || perms.includes("*") || [link.perm].flat().some((x) => perms.includes(x))).map((link) => {
+          const href = base + link.href;
+          const active = link.href === "" ? pathname === base : [link.href, ...(link.match ?? [])].some((h) => pathname.startsWith(base + h));
+          const badge = badges[link.href];
+          return (
+            <Link
+              key={link.label}
+              href={href}
+              title={collapsed ? link.label : undefined}
+              aria-current={active ? "page" : undefined}
+              className={`relative flex items-center rounded-lg py-2 ${collapsed ? "size-10 justify-center" : "justify-between px-2.5"} ${active ? "bg-side-active font-semibold text-white" : "hover:bg-side-hover hover:text-white"}`}
+            >
+              <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}><NavIcon name={link.icon} />{!collapsed && link.label}</span>
+              {badge ? (
+                collapsed
+                  ? <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-accent px-1 text-[10px] font-semibold text-white">{badge}</span>
+                  : <span className="rounded-full bg-accent px-1.5 text-xs font-semibold text-white">{badge}</span>
+              ) : null}
+            </Link>
+          );
+        })}
+      </div>
     </div>
-    </div>
+  );
+}
+
+function ChevronIcon({ open }: { open: boolean }) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`transition-transform ${open ? "" : "rotate-180"}`}>
+      <path d="M12.5 4.5 6.5 10l6 5.5" />
+    </svg>
+  );
+}
+
+// Menu do computador: a coluna escura inteira (logo, empresa, primeiros passos e os links do ClientNav).
+// Recolhe para só ícones (como o rail do Octadesk) ao clicar na seta; lembra a escolha entre visitas.
+export function DesktopSidebar({ slug, perms, badges, logo, clientBox, onboarding }: {
+  slug: string; perms: string[]; badges?: Record<string, number>; logo: ReactNode; clientBox: ReactNode; onboarding: ReactNode;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+  // Só lê a preferência salva no primeiro carregamento (o servidor não tem acesso ao localStorage).
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (localStorage.getItem(NAV_KEY) === "1") setCollapsed(true); }, []);
+  const toggle = () => setCollapsed((c) => { localStorage.setItem(NAV_KEY, c ? "0" : "1"); return !c; });
+
+  return (
+    <nav className={`hidden shrink-0 flex-col gap-4 bg-side px-3 py-6 text-side-text transition-[width] lg:flex ${collapsed ? "w-[72px] items-center" : "w-60"}`}>
+      <div className={`flex items-center ${collapsed ? "flex-col gap-2" : "justify-between px-1.5"}`}>
+        {!collapsed && logo}
+        <button type="button" onClick={toggle} title={collapsed ? "Expandir menu" : "Recolher menu"} aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-side-muted hover:bg-side-hover hover:text-white">
+          <ChevronIcon open={!collapsed} />
+        </button>
+      </div>
+      {!collapsed && clientBox}
+      {!collapsed && onboarding}
+      <ClientNav slug={slug} perms={perms} badges={badges} collapsed={collapsed} />
+    </nav>
   );
 }
 

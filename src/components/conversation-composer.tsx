@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioRecorder } from "@/components/audio-recorder";
-import { GlobeIcon, LockIcon } from "@/components/ui";
+import { ChatIcon, GlobeIcon, LockIcon } from "@/components/ui";
 
 // Idiomas para a equipe responder com tradução automática (códigos do Microsoft Translator).
 const SEND_LANGS: [string, string][] = [
@@ -74,7 +74,7 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
       {/* Uma linha só, como a barra do WhatsApp: modo à esquerda, campo no meio (cresce com o texto), áudio à direita. Enter envia. */}
       <div className="flex items-end gap-1.5">
         <div className="flex shrink-0 items-center gap-1 pb-1">
-          <button type="button" onClick={() => setMode("reply")} title="Mensagem para o cliente" aria-pressed={!isNote} className={`flex size-9 items-center justify-center rounded-full ${!isNote ? "bg-[#d9fdd3] text-[#008069]" : "text-muted hover:bg-ground hover:text-ink"}`}><ChatIcon /></button>
+          <button type="button" onClick={() => setMode("reply")} title="Mensagem para o cliente" aria-pressed={!isNote} className={`flex size-9 items-center justify-center rounded-full ${!isNote ? "bg-[#d9fdd3] text-[#008069]" : "text-muted hover:bg-ground hover:text-ink"}`}><ChatIcon size={17} /></button>
           <button type="button" onClick={() => setMode("note")} title="Nota interna (o cliente não vê)" aria-pressed={isNote} className={`flex size-9 items-center justify-center rounded-full ${isNote ? "bg-warn-soft text-warn" : "text-muted hover:bg-ground hover:text-ink"}`}><LockIcon /></button>
           <button type="button" onClick={insertSlash} title="Respostas rápidas (digite /)" className="flex size-9 items-center justify-center rounded-full text-muted hover:bg-ground hover:text-ink"><BoltIcon /></button>
         </div>
@@ -114,10 +114,7 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   );
 }
 
-// Ícones em traço, no mesmo estilo dos outros do painel (nada de emoji).
-function ChatIcon() {
-  return <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M17.5 10a7.5 7.5 0 0 1-11.15 6.54L3 17.5l1.1-3.3A7.5 7.5 0 1 1 17.5 10Z" /></svg>;
-}
+// Ícone em traço, no mesmo estilo dos outros do painel (nada de emoji).
 function BoltIcon() {
   return <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden><path d="M11 2 4 11.5h4.2L8.6 18l7.4-10.5h-4.4L11 2Z" /></svg>;
 }

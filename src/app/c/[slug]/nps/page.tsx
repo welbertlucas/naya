@@ -2,7 +2,7 @@ import type React from "react";
 import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
 import { NpsReply } from "@/components/nps-reply";
-import { Card, NoAccess, Notice, PageHeader } from "@/components/ui";
+import { Card, CheckIcon, NoAccess, Notice, PageHeader, StarIcon } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt } from "@/lib/format";
@@ -79,7 +79,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
       {settings?.google_review_url ? (
         <section className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-surface p-4 lg:grid-cols-4">
           <div className="col-span-2 flex flex-col gap-1 lg:col-span-1">
-            <span className="text-sm font-semibold">⭐ Avaliações no Google</span>
+            <span className="flex items-center gap-1.5 text-sm font-semibold"><StarIcon /> Avaliações no Google</span>
             <span className="text-xs text-muted">quem dá nota {settings.review_min_score === 10 ? "10" : `${settings.review_min_score} a 10`} recebe o convite para avaliar</span>
           </div>
           <div><span className="text-xs text-muted">Podiam ser convidados</span><div className="font-display text-2xl font-bold tabular-nums">{formatInt(r.google.eligible)}</div></div>
@@ -87,9 +87,10 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
           <div><span className="text-xs text-muted">Clicaram para avaliar</span><div className="font-display text-2xl font-bold tabular-nums">{formatInt(r.google.clicked)}</div></div>
         </section>
       ) : (
-        <p className="rounded-xl border border-dashed border-line bg-surface px-4 py-3 text-sm text-muted">
-          ⭐ Transforme notas altas em avaliações no Google: cadastre o link em{" "}
-          <Link href={`/c/${slug}/configuracoes/atendimento`} className="text-accent hover:underline">Configurações → Atendimento e agenda</Link>.
+        <p className="flex items-start gap-1.5 rounded-xl border border-dashed border-line bg-surface px-4 py-3 text-sm text-muted">
+          <StarIcon />
+          <span>Transforme notas altas em avaliações no Google: cadastre o link em{" "}
+          <Link href={`/c/${slug}/configuracoes/atendimento`} className="text-accent hover:underline">Configurações → Atendimento e agenda</Link>.</span>
         </p>
       )}
 
@@ -150,9 +151,12 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
                   {row.comment && <p className="text-sm text-muted">“{row.comment}”</p>}
                   <div className="mt-2">
                     {row.replied_at ? (
-                      <p className="rounded-lg bg-ok-soft px-3 py-2 text-xs text-ok">
-                        ✓ Respondido por {row.replied_by_name ?? "equipe"} {row.reply_channel === "email" ? "por e-mail" : row.reply_channel === "whatsapp_manual" ? "pelo WhatsApp" : "pelo painel"} em {formatDay(row.replied_at)}
-                        {row.reply_text && <span className="mt-0.5 block text-muted">“{row.reply_text}”</span>}
+                      <p className="flex items-start gap-1.5 rounded-lg bg-ok-soft px-3 py-2 text-xs text-ok">
+                        <span className="mt-0.5 shrink-0"><CheckIcon size={12} /></span>
+                        <span>
+                          Respondido por {row.replied_by_name ?? "equipe"} {row.reply_channel === "email" ? "por e-mail" : row.reply_channel === "whatsapp_manual" ? "pelo WhatsApp" : "pelo painel"} em {formatDay(row.replied_at)}
+                          {row.reply_text && <span className="mt-0.5 block text-muted">“{row.reply_text}”</span>}
+                        </span>
                       </p>
                     ) : (
                       <NpsReply

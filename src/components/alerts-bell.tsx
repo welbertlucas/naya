@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Alert } from "@/lib/alerts";
+import { BellIcon } from "@/components/ui";
 
 const TONE = { bad: "bg-bad-soft text-bad", warn: "bg-warn-soft text-warn", info: "bg-accent-soft text-accent-ink" };
 
@@ -23,7 +24,7 @@ export function AlertsBell({ alerts, dark }: { alerts: Alert[]; dark?: boolean }
     <div ref={box} className="relative shrink-0">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={`Avisos: ${total}`}
         className={`relative grid size-9 place-items-center rounded-lg ${dark ? "border border-[#2c313b] text-white" : "border border-line bg-surface hover:bg-ground"}`}>
-        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><path d="M5 8a5 5 0 0 1 10 0c0 5 2 6 2 6H3s2-1 2-6M8.5 17a1.7 1.7 0 0 0 3 0" /></svg>
+        <BellIcon size={18} />
         {total > 0 && <span className={`absolute -right-1.5 -top-1.5 min-w-5 rounded-full px-1 text-[11px] font-bold text-white ${urgent ? "bg-bad" : "bg-accent"}`}>{total > 99 ? "99+" : total}</span>}
       </button>
       {open && (

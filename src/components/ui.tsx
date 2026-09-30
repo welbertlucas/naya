@@ -14,6 +14,31 @@ export function LockIcon({ size = 16 }: { size?: number }) {
 export function GlobeIcon({ size = 14 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><circle cx="10" cy="10" r="7.5" /><path d="M2.5 10h15M10 2.5c2.2 2 3.3 4.8 3.3 7.5s-1.1 5.5-3.3 7.5c-2.2-2-3.3-4.8-3.3-7.5S7.8 4.5 10 2.5Z" /></svg>;
 }
+export function CheckIcon({ size = 13 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 10.5 8 14.5 16 5.5" /></svg>;
+}
+export function BellIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><path d="M5 8a5 5 0 0 1 10 0c0 5 2 6 2 6H3s2-1 2-6M8.5 17a1.7 1.7 0 0 0 3 0" /></svg>;
+}
+export function ChatIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M17.5 10a7.5 7.5 0 0 1-11.15 6.54L3 17.5l1.1-3.3A7.5 7.5 0 1 1 17.5 10Z" /></svg>;
+}
+export function EyeIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M1.5 10S4.5 4 10 4s8.5 6 8.5 6-3 6-8.5 6-8.5-6-8.5-6Z" /><circle cx="10" cy="10" r="2.3" /></svg>;
+}
+export function DownloadIcon({ size = 13 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M10 3v10m0 0-3.5-3.5M10 13l3.5-3.5M3.5 15.5V17h13v-1.5" /></svg>;
+}
+export function StarIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor" aria-hidden><path d="M10 2.5l2.35 4.76 5.25.76-3.8 3.7.9 5.23L10 14.5l-4.7 2.45.9-5.23-3.8-3.7 5.25-.76L10 2.5Z" /></svg>;
+}
+export function RefreshIcon({ size = 14, spinning = false }: { size?: number; spinning?: boolean }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={spinning ? "animate-spin" : ""}>
+      <path d="M16.5 10a6.5 6.5 0 1 1-2-4.7" /><path d="M16.5 3v4h-4" />
+    </svg>
+  );
+}
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (

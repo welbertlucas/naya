@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { DownloadIcon } from "@/components/ui";
 import { EXPORT_COLUMNS, type ExportType } from "@/lib/export-columns";
 
 // Botão "Baixar planilha": mostra quais dados vêm no arquivo antes de baixar (CSV que abre no Excel ou no Google Planilhas).
@@ -20,7 +21,7 @@ export function ExportButton({ href, label = "Baixar planilha" }: { href: string
     <div ref={box} className="relative inline-block">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
         className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:border-accent hover:text-accent">
-        <span aria-hidden>⬇</span> {label}
+        <DownloadIcon /> {label}
       </button>
       {open && (
         <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-line bg-surface p-3 text-sm shadow-xl">
@@ -33,7 +34,7 @@ export function ExportButton({ href, label = "Baixar planilha" }: { href: string
             </>
           ) : null}
           <a href={href} download onClick={() => setOpen(false)} className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-ink">
-            <span aria-hidden>⬇</span> Baixar planilha
+            <DownloadIcon /> Baixar planilha
           </a>
         </div>
       )}

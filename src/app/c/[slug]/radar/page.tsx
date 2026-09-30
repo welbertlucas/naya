@@ -6,7 +6,7 @@ import { suggestedReply, whatsappNumber } from "@/lib/nps";
 import { ImageField } from "@/components/image-field";
 import { TemplateEditor, TemplatePicker } from "@/components/template-editor";
 import { exampleVars, VARIABLES } from "@/lib/templates";
-import { buttonClass, Card, ChannelBadge, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
+import { buttonClass, Card, ChannelBadge, CheckIcon, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt } from "@/lib/format";
@@ -124,7 +124,7 @@ async function Lists({
         <Card title={`Responder a avaliação de ${replying.name ?? "contato"}`} note={replying.comment ? `“${replying.comment}”` : "sem comentário"}>
           <div className="flex items-center gap-2"><NpsBadge score={replying.score} /></div>
           {replying.replied_at ? (
-            <p className="text-sm text-ok">✓ Esta avaliação já foi respondida em {formatDay(replying.replied_at)}.</p>
+            <p className="flex items-center gap-1.5 text-sm text-ok"><CheckIcon /> Esta avaliação já foi respondida em {formatDay(replying.replied_at)}.</p>
           ) : (
             <NpsReply
               open
@@ -182,7 +182,7 @@ async function Lists({
                           <div className="flex flex-col items-start gap-0.5">
                             <NpsBadge score={r.nps_score} />
                             {r.nps_replied_at ? (
-                              <span className="text-xs text-ok">✓ respondido</span>
+                              <span className="flex items-center gap-1 text-xs text-ok"><CheckIcon size={11} /> respondido</span>
                             ) : (
                               <Link href={`${base}?${new URLSearchParams({ ...(custom ? { filtro: custom.id } : { lista: smart?.key ?? "" }), ...quickParams, responder: r.id })}#responder`} className="text-xs font-medium text-accent hover:underline">Responder</Link>
                             )}

@@ -31,3 +31,9 @@ body {
   background: var(--color-ground);
   color: var(--color-ink);
 }
+
+/* Brilho suave (widget de temperatura do contato, estilo iPhone). */
+@keyframes temp-glow {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.15); }
+}

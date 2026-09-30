@@ -3,7 +3,7 @@ import Link from "next/link";
 import { CopyButton } from "@/components/copy-button";
 import { NpsBadge } from "@/components/nps-badge";
 import { SlotPicker } from "@/components/slot-picker";
-import { buttonClass, Card, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
+import { BellIcon, buttonClass, Card, ChatIcon, EyeIcon, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { changeAppointment, createAppointment } from "../actions";
@@ -153,7 +153,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
       <Notice message={sp.aviso} />
       {pendingRows.length > 0 && (
         <div className="rounded-lg bg-warn-soft px-4 py-2 text-sm text-warn">
-          <p className="font-medium">🔔 {pendingRows.length === 1 ? "1 agendamento está" : `${pendingRows.length} agendamentos estão`} esperando aprovação (pedidos pelo site ou pela Naya).</p>
+          <p className="flex items-center gap-1.5 font-medium"><BellIcon /> {pendingRows.length === 1 ? "1 agendamento está" : `${pendingRows.length} agendamentos estão`} esperando aprovação (pedidos pelo site ou pela Naya).</p>
           <ul className="mt-1.5 flex flex-col gap-1.5">
             {pendingRows.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/60 px-2.5 py-1.5 text-xs">
@@ -178,7 +178,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
       )}
       {holdRows.length > 0 && (
         <div className="rounded-lg bg-warn-soft px-4 py-2 text-sm text-warn">
-          <p>👀 {holdRows.length === 1 ? "1 pessoa está" : `${holdRows.length} pessoas estão`} reservando horário agora pela página de agendamento online. Esses horários ficam guardados por até 5 minutos; o nome só chega quando a pessoa confirma no fim.</p>
+          <p className="flex items-start gap-1.5"><span className="mt-0.5 shrink-0"><EyeIcon /></span> {holdRows.length === 1 ? "1 pessoa está" : `${holdRows.length} pessoas estão`} reservando horário agora pela página de agendamento online. Esses horários ficam guardados por até 5 minutos; o nome só chega quando a pessoa confirma no fim.</p>
           <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs opacity-90">
             {holdRows.map((h, i) => <li key={i}>{shortDate(h.starts_at)} às {time(h.starts_at)}{h.professionals?.name ? ` · ${h.professionals.name}` : ""}</li>)}
           </ul>
@@ -235,7 +235,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
                                 <summary className="inline cursor-pointer list-none"><strong className="group-hover:text-accent">{a.contacts?.name ?? "Sem contato"}</strong></summary>
                                 <span className="mt-1 flex flex-wrap gap-2 text-xs">
                                   {convByContact.has(a.contact_id) && (
-                                    <a href={`/c/${slug}/conversas?c=${convByContact.get(a.contact_id)}`} className="text-ok hover:underline">💬 Entrar em contato</a>
+                                    <a href={`/c/${slug}/conversas?c=${convByContact.get(a.contact_id)}`} className="flex items-center gap-1 text-ok hover:underline"><ChatIcon size={12} /> Entrar em contato</a>
                                   )}
                                   <a href={`/c/${slug}/contatos/${a.contact_id}`} className="text-accent hover:underline">Abrir cadastro completo →</a>
                                 </span>

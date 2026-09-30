@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ClientNav, MobileMenu } from "@/components/client-nav";
+import { ClientNav, DesktopSidebar, MobileMenu } from "@/components/client-nav";
 import { NewMessageSound } from "@/components/new-message-sound";
 import { ProfileMenu } from "@/components/profile-menu";
 import { setViewAs } from "./view-as-actions";
@@ -96,13 +96,8 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
         </div>
       </header>
 
-      {/* Computador: menu lateral */}
-      <nav className="hidden w-60 shrink-0 flex-col gap-5 bg-side px-4 py-6 text-side-text lg:flex">
-        <div className="px-2.5"><Logo light /></div>
-        {clientBox}
-        {onboarding}
-        <ClientNav slug={slug} perms={perms} badges={badges} />
-      </nav>
+      {/* Computador: menu lateral (recolhível) */}
+      <DesktopSidebar slug={slug} perms={perms} badges={badges} logo={<Logo light />} clientBox={clientBox} onboarding={onboarding} />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="sticky top-0 z-20 hidden border-b border-line bg-ground/90 px-10 py-3 backdrop-blur lg:block">
           <div className="flex items-center justify-end gap-3">

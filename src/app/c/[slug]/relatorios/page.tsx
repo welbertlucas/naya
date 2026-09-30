@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { deleteReport } from "./actions";
 import { ReportBuilderForm } from "@/components/report-builder-form";
-import { Card, Notice } from "@/components/ui";
+import { Card, DownloadIcon, Notice } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { pickSections, TEMPLATES } from "@/lib/report-builder";
 import { listReports } from "@/lib/report-store";
@@ -48,7 +48,7 @@ export default async function ReportsPage({ params, searchParams }: PageProps<"/
               {REPORT_PERIODS.filter((x) => x.key !== "outro").map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
             </select>
           </label>
-          <button className="rounded-lg border border-line bg-surface px-4 py-2 text-sm hover:border-accent hover:text-accent">⬇ Baixar</button>
+          <button className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-4 py-2 text-sm hover:border-accent hover:text-accent"><DownloadIcon /> Baixar</button>
           <span className="text-xs text-muted">Contatos, conversas, agenda e satisfação também têm o botão “Baixar planilha” nas próprias telas.</span>
         </form>
       </Card>
