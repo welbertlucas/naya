@@ -254,27 +254,31 @@ async function decide(form: FormData, decision: "aprovada" | "recusada") {
 export const confirmPendingAction = (form: FormData) => decide(form, "aprovada");
 export const rejectPendingAction = (form: FormData) => decide(form, "recusada");
 
-// Resposta a quem avaliou (pelo WhatsApp do atendente, por e-mail ou pelo canal do Naya). Fica registrada.
+// Resposta a quem avaliou: centralizada em dois jeitos, sempre pelo mesmo lugar por onde a empresa já fala com o
+// cliente — pelo canal da conversa (sai de verdade pelo canal conectado) ou por e-mail.
 export async function replyNps(form: FormData) {
   const { supabase, client } = await formContext(form, "nps");
   const to = val(form, "back") ?? "nps";
   const mode = val(form, "mode");
+  const surveyId = val(form, "survey_id") ?? "";
   const message = val(form, "message", 2000);
   if (!message) back(client.slug, to, "Escreva a mensagem.");
   const { data: me } = await supabase.rpc("my_name", { target: client.id });
-  // Telefone ou e-mail digitados na hora ficam salvos no contato de quem avaliou.
-  const newPhone = normalizeBrPhone(val(form, "new_phone"));
+  const { data: resp } = await supabase.from("nps_responses").select("contact_id, conversation_id").eq("id", surveyId).eq("client_id", client.id).maybeSingle();
+  // E-mail digitado na hora fica salvo no contato de quem avaliou.
   const newEmail = val(form, "new_email", 120)?.toLowerCase() ?? null;
-  if (newPhone || (newEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail))) {
-    const { data: resp } = await supabase.from("nps_responses").select("contact_id").eq("id", val(form, "survey_id")).eq("client_id", client.id).maybeSingle();
-    if (resp?.contact_id) await createAdminClient().from("contacts").update({ ...(newPhone ? { phone: newPhone } : {}), ...(newEmail ? { email: newEmail } : {}) })
-      .eq("id", resp.contact_id).eq("client_id", client.id);
+  if (resp?.contact_id && newEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+    await createAdminClient().from("contacts").update({ email: newEmail }).eq("id", resp.contact_id).eq("client_id", client.id);
+  }
+  if (mode === "fila") {
+    const sent = resp?.conversation_id ? await deliverToChannel(client.id, resp.conversation_id, { text: message }) : null;
+    if (!sent) back(client.slug, to, "Não consegui enviar pelo canal da conversa (desconectado ou sem histórico). Tente por e-mail.");
   }
   const { error } = await supabase.from("nps_responses").update({
-    reply_text: message, reply_channel: mode === "email" ? "email" : mode === "whatsapp_manual" ? "whatsapp_manual" : "painel",
+    reply_text: message, reply_channel: mode === "email" ? "email" : "painel",
     replied_at: new Date().toISOString(), replied_by_name: (me as string | null) ?? "Equipe",
-  }).eq("id", val(form, "survey_id")).eq("client_id", client.id);
-  back(client.slug, to, error ? "Não foi possível registrar a resposta." : mode === "fila" ? "Resposta registrada. Ela sai pelo canal do cliente quando os canais estiverem conectados." : "Resposta registrada.");
+  }).eq("id", surveyId).eq("client_id", client.id);
+  back(client.slug, to, error ? "Não foi possível registrar a resposta." : mode === "fila" ? "Resposta enviada pelo canal da conversa." : "Resposta registrada.");
 }
 
 // Radar ---------------------------------------------------------------------------------------------

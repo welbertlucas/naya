@@ -2,7 +2,7 @@ import Link from "next/link";
 import { NpsBadge } from "@/components/nps-badge";
 import { PipelineBoard } from "@/components/pipeline-board";
 import { NpsReply } from "@/components/nps-reply";
-import { suggestedReply, whatsappNumber } from "@/lib/nps";
+import { suggestedReply } from "@/lib/nps";
 import { ImageField } from "@/components/image-field";
 import { TemplateEditor, TemplatePicker } from "@/components/template-editor";
 import { exampleVars, VARIABLES } from "@/lib/templates";
@@ -135,7 +135,7 @@ async function Lists({
               surveyId={replying.response_id}
               back={back}
               suggestion={suggestedReply({ score: replying.score, name: replying.name, company, attendant: replying.me })}
-              phone={whatsappNumber(replying.phone)}
+              hasConversation={replying.hasConversation}
               email={replying.email}
               company={company}
               optOut={replying.opt_out}
@@ -449,9 +449,10 @@ async function replyTarget(clientId: string, contactId: string) {
     supabase.rpc("my_name", { target: clientId }),
   ]);
   if (!data?.nps_response_id || data.nps_score === null) return null;
+  const { data: resp } = await supabase.from("nps_responses").select("conversation_id").eq("id", data.nps_response_id).eq("client_id", clientId).maybeSingle();
   return {
-    name: data.name as string | null, phone: data.phone as string | null, email: data.email as string | null, opt_out: data.opt_out as boolean,
+    name: data.name as string | null, email: data.email as string | null, opt_out: data.opt_out as boolean,
     score: data.nps_score as number, comment: data.nps_comment as string | null, response_id: data.nps_response_id as string,
-    replied_at: data.nps_replied_at as string | null, me: (me as string | null) ?? null,
+    replied_at: data.nps_replied_at as string | null, me: (me as string | null) ?? null, hasConversation: !!resp?.conversation_id,
   };
 }

@@ -7,7 +7,7 @@ import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt } from "@/lib/format";
 import { type NpsGroup, npsReport } from "@/lib/metrics";
-import { npsCategory, suggestedReply, whatsappNumber } from "@/lib/nps";
+import { npsCategory, suggestedReply } from "@/lib/nps";
 import { dayStart } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
 
@@ -34,7 +34,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
   const [r, { data: rows }, { data: settings }, { data: me }] = await Promise.all([
     npsReport(client.id, from, to),
     supabase.from("nps_responses")
-      .select("id, score, comment, channel, created_at, contact_id, reply_text, reply_channel, replied_at, replied_by_name, contacts:contacts!nps_responses_contact_id_fkey(name, phone, email, opted_out_at), professionals:professionals!nps_responses_professional_id_fkey(name)")
+      .select("id, score, comment, channel, created_at, contact_id, conversation_id, reply_text, reply_channel, replied_at, replied_by_name, contacts:contacts!nps_responses_contact_id_fkey(name, phone, email, opted_out_at), professionals:professionals!nps_responses_professional_id_fkey(name)")
       .eq("client_id", client.id).gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).limit(30),
     supabase.from("client_settings").select("google_review_url, review_min_score").eq("client_id", client.id).maybeSingle(),
     supabase.rpc("my_name", { target: client.id }),
@@ -154,7 +154,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
                       <p className="flex items-start gap-1.5 rounded-lg bg-ok-soft px-3 py-2 text-xs text-ok">
                         <span className="mt-0.5 shrink-0"><CheckIcon size={12} /></span>
                         <span>
-                          Respondido por {row.replied_by_name ?? "equipe"} {row.reply_channel === "email" ? "por e-mail" : row.reply_channel === "whatsapp_manual" ? "pelo WhatsApp" : "pelo painel"} em {formatDay(row.replied_at)}
+                          Respondido por {row.replied_by_name ?? "equipe"} {row.reply_channel === "email" ? "por e-mail" : row.reply_channel === "whatsapp_manual" ? "pelo WhatsApp" : "pelo canal da conversa"} em {formatDay(row.replied_at)}
                           {row.reply_text && <span className="mt-0.5 block text-muted">“{row.reply_text}”</span>}
                         </span>
                       </p>
@@ -164,7 +164,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
                         surveyId={row.id}
                         back={`nps?dias=${days}`}
                         suggestion={suggestedReply({ score: row.score, name: contact?.name ?? null, company: client.name, attendant: (me as string | null) ?? null })}
-                        phone={whatsappNumber(contact?.phone)}
+                        hasConversation={!!row.conversation_id}
                         email={contact?.email ?? null}
                         company={client.name}
                         optOut={!!contact?.opted_out_at}
