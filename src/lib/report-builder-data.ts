@@ -28,7 +28,7 @@ const numbers = <T,>(rows: unknown, text: string[] = []) =>
   ((rows ?? []) as Record<string, unknown>[]).map((r) =>
     Object.fromEntries(Object.entries(r).map(([k, v]) => [k, text.includes(k) || v === null ? v : Number(v)])) as T);
 
-export async function buildReport(client: { id: string; name: string }, p: ReportPeriod, sections: SectionKey[], opts: { title?: string; notes?: string } = {}): Promise<ReportDoc> {
+export async function buildReport(client: { id: string; name: string }, p: ReportPeriod, sections: SectionKey[], opts: { title?: string } = {}): Promise<ReportDoc> {
   const id = client.id;
   const want = (k: SectionKey) => sections.includes(k);
   const need = (...keys: SectionKey[]) => keys.some(want);
@@ -208,7 +208,6 @@ export async function buildReport(client: { id: string; name: string }, p: Repor
     period: p.label,
     compare: p.compareLabel,
     generatedAt: new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }),
-    notes: (opts.notes ?? "").trim().slice(0, 2000),
     blocks,
   };
 }

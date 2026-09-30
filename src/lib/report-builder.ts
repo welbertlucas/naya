@@ -57,7 +57,6 @@ export type ReportDoc = {
   period: string;
   compare: string;
   generatedAt: string;
-  notes: string;
   blocks: Block[];
 };
 
@@ -100,7 +99,6 @@ export const slideId = () => `s${Date.now().toString(36)}${(seq++).toString(36)}
 
 export function toSlides(doc: ReportDoc): Slide[] {
   const out: Slide[] = [{ id: slideId(), kind: "cover", eyebrow: `${doc.client}${doc.unit ? ` · ${doc.unit}` : ""}`, title: doc.title, subtitle: doc.period, note: `Comparado com ${doc.compare}` }];
-  if (doc.notes) out.push({ id: slideId(), kind: "text", title: "Ata da reunião", body: doc.notes });
   for (const b of doc.blocks) {
     // Os 2 primeiros gráficos entram junto com os números, no mesmo slide (menos slides sem tirar conteúdo);
     // o que sobrar (raro) segue como slide de gráficos à parte.

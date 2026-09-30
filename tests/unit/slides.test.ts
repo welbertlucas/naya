@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cleanSlides, mergeEditable, pickSections, type ReportDoc, toSlides } from "@/lib/report-builder";
 
 const doc: ReportDoc = {
-  title: "Relatório", client: "Clínica Lume", unit: null, period: "01/09 a 25/09", compare: "agosto", generatedAt: "", notes: "Obs",
+  title: "Relatório", client: "Clínica Lume", unit: null, period: "01/09 a 25/09", compare: "agosto", generatedAt: "",
   blocks: [
     { key: "resumo", title: "Resumo", charts: [], kpis: [{ label: "Faturamento", value: "R$ 13.500", delta: 0.25 }], insights: ["subiu"] },
     { key: "sugestoes", title: "Sugestões", kpis: [], charts: [], insights: [], groups: [1, 2, 3, 4, 5].map((n) => ({ title: `G${n}`, items: ["x"] })) },

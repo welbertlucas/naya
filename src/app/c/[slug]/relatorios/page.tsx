@@ -33,8 +33,15 @@ export default async function ReportsPage({ params, searchParams }: PageProps<"/
         <ReportBuilderForm
           slug={slug}
           canFinance
-          initial={{ modelo: str("modelo") || "dono", secoes: pickSections(sp), periodo: p.key, de: p.de, ate: p.ate, titulo: str("titulo"), obs: str("obs") }}
+          initial={{ modelo: str("modelo") || "dono", secoes: pickSections(sp), periodo: p.key, de: p.de, ate: p.ate, titulo: str("titulo") }}
         />
+      </Card>
+
+      <Card title="Atas de reunião" note="independente dos relatórios">
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href={`${base}/atas`} className="rounded-lg border border-line bg-surface px-4 py-2 text-sm hover:border-accent hover:text-accent">Ver atas de reunião</Link>
+          <span className="text-xs text-muted">Crie, edite e baixe em PDF ou Word, para enviar a quem não usa o sistema.</span>
+        </div>
       </Card>
 
       <Card title="Baixar planilha" note="abre no Excel ou no Google Planilhas">

@@ -5,7 +5,7 @@ import { reportPeriod } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
 
 // Relatórios guardados: gerar (e registrar quem gerou), abrir, listar o histórico.
-export type ReportParams = { modelo?: string; secoes?: string; periodo?: string; de?: string; ate?: string; titulo?: string; obs?: string };
+export type ReportParams = { modelo?: string; secoes?: string; periodo?: string; de?: string; ate?: string; titulo?: string };
 
 export async function createReport(
   client: { id: string; name: string },
@@ -14,10 +14,10 @@ export async function createReport(
   const supabase = await createClient();
   const p = reportPeriod({ periodo: params.periodo, de: params.de, ate: params.ate });
   const sections = pickSections({ secoes: params.secoes, modelo: params.modelo });
-  const doc = await buildReport(client, p, sections, { title: params.titulo, notes: params.obs });
+  const doc = await buildReport(client, p, sections, { title: params.titulo });
   const { data: me } = await supabase.rpc("my_name", { target: client.id });
   const template = TEMPLATES.some((t) => t.key === params.modelo) ? params.modelo : "personalizado";
-  const clean: ReportParams = { modelo: template, secoes: sections.join(","), periodo: p.key, ...(p.key === "outro" ? { de: p.de, ate: p.ate } : {}), titulo: params.titulo || undefined, obs: params.obs || undefined };
+  const clean: ReportParams = { modelo: template, secoes: sections.join(","), periodo: p.key, ...(p.key === "outro" ? { de: p.de, ate: p.ate } : {}), titulo: params.titulo || undefined };
   const { data, error } = await supabase.from("reports").insert({
     client_id: client.id, title: doc.title, template, period_label: p.label, date_from: p.de, date_to: p.ate, sections,
     params: clean, doc, slides: toSlides(doc), created_by_name: (me as string | null) ?? "Equipe",

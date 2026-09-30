@@ -3,13 +3,12 @@
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { generateReport } from "@/app/c/[slug]/relatorios/actions";
-import { MeetingMinutesField } from "@/components/meeting-minutes-field";
 import { SECTIONS, type SectionKey, TEMPLATES } from "@/lib/report-builder";
 import { PERIODS } from "@/lib/reports";
 
 const field = "rounded-lg border border-line bg-ground px-3 py-2 text-sm";
 
-// Monta o pedido do relatório: modelo pronto (marca as seções), período, seções, título e observações.
+// Monta o pedido do relatório: modelo pronto (marca as seções), período, seções e título.
 // O resultado abre como página (PDF), apresentação na tela ou PowerPoint.
 function Buttons({ disabled }: { disabled: boolean }) {
   const { pending, data } = useFormStatus();
@@ -29,7 +28,7 @@ function Buttons({ disabled }: { disabled: boolean }) {
 export function ReportBuilderForm({ slug, canFinance, initial }: {
   slug: string;
   canFinance: boolean;
-  initial: { modelo: string; secoes: SectionKey[]; periodo: string; de: string; ate: string; titulo: string; obs: string };
+  initial: { modelo: string; secoes: SectionKey[]; periodo: string; de: string; ate: string; titulo: string };
 }) {
   const [model, setModel] = useState(initial.modelo);
   const [picked, setPicked] = useState<SectionKey[]>(initial.secoes);
@@ -107,13 +106,10 @@ export function ReportBuilderForm({ slug, canFinance, initial }: {
         </div>
       </section>
 
-      <section className="flex flex-col gap-4">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-display text-lg font-semibold">4. Título</span>
-          <input name="titulo" defaultValue={initial.titulo} maxLength={120} placeholder="Relatório de resultados" className={field} />
-        </label>
-        <MeetingMinutesField slug={slug} initial={initial.obs} />
-      </section>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-display text-lg font-semibold">4. Título</span>
+        <input name="titulo" defaultValue={initial.titulo} maxLength={120} placeholder="Relatório de resultados" className={field} />
+      </label>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
         <Buttons disabled={!picked.length} />

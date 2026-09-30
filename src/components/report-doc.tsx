@@ -95,12 +95,6 @@ export function ReportDocument({ doc, brand = NAYA_BRAND }: { doc: ReportDoc; br
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {brand.custom && logo && <img src={logo} alt={brand.name ?? "Logo"} className="absolute right-8 top-8 h-12 max-w-48 object-contain" />}
       </header>
-      {doc.notes && (
-        <section className="rounded-xl border border-line bg-surface p-5">
-          <h2 className="mb-2 font-display text-lg font-semibold">Observações</h2>
-          <p className="whitespace-pre-wrap text-sm">{doc.notes}</p>
-        </section>
-      )}
       {doc.blocks.map((b, i) => <BlockView key={b.key} b={b} n={i + 1} />)}
       {doc.blocks.length === 0 && <p className="text-sm text-muted">Nenhuma seção escolhida.</p>}
     </article>
