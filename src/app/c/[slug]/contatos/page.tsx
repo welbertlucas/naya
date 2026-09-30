@@ -1,7 +1,8 @@
 import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
-import { createContact } from "../actions";
-import { ChannelBadge, Empty, Field, Notice, PageHeader, Pill, buttonClass, inputClass } from "@/components/ui";
+import { createContact, importContacts } from "../actions";
+import { ChannelBadge, Empty, Field, Notice, PageHeader, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
+import { CONTACT_IMPORT_COLUMNS } from "@/lib/export-columns";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay } from "@/lib/format";
 import { INCOMPLETE_FILTER, incompleteLead } from "@/lib/lead-rules";
@@ -53,6 +54,37 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
             <Field label="CPF"><input name="cpf" placeholder="000.000.000-00" className={inputClass} /></Field>
             <div className="sm:col-span-2 lg:col-span-4"><button className={buttonClass}>Criar contato</button></div>
           </form>
+        </details>
+      )}
+      {canEdit && (
+        <details className="mb-4 rounded-2xl border border-line bg-surface p-4">
+          <summary className="cursor-pointer text-sm font-medium text-accent">+ Importar contatos (planilha)</summary>
+          <div className="mt-3 flex flex-col gap-3 text-sm">
+            <ol className="flex list-decimal flex-col gap-1.5 pl-5">
+              <li>Baixe o modelo abaixo (arquivo CSV, abre no Excel ou no Google Planilhas).</li>
+              <li>Apague a linha de exemplo e preencha uma linha por contato, sem mudar os títulos das colunas.</li>
+              <li>Salve mantendo o formato CSV e envie o arquivo aqui.</li>
+            </ol>
+            <a href={`/c/${slug}/contatos/modelo`} download className={`${ghostButtonClass} w-fit`}>⭳ Baixar modelo (CSV)</a>
+            <div className="rounded-lg bg-ground p-3 text-xs text-muted">
+              <p className="mb-1.5 font-medium text-ink">Colunas do modelo:</p>
+              <ul className="flex flex-col gap-0.5">
+                {CONTACT_IMPORT_COLUMNS.map((c) => (
+                  <li key={c.label}>
+                    <b>{c.label}</b>{c.required ? " (obrigatória)" : ""}{c.hint ? ` — ${c.hint}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <form action={importContacts} className="flex flex-wrap items-center gap-3">
+              <input type="hidden" name="slug" value={slug} />
+              <input type="file" name="arquivo" accept=".csv,text/csv" required className="text-sm" />
+              <button className={buttonClass}>Importar</button>
+            </form>
+            <p className="text-xs text-muted">
+              Até 500 linhas por vez. Quem já existe (mesmo telefone, e-mail ou CPF) não é alterado — a linha é só ignorada, para não sobrescrever um cadastro que a equipe já vem cuidando.
+            </p>
+          </div>
         </details>
       )}
       {rows.length === 0 ? <Empty>Ninguém encontrado.</Empty> : (

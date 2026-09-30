@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { bookingConfig, daySlots, type Slot } from "@/lib/booking";
 import { cleanCpf } from "@/lib/cnpj";
 import { deliverToChannel } from "@/lib/core";
+import { fromCsv } from "@/lib/csv";
+import { normKey } from "@/lib/export-columns";
 import { learnFromStaff } from "@/lib/learning";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { ownMediaUrl } from "@/lib/media";
@@ -375,6 +377,66 @@ export async function createContact(form: FormData) {
   if (error || !data) back(client.slug, "contatos", "Não foi possível criar o contato.");
   revalidatePath(`/c/${client.slug}`, "layout");
   redirect(`/c/${client.slug}/contatos/${data.id}?aviso=${encodeURIComponent("Contato criado.")}`);
+}
+
+// AAAA-MM-DD ou DD/MM/AAAA; qualquer outra coisa (ou vazio) vira "sem data" em vez de dar erro na linha inteira.
+function parseBirthday(v: string | undefined): string | null {
+  const s = (v ?? "").trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : null;
+}
+const IMPORT_LIMIT = 500;
+
+// Importa contatos de uma planilha (CSV baixado no modelo de "+ Importar contatos", preenchido no Excel ou no
+// Google Planilhas). Nunca atualiza quem já existe: telefone, e-mail ou CPF repetido é só ignorado (evita
+// sobrescrever um cadastro que a equipe já vem cuidando).
+export async function importContacts(form: FormData) {
+  const { supabase, client } = await formContext(form, "clientes");
+  const file = form.get("arquivo");
+  if (!(file instanceof File) || !file.size) back(client.slug, "contatos", "Escolha o arquivo da planilha (CSV) preenchida.");
+  if (file.size > 2_000_000) back(client.slug, "contatos", "Arquivo grande demais (máximo 2 MB).");
+  const rows = fromCsv(await file.text());
+  if (rows.length < 2) back(client.slug, "contatos", "A planilha está vazia ou só tem o título das colunas.");
+
+  const header = rows[0].map(normKey);
+  const idx = (label: string) => header.indexOf(normKey(label));
+  const iName = idx("Nome");
+  if (iName === -1) back(client.slug, "contatos", "A planilha precisa de uma coluna “Nome”. Baixe o modelo e não mude os títulos das colunas.");
+  const iPhone = idx("Telefone"), iEmail = idx("E-mail"), iCpf = idx("CPF"), iBirthday = idx("Aniversário"), iCity = idx("Cidade"), iNeighborhood = idx("Bairro"), iTags = idx("Etiquetas");
+  const cell = (r: string[], i: number) => (i === -1 ? "" : (r[i] ?? "").trim());
+
+  const dataRows = rows.slice(1, 1 + IMPORT_LIMIT);
+  let created = 0, duplicated = 0, invalid = 0;
+  for (const r of dataRows) {
+    const name = cell(r, iName).slice(0, 80);
+    if (!name) { invalid++; continue; }
+    const phoneRaw = cell(r, iPhone);
+    const phone = phoneRaw ? normalizeBrPhone(phoneRaw) : null;
+    if (phoneRaw && !phone) { invalid++; continue; }
+    const emailRaw = cell(r, iEmail).toLowerCase();
+    const email = emailRaw && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) ? emailRaw : null;
+    if (emailRaw && !email) { invalid++; continue; }
+    const cpfRaw = cell(r, iCpf);
+    const cpf = cpfRaw ? cleanCpf(cpfRaw) : null;
+    if (cpfRaw && !cpf) { invalid++; continue; }
+    const tags = cell(r, iTags).split(",").map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 10);
+    const { error } = await supabase.from("contacts").insert({
+      client_id: client.id, name, phone, email, cpf, birthday: parseBirthday(cell(r, iBirthday) || undefined),
+      city: cell(r, iCity).slice(0, 80) || null, neighborhood: cell(r, iNeighborhood).slice(0, 80) || null, tags,
+      source: "importado", consent_at: new Date().toISOString(), consent_channel: "importação de planilha",
+    });
+    if (error?.code === "23505") duplicated++;
+    else if (error) invalid++;
+    else created++;
+  }
+  revalidatePath(`/c/${client.slug}`, "layout");
+  const parts = [`${created} contato(s) importado(s)`];
+  if (duplicated) parts.push(`${duplicated} já existiam (telefone, e-mail ou CPF repetido) e foram ignorados`);
+  if (invalid) parts.push(`${invalid} linha(s) com erro (sem nome ou dado inválido) foram ignoradas`);
+  if (rows.length - 1 > IMPORT_LIMIT) parts.push(`só as primeiras ${IMPORT_LIMIT} linhas foram lidas`);
+  back(client.slug, "contatos", `${parts.join("; ")}.`);
 }
 
 // Dados de relacionamento do cliente (aniversário, endereço, etiquetas, responsável, temperatura, e-mail, recebe mensagens).

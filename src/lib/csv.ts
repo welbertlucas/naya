@@ -10,6 +10,35 @@ export const csvMoney = (v: number | string | null | undefined) => (v === null |
 export const toCsv = (rows: unknown[][]) => "﻿" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n");
 export const todayISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 
+// Lê uma planilha (CSV) enviada pela pessoa: aceita ; ou , como separador (Excel varia por idioma/região),
+// campos entre aspas (com "" para aspas dentro do texto) e ignora o BOM e linhas totalmente em branco.
+export function fromCsv(text: string): string[][] {
+  const body = text.replace(/^﻿/, "");
+  const firstLine = body.split(/\r?\n/, 1)[0] ?? "";
+  const delim = (firstLine.match(/;/g)?.length ?? 0) >= (firstLine.match(/,/g)?.length ?? 0) ? ";" : ",";
+  const rows: string[][] = [];
+  let row: string[] = [], field = "", inQuotes = false;
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (inQuotes) {
+      if (c === '"') { if (body[i + 1] === '"') { field += '"'; i++; } else inQuotes = false; }
+      else field += c;
+      continue;
+    }
+    if (c === '"') inQuotes = true;
+    else if (c === delim) { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && body[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.some((f) => f.trim() !== "")) rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some((f) => f.trim() !== "")) rows.push(row);
+  return rows;
+}
+
 // Soma meses mantendo o dia (31/01 + 1 mês = 28 ou 29/02).
 export function addMonths(iso: string, months: number) {
   const [y, m, d] = iso.split("-").map(Number);

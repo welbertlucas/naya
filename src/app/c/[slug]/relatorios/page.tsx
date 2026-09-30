@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { deleteReport } from "./actions";
 import { ReportBuilderForm } from "@/components/report-builder-form";
-import { Card, DownloadIcon, Notice } from "@/components/ui";
+import { ReportExportButton } from "@/components/report-export-button";
+import { Card, Notice } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { pickSections, TEMPLATES } from "@/lib/report-builder";
 import { listReports } from "@/lib/report-store";
-import { PERIODS as REPORT_PERIODS, reportPeriod } from "@/lib/reports";
+import { reportPeriod } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
 
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -37,20 +38,10 @@ export default async function ReportsPage({ params, searchParams }: PageProps<"/
       </Card>
 
       <Card title="Baixar planilha" note="abre no Excel ou no Google Planilhas">
-        <form action={`/c/${slug}/relatorios/exportar`} className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-sm">Dados
-            <select name="r" className="rounded-lg border border-line bg-ground px-3 py-2 text-sm">
-              {[["mensal", "Mês a mês"], ["canais", "Por canal"], ["profissionais", "Por profissional"], ["servicos", "Por serviço"], ["anuncios", "Anúncios"], ["contatos", "Quem mais veio"]].map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">Período
-            <select name="periodo" defaultValue="mes" className="rounded-lg border border-line bg-ground px-3 py-2 text-sm">
-              {REPORT_PERIODS.filter((x) => x.key !== "outro").map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
-            </select>
-          </label>
-          <button className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-4 py-2 text-sm hover:border-accent hover:text-accent"><DownloadIcon /> Baixar</button>
-          <span className="text-xs text-muted">Contatos, conversas, agenda e satisfação também têm o botão “Baixar planilha” nas próprias telas.</span>
-        </form>
+        <div className="flex flex-wrap items-center gap-3">
+          <ReportExportButton slug={slug} />
+          <span className="text-xs text-muted">Escolha o dado e o período no menu. Contatos, agenda e satisfação também têm o botão “Baixar planilha” nas próprias telas.</span>
+        </div>
       </Card>
       <Card title="Histórico" note={`${history.length} relatório(s)`}>
         {history.length ? (

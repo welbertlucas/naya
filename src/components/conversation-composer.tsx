@@ -44,7 +44,13 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
 
   const insertSlash = () => { setText((t) => (t && !t.endsWith(" ") ? `${t} /` : `${t}/`)); area.current?.focus(); };
   // Cresce com o texto (como no WhatsApp), até um limite, depois rola por dentro.
-  const grow = (el: HTMLTextAreaElement) => { el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 140)}px`; };
+  // Sem isso, o navegador arredonda a altura para cima e deixa uma barra de rolagem à toa mesmo cabendo tudo.
+  const grow = (el: HTMLTextAreaElement) => {
+    el.style.height = "auto";
+    const capped = el.scrollHeight > 140;
+    el.style.height = `${capped ? 140 : el.scrollHeight}px`;
+    el.style.overflowY = capped ? "auto" : "hidden";
+  };
   // Recalcula a altura sempre que o texto muda, mesmo quando não veio de digitar (resposta rápida, limpar após enviar).
   useEffect(() => { if (area.current) grow(area.current); }, [text]);
   const formRef = useRef<HTMLFormElement>(null);
