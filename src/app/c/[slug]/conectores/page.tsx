@@ -6,14 +6,12 @@ import { createClient } from "@/lib/supabase/server";
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca");
 
-// Adivinha qual IA a conexão usa pelo nome que a pessoa deu (ex.: "Claude da recepção"), para linkar direto pro app
-// dela — só faz sentido para Claude e ChatGPT, onde "abrir o site" é de fato o próximo passo pra colar o endereço.
-// O Gemini CLI não tem essa etapa (a conexão é por um arquivo de configuração no computador, não pelo site), e o
-// próprio guia já avisa que o app do Gemini no site/celular nem aceita conector personalizado — por isso não entra aqui.
+// Adivinha qual IA a conexão usa pelo nome que a pessoa deu (ex.: "Claude da recepção"), para linkar direto pro app dela.
 const guessGuide = (name: string) => {
   const n = name.toLowerCase();
   if (n.includes("claude")) return GUIDES.find((g) => g.key === "claude");
   if (n.includes("chatgpt") || n.includes("gpt")) return GUIDES.find((g) => g.key === "chatgpt");
+  if (n.includes("gemini")) return GUIDES.find((g) => g.key === "gemini");
   return undefined;
 };
 
