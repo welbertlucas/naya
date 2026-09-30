@@ -208,7 +208,7 @@ export function DesktopSidebar({ slug, perms, badges, logo, clientBox, onboardin
   const toggle = () => setCollapsed((c) => { localStorage.setItem(NAV_KEY, c ? "0" : "1"); return !c; });
 
   return (
-    <nav className={`hidden shrink-0 flex-col border-r border-line bg-side py-6 text-side-text transition-[width] lg:flex ${collapsed ? "w-[72px] items-center px-3" : "w-60 px-3"}`}>
+    <nav className={`hidden shrink-0 flex-col border-r border-line bg-side py-6 text-side-text transition-[width] lg:sticky lg:top-0 lg:flex lg:h-screen ${collapsed ? "w-[72px] items-center px-3" : "w-60 px-3"}`}>
       <div className={`flex items-center ${collapsed ? "flex-col gap-2" : "justify-between px-1.5"}`}>
         {!collapsed && logo}
         <button type="button" onClick={toggle} title={collapsed ? "Expandir menu" : "Recolher menu"} aria-label={collapsed ? "Expandir menu" : "Recolher menu"}

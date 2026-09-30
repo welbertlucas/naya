@@ -60,9 +60,9 @@ function skyGradient(hour: number) {
 }
 
 function Stars({ seed }: { seed: number }) {
-  const stars = useMemo(() => Array.from({ length: 10 }, (_, i) => {
+  const stars = useMemo(() => Array.from({ length: 6 }, (_, i) => {
     const r = (n: number) => ((seed + i * 37 + n * 91) % 100) / 100;
-    return { top: 8 + r(1) * 60, left: 10 + r(2) * 80, size: 1 + r(3) * 1.2, delay: r(4) * 3 };
+    return { top: 15 + r(1) * 70, left: 8 + r(2) * 84, size: 1 + r(3) * 0.8, delay: r(4) * 3 };
   }), [seed]);
   return (
     <>
@@ -75,6 +75,7 @@ function Stars({ seed }: { seed: number }) {
 }
 
 // Tempo agora na barra de cima: o botão inteiro vira o céu (cor conforme a hora do dia), como o widget do iPhone.
+// Na mesma altura/proporção da barra "Peça para a Naya" ao lado — tudo numa linha só.
 export function WeatherChip({ w, today }: { w: Weather; today: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -90,17 +91,16 @@ export function WeatherChip({ w, today }: { w: Weather; today: string }) {
   return (
     <div ref={box} className="relative shrink-0">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={`${now.label} em ${w.city}`}
-        className="relative min-w-[150px] overflow-hidden rounded-2xl px-3.5 py-2.5 text-left text-white shadow-sm" style={{ background: sky.css }}>
+        className="relative flex items-center gap-2 overflow-hidden rounded-xl px-3 py-1.5 text-white shadow-sm" style={{ background: sky.css }}>
         {sky.night && <Stars seed={Math.round(w.temp * 7 + w.code)} />}
-        {!sky.night && <span className="absolute -right-3 -top-3 size-14 rounded-full bg-white/25 blur-lg" aria-hidden />}
-        <div className="relative flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold leading-tight">{w.city}</p>
-            <p className="mt-0.5 flex items-center gap-1 text-[11px] text-white/75">{now.label}</p>
-          </div>
-          <span className="shrink-0 text-2xl font-light leading-none">{w.temp}°</span>
-        </div>
-        {todayRow && <p className="relative mt-1.5 text-[11px] text-white/75">Máx {todayRow.max}° · Mín {todayRow.min}°</p>}
+        {!sky.night && <span className="absolute -right-2 -top-2 size-8 rounded-full bg-white/25 blur-md" aria-hidden />}
+        <span className="relative flex items-baseline gap-1.5">
+          <b className="text-sm font-bold">{w.city}</b>
+          <span className="text-base font-semibold leading-none">{w.temp}°</span>
+        </span>
+        <span className="relative hidden text-[11px] text-white/75 md:inline">
+          {now.label}{todayRow ? ` · Máx ${todayRow.max}° Mín ${todayRow.min}°` : ""}
+        </span>
       </button>
       {open && (
         <div className="absolute right-0 top-full z-50 mt-2 w-[min(22rem,90vw)] rounded-xl border border-line bg-surface p-4 text-ink shadow-xl">

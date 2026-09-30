@@ -129,10 +129,12 @@ export default async function Conversations({ params, searchParams }: PageProps<
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="font-mono text-xs uppercase tracking-wider text-muted">{client.name}</p>
-          <h1 className="font-display text-xl font-semibold">Conversas</h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="font-display text-xl font-semibold">Conversas</h1>
+            <RefreshButton compact />
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <RefreshButton />
           <ExportButton href={`/c/${slug}/exportar?tipo=conversas&dias=90`} label="Planilha (90 dias)" />
         </div>
       </div>
