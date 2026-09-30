@@ -5,7 +5,7 @@ import { ConversationTags } from "@/components/conversation-tags";
 import { tagsInUse } from "@/lib/campaigns";
 import { CopyButton } from "@/components/copy-button";
 import { ExportButton } from "@/components/export-button";
-import { Avatar, ChannelBadge, Empty, Pill, ghostButtonClass } from "@/components/ui";
+import { Avatar, ChannelBadge, Empty, Pill } from "@/components/ui";
 import { RefreshButton } from "@/components/refresh-button";
 import { ScrollToBottom } from "@/components/scroll-to-bottom";
 import { CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
@@ -201,32 +201,33 @@ export default async function Conversations({ params, searchParams }: PageProps<
 
         {conv ? (
           <section className="flex min-h-[60vh] flex-col overflow-hidden rounded-2xl border border-line bg-surface lg:h-full lg:min-h-0">
-            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
-              <div className="flex items-start gap-3">
-                <Avatar name={conv.contacts?.name ?? "?"} size="size-10 text-sm" />
-                <div>
-                  <Link href={link({ c: null })} className="mb-1 block text-sm text-accent lg:hidden">← Voltar</Link>
-                  <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="font-display text-lg font-semibold hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
-                  <p className="text-sm text-muted">{CHANNEL_LABEL[conv.channels?.kind ?? ""]} · {CONVERSATION_STATUS[conv.status]}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</p>
-                  <div className="mt-1.5"><ConversationTags key={conv.contact_id} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.tags ?? []} suggestions={tags.map((t) => t.tag)} canEdit={canReply} /></div>
-                  {conv.protocol && <p className="flex items-center gap-2 text-xs text-muted">Protocolo <b className="font-mono text-ink">{conv.protocol}</b> <CopyButton text={conv.protocol} label="copiar" /></p>}
-                </div>
+            {/* Cabeçalho fino, no estilo do WhatsApp Web: uma linha com avatar+nome+ações, outra com canal/status/etiquetas/protocolo. */}
+            <header className="flex flex-col gap-1 border-b border-line px-4 py-2">
+              <div className="flex items-center gap-3">
+                <Link href={link({ c: null })} className="text-sm text-accent lg:hidden">←</Link>
+                <Avatar name={conv.contacts?.name ?? "?"} size="size-9 text-xs" />
+                <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="min-w-0 flex-1 truncate font-display text-base font-semibold hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
+                {canReply && (
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {conv.status !== "humano" && <form action={assumeConversation.bind(null, slug, conv.id)}><button className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs hover:bg-ground">Assumir</button></form>}
+                    {conv.status === "humano" && <form action={returnToAi.bind(null, slug, conv.id)}><button className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs hover:bg-ground">Devolver p/ IA</button></form>}
+                    {conv.status !== "encerrada" && (
+                      <form action={closeConversation.bind(null, slug, conv.id)} className="flex items-center gap-1">
+                        <select name="reason" required defaultValue="" aria-label="Motivo do encerramento" className="rounded-lg border border-line bg-surface px-1.5 py-1 text-xs">
+                          <option value="" disabled>Motivo…</option>
+                          {(reasons ?? []).map((r) => <option key={r.name} value={r.name}>{r.name}</option>)}
+                        </select>
+                        <button className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs hover:bg-ground">Encerrar</button>
+                      </form>
+                    )}
+                  </div>
+                )}
               </div>
-              {canReply && (
-                <div className="flex flex-wrap gap-2">
-                  {conv.status !== "humano" && <form action={assumeConversation.bind(null, slug, conv.id)}><button className={ghostButtonClass}>Assumir conversa</button></form>}
-                  {conv.status === "humano" && <form action={returnToAi.bind(null, slug, conv.id)}><button className={ghostButtonClass}>Devolver para a IA</button></form>}
-                  {conv.status !== "encerrada" && (
-                    <form action={closeConversation.bind(null, slug, conv.id)} className="flex items-center gap-1">
-                      <select name="reason" required defaultValue="" aria-label="Motivo do encerramento" className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm">
-                        <option value="" disabled>Motivo…</option>
-                        {(reasons ?? []).map((r) => <option key={r.name} value={r.name}>{r.name}</option>)}
-                      </select>
-                      <button className={ghostButtonClass}>Encerrar</button>
-                    </form>
-                  )}
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-12 text-xs text-muted">
+                <span>{CHANNEL_LABEL[conv.channels?.kind ?? ""]} · {CONVERSATION_STATUS[conv.status]}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</span>
+                {conv.protocol && <span className="flex items-center gap-1">· Protocolo <b className="font-mono text-ink">{conv.protocol}</b> <CopyButton text={conv.protocol} label="copiar" /></span>}
+                <ConversationTags key={conv.contact_id} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.tags ?? []} suggestions={tags.map((t) => t.tag)} canEdit={canReply} />
+              </div>
             </header>
             {conv.summary && <p className="mx-5 mt-4 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn"><strong>Resumo para a equipe:</strong> {conv.summary}</p>}
             {canTranslate && untranslated && (
