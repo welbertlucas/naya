@@ -70,6 +70,9 @@ export default async function Conversations({ params, searchParams }: PageProps<
   if (status === "espera") q = q.in("id", waitingIds.size ? [...waitingIds] : ["00000000-0000-0000-0000-000000000000"]);
   const { data } = await q;
   const rows = (data ?? []) as unknown as Row[];
+  // Prévia da última mensagem de cada conversa (nome + hora em cima, prévia embaixo, como no WhatsApp Web).
+  const { data: previewRows } = rows.length ? await supabase.rpc("conversation_previews", { ids: rows.map((r) => r.id) }) : { data: [] };
+  const previews = new Map((previewRows ?? []).map((p: { conversation_id: string; preview: string; is_out: boolean }) => [p.conversation_id, p]));
 
   const selectedId = typeof sp.c === "string" ? sp.c : null;
   const selected = selectedId ? rows.find((r) => r.id === selectedId) ?? null : null;
@@ -179,23 +182,34 @@ export default async function Conversations({ params, searchParams }: PageProps<
           </div>
           <ul className="flex max-h-[70vh] flex-1 flex-col overflow-y-auto rounded-2xl border border-line bg-surface lg:max-h-none lg:min-h-0">
             {rows.length === 0 && <li className="p-4"><Empty>Nenhuma conversa com esse filtro.</Empty></li>}
-            {rows.map((r) => (
-              <li key={r.id} className="border-b border-line last:border-0">
-                <Link href={link({ c: r.id })} className={`flex items-start gap-3 px-3 py-3 ${r.id === conv?.id ? "bg-accent-soft" : "hover:bg-accent-soft/50"}`}>
-                  <Avatar name={r.contacts?.name ?? "?"} />
-                  {/* Sem "truncate": o nome do contato nunca é cortado, mesmo que quebre em duas linhas. */}
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="break-words font-medium">{r.contacts?.name ?? "Sem nome"}</span>
-                    <span className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                      <span>{formatDay(r.last_message_at)} {formatTime(r.last_message_at)}</span>
-                      <ChannelBadge kind={r.channels?.kind ?? ""} short />
-                      {(r.contacts?.tags ?? []).slice(0, 2).map((t) => <span key={t} className="rounded-full bg-ground px-1.5 text-[11px] text-muted">#{t}</span>)}
-                      {waitingIds.has(r.id) ? <Pill tone="bad">Esperando</Pill> : <Pill tone={r.status === "humano" ? "warn" : r.status === "ia" ? "brand" : "muted"}>{CONVERSATION_STATUS[r.status]}</Pill>}
+            {rows.map((r) => {
+              const p = previews.get(r.id) as { preview: string; is_out: boolean } | undefined;
+              return (
+                <li key={r.id} className="border-b border-line last:border-0">
+                  {/* Como no WhatsApp Web: nome + hora em cima, canal + prévia da última mensagem + status embaixo. */}
+                  <Link href={link({ c: r.id })} className={`flex items-start gap-3 px-3 py-2.5 ${r.id === conv?.id ? "bg-accent-soft" : "hover:bg-accent-soft/50"}`}>
+                    <Avatar name={r.contacts?.name ?? "?"} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="flex items-start justify-between gap-2">
+                        {/* Sem "truncate": o nome do contato nunca é cortado, mesmo que quebre em duas linhas. */}
+                        <span className="min-w-0 flex-1 break-words font-medium">{r.contacts?.name ?? "Sem nome"}</span>
+                        <span className="shrink-0 text-xs text-muted">{formatDay(r.last_message_at)} {formatTime(r.last_message_at)}</span>
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <ChannelBadge kind={r.channels?.kind ?? ""} short />
+                        <span className="min-w-0 flex-1 truncate text-sm text-muted">{p ? `${p.is_out ? "Você: " : ""}${p.preview}` : ""}</span>
+                        {waitingIds.has(r.id) ? <Pill tone="bad">Esperando</Pill> : <Pill tone={r.status === "humano" ? "warn" : r.status === "ia" ? "brand" : "muted"}>{CONVERSATION_STATUS[r.status]}</Pill>}
+                      </span>
+                      {(r.contacts?.tags ?? []).length > 0 && (
+                        <span className="flex flex-wrap gap-1">
+                          {(r.contacts?.tags ?? []).slice(0, 2).map((t) => <span key={t} className="rounded-full bg-ground px-1.5 text-[11px] text-muted">#{t}</span>)}
+                        </span>
+                      )}
                     </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </div>
 

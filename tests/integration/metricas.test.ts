@@ -228,6 +228,25 @@ describe("Horário concorrido (agendamento online)", () => {
   });
 });
 
+describe("Prévia da última mensagem (lista de Conversas)", () => {
+  it("pega a mais recente, limpa o *Nome:* da equipe, troca áudio/imagem por texto e ignora avisos do sistema", async () => {
+    const c = A.id;
+    // Conversa própria deste teste (não a compartilhada com outros testes, para "a mais recente" não pegar mensagem de outro lugar).
+    const cv = String((await db.query("insert into conversations (client_id, contact_id, channel_id) values ($1, $2, $3) returning id", [c, A.ids.contact, A.ids.channel])).rows[0].id);
+    await db.query("insert into messages (client_id, conversation_id, channel_id, direction, author, kind, body, created_at) values " +
+      "($1, $2, $3, 'in', 'contato', 'texto', 'Oi, tudo bem?', now() - interval '3 minutes')," +
+      "($1, $2, $3, 'out', 'equipe', 'texto', '*Ana:*\nTudo sim, e você?', now() - interval '2 minutes')," +
+      "($1, $2, $3, 'out', 'sistema', 'texto', 'Transferido para a equipe.', now() - interval '1 minute')",
+      [c, cv, A.ids.channel]);
+    const r = (await db.query("select preview, is_out from public.conversation_previews($1)", [[cv]])).rows[0];
+    expect(r).toEqual({ preview: "Tudo sim, e você?", is_out: true });
+    await db.query("insert into messages (client_id, conversation_id, channel_id, direction, author, kind, body, created_at) values ($1, $2, $3, 'in', 'contato', 'audio', '🎤 Áudio', now())", [c, cv, A.ids.channel]);
+    const r2 = (await db.query("select preview, is_out from public.conversation_previews($1)", [[cv]])).rows[0];
+    expect(r2).toEqual({ preview: "🎤 Áudio", is_out: false });
+    expect((await db.as({ user: B.owner }, "select * from public.conversation_previews($1)", [[cv]])).rows).toEqual([]);
+  });
+});
+
 describe("Satisfação por ponto de contato", () => {
   it("pontos de contato separados e profissionais juntos numa linha, só da própria empresa", async () => {
     const mine = (await db.as({ user: A.owner }, "select nps_report($1, now() - interval '30 days', now() + interval '1 day') as r", [A.id])).rows[0].r as {
