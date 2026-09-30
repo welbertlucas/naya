@@ -5,11 +5,15 @@ import { chat } from "@/lib/ai";
 import { type AiProvider, pickContext, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { agendaOf, birthdays, type Ctx, freeAt, noShows, summary, todaySP, waiting } from "@/lib/assistant";
 import { knowledgeChunks, loadBrain } from "@/lib/brain-data";
+import { createPendingAction } from "@/lib/pending-actions";
 
 // Ferramentas da Naya para uma IA: a da barra "Peça para a Naya" (painel) e a do conector MCP (Claude/ChatGPT da pessoa).
 // A IA só enxerga o sistema por elas, sempre restrita à empresa e às permissões de quem pediu.
-// No painel, agendar e desmarcar nunca acontecem direto: a IA propõe e a pessoa confirma com um botão.
-// No MCP, o próprio Claude/ChatGPT pede a confirmação da pessoa antes de usar uma ferramenta que altera dados.
+// Agendar e desmarcar NUNCA acontecem direto pela IA, em nenhum modo — ela só propõe (achado de segurança
+// IA-01: conteúdo do Cérebro, se malicioso, podia virar uma ordem executada sem ninguém confirmar de verdade).
+// No painel, a pessoa confirma com um clique (guardado na tela, até ela clicar em Confirmar).
+// No MCP, o pedido é gravado em `pending_actions` — só executa quando alguém com acesso à Agenda confirma
+// no painel, com a empresa e a permissão conferidas de novo naquele momento, nunca as de quando a IA pediu.
 
 export type PendingAction =
   | { kind: "agendar"; label: string; contactId: string; startsAt: string; durationMin: number; professionalId: string | null; offeringId: string | null }
@@ -50,16 +54,23 @@ export async function applyAction({ supabase, client }: Ctx, action: PendingActi
   return error ? { ok: false, message: "Não consegui desmarcar (o perfil pode não ter acesso à agenda)." } : { ok: true, message: `Feito: ${action.label.replace(/^Desmarcar/, "desmarcado")}.` };
 }
 
-// mode "painel": propor_* guarda a ação para o botão Confirmar. mode "mcp": agendar/desmarcar fazem a ação na hora.
-export function toolSpecs(ctx: Ctx, mode: "painel" | "mcp", pending: PendingAction[] = []): Record<string, Spec> {
+// mode "painel": propor_* guarda a ação para o botão Confirmar, na tela. mode "mcp": agendar/desmarcar gravam
+// um pedido em `pending_actions` — a IA nunca executa a escrita, só propõe; ver src/lib/pending-actions.ts.
+export function toolSpecs(
+  ctx: Ctx, mode: "painel" | "mcp", pending: PendingAction[] = [],
+  requester?: { userId: string; name: string | null },
+): Record<string, Spec> {
   const { supabase, client } = ctx;
   const text = async (p: Promise<{ answer: string }>) => (await p).answer;
   const settle = async (action: PendingAction) => {
     if (mode === "painel") { pending.push(action); return `Preparado: ${action.label}. Aguardando a pessoa clicar em Confirmar.`; }
-    return (await applyAction(ctx, action)).message;
+    const { id } = await createPendingAction({
+      clientId: client.id, action, requestedByUserId: requester?.userId ?? null, requestedByName: requester?.name ?? null,
+    });
+    return `Pedido registrado, ainda NÃO executado: ${action.label}. Alguém com acesso à Agenda precisa confirmar no painel (Agenda → Pedidos da IA) — código ${id.slice(0, 8)}.`;
   };
-  const verb = mode === "painel" ? "Prepara" : "Faz";
-  const confirm = mode === "painel" ? "para a pessoa confirmar (NÃO agenda sozinho)" : "(confirme com a pessoa antes de usar)";
+  const verb = "Prepara";
+  const confirm = "para a pessoa confirmar (NÃO agenda sozinho)";
   return {
     ver_agenda: spec("agenda", "Horários marcados em um dia.", z.object({ dia: DAY }), ({ dia }) => text(agendaOf(ctx, dia))),
     ver_livres: spec("agenda", "Profissionais livres em um dia (e, se informada, numa hora).", z.object({ dia: DAY, hora: HOUR.optional() }), ({ dia, hora }) => text(freeAt(ctx, dia, hora ?? null))),

@@ -52,6 +52,9 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into message_templates (client_id, name, body) values ($1, 'lembrete', 'Oi {{1}}, lembrete do seu horário')", [c]);
   await add("automation", "insert into automations (client_id, kind, name) values ($1, 'lembrete', 'Lembrete 2h antes') returning id");
   await db.query("insert into automation_runs (client_id, automation_id, contact_id, appointment_id, due_at) values ($1, $2, $3, $4, now())", [c, ids.automation, ids.contact, ids.appointment]);
+  await add("pendingAction", `insert into pending_actions (client_id, kind, label, payload, requested_by, requested_by_name)
+    values ($1, 'agendar', 'Agendar Carla', $2, 'mcp', 'Claude') returning id`,
+    [JSON.stringify({ kind: "agendar", label: "Agendar Carla", contactId: ids.contact, startsAt: "2026-12-01T13:00:00-03:00", durationMin: 60, professionalId: ids.professional, offeringId: ids.offering })]);
   await add("nps", "insert into nps_responses (client_id, contact_id, score, professional_id) values ($1, $2, 10, $3) returning id", [ids.contact, ids.professional]);
   const point = (name: string) => one(db, "select id from nps_touchpoints where client_id = $1 and name = $2", [c, name]);
   await db.query("insert into nps_answers (client_id, response_id, touchpoint_id, label, score) values ($1, $2, $3, 'Recepção', 9), ($1, $2, $4, 'Ana', 10)",

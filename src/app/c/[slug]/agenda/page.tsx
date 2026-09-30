@@ -5,8 +5,9 @@ import { NpsBadge } from "@/components/nps-badge";
 import { SlotPicker } from "@/components/slot-picker";
 import { BellIcon, buttonClass, Card, ChatIcon, EyeIcon, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
+import { listPendingActions } from "@/lib/pending-actions";
 import { createClient } from "@/lib/supabase/server";
-import { changeAppointment, createAppointment } from "../actions";
+import { changeAppointment, confirmPendingAction, createAppointment, rejectPendingAction } from "../actions";
 
 const TZ = "America/Sao_Paulo";
 const STATUS: Record<string, { label: string; className: string }> = {
@@ -103,6 +104,9 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
   const pendingRows = (pendingData ?? []) as unknown as {
     id: string; starts_at: string; contacts: { name: string | null; phone: string | null } | null; professionals: { name: string } | null; offerings: { name: string } | null; source: string;
   }[];
+  // Pedidos que a IA fez pelo MCP e ainda não foram confirmados por ninguém (achado de segurança IA-01:
+  // a IA nunca agenda/desmarca sozinha — só propõe, e o pedido fica aqui até uma pessoa decidir).
+  const aiPending = await listPendingActions(supabase, client.id);
   const rawRows = (data ?? []) as unknown as Row[];
   // Última nota de NPS de cada contato da agenda.
   const contactIds = [...new Set(rawRows.map((r) => r.contact_id).filter(Boolean))] as string[];
@@ -151,6 +155,28 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
         </div>
       </PageHeader>
       <Notice message={sp.aviso} />
+      {aiPending.length > 0 && (
+        <div className="rounded-lg bg-warn-soft px-4 py-2 text-sm text-warn">
+          <p className="flex items-center gap-1.5 font-medium"><BellIcon /> {aiPending.length === 1 ? "1 pedido da IA está" : `${aiPending.length} pedidos da IA estão`} esperando confirmação (feitos pelo conector MCP — a IA nunca agenda ou desmarca sozinha).</p>
+          <ul className="mt-1.5 flex flex-col gap-1.5">
+            {aiPending.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/60 px-2.5 py-1.5 text-xs">
+                <span>{p.label}{p.requested_by_name ? ` · pedido por ${p.requested_by_name}` : ""}</span>
+                <span className="flex gap-1.5">
+                  <form action={confirmPendingAction}>
+                    {hidden}<input type="hidden" name="id" value={p.id} />
+                    <button className="rounded-md border border-line bg-white px-2 py-1 text-ok hover:bg-ok-soft">Confirmar</button>
+                  </form>
+                  <form action={rejectPendingAction}>
+                    {hidden}<input type="hidden" name="id" value={p.id} />
+                    <button className="rounded-md border border-line bg-white px-2 py-1 text-bad hover:bg-bad-soft">Recusar</button>
+                  </form>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {pendingRows.length > 0 && (
         <div className="rounded-lg bg-warn-soft px-4 py-2 text-sm text-warn">
           <p className="flex items-center gap-1.5 font-medium"><BellIcon /> {pendingRows.length === 1 ? "1 agendamento está" : `${pendingRows.length} agendamentos estão`} esperando aprovação (pedidos pelo site ou pela Naya).</p>

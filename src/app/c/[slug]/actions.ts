@@ -11,6 +11,7 @@ import { normKey } from "@/lib/export-columns";
 import { learnFromStaff } from "@/lib/learning";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { ownMediaUrl } from "@/lib/media";
+import { decidePendingAction } from "@/lib/pending-actions";
 import { translate } from "@/lib/translate";
 import { normalizeBrPhone } from "@/lib/phone";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -179,7 +180,7 @@ const money = (form: FormData, key: string) => {
 async function formContext(form: FormData, perm: string) {
   const supabase = await createClient();
   const slug = val(form, "slug") ?? "";
-  const { data: client } = await supabase.from("clients").select("id, slug").eq("slug", slug).maybeSingle();
+  const { data: client } = await supabase.from("clients").select("id, slug, name").eq("slug", slug).maybeSingle();
   if (!client) throw new Error("Empresa não encontrada ou sem acesso");
   const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm });
   if (!allowed) back(slug, val(form, "back") ?? "", "Seu perfil não permite essa ação.");
@@ -239,6 +240,19 @@ export async function changeAppointment(form: FormData) {
   });
   back(client.slug, to, agendaMessage(error, newDay ? "Agendamento remarcado." : "Agendamento atualizado."));
 }
+
+// Confirma ou recusa um pedido de agendamento/desmarcação que a IA fez pelo MCP (achado de segurança IA-01):
+// a empresa e a permissão de Agenda são conferidas de novo aqui, na hora da decisão — nunca reaproveita a
+// checagem de quando o pedido foi feito. Executa exatamente os parâmetros gravados no pedido.
+async function decide(form: FormData, decision: "aprovada" | "recusada") {
+  const { supabase, client } = await formContext(form, "agenda");
+  const to = val(form, "back") ?? "agenda";
+  const { data: me } = await supabase.rpc("my_name", { target: client.id });
+  const r = await decidePendingAction({ supabase, client }, val(form, "id") ?? "", decision, (me as string | null) ?? null);
+  back(client.slug, to, r.message);
+}
+export const confirmPendingAction = (form: FormData) => decide(form, "aprovada");
+export const rejectPendingAction = (form: FormData) => decide(form, "recusada");
 
 // Resposta a quem avaliou (pelo WhatsApp do atendente, por e-mail ou pelo canal do Naya). Fica registrada.
 export async function replyNps(form: FormData) {

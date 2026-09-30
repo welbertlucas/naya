@@ -18,7 +18,7 @@ const failure = (id: RpcRequest["id"], code: number, message: string) => ({ json
 async function authorize(token: string) {
   if (!/^ny_[0-9a-f]{48}$/.test(token)) return null;
   const admin = createAdminClient();
-  const { data: row } = await admin.from("mcp_tokens").select("id, client_id, user_id, revoked_at, clients:clients!mcp_tokens_client_id_fkey(id, slug, name)")
+  const { data: row } = await admin.from("mcp_tokens").select("id, client_id, user_id, user_name, revoked_at, clients:clients!mcp_tokens_client_id_fkey(id, slug, name)")
     .eq("token_hash", createHash("sha256").update(token).digest("hex")).maybeSingle();
   if (!row || row.revoked_at) return null;
   const client = row.clients as unknown as { id: string; slug: string; name: string };
@@ -37,7 +37,8 @@ async function authorize(token: string) {
 
   await admin.from("mcp_tokens").update({ last_used_at: new Date().toISOString() }).eq("id", row.id);
   const ctx: Ctx = { supabase: admin as unknown as Ctx["supabase"], client };
-  const tools = Object.fromEntries(Object.entries(toolSpecs(ctx, "mcp")).filter(([, t]) => can(t.perm)));
+  const requester = { userId: row.user_id, name: row.user_name };
+  const tools = Object.fromEntries(Object.entries(toolSpecs(ctx, "mcp", [], requester)).filter(([, t]) => can(t.perm)));
   return { client, tools };
 }
 
