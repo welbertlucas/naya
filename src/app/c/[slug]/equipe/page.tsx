@@ -72,7 +72,7 @@ export default async function TeamChatPage({ params, searchParams }: PageProps<"
             actions={canManage && !current.is_general ? (
               <form action={deleteRoom}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={current.id} /><button className="text-xs text-muted hover:text-bad">Apagar grupo</button></form>
             ) : undefined}>
-            <TeamChat key={current.id} slug={slug} roomId={current.id} me={user.id} initial={((msgs ?? []) as TeamMessage[]).reverse()} />
+            <TeamChat key={current.id} slug={slug} roomId={current.id} me={user.id} initial={((msgs ?? []) as TeamMessage[]).reverse()} canModerate={canManage} />
           </Card>
         ) : <p className="text-sm text-muted">Nenhum grupo disponível para você.</p>}
       </div>

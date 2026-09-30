@@ -13,6 +13,7 @@ import { learnFromAi } from "@/lib/learning";
 import { examFor, examScore, gradeAnswer, type ExamResult } from "@/lib/brain-exam";
 import { aiKeys } from "@/lib/ai";
 import { decideReply, LANG_LABEL, type Reply, type ReplyLayer, type Turn, wantsSemantic } from "@/lib/reply";
+import { wantsVoiceReply } from "@/lib/core-rules";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
@@ -276,7 +277,19 @@ export type SimTurn = Turn & { source?: string; note?: string; learned?: string;
 type SimInput = { slug: string; history: SimTurn[]; text: string; withAI: boolean; realAI?: boolean };
 export async function simulateReply(input: SimInput): Promise<SimTurn> {
   const { client } = await clientFor(input.slug);
-  return simulate(client, input);
+  const reply = await simulate(client, input);
+  return withVoice(client.id, input.text, reply);
+}
+
+// Anexa a voz da Naya à resposta do simulador com a mesma regra do atendimento real (wantsVoiceReply, core-rules.ts):
+// só quando o "cliente" pede, digitando ou falando, e nunca por padrão — mesmo com "Responder em áudio" ligado e
+// mesmo que a pergunta tenha vindo por áudio. Fora do simulador de conversa (ex.: Prova do Cérebro) não se aplica.
+async function withVoice(clientId: string, said: string, reply: SimTurn): Promise<SimTurn> {
+  if (!wantsVoiceReply(said)) return reply;
+  const { data: ai } = await (await createClient()).from("ai_settings").select("voice_reply, voice_gender").eq("client_id", clientId).maybeSingle();
+  if (!ai?.voice_reply) return reply;
+  const voice = await synthesize({ clientId, text: reply.text, lang: reply.langCode ?? reply.language ?? "pt", gender: ai.voice_gender ?? "feminina" });
+  return voice ? { ...reply, audioUrl: `data:audio/ogg;base64,${Buffer.from(voice).toString("base64")}` } : reply;
 }
 
 // Núcleo do simulador. A Prova do Cérebro usa o mesmo caminho, com a IA escolhida e sem aprender com as respostas.
@@ -373,7 +386,8 @@ async function simulate(client: { id: string; slug: string; name: string }, inpu
 
 
 // Simulador com áudio: a gravação (WAV, na pasta privada da empresa) é transcrita, apagada e respondida como texto.
-// Com "Responder em áudio" ligado, a resposta volta também com a voz da Naya (para ouvir no simulador).
+// A voz da Naya só volta se o que foi dito pedir áudio (mesma regra de simulateReply/withVoice) — nunca por padrão
+// só por ter chegado como áudio.
 export async function simulateAudio(input: { slug: string; history: SimTurn[]; path: string; withAI: boolean; realAI?: boolean }): Promise<Omit<SimTurn, "heard"> & { heard: string | null }> {
   const { client } = await clientFor(input.slug);
   const path = String(input.path ?? "");
@@ -388,10 +402,7 @@ export async function simulateAudio(input: { slug: string; history: SimTurn[]; p
     ?? (input.realAI ? await transcribe({ clientId: client.id, audio: bytes, mime: "audio/wav" }) : null);
   if (!heard) return { from: "naya", layer: "equipe", heard: null, text: "(não entendi o áudio)", note: speechConfigured() ? "Não deu para entender a fala. Tente falar mais perto do microfone." : "A voz da Naya ainda não está configurada: sem ela, só o Gemini transcreve (marque “Chamar a IA de verdade”)." };
   const reply = await simulateReply({ slug: input.slug, history: input.history, text: heard, withAI: input.withAI, realAI: input.realAI });
-  const { data: ai } = await (await createClient()).from("ai_settings").select("voice_reply, voice_gender").eq("client_id", client.id).maybeSingle();
-  if (!ai?.voice_reply) return { ...reply, heard };
-  const voice = await synthesize({ clientId: client.id, text: reply.text, lang: reply.langCode ?? reply.language ?? "pt", gender: ai.voice_gender ?? "feminina" });
-  return { ...reply, heard, ...(voice ? { audioUrl: `data:audio/ogg;base64,${Buffer.from(voice).toString("base64")}` } : {}) };
+  return { ...reply, heard };
 }
 
 // Prova do Cérebro ----------------------------------------------------------------------------

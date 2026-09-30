@@ -12,7 +12,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: 
 const initials = (n: string | null) => (n ?? "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
 // Conversa de um grupo: mensagens novas chegam na hora (tempo real do Supabase, com as mesmas regras de acesso).
-export function TeamChat({ slug, roomId, me, initial }: { slug: string; roomId: string; me: string; initial: TeamMessage[] }) {
+export function TeamChat({ slug, roomId, me, initial, canModerate }: { slug: string; roomId: string; me: string; initial: TeamMessage[]; canModerate: boolean }) {
   const router = useRouter();
   // Mensagens do servidor + as que chegaram em tempo real ou foram enviadas daqui (sem repetir), menos as apagadas.
   const [extra, setExtra] = useState<TeamMessage[]>([]);
@@ -72,8 +72,8 @@ export function TeamChat({ slug, roomId, me, initial }: { slug: string; roomId: 
                   <p className="whitespace-pre-wrap break-words">{m.body}</p>
                   <span className={`self-end text-[10px] ${mine ? "text-white/70" : "text-muted"}`}>{time(m.created_at)}</span>
                 </div>
-                {mine && (
-                  <button type="button" title="Apagar" onClick={() => { deleteTeamMessage(slug, m.id); setRemoved((l) => [...l, m.id]); }}
+                {(mine || canModerate) && (
+                  <button type="button" title={mine ? "Apagar" : "Apagar (permissão de equipe)"} onClick={() => { deleteTeamMessage(slug, m.id); setRemoved((l) => [...l, m.id]); }}
                     className="self-center text-xs text-muted opacity-0 hover:text-bad group-hover:opacity-100">✕</button>
                 )}
               </div>

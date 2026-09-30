@@ -233,6 +233,19 @@ describe("Chat da equipe", () => {
     expect((await db.as({ user: C.owner }, "select count(*)::int as n from team_messages where room_id = $1", [otherGeneral])).rows[0].n).toBe(0);
   });
 
+  it("apaga mensagem: só quem mandou ou quem tem a permissão de equipe", async () => {
+    const C = await company(db, "T");
+    const general = String((await db.query("select id from team_rooms where client_id = $1 and is_general", [C.id])).rows[0].id);
+    const recMsg = String((await db.query("insert into team_messages (client_id, room_id, user_id, body) values ($1, $2, $3, 'Da recepção') returning id", [C.id, general, C.reception])).rows[0].id);
+    const ownerMsg = String((await db.query("insert into team_messages (client_id, room_id, user_id, body) values ($1, $2, $3, 'Do dono') returning id", [C.id, general, C.owner])).rows[0].id);
+    // Recepção não tem a permissão "equipe": não apaga mensagem de outra pessoa...
+    expect((await db.as({ user: C.reception }, "delete from team_messages where id = $1", [ownerMsg])).rowCount).toBe(0);
+    // ...mas apaga a própria.
+    expect((await db.as({ user: C.reception }, "delete from team_messages where id = $1", [recMsg])).rowCount).toBe(1);
+    // O dono (permissão "equipe") apaga mensagem de qualquer pessoa, mesmo não sendo o autor.
+    expect((await db.as({ user: C.owner }, "delete from team_messages where id = $1", [ownerMsg])).rowCount).toBe(1);
+  });
+
   it("conta as não lidas de cada grupo", async () => {
     const C = await company(db, "N");
     const general = String((await db.query("select id from team_rooms where client_id = $1 and is_general", [C.id])).rows[0].id);
