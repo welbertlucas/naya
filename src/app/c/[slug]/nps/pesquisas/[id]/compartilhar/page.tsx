@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sendToAudience, setSurveyStatus } from "../../actions";
 import { CopyButton } from "@/components/copy-button";
-import { Card, NoAccess, Notice, buttonClass, ghostButtonClass } from "@/components/ui";
+import { Card, ChannelBadge, NoAccess, Notice, buttonClass, ghostButtonClass } from "@/components/ui";
 import { tagsInUse } from "@/lib/campaigns";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { qrDataUrl } from "@/lib/qr";
@@ -71,12 +71,32 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
           </Card>
         </div>
       ) : (
-        <Card title="Enviar para audiência" note="Cada contato recebe um link só dele, pela fila de mensagens já usada nas campanhas">
-          <SendForm hidden={hidden} />
-        </Card>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
+          <Card title="Enviar para audiência" note="Cada contato recebe um link só dele, pela fila de mensagens já usada nas campanhas">
+            <SendForm hidden={hidden} />
+          </Card>
+          <ConnectedChannels />
+        </div>
       )}
     </div>
   );
+
+  async function ConnectedChannels() {
+    const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id).eq("active", true).order("kind");
+    return (
+      <Card title="Canais de envio" note="por onde a Naya entrega">
+        <ul className="flex flex-col gap-2.5">
+          {(channels ?? []).map((c) => (
+            <li key={c.kind} className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2">
+              <ChannelBadge kind={c.kind} />
+              <span className={`ml-auto text-xs font-medium ${c.status === "conectado" ? "text-ok" : "text-muted"}`}>{c.status === "conectado" ? "Conectado" : "Desconectado"}</span>
+            </li>
+          ))}
+          {!(channels ?? []).length && <li className="text-sm text-muted">Nenhum canal configurado ainda.</li>}
+        </ul>
+      </Card>
+    );
+  }
 
   async function SendForm({ hidden: h }: { hidden: React.ReactNode }) {
     const [counts, { data: filters }, tags] = await Promise.all([

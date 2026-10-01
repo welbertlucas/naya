@@ -74,7 +74,9 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
                       ) : (
                         <span className="font-medium text-muted">Anônimo</span>
                       )}
-                      <span className="text-xs text-muted">{r.survey_name} · {r.answered_count} resposta(s) · {formatDay(r.created_at)}</span>
+                      <span className="text-xs text-muted">
+                        {r.survey_name} · <Link href={`/c/${slug}/nps/respostas/${r.id}`} className="hover:text-accent hover:underline">{r.answered_count} resposta(s)</Link> · {formatDay(r.created_at)}
+                      </span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

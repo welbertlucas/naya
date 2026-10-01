@@ -2,7 +2,7 @@ import type React from "react";
 import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
 import { NpsReply } from "@/components/nps-reply";
-import { Card, CheckIcon, NoAccess, Notice, PageHeader, StarIcon } from "@/components/ui";
+import { Card, CheckIcon, Darkband, NoAccess, Notice, PageHeader, StarIcon } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt } from "@/lib/format";
@@ -147,7 +147,12 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
         </div>
       </div>
 
-      <Card title="Últimas avaliações" note={r.unanswered_detractors ? `${r.unanswered_detractors} detrator(es) sem resposta` : "responda quem avaliou"}>
+      {r.unanswered_detractors > 0 && (
+        <Darkband action={<a href="#ultimas-avaliacoes" className="font-semibold text-white hover:underline">Ver respostas →</a>}>
+          <b>{r.unanswered_detractors}</b> detrator(es) ainda sem resposta — responder rápido ajuda a reverter antes que vire um cancelamento.
+        </Darkband>
+      )}
+      <Card id="ultimas-avaliacoes" title="Últimas avaliações" note={r.unanswered_detractors ? `${r.unanswered_detractors} detrator(es) sem resposta` : "responda quem avaliou"}>
         <ul className="flex flex-col divide-y divide-line">
           {(rows ?? []).map((row) => {
             const c = CAT[npsCategory(row.score)];

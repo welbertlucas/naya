@@ -103,6 +103,9 @@ export default async function EditSurveyPage({ params, searchParams }: PageProps
         </Card>
 
         <div className="flex flex-col gap-4">
+          <Card title="Como o cliente vê" note="primeira pergunta">
+            <PhonePreview name={survey.name} question={(questions ?? [])[0] ?? null} />
+          </Card>
           <Card title="Configurações">
             <form action={saveSurveySettings} className="flex flex-col gap-3">
               {hidden}
@@ -127,6 +130,73 @@ export default async function EditSurveyPage({ params, searchParams }: PageProps
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+type PreviewQuestion = { type: string; text: string; options: unknown; required: boolean };
+
+// Preview estático (não digita ao vivo — usa o que já está salvo) da primeira pergunta, no mesmo tratamento
+// visual da pesquisa pública de verdade (/p/[token]): cor da escala 0–10 por faixa (detrator/passivo/promotor),
+// pra decidir como fica sem precisar abrir "Visualizar como cliente" numa aba nova.
+function PhonePreview({ name, question }: { name: string; question: PreviewQuestion | null }) {
+  return (
+    <div className="mx-auto w-full max-w-[230px] rounded-[28px] border-[6px] border-ink bg-white p-4 shadow-sm">
+      <div className="flex flex-col gap-3">
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">{name}</span>
+        {!question ? (
+          <p className="py-6 text-center text-xs text-muted">Adicione a primeira pergunta para ver o preview aqui.</p>
+        ) : (
+          <PreviewQuestionBody q={question} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PreviewQuestionBody({ q }: { q: PreviewQuestion }) {
+  if (q.type === "nps" || q.type === "escala_1_5") {
+    const n = q.type === "nps" ? 11 : 5;
+    const start = q.type === "nps" ? 0 : 1;
+    const zone = (v: number) => (q.type === "escala_1_5" ? "border-line" : v <= 6 ? "border-bad/30" : v <= 8 ? "border-warn/30" : "border-ok/30");
+    return (
+      <div className="flex flex-col gap-2">
+        <span className="text-xs font-medium">{q.text}</span>
+        <div className={`grid gap-1 ${q.type === "nps" ? "grid-cols-6" : "grid-cols-5"}`}>
+          {Array.from({ length: n }, (_, i) => start + i).map((v) => (
+            <span key={v} className={`grid h-6 place-items-center rounded border text-[10px] font-medium ${zone(v)}`}>{v}</span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (q.type === "sim_nao") {
+    return (
+      <div className="flex flex-col gap-2">
+        <span className="text-xs font-medium">{q.text}</span>
+        <div className="flex gap-2">
+          <span className="flex-1 rounded-lg border border-line py-1.5 text-center text-[11px]">Sim</span>
+          <span className="flex-1 rounded-lg border border-line py-1.5 text-center text-[11px]">Não</span>
+        </div>
+      </div>
+    );
+  }
+  if (q.type === "escolha_unica" || q.type === "multipla_escolha") {
+    return (
+      <div className="flex flex-col gap-2">
+        <span className="text-xs font-medium">{q.text}</span>
+        <div className="flex flex-col gap-1.5">
+          {((q.options as string[] | null) ?? []).slice(0, 4).map((opt) => (
+            <span key={opt} className="rounded-lg border border-line px-2.5 py-1.5 text-[11px]">{opt}</span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-xs font-medium">{q.text}</span>
+      <span className="h-14 rounded-lg border border-line bg-ground" />
     </div>
   );
 }

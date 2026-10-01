@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Bars, Card, Kpi, NoAccess, Notice } from "@/components/ui";
+import { Bars, Card, Darkband, Kpi, NoAccess, Notice } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt, formatPct } from "@/lib/format";
 import { questionTypeLabel } from "@/lib/survey-rules";
@@ -20,11 +20,12 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Pesquisas (NPS)" />;
   const supabase = await createClient();
-  const [{ data: survey }, { data: result }, { count: sent }, { data: last }] = await Promise.all([
+  const [{ data: survey }, { data: result }, { count: sent }, { data: last }, { count: semRetorno }] = await Promise.all([
     supabase.from("surveys").select("name, mode").eq("id", id).eq("client_id", client.id).maybeSingle(),
     supabase.rpc("survey_results", { p_survey_id: id }),
     supabase.from("survey_invites").select("*", { count: "exact", head: true }).eq("survey_id", id),
     supabase.from("survey_responses").select("created_at").eq("survey_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("survey_responses").select("*", { count: "exact", head: true }).eq("survey_id", id).is("reply_text", null),
   ]);
   if (!survey) notFound();
   const r = result as { responses: number; questions: Question[] } | null;
@@ -48,6 +49,11 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
         {npsQuestion && <Kpi label="NPS desta pesquisa" value={String(npsQuestion.nps ?? "—")} />}
         <Kpi label="Última resposta" value={last ? formatDay(last.created_at) : "—"} />
       </div>
+      {!!semRetorno && !!r?.responses && (
+        <Darkband action={<Link href={`/c/${slug}/nps/respostas?status=sem_retorno`} className="font-semibold text-white hover:underline">Ver respostas →</Link>}>
+          <b>{semRetorno}</b> resposta(s) desta pesquisa ainda sem retorno.
+        </Darkband>
+      )}
       <div className="flex flex-col gap-4">
         {(r?.questions ?? []).map((q) => (
           <Card key={q.id} title={q.text} note={`${questionTypeLabel(q.type)} · ${formatInt(q.answered)} resposta(s)`}>

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { createSurvey, duplicateSurvey, setSurveyStatus } from "./actions";
-import { Card, NoAccess, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
+import { Card, GlobeIcon, NoAccess, Notice, PersonIcon, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
+import { formatInt } from "@/lib/format";
 import { SURVEY_TEMPLATES } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -24,6 +25,12 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
   const { count: draftCount } = status !== "rascunho"
     ? await supabase.from("surveys").select("*", { count: "exact", head: true }).eq("client_id", client.id).eq("status", "rascunho")
     : { count: 0 };
+  const ids = (list ?? []).map((s) => s.id);
+  const { data: responseRows } = ids.length
+    ? await supabase.from("survey_responses").select("survey_id").in("survey_id", ids)
+    : { data: [] as { survey_id: string }[] };
+  const responseCount = new Map<string, number>();
+  for (const r of responseRows ?? []) responseCount.set(r.survey_id, (responseCount.get(r.survey_id) ?? 0) + 1);
 
   return (
     <div className="flex flex-col gap-5">
@@ -68,10 +75,15 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
         {(list ?? []).length ? (
           <ul className="flex flex-col divide-y divide-line">
             {(list ?? []).map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                <Link href={`/c/${slug}/nps/pesquisas/${s.id}/editar`} className="flex flex-col hover:text-accent">
-                  <span className="font-medium">{s.name}</span>
-                  <span className="text-xs text-muted">{s.mode === "anonima" ? "Anônima" : "Identificada"} · criada {when(s.created_at)}</span>
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-3.5">
+                <Link href={`/c/${slug}/nps/pesquisas/${s.id}/editar`} className="flex items-center gap-3 hover:text-accent">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-ink">
+                    {s.mode === "anonima" ? <GlobeIcon size={15} /> : <PersonIcon size={16} />}
+                  </span>
+                  <span className="flex flex-col">
+                    <span className="font-medium">{s.name}</span>
+                    <span className="text-xs text-muted">{s.mode === "anonima" ? "Anônima" : "Identificada"} · criada {when(s.created_at)} · {formatInt(responseCount.get(s.id) ?? 0)} resposta(s)</span>
+                  </span>
                 </Link>
                 <div className="flex items-center gap-2">
                   <Pill tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Pill>

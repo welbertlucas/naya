@@ -129,9 +129,9 @@ export function PageHeader({ eyebrow, title, subtitle, actions, children }: { ey
   );
 }
 
-export function Card({ title, note, children, className = "", actions }: { title?: string; note?: string; children: ReactNode; className?: string; actions?: ReactNode }) {
+export function Card({ title, note, children, className = "", actions, id }: { title?: string; note?: string; children: ReactNode; className?: string; actions?: ReactNode; id?: string }) {
   return (
-    <section className={`flex flex-col gap-4 rounded-xl border border-line bg-surface p-5 ${className}`}>
+    <section id={id} className={`flex flex-col gap-4 rounded-xl border border-line bg-surface p-5 ${className}`}>
       {(title || actions) && (
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           {title && <h2 className="font-display text-lg font-semibold">{title}</h2>}
@@ -236,6 +236,16 @@ const PILL: Record<string, string> = {
 };
 export function Pill({ tone = "muted", children }: { tone?: keyof typeof PILL; children: ReactNode }) {
   return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${PILL[tone]}`}>{children}</span>;
+}
+
+// Faixa escura de destaque (urgência/CTA forte) — preto, nunca cor, reaproveitada em NPS/Pesquisas.
+export function Darkband({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ink px-5 py-3.5 text-sm text-white">
+      <span>{children}</span>
+      {action}
+    </div>
+  );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
