@@ -14,7 +14,13 @@ beforeAll(async () => {
 }, 60000);
 afterAll(async () => db?.close());
 
-const claim = async (batch = 20) => (await db.query("select * from claim_crm_tasks($1)", [batch])).rows;
+// Lote bem acima de qualquer uso real (worker de verdade usa 20): no job "Isolamento no Supabase completo"
+// o banco é compartilhado por TODO o arquivo de testes de integração (ao contrário do PGlite, que nasce
+// isolado por arquivo) — dezenas de outras empresas de fixture (company()) deixam sua própria tarefa
+// 'mensagem_ia'/'fila' parada na mesma tabela. Um lote de 20 pode ser preenchido inteiro por elas antes de
+// chegar na tarefa que este arquivo acabou de criar. Um lote bem maior garante que a nossa sempre entre,
+// sem mudar o que está sendo testado (elegibilidade e claim atômico continuam os mesmos).
+const claim = async (batch = 1000) => (await db.query("select * from claim_crm_tasks($1)", [batch])).rows;
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3600000).toISOString();
 const hoursFromNow = (h: number) => new Date(Date.now() + h * 3600000).toISOString();
 const insertTask = async (over: Partial<{ kind: string; status: string; created_at: string; send_after: string | null }> = {}) => {
@@ -73,7 +79,7 @@ describe("claim_crm_tasks: elegibilidade e claim atômico", () => {
 
   it("duas 'execuções do cron' tentando reivindicar ao mesmo tempo: a mesma tarefa nunca sai pras duas (for update skip locked)", async () => {
     const id = await insertTask();
-    const [a, b] = await Promise.all([claim(1), claim(1)]);
+    const [a, b] = await Promise.all([claim(), claim()]);
     const got = [...a, ...b].filter((r) => r.id === id);
     expect(got).toHaveLength(1);
   });
