@@ -14,9 +14,15 @@ describe("Períodos do painel no fuso de São Paulo", () => {
     expect(panelPeriod("7d")).toMatchObject({ from: "2026-09-20T03:00:00.000Z", to: "2026-09-27T03:00:00.000Z" });
     expect(panelPeriod("30d").from).toBe("2026-08-28T03:00:00.000Z");
   });
-  it("período desconhecido vira 30 dias; ontem do e-mail das 8h", () => {
+  it("período desconhecido vira 30 dias; ontem do resumo diário (fuso padrão, São Paulo)", () => {
     expect(panelPeriod("xyz").key).toBe("30d");
     expect(yesterday()).toEqual({ from: "2026-09-25T03:00:00.000Z", to: "2026-09-26T03:00:00.000Z" });
+  });
+
+  it("dayStart/yesterday respeitam o fuso de CADA empresa quando informado (não fica preso a São Paulo)", () => {
+    // Mesmo instante ("agora" = 2026-09-27T01:30:00Z), fuso diferente: a virada de dia acontece noutra hora UTC.
+    expect(dayStart(new Date(), 0, "UTC").toISOString()).toBe("2026-09-27T00:00:00.000Z");
+    expect(yesterday(new Date(), "UTC")).toEqual({ from: "2026-09-26T00:00:00.000Z", to: "2026-09-27T00:00:00.000Z" });
   });
 });
 

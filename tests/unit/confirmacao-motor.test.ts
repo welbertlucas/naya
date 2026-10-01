@@ -1,0 +1,79 @@
+// processMessage, especificamente para kind='confirmacao': o payload mandado pro deliverToChannel precisa trazer
+// o appointmentId (pro core.ts reconhecer a resposta depois) — lembrete não leva esse payload, por não esperar
+// resposta nenhuma. Reaproveita a reconferência de agendamento e o horário permitido, já testados em lembrete.test.ts.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+
+type Config = { active: boolean; appointment: { id: string; starts_at: string } | null; conversation: { id: string } | null; replied: null; runs: unknown[] };
+let cfg: Config;
+const delivered: { conversationId: string; msg: { text: string }; record: unknown }[] = [];
+
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => {
+    const readChain = (data: unknown) => {
+      const c: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "in", "order", "limit", "gt"]) c[m] = () => c;
+      c.maybeSingle = async () => ({ data, error: null });
+      c.update = () => ({ eq: async () => ({ data: null, error: null }) });
+      return c;
+    };
+    return {
+      from: (table: string) => {
+        if (table === "automations") return readChain({ kind: "confirmacao", active: cfg.active, steps: [{ text: "Confirma {hora}?" }] });
+        if (table === "appointments") return readChain(cfg.appointment);
+        if (table === "contacts") return readChain({ opted_out_at: null });
+        if (table === "clients") return readChain({ timezone: "America/Sao_Paulo" });
+        if (table === "client_settings") return readChain({ quiet_start: "21:00", quiet_end: "08:00", booking_days: [0, 1, 2, 3, 4, 5, 6], booking_open: "00:00", booking_close: "23:59" });
+        if (table === "conversations") return readChain(cfg.conversation);
+        if (table === "messages") return readChain(cfg.replied);
+        if (table === "automation_runs") return { update: () => ({ eq: async () => ({ data: null, error: null }) }) };
+        return readChain(null);
+      },
+      rpc: async () => ({ data: cfg.runs, error: null }),
+    };
+  },
+}));
+vi.mock("@/lib/core", () => ({
+  deliverToChannel: async (clientId: string, conversationId: string, msg: { text: string }, record: unknown) => {
+    delivered.push({ conversationId, msg, record });
+    return { ok: true, externalId: "x" };
+  },
+}));
+vi.mock("@/lib/templates", () => ({ contactVars: async () => new Map([["contato-1", { hora: "10:00" }]]), renderTemplate: (b: string, v: Record<string, string>) => b.replace(/\{([a-z_]+)\}/g, (w, k) => v[k] ?? w) }));
+
+const { processDueAutomations } = await import("@/lib/automations");
+
+const RUN = { id: "run-1", client_id: "empresa-1", automation_id: "auto-confirmacao", contact_id: "contato-1", appointment_id: "agendamento-1", step: 0, created_at: "2026-10-01T05:00:00Z" };
+
+describe("Motor: confirmação leva o payload que o core precisa pra reconhecer a resposta", () => {
+  // Congela "agora" num horário de dia: sem isso, o teste fica refém da hora real de quando a suíte roda (mesma
+  // classe de bug já corrigida hoje em booking_holds e nos testes do lembrete).
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-01T14:00:00-03:00")); });
+  afterEach(() => vi.useRealTimers());
+
+  it("manda a mensagem com payload.confirmacao.appointmentId", async () => {
+    cfg = { active: true, appointment: { id: "agendamento-1", starts_at: "2026-10-01T16:00:00-03:00" }, conversation: { id: "conv-1" }, replied: null, runs: [RUN] };
+    delivered.length = 0;
+    const r = await processDueAutomations();
+    expect(r.sent).toBe(1);
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0].record).toEqual({ author: "sistema", payload: { confirmacao: { appointmentId: "agendamento-1" } } });
+  });
+
+  it("agendamento cancelado nesse meio-tempo: não manda confirmação nenhuma", async () => {
+    cfg = { active: true, appointment: null, conversation: { id: "conv-1" }, replied: null, runs: [RUN] };
+    delivered.length = 0;
+    const r = await processDueAutomations();
+    expect(r.sent).toBe(0);
+    expect(delivered).toHaveLength(0);
+  });
+
+  it("agendamento já começou (motor atrasado o suficiente): não manda confirmação fora de contexto", async () => {
+    cfg = { active: true, appointment: { id: "agendamento-1", starts_at: "2026-10-01T13:00:00-03:00" }, conversation: { id: "conv-1" }, replied: null, runs: [RUN] };
+    delivered.length = 0;
+    const r = await processDueAutomations();
+    expect(r.sent).toBe(0);
+    expect(r.skipped).toBe(1);
+    expect(delivered).toHaveLength(0);
+  });
+});

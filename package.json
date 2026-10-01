@@ -27,6 +27,7 @@
     "pptxgenjs": "^4.0.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "resend": "^6.31.0",
     "server-only": "^0.0.1",
     "unpdf": "^1.8.1"
   },

@@ -22,6 +22,44 @@ export const wantsVoiceReply = (text: string) => {
 export const RATE_LIMIT_PER_MINUTE = 6;
 export const rateLimited = (lastMinute: number) => lastMinute > RATE_LIMIT_PER_MINUTE;
 
+// Agendador de tarefas: horário silencioso (client_settings.quiet_start/quiet_end, no fuso da empresa,
+// clients.timezone). "HH:MM" vem direto do Postgres (type "time"); início pode vir depois do fim porque a janela
+// atravessa a meia-noite (ex.: 21:00–08:00), então os dois sentidos de comparação são válidos.
+export function isQuietNow(now: Date, timezone: string, quietStart: string, quietEnd: string): boolean {
+  const hhmm = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
+  const toMin = (s: string) => { const [h, m] = s.slice(0, 5).split(":").map(Number); return h * 60 + m; };
+  const cur = toMin(hhmm), start = toMin(quietStart), end = toMin(quietEnd);
+  return start <= end ? cur >= start && cur < end : cur >= start || cur < end;
+}
+
+export type BusinessHours = { days: number[]; open: string; close: string };
+
+// Horário de funcionamento (client_settings.booking_days/booking_open/booking_close, já usado hoje pela página
+// de agendamento online) — diferente do silêncio, não atravessa meia-noite: é sempre abre <= agora < fecha, num
+// dia da semana permitido. "dia da semana no fuso da empresa" é calculado do mesmo jeito que openDays (booking.ts):
+// formata a data local e lê o dia da semana a partir dela, nunca da data em UTC puro.
+export function isBusinessOpen(now: Date, timezone: string, business: BusinessHours): boolean {
+  const dayStr = new Intl.DateTimeFormat("sv-SE", { timeZone: timezone }).format(now); // "AAAA-MM-DD"
+  const weekday = new Date(`${dayStr}T12:00:00Z`).getUTCDay();
+  if (!business.days.includes(weekday)) return false;
+  const hhmm = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
+  const toMin = (s: string) => { const [h, m] = s.slice(0, 5).split(":").map(Number); return h * 60 + m; };
+  const cur = toMin(hhmm), open = toMin(business.open), close = toMin(business.close);
+  return cur >= open && cur < close;
+}
+
+// Próximo horário permitido respeitando as duas camadas ao mesmo tempo: dentro do horário de funcionamento
+// (quando informado) E fora do silêncio — o silêncio sempre vence se as duas regras conflitarem, porque a
+// condição do loop exige as duas ao mesmo tempo, não uma ou outra. Teto de 48h (duas vezes o do silêncio sozinho)
+// porque combinar as duas regras pode levar mais passos num horário comercial estreito.
+export function nextAllowedSend(now: Date, timezone: string, quiet: { start: string; end: string }, business: BusinessHours | null): Date {
+  let t = now;
+  for (let i = 0; i < 192 && (isQuietNow(t, timezone, quiet.start, quiet.end) || (business !== null && !isBusinessOpen(t, timezone, business))); i++) {
+    t = new Date(t.getTime() + 15 * 60000);
+  }
+  return t;
+}
+
 // Histórico curto da conversa no formato da ordem das respostas (a resposta guarda camada, menu e idioma em "payload").
 type Row = { direction: string; body: string; payload: { layer?: ReplyLayer; menu?: MenuOption[]; language?: Lang } | null };
 export function toTurns(rows: Row[], limit = 12): Turn[] {

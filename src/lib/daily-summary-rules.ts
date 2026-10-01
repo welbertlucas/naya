@@ -1,0 +1,13 @@
+// Regras puras do resumo diário: quando uma empresa deve receber (hora local bate com client_settings.summary_hour)
+// e qual é o "dia" dela pra fins de idempotência — sempre no fuso da PRÓPRIA empresa, nunca em UTC nem fixo em
+// São Paulo. Sem dependência de servidor/banco, pra poder testar direto — mesmo padrão de core-rules.ts.
+
+export function isSummaryHour(now: Date, timezone: string, hour: number): boolean {
+  const localHour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", hourCycle: "h23" }).format(now));
+  return localHour === hour;
+}
+
+// "AAAA-MM-DD" no fuso da empresa — é a chave de idempotência (daily_summary_log.day), não um instante UTC.
+export function localDay(now: Date, timezone: string): string {
+  return now.toLocaleDateString("en-CA", { timeZone: timezone });
+}

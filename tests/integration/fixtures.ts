@@ -50,8 +50,11 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await add("appointment", "insert into appointments (client_id, contact_id, offering_id, professional_id, starts_at, ends_at) values ($1, $2, $3, $4, '2026-10-01 13:00-03', '2026-10-01 14:00-03') returning id", [ids.contact, ids.offering, ids.professional]);
   await db.query("insert into sales (client_id, contact_id, appointment_id, ad_id, amount) values ($1, $2, $3, $4, 180)", [c, ids.contact, ids.appointment, ids.ad]);
   await db.query("insert into message_templates (client_id, name, body) values ($1, 'lembrete', 'Oi {{1}}, lembrete do seu horário')", [c]);
-  await add("automation", "insert into automations (client_id, kind, name) values ($1, 'lembrete', 'Lembrete 2h antes') returning id");
+  // 'reativacao': kind sem automação de sistema criada por trigger (diferente de 'lembrete'/'falta_deteccao'),
+  // pra não ambiguar com elas nos testes — aqui só serve de FK genérica pra exercitar automation_runs.
+  await add("automation", "insert into automations (client_id, kind, name) values ($1, 'reativacao', 'Reativação de leads') returning id");
   await db.query("insert into automation_runs (client_id, automation_id, contact_id, appointment_id, due_at) values ($1, $2, $3, $4, now())", [c, ids.automation, ids.contact, ids.appointment]);
+  await db.query("insert into daily_summary_log (client_id, day, status, recipients) values ($1, current_date - 1, 'enviado', 1)", [c]);
   await add("pendingAction", `insert into pending_actions (client_id, kind, label, payload, requested_by, requested_by_name)
     values ($1, 'agendar', 'Agendar Carla', $2, 'mcp', 'Claude') returning id`,
     [JSON.stringify({ kind: "agendar", label: "Agendar Carla", contactId: ids.contact, startsAt: "2026-12-01T13:00:00-03:00", durationMin: 60, professionalId: ids.professional, offeringId: ids.offering })]);

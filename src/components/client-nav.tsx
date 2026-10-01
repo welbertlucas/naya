@@ -10,7 +10,7 @@ import { SparkleIcon } from "@/components/ui";
 const NAV_KEY = "naya_nav_collapsed";
 
 // Ícone de cada item do menu: traço simples (não emoji), no mesmo estilo dos outros ícones do painel.
-type IconName = "dashboard" | "conversas" | "equipe" | "radar" | "agenda" | "contatos" | "campanhas" | "nps" | "cerebro" | "relatorios" | "conectores" | "config";
+type IconName = "dashboard" | "conversas" | "equipe" | "radar" | "agenda" | "contatos" | "campanhas" | "nps" | "cerebro" | "relatorios" | "conectores" | "automacoes" | "config";
 function NavIcon({ name }: { name: IconName }) {
   const p = { width: 18, height: 18, viewBox: "0 0 20 20", fill: "none" as const, stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const, className: "shrink-0" };
   switch (name) {
@@ -25,6 +25,7 @@ function NavIcon({ name }: { name: IconName }) {
     case "cerebro": return <svg {...p}><path d="M7 3.8c-1.8.3-3 1.8-2.8 3.5-1 .6-1.6 1.8-1.3 3 .2 1 1 1.8 1.9 2-.3 1.5.6 3 2.1 3.4.6.2 1.3.2 1.9 0M13 3.8c1.8.3 3 1.8 2.8 3.5 1 .6 1.6 1.8 1.3 3-.2 1-1 1.8-1.9 2 .3 1.5-.6 3-2.1 3.4-.6.2-1.3.2-1.9 0M10 3.5v13" /></svg>;
     case "relatorios": return <svg {...p}><rect x="2.5" y="2.5" width="15" height="15" rx="2" /><path d="M6 13.5V9M10 13.5V6M14 13.5v-3" /></svg>;
     case "conectores": return <SparkleIcon size={18} />;
+    case "automacoes": return <svg {...p}><path d="M4 10a6 6 0 0 1 10.2-4.3M16 10a6 6 0 0 1-10.2 4.3" /><path d="M14 3v3h-3M6 17v-3h3" /></svg>;
     case "config": return (
       <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
         <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
@@ -47,6 +48,7 @@ const LINKS: { href: string; label: string; icon: IconName; perm?: string | stri
   { href: "/cerebro", label: "Cérebro da IA", icon: "cerebro", perm: "cerebro" },
   { href: "/relatorios", label: "Relatórios", icon: "relatorios", perm: "relatorios" },
   { href: "/conectores", label: "Naya via MCP", icon: "conectores", perm: "conectores" },
+  { href: "/automacoes", label: "Automações", icon: "automacoes", perm: "automacoes" },
   { href: "/configuracoes", label: "Configurações", icon: "config", perm: "configuracoes" },
 ];
 
@@ -69,6 +71,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/cerebro", label: "Cérebro da IA", parent: "Cérebro da IA", words: "base de conhecimento questionario faq perguntas ensinar maturidade" },
   { href: "/relatorios", label: "Gerar relatórios e histórico", parent: "Relatórios", words: "apresentacao slides powerpoint canva pdf reuniao dono historico planilha excel" },
   { href: "/conectores", label: "Naya via MCP", parent: "Naya via MCP", words: "mcp claude chatgpt gemini conector conectar assistente celular endereco", perm: "conectores" },
+  { href: "/automacoes", label: "Automações", parent: "Automações", words: "lembrete confirmacao encerramento nps pesquisa satisfacao falta deteccao mensagem automatica ligar desligar ativar desativar", perm: "automacoes" },
   { href: "/primeiros-passos", label: "Primeiros passos", parent: "Primeiros passos", words: "configurar comecar checklist onboarding", perm: "configuracoes" },
   { href: "/configuracoes", label: "Empresa", parent: "Configurações", words: "nome cidade segmento fuso cnpj cep endereco telefone email inauguracao previsao do tempo clima" },
   { href: "/configuracoes/cadastros", label: "Serviços e profissionais", parent: "Configurações", words: "catalogo precos promocao duracao equipe profissionais" },

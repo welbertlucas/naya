@@ -44,6 +44,19 @@ async function moveAppointment(clientId: string, contactId: string, appointmentI
   return error;
 }
 
+// Chamado quando outro fluxo (confirmação de agendamento) já sabe que o cliente não vai conseguir ir a um
+// agendamento específico: pula direto pro "confirma que quer cancelar?", sem perguntar qual (já se sabe qual) nem
+// adivinhar a intenção por palavra-chave. Mesmo texto, mesma máquina de estados (RescheduleAsk) e mesma trava de
+// confirmação antes de mexer de verdade que o resto deste arquivo já usa — não é um mecanismo novo.
+export async function declineAppointment(clientId: string, slug: string, contactId: string, appointmentId: string): Promise<RescheduleChatResult | null> {
+  const cfg = await bookingConfig(slug);
+  if (!cfg?.settings.enabled) return null;
+  const upcoming = await upcomingAppointments(clientId, contactId);
+  const a = upcoming.find((x) => x.id === appointmentId);
+  if (!a) return null;
+  return { text: cancelConfirmMessage(a), reschedule: { step: "confirmar_cancelar", appointmentId: a.id }, ok: false };
+}
+
 export async function rescheduleChat(
   clientId: string, slug: string, contactId: string, text: string, pending: RescheduleAsk | null, cancelPolicy: string | null,
 ): Promise<RescheduleChatResult | null> {

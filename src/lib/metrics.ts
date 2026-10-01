@@ -35,15 +35,15 @@ export async function panelCompare(clientId: string, from: string, to: string) {
 }
 
 // "db": acesso já restrito à empresa (conector MCP); sem ele, a sessão de quem está logado.
-type Db = Pick<Awaited<ReturnType<typeof createClient>>, "rpc">;
+export type Db = Pick<Awaited<ReturnType<typeof createClient>>, "rpc">;
 export async function panelSummary(clientId: string, from: string, to: string, db?: Db) {
   const { data, error } = await (db ?? await createClient()).rpc("panel_summary", { target: clientId, date_from: from, date_to: to });
   if (error) throw error;
   return toSummary(data as Record<string, unknown>);
 }
 
-export async function adsReturn(clientId: string, from: string, to: string): Promise<AdReturn[]> {
-  const { data } = await (await createClient()).rpc("ads_return", { target: clientId, date_from: from, date_to: to });
+export async function adsReturn(clientId: string, from: string, to: string, db?: Db): Promise<AdReturn[]> {
+  const { data } = await (db ?? await createClient()).rpc("ads_return", { target: clientId, date_from: from, date_to: to });
   return ((data ?? []) as AdReturn[]).map((a) => ({ ...a, contacts: Number(a.contacts), booked: Number(a.booked), sales: Number(a.sales), revenue: Number(a.revenue) }));
 }
 
@@ -52,8 +52,8 @@ export async function waitingReply(clientId: string, db?: Db): Promise<Waiting[]
   return (data ?? []) as Waiting[];
 }
 
-export async function talkToday(clientId: string): Promise<TalkItem[]> {
-  const { data } = await (await createClient()).rpc("talk_today", { target: clientId });
+export async function talkToday(clientId: string, db?: Db): Promise<TalkItem[]> {
+  const { data } = await (db ?? await createClient()).rpc("talk_today", { target: clientId });
   return ((data ?? []) as TalkItem[]).sort((a, b) => a.priority - b.priority);
 }
 

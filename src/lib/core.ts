@@ -7,8 +7,9 @@ import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
 import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns, wantsVoiceReply } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { bookingChat } from "@/lib/booking-chat";
-import { type BookingAsk, readBookingAsk } from "@/lib/booking-chat-rules";
-import { rescheduleChat } from "@/lib/reschedule-chat";
+import { type BookingAsk, isConfirm, isDecline, readBookingAsk } from "@/lib/booking-chat-rules";
+import { type ConfirmacaoAsk, readConfirmacaoAsk } from "@/lib/confirmacao-chat-rules";
+import { declineAppointment, rescheduleChat } from "@/lib/reschedule-chat";
 import { type RescheduleAsk, readRescheduleAsk, wantsRescheduleFlow } from "@/lib/reschedule-chat-rules";
 import { askedTimes, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
 import { ASK_EMAIL_AGAIN, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
@@ -161,6 +162,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   const ask = readAsk(lastOutPayload);
   let bookingPending = ask ? null : readBookingAsk(lastOutPayload); // nunca os três ao mesmo tempo
   let reschedulePending = ask || bookingPending ? null : readRescheduleAsk(lastOutPayload);
+  const confirmacaoPending: ConfirmacaoAsk | null = ask || bookingPending || reschedulePending ? null : readConfirmacaoAsk(lastOutPayload);
   const got = {
     name: nameFrom(said, ask?.ask === "nome"), phone: phoneFrom(said), email: emailFrom(said),
     tags: interestsIn(said, ctx.knowledge.offerings.map((o) => o.name)).map(interestTag),
@@ -221,6 +223,30 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
       return res.ok ? "remarcado ou cancelado" : "cancelamento: seguindo";
     }
     reschedulePending = null; // não deu para continuar (ou o agendamento online está desligado): segue como pergunta nova
+  }
+  // Resposta à pergunta de confirmação que o agendador mandou (automations.ts, kind='confirmacao'): confirma ou
+  // encaminha pro fluxo de cancelar/remarcar já existente — nunca os dois ao mesmo tempo, e qualquer outra coisa
+  // (resposta ambígua) segue o fluxo normal da conversa sem assumir confirmação nem recusa (sem "return" aqui).
+  if (gates && confirmacaoPending) {
+    if (isConfirm(said)) {
+      const { data: appt } = await db.from("appointments").select("id").eq("id", confirmacaoPending.appointmentId).eq("client_id", client.id)
+        .in("status", ["marcado", "confirmado"]).maybeSingle();
+      if (appt) {
+        await db.rpc("change_appointment", { target: appt.id, new_status: "confirmado", p_client_id: client.id });
+        await reply("Prontinho, confirmado! ✅ Te esperamos.", { layer: "dados", source: "Confirmação de agendamento" });
+        return "confirmou presença";
+      }
+      await reply("Não achei mais esse agendamento ativo. Posso ajudar com outra coisa?", { layer: "dados", source: "Confirmação de agendamento" });
+      return "confirmação: agendamento não encontrado";
+    }
+    if (isDecline(said)) {
+      const res = await declineAppointment(client.id, client.slug, contact.id, confirmacaoPending.appointmentId);
+      if (res) {
+        await reply(res.text, { layer: "dados", source: "Confirmação de agendamento", ...(res.reschedule ? { reschedule: res.reschedule } : {}) });
+        return res.ok ? "recusou presença" : "recusa: seguindo";
+      }
+      // Agendamento online desligado ou agendamento não encontrado: segue como pergunta nova, abaixo.
+    }
   }
   const inCount = ordered.filter((m) => m.direction === "in").length + 1;
   const from = lead.nameAt === "primeira" ? 1 : 2;
@@ -359,8 +385,17 @@ async function rememberContact(db: ReturnType<typeof createAdminClient>, client:
 export const docHits = (hits: { document_id: string | null; title: string | null; content: string }[]) =>
   hits.filter((h) => h.document_id).map((h) => ({ title: `Documento: ${h.title ?? ""}`, text: h.content }));
 
-// Resposta da equipe pelo painel: sai de verdade no canal (quando o canal está conectado de verdade).
-export async function deliverToChannel(clientId: string, conversationId: string, msg: Outbound): Promise<SendResult | null> {
+// Resposta da equipe pelo painel, ou mensagem do agendador: sai de verdade no canal (quando o canal está
+// conectado de verdade). "record", opcional: quem ainda não grava a própria linha em "messages" (hoje, só o
+// agendador — a resposta manual da equipe e o áudio da equipe já gravam a sua, antes de chamar isto, e continuam
+// exatamente como estavam) pode pedir pra deliverToChannel gravar pra ele, com o payload que o core precisa pra
+// reconhecer uma resposta futura (ex.: aguardando confirmação de um agendamento). Grava ANTES de mandar (aparece
+// no histórico mesmo se o envio falhar) e atualiza com o resultado depois — mesmo padrão que os outros
+// chamadores já fazem na mão.
+export async function deliverToChannel(
+  clientId: string, conversationId: string, msg: Outbound,
+  record?: { author: "ia" | "equipe" | "sistema"; payload?: Record<string, unknown> | null },
+): Promise<SendResult | null> {
   const db = createAdminClient();
   const { data: conv } = await db.from("conversations")
     .select("contact_id, channels:channels!conversations_channel_id_fkey(id, kind, status, external_id)").eq("id", conversationId).eq("client_id", clientId).maybeSingle();
@@ -373,7 +408,18 @@ export async function deliverToChannel(clientId: string, conversationId: string,
     channelAuth(channel),
   ]);
   if (!ident || (!auth && !TOKENLESS.has(channel.kind))) return null;
-  return adapter.send(auth ?? { token: "", account: channel.external_id }, ident.external_id, msg);
+
+  let savedId: number | null = null;
+  if (record) {
+    const { data: saved } = await db.from("messages").insert({
+      client_id: clientId, conversation_id: conversationId, channel_id: channel.id, direction: "out",
+      author: record.author, body: msg.text, payload: record.payload ?? null, created_at: new Date().toISOString(),
+    }).select("id").single();
+    savedId = (saved?.id as number | undefined) ?? null;
+  }
+  const sent = await adapter.send(auth ?? { token: "", account: channel.external_id }, ident.external_id, msg);
+  if (savedId !== null) await db.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", savedId);
+  return sent;
 }
 
 // Aviso do canal sobre uma mensagem enviada (entregue, lida, falhou). Só anda para frente; o motivo da falha fica guardado.
