@@ -56,7 +56,14 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
           <Link href={`/c/${slug}/nps/respostas`} className="text-xs text-muted hover:text-accent">← Todas as respostas</Link>
           <h2 className="font-display text-xl font-semibold">Resposta{contact?.name ? ` de ${contact.name}` : ""}</h2>
         </div>
-        {survey.mode === "anonima" && !contact && <Pill tone="muted">Anônima</Pill>}
+        <div className="flex items-center gap-2">
+          {survey.mode === "anonima" && !contact && <Pill tone="muted">Anônima</Pill>}
+          {response.conversation_id && (
+            <Link href={`/c/${slug}/conversas?c=${response.conversation_id}`} className="rounded-lg bg-ink px-3 py-1.5 text-sm font-medium text-white hover:bg-black">
+              Abrir conversa com o contato
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_320px]">
