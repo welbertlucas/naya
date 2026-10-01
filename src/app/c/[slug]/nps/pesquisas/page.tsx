@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createSurvey, duplicateSurvey, setSurveyStatus } from "./actions";
-import { Card, GlobeIcon, NoAccess, Notice, PersonIcon, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
+import { Card, Empty, GlobeIcon, NoAccess, Notice, PersonIcon, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatInt } from "@/lib/format";
 import { SURVEY_TEMPLATES } from "@/lib/survey-rules";
@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 const STATUS: Record<string, { label: string; tone: "brand" | "ok" | "muted" | "warn" }> = {
   rascunho: { label: "Rascunho", tone: "brand" }, ativa: { label: "Ativa", tone: "ok" }, encerrada: { label: "Encerrada", tone: "warn" }, arquivada: { label: "Arquivada", tone: "muted" },
 };
-const TABS = [{ key: "rascunho", label: "Rascunhos" }, { key: "ativa", label: "Ativas" }, { key: "encerrada", label: "Encerradas" }, { key: "arquivada", label: "Arquivadas" }];
+const TABS = [{ key: "ativa", label: "Ativas" }, { key: "rascunho", label: "Rascunhos" }, { key: "encerrada", label: "Encerradas" }, { key: "arquivada", label: "Arquivadas" }];
 const when = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
 
 // Pesquisas: extensão do NPS (menu NPS → aba Pesquisas). Lista, criação (com templates opcionais) e ações rápidas.
@@ -25,6 +25,10 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
   const { count: draftCount } = status !== "rascunho"
     ? await supabase.from("surveys").select("*", { count: "exact", head: true }).eq("client_id", client.id).eq("status", "rascunho")
     : { count: 0 };
+  const statusCounts = Object.fromEntries(await Promise.all(TABS.map(async (t) => {
+    const { count } = await supabase.from("surveys").select("*", { count: "exact", head: true }).eq("client_id", client.id).eq("status", t.key);
+    return [t.key, count ?? 0] as const;
+  })));
   const ids = (list ?? []).map((s) => s.id);
   const { data: responseRows } = ids.length
     ? await supabase.from("survey_responses").select("survey_id").in("survey_id", ids)
@@ -68,52 +72,65 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
       </Card>
       <nav className="inline-flex overflow-hidden self-start rounded-lg border border-line bg-surface text-sm" aria-label="Status">
         {TABS.map((t) => (
-          <Link key={t.key} href={`/c/${slug}/nps/pesquisas?status=${t.key}`} aria-current={t.key === status ? "page" : undefined} className={`px-3 py-1.5 ${t.key === status ? "bg-ink text-white" : "hover:bg-ground"}`}>{t.label}</Link>
+          <Link key={t.key} href={`/c/${slug}/nps/pesquisas?status=${t.key}`} aria-current={t.key === status ? "page" : undefined} className={`px-3 py-1.5 ${t.key === status ? "bg-ink text-white" : "hover:bg-ground"}`}>{t.label} ({statusCounts[t.key]})</Link>
         ))}
       </nav>
-      <Card title={TABS.find((t) => t.key === status)!.label} note={`${(list ?? []).length} pesquisa(s)`}>
-        {(list ?? []).length ? (
-          <ul className="flex flex-col divide-y divide-line">
-            {(list ?? []).map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-3.5">
-                <Link href={`/c/${slug}/nps/pesquisas/${s.id}/editar`} className="flex items-center gap-3 hover:text-accent">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-ink">
-                    {s.mode === "anonima" ? <GlobeIcon size={15} /> : <PersonIcon size={16} />}
-                  </span>
-                  <span className="flex flex-col">
-                    <span className="font-medium">{s.name}</span>
-                    <span className="text-xs text-muted">{s.mode === "anonima" ? "Anônima" : "Identificada"} · criada {when(s.created_at)} · {formatInt(responseCount.get(s.id) ?? 0)} resposta(s)</span>
-                  </span>
-                </Link>
-                <div className="flex items-center gap-2">
-                  <Pill tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Pill>
-                  <Link href={`/c/${slug}/nps/pesquisas/${s.id}/resultados`} className="text-xs text-accent hover:underline">Resultados</Link>
-                  <form action={duplicateSurvey}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><button className="text-xs text-muted hover:text-accent">Duplicar</button></form>
-                  {status === "rascunho" && <>
-                    <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="ativa" /><button className="text-xs font-medium text-accent hover:underline">📣 Publicar</button></form>
-                    <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="arquivada" /><button className="text-xs text-muted hover:text-bad">Arquivar</button></form>
-                  </>}
-                  {status === "ativa" && <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="encerrada" /><button className="text-xs text-muted hover:text-bad">Encerrar</button></form>}
-                  {status === "encerrada" && <>
-                    <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="ativa" /><button className="text-xs text-muted hover:text-accent">Reabrir</button></form>
-                    <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="arquivada" /><button className="text-xs text-muted hover:text-bad">Arquivar</button></form>
-                  </>}
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted">
-            Nenhuma pesquisa {STATUS[status].label.toLowerCase()} ainda.
-            {!!draftCount && (
-              <> Você tem {draftCount} em{" "}
-                <Link href={`/c/${slug}/nps/pesquisas?status=rascunho`} className="text-accent hover:underline">Rascunhos</Link>
-                {" "}— publique uma para ela aparecer aqui.
-              </>
-            )}
-          </p>
-        )}
-      </Card>
+      {(list ?? []).length === 0 ? (
+        <Empty>
+          Nenhuma pesquisa {STATUS[status].label.toLowerCase()} ainda.
+          {!!draftCount && (
+            <> Você tem {draftCount} em{" "}
+              <Link href={`/c/${slug}/nps/pesquisas?status=rascunho`} className="text-accent hover:underline">Rascunhos</Link>
+              {" "}— publique uma para ela aparecer aqui.
+            </>
+          )}
+        </Empty>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+          <table className="w-full min-w-[760px] text-sm">
+            <thead className="border-b border-line text-left text-muted">
+              <tr>
+                <th className="px-4 py-3 font-normal">Pesquisa</th>
+                <th className="px-4 py-3 font-normal">Modo</th>
+                <th className="px-4 py-3 font-normal">Status</th>
+                <th className="px-4 py-3 font-normal">Respostas</th>
+                <th className="px-4 py-3 font-normal">Criada em</th>
+                <th className="px-4 py-3 font-normal">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {(list ?? []).map((s) => (
+                <tr key={s.id} className="hover:bg-accent-soft/40">
+                  <td className="px-4 py-3">
+                    <Link href={`/c/${slug}/nps/pesquisas/${s.id}/editar`} className="font-medium hover:text-accent">{s.name}</Link>
+                  </td>
+                  <td className="px-4 py-3 text-muted">
+                    <span className="inline-flex items-center gap-1.5">{s.mode === "anonima" ? <GlobeIcon size={13} /> : <PersonIcon size={13} />} {s.mode === "anonima" ? "Anônima" : "Identificada"}</span>
+                  </td>
+                  <td className="px-4 py-3"><Pill tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Pill></td>
+                  <td className="px-4 py-3 text-muted">{formatInt(responseCount.get(s.id) ?? 0)}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-muted">{when(s.created_at)}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={`/c/${slug}/nps/pesquisas/${s.id}/resultados`} className="text-xs text-accent hover:underline">Resultados</Link>
+                      <form action={duplicateSurvey}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><button className="text-xs text-muted hover:text-accent">Duplicar</button></form>
+                      {status === "rascunho" && <>
+                        <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="ativa" /><button className="text-xs font-medium text-accent hover:underline">📣 Publicar</button></form>
+                        <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="arquivada" /><button className="text-xs text-muted hover:text-bad">Arquivar</button></form>
+                      </>}
+                      {status === "ativa" && <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="encerrada" /><button className="text-xs text-muted hover:text-bad">Encerrar</button></form>}
+                      {status === "encerrada" && <>
+                        <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="ativa" /><button className="text-xs text-muted hover:text-accent">Reabrir</button></form>
+                        <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="arquivada" /><button className="text-xs text-muted hover:text-bad">Arquivar</button></form>
+                      </>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
