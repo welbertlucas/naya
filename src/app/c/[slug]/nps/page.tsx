@@ -2,7 +2,7 @@ import type React from "react";
 import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
 import { NpsReply } from "@/components/nps-reply";
-import { Card, CheckIcon, Darkband, NoAccess, Notice, PageHeader, StarIcon } from "@/components/ui";
+import { Card, CheckIcon, Darkband, NoAccess, Notice, PageHeader, Pill, StarIcon } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt } from "@/lib/format";
@@ -17,7 +17,11 @@ const CAT = {
   passivo: { label: "Passivo", plural: "Passivos", className: "bg-warn-soft text-warn" },
   detrator: { label: "Detrator", plural: "Detratores", className: "bg-bad-soft text-bad" },
 };
-const zone = (v: number | null) => (v === null ? "—" : v >= 75 ? "Excelência" : v >= 50 ? "Qualidade" : v >= 0 ? "Aperfeiçoamento" : "Crítica");
+const ZONE: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "muted" }> = {
+  excelencia: { label: "Excelência", tone: "ok" }, qualidade: { label: "Qualidade", tone: "ok" },
+  aperfeicoamento: { label: "Aperfeiçoamento", tone: "warn" }, critica: { label: "Crítica", tone: "bad" },
+};
+const zone = (v: number | null) => (v === null ? null : ZONE[v >= 75 ? "excelencia" : v >= 50 ? "qualidade" : v >= 0 ? "aperfeicoamento" : "critica"]);
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 
 export default async function NpsPage({ params, searchParams }: PageProps<"/c/[slug]/nps">) {
@@ -30,9 +34,13 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
   const now = new Date();
   const from = dayStart(now, -(days - 1)).toISOString();
   const to = dayStart(now, 1).toISOString();
+  // Período anterior (mesmo tamanho, logo antes de "from") só pra mostrar a variação do NPS — igual à
+  // comparação de período já usada no painel principal (panel_compare).
+  const prevFrom = dayStart(now, -(2 * days - 1)).toISOString();
 
-  const [r, { data: rows }, { data: settings }, { data: me }] = await Promise.all([
+  const [r, prev, { data: rows }, { data: settings }, { data: me }] = await Promise.all([
     npsReport(client.id, from, to),
+    npsReport(client.id, prevFrom, from),
     supabase.from("nps_responses")
       .select("id, score, comment, channel, created_at, contact_id, conversation_id, reply_text, reply_channel, replied_at, replied_by_name, contacts:contacts!nps_responses_contact_id_fkey(name, phone, email, opted_out_at), professionals:professionals!nps_responses_professional_id_fkey(name)")
       .eq("client_id", client.id).gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).limit(30),
@@ -62,10 +70,17 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
       <Notice message={aviso} />
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <div className="col-span-2 rounded-xl border border-line bg-surface p-5 lg:col-span-1">
+        <div className="col-span-2 flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5 lg:col-span-1">
           <span className="text-sm text-muted">NPS da empresa</span>
-          <div className="font-display text-4xl font-bold tabular-nums">{r.nps ?? "—"}</div>
-          <span className="text-xs text-muted">Zona de {zone(r.nps)}</span>
+          <div className="flex items-baseline gap-2">
+            <span className="font-display text-4xl font-bold tabular-nums">{r.nps ?? "—"}</span>
+            {r.nps !== null && prev.nps !== null && (
+              <span className={`text-xs font-semibold ${r.nps - prev.nps >= 0 ? "text-ok" : "text-bad"}`}>
+                {r.nps - prev.nps >= 0 ? "▲" : "▼"} {Math.abs(r.nps - prev.nps)} pts
+              </span>
+            )}
+          </div>
+          {zone(r.nps) ? <Pill tone={zone(r.nps)!.tone}>Zona de {zone(r.nps)!.label}</Pill> : <span className="text-xs text-muted">Sem dados</span>}
         </div>
         {(["promotor", "passivo", "detrator"] as const).map((c) => (
           <div key={c} className="rounded-xl border border-line bg-surface p-5">
