@@ -131,7 +131,12 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
               {r.trend.map((t) => (
                 <div key={t.m} className="flex flex-1 flex-col items-center gap-1">
                   <span className="font-mono text-xs">{t.nps}</span>
-                  <div className={`w-full rounded-t ${t.nps >= 50 ? "bg-ok" : t.nps >= 0 ? "bg-warn" : "bg-bad"}`} style={{ height: `${Math.max(6, (t.nps + 100) / 2)}%` }} title={`${t.n} respostas`} />
+                  {/* Altura em % só funciona com um pai de altura definida — por isso o wrapper fixo aqui
+                      (sem ele, a barra fica com altura zero mesmo com dado real, como só apareceu agora
+                      que existe NPS de verdade pra desenhar). */}
+                  <div className="flex w-full items-end" style={{ height: 88 }}>
+                    <div className={`w-full rounded-t ${t.nps >= 50 ? "bg-ok" : t.nps >= 0 ? "bg-warn" : "bg-bad"}`} style={{ height: `${Math.max(6, (t.nps + 100) / 2)}%` }} title={`${t.n} respostas`} />
+                  </div>
                   <span className="text-[11px] text-muted">{t.m.split("-").reverse().join("/")}</span>
                 </div>
               ))}
