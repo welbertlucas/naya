@@ -28,7 +28,7 @@ export async function submitSurveyResponse(form: FormData) {
   if (isPreview) redirect(`/p/${token}?preview=1&enviado=1`);
 
   const admin = createAdminClient();
-  const { data: invite } = await admin.from("survey_invites").select("id, survey_id, answered_at").eq("token", token).maybeSingle();
+  const { data: invite } = await admin.from("survey_invites").select("id, survey_id, answered_at, contact_id, client_id").eq("token", token).maybeSingle();
   let surveyId: string;
   if (invite) {
     if (invite.answered_at) redirect(`/p/${token}?enviado=1`);
@@ -60,7 +60,12 @@ export async function submitSurveyResponse(form: FormData) {
   if (invite) {
     const { data: claimed } = await admin.from("survey_invites").update({ answered_at: new Date().toISOString() }).eq("id", invite.id).is("answered_at", null).select("id");
     if (!claimed?.length) redirect(`/p/${token}?enviado=1`); // alguém respondeu ao mesmo tempo
-    const { data: response } = await admin.from("survey_responses").insert({ survey_id: surveyId, client_id: survey.client_id, invite_id: invite.id }).select("id").single();
+    // Conversa mais recente do contato (mesma busca do worker da fila mensagem_ia): guardada aqui pra
+    // "Responder a Pesquisas" poder responder pelo mesmo canal, sem nunca criar uma conversa nova.
+    const conversationId = invite.contact_id
+      ? (await admin.from("conversations").select("id").eq("client_id", invite.client_id).eq("contact_id", invite.contact_id).order("last_message_at", { ascending: false }).limit(1).maybeSingle()).data?.id ?? null
+      : null;
+    const { data: response } = await admin.from("survey_responses").insert({ survey_id: surveyId, client_id: survey.client_id, invite_id: invite.id, conversation_id: conversationId }).select("id").single();
     if (response) {
       await admin.from("survey_invites").update({ response_id: response.id }).eq("id", invite.id);
       if (answers.length) await admin.from("survey_answers").insert(answers.map((a) => ({ ...a, response_id: response.id })));

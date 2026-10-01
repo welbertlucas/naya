@@ -31,6 +31,7 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
       <nav className="flex gap-2 text-sm">
         <Link href={`/c/${slug}/nps`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Visão geral</Link>
         <Link href={`/c/${slug}/nps/pesquisas`} className="rounded-lg bg-ink px-3 py-1.5 font-medium text-white">Pesquisas</Link>
+        <Link href={`/c/${slug}/nps/respostas`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Respostas</Link>
       </nav>
       <Notice message={aviso} />
       <div className="flex flex-col">

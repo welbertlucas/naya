@@ -241,3 +241,62 @@ describe("survey_results(): números calculados no banco, isolados por pesquisa"
     expect(result.questions).toEqual([]); // RLS de survey_questions também filtra
   });
 });
+
+describe("survey_responses_feed(): lista única de respostas pra 'Responder a Pesquisas'", () => {
+  it("junta nota (nps), comentário (texto aberto) e contato (via convite) numa linha por resposta", async () => {
+    const survey = (await db.query("insert into surveys (client_id, name) values ($1, 'Feed 1') returning id", [A.id])).rows[0].id;
+    const qNps = (await db.query("insert into survey_questions (survey_id, client_id, type, text, sort) values ($1, $2, 'nps', 'Nota?', 0) returning id", [survey, A.id])).rows[0].id;
+    const qTexto = (await db.query("insert into survey_questions (survey_id, client_id, type, text, sort) values ($1, $2, 'texto_aberto', 'Comentário?', 1) returning id", [survey, A.id])).rows[0].id;
+    const invite = (await db.query("insert into survey_invites (survey_id, client_id, contact_id) values ($1, $2, $3) returning id", [survey, A.id, A.ids.contact])).rows[0].id;
+    const response = (await db.query("insert into survey_responses (survey_id, client_id, invite_id, conversation_id) values ($1, $2, $3, $4) returning id", [survey, A.id, invite, A.ids.conversation])).rows[0].id;
+    await db.query("insert into survey_answers (response_id, question_id, client_id, value) values ($1, $2, $3, '{\"score\": 4}')", [response, qNps, A.id]);
+    await db.query("insert into survey_answers (response_id, question_id, client_id, value) values ($1, $2, $3, '{\"text\": \"App trava direto\"}')", [response, qTexto, A.id]);
+
+    const r = (await db.query("select survey_responses_feed($1) as f", [A.id])).rows[0].f as Array<{
+      id: string; survey_name: string; mode: string; score: number; score_type: string; comment: string;
+      contact_name: string; contact_phone: string; conversation_id: string; answered_count: number;
+    }>;
+    const row = r.find((x) => x.id === response)!;
+    expect(row.survey_name).toBe("Feed 1");
+    expect(row.mode).toBe("identificada");
+    expect(row.score).toBe(4);
+    expect(row.score_type).toBe("nps");
+    expect(row.comment).toBe("App trava direto");
+    expect(row.contact_name).toBe("Carla");
+    expect(row.contact_phone).toBe("5511987654321");
+    expect(row.conversation_id).toBe(A.ids.conversation);
+    expect(row.answered_count).toBe(2);
+  });
+
+  it("resposta anônima (sem convite): mode 'anonima', contato nulo, sem quebrar a função", async () => {
+    const survey = (await db.query("insert into surveys (client_id, name, mode) values ($1, 'Feed anônima', 'anonima') returning id", [A.id])).rows[0].id;
+    const response = (await db.query("insert into survey_responses (survey_id, client_id, dedupe_key) values ($1, $2, 'feed-anon') returning id", [survey, A.id])).rows[0].id;
+    const r = (await db.query("select survey_responses_feed($1) as f", [A.id])).rows[0].f as Array<{ id: string; mode: string; contact_id: string | null; contact_name: string | null; score: number | null }>;
+    const row = r.find((x) => x.id === response)!;
+    expect(row.mode).toBe("anonima");
+    expect(row.contact_id).toBeNull();
+    expect(row.contact_name).toBeNull();
+    expect(row.score).toBeNull();
+  });
+
+  it("ninguém da empresa B vê respostas de A no feed, mesmo chamando com o client_id de A pela sessão de B", async () => {
+    const survey = (await db.query("insert into surveys (client_id, name) values ($1, 'Feed isolado') returning id", [A.id])).rows[0].id;
+    await db.query("insert into survey_responses (survey_id, client_id) values ($1, $2)", [survey, A.id]);
+    const r = await db.as({ user: B.owner }, "select survey_responses_feed($1) as f", [A.id]);
+    expect((r.rows[0].f as unknown[])).toEqual([]); // RLS de survey_responses filtra: B não administra nada de A
+  });
+
+  it("colunas de resposta (reply_*) existem, aceitam 'email'/'fila' e rejeitam qualquer outro valor", async () => {
+    const survey = (await db.query("insert into surveys (client_id, name) values ($1, 'Feed resposta') returning id", [A.id])).rows[0].id;
+    const response = (await db.query("insert into survey_responses (survey_id, client_id) values ($1, $2) returning id", [survey, A.id])).rows[0].id;
+    const ok = await db.query("update survey_responses set reply_text = 'Obrigado!', reply_channel = 'fila', replied_at = now(), replied_by_name = 'Ana' where id = $1 returning reply_channel", [response]);
+    expect(ok.rows[0].reply_channel).toBe("fila");
+    let error = "";
+    try {
+      await db.query("update survey_responses set reply_channel = 'whatsapp' where id = $1", [response]);
+    } catch (e) {
+      error = (e as Error).message;
+    }
+    expect(error).toMatch(/check constraint|violat/i);
+  });
+});
