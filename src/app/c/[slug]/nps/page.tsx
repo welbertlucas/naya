@@ -13,9 +13,9 @@ import { createClient } from "@/lib/supabase/server";
 
 // Satisfação (NPS), no desenho do Motriz. Os números vêm da função nps_report do banco.
 const CAT = {
-  promotor: { label: "Promotor", className: "bg-ok-soft text-ok" },
-  passivo: { label: "Passivo", className: "bg-warn-soft text-warn" },
-  detrator: { label: "Detrator", className: "bg-bad-soft text-bad" },
+  promotor: { label: "Promotor", plural: "Promotores", className: "bg-ok-soft text-ok" },
+  passivo: { label: "Passivo", plural: "Passivos", className: "bg-warn-soft text-warn" },
+  detrator: { label: "Detrator", plural: "Detratores", className: "bg-bad-soft text-bad" },
 };
 const zone = (v: number | null) => (v === null ? "—" : v >= 75 ? "Excelência" : v >= 50 ? "Qualidade" : v >= 0 ? "Aperfeiçoamento" : "Crítica");
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
@@ -68,7 +68,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
         </div>
         {(["promotor", "passivo", "detrator"] as const).map((c) => (
           <div key={c} className="rounded-xl border border-line bg-surface p-5">
-            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${CAT[c].className}`}>{CAT[c].label}es</span>
+            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${CAT[c].className}`}>{CAT[c].plural}</span>
             <div className="mt-1 font-display text-3xl font-bold tabular-nums">{formatInt(count[c])}</div>
             <span className="text-xs text-muted">{pct(share[c])} das respostas</span>
           </div>
