@@ -58,30 +58,32 @@ export default async function EditSurveyPage({ params, searchParams }: PageProps
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr_380px]">
         <Card title="Perguntas" note={`${(questions ?? []).length} pergunta(s) · modo ${survey.mode === "anonima" ? "anônimo" : "identificado"}`}>
           <div className="flex flex-col gap-3">
-            <SurveyQuestionsOrder slug={slug} surveyId={id} items={questions ?? []} render={(q, i, dragging) => (
-              <form action={updateQuestion} className={`flex flex-col gap-2 rounded-xl border border-line p-3 ${dragging ? "opacity-40" : ""}`}>
-                {hidden}<input type="hidden" name="question_id" value={q.id} />
-                <div className="flex flex-wrap items-center gap-2">
-                  <select name="type" defaultValue={q.type} className={`${inputClass} w-auto`}>{QUESTION_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select>
-                  <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" name="required" value="true" defaultChecked={q.required} /> Obrigatória</label>
-                  {(touchpoints ?? []).length > 0 && (
-                    <select name="touchpoint_id" defaultValue={q.touchpoint_id ?? ""} className={`${inputClass} w-auto`}>
-                      <option value="">Sem ponto de contato</option>
-                      {(touchpoints ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                    </select>
-                  )}
-                </div>
-                <input name="text" defaultValue={q.text} maxLength={300} required className={inputClass} />
-                {/* Sempre visível (mesmo se o tipo atual não usa opções): o <select> acima não é reativo sem
-                    JavaScript, então quem troca o tipo pra "escolha única"/"múltiplas" precisa poder digitar
-                    as opções já nesta mesma tela, sem precisar salvar primeiro pra elas aparecerem. */}
-                <textarea name="options" rows={3} defaultValue={(q.options as string[] | null)?.join("\n") ?? ""} placeholder="Opções (uma por linha) — só usadas em escolha única ou múltiplas respostas" className={inputClass} />
-                <div className="flex gap-2">
-                  <button className="rounded-lg border border-line px-3 py-1.5 text-xs hover:bg-ground">Salvar</button>
-                  <button formAction={removeQuestion} className="rounded-lg px-3 py-1.5 text-xs text-muted hover:text-bad">Remover</button>
-                </div>
-              </form>
-            )} />
+            <SurveyQuestionsOrder slug={slug} surveyId={id} items={questions ?? []}>
+              {(questions ?? []).map((q) => (
+                <form key={q.id} action={updateQuestion} className="flex flex-col gap-2 rounded-xl border border-line p-3">
+                  {hidden}<input type="hidden" name="question_id" value={q.id} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select name="type" defaultValue={q.type} className={`${inputClass} w-auto`}>{QUESTION_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select>
+                    <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" name="required" value="true" defaultChecked={q.required} /> Obrigatória</label>
+                    {(touchpoints ?? []).length > 0 && (
+                      <select name="touchpoint_id" defaultValue={q.touchpoint_id ?? ""} className={`${inputClass} w-auto`}>
+                        <option value="">Sem ponto de contato</option>
+                        {(touchpoints ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                      </select>
+                    )}
+                  </div>
+                  <input name="text" defaultValue={q.text} maxLength={300} required className={inputClass} />
+                  {/* Sempre visível (mesmo se o tipo atual não usa opções): o <select> acima não é reativo sem
+                      JavaScript, então quem troca o tipo pra "escolha única"/"múltiplas" precisa poder digitar
+                      as opções já nesta mesma tela, sem precisar salvar primeiro pra elas aparecerem. */}
+                  <textarea name="options" rows={3} defaultValue={(q.options as string[] | null)?.join("\n") ?? ""} placeholder="Opções (uma por linha) — só usadas em escolha única ou múltiplas respostas" className={inputClass} />
+                  <div className="flex gap-2">
+                    <button className="rounded-lg border border-line px-3 py-1.5 text-xs hover:bg-ground">Salvar</button>
+                    <button formAction={removeQuestion} className="rounded-lg px-3 py-1.5 text-xs text-muted hover:text-bad">Remover</button>
+                  </div>
+                </form>
+              ))}
+            </SurveyQuestionsOrder>
             {!(questions ?? []).length && <p className="text-sm text-muted">Nenhuma pergunta ainda. Adicione a primeira abaixo.</p>}
           </div>
           <form action={addQuestion} className="mt-4 flex flex-col gap-2 rounded-xl border border-dashed border-line p-3">
