@@ -47,7 +47,10 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into contact_memory (client_id, contact_id, fact) values ($1, $2, 'Prefere horários de manhã')", [c, ids.contact]);
   await add("conversation", "insert into conversations (client_id, contact_id, channel_id) values ($1, $2, $3) returning id", [ids.contact, ids.channel]);
   await add("message", "insert into messages (client_id, conversation_id, channel_id, direction, author, body, external_id) values ($1, $2, $3, 'in', 'contato', 'Oi!', 'm1') returning id::text as id", [ids.conversation, ids.channel]);
-  await add("appointment", "insert into appointments (client_id, contact_id, offering_id, professional_id, starts_at, ends_at) values ($1, $2, $3, $4, '2026-10-01 13:00-03', '2026-10-01 14:00-03') returning id", [ids.contact, ids.offering, ids.professional]);
+  // Sempre no futuro relativo a "agora" (nunca uma data fixa): contact_crm.pipeline_stage só marca "agendado"
+  // quando existe appointment com starts_at > now(), e uma data fixa vira passado puro acaso do dia em que os
+  // testes rodam (foi exatamente isso que quebrou em 2026-10-01, sem relação com nenhuma mudança de código).
+  await add("appointment", "insert into appointments (client_id, contact_id, offering_id, professional_id, starts_at, ends_at) values ($1, $2, $3, $4, now() + interval '2 days', now() + interval '2 days 1 hour') returning id", [ids.contact, ids.offering, ids.professional]);
   await db.query("insert into sales (client_id, contact_id, appointment_id, ad_id, amount) values ($1, $2, $3, $4, 180)", [c, ids.contact, ids.appointment, ids.ad]);
   await db.query("insert into message_templates (client_id, name, body) values ($1, 'lembrete', 'Oi {{1}}, lembrete do seu horário')", [c]);
   // 'reativacao': kind sem automação de sistema criada por trigger (diferente de 'lembrete'/'falta_deteccao'),

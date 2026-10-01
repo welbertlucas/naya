@@ -31,12 +31,18 @@ describe("Travas do banco", () => {
   });
 
   it("nunca dois atendimentos ao mesmo tempo com o mesmo profissional", async () => {
-    const ins = (start: string, end: string) =>
-      db.query("insert into appointments (client_id, contact_id, professional_id, starts_at, ends_at) values ($1, $2, $3, $4, $5)", [A.id, A.ids.contact, A.ids.professional, start, end]);
-    await rejects(ins("2026-10-01 13:30-03", "2026-10-01 14:30-03"));
-    await ins("2026-10-01 14:00-03", "2026-10-01 15:00-03"); // encosta no fim do outro: pode
+    // Relativo ao horário real do appointment da fixture (hoje é sempre "agora" — nunca uma data fixa, que
+    // vira passado sozinha com o tempo e já quebrou um teste de pipeline_stage por causa disso).
+    const insShift = (shift: string) =>
+      db.query(
+        `insert into appointments (client_id, contact_id, professional_id, starts_at, ends_at)
+         select $1, $2, $3, starts_at + $4::interval, ends_at + $4::interval from appointments where id = $5`,
+        [A.id, A.ids.contact, A.ids.professional, shift, A.ids.appointment],
+      );
+    await rejects(insShift("30 minutes")); // sobrepõe
+    await insShift("1 hour"); // encosta no fim do outro: pode
     await db.query("update appointments set status = 'cancelado' where id = $1", [A.ids.appointment]);
-    await ins("2026-10-01 13:00-03", "2026-10-01 14:00-03"); // horário cancelado fica livre
+    await insShift("0 minutes"); // horário cancelado fica livre
   });
 
   it("a mesma mensagem do canal não é gravada duas vezes", async () => {
@@ -122,12 +128,24 @@ describe("Agenda: histórico, remarcar e quem está livre", () => {
 
   it("remarcar para um horário ocupado é recusado com aviso claro", async () => {
     const C = await company(db, "O");
-    const b = String((await db.query("insert into appointments (client_id, contact_id, professional_id, starts_at, ends_at) values ($1, $2, $3, '2026-10-01 15:00-03', '2026-10-01 16:00-03') returning id", [C.id, C.ids.contact, C.ids.professional])).rows[0].id);
-    const msg = await rejects(db.as({ user: C.owner }, "select public.change_appointment($1, null, '2026-10-01 13:30-03')", [b]));
+    // Tudo relativo ao horário real do appointment da fixture (nunca uma data fixa — ver o comentário no
+    // primeiro teste deste arquivo).
+    const slot = (await db.query(
+      `select starts_at, ends_at, starts_at + interval '2 hours' as b_start, ends_at + interval '2 hours' as b_end,
+              starts_at + interval '30 minutes' as mid_start, ends_at + interval '30 minutes' as mid_end,
+              starts_at + interval '4 hours' as far_start, ends_at + interval '4 hours' as far_end
+       from appointments where id = $1`,
+      [C.ids.appointment],
+    )).rows[0];
+    const b = String((await db.query(
+      "insert into appointments (client_id, contact_id, professional_id, starts_at, ends_at) values ($1, $2, $3, $4, $5) returning id",
+      [C.id, C.ids.contact, C.ids.professional, slot.b_start, slot.b_end],
+    )).rows[0].id);
+    const msg = await rejects(db.as({ user: C.owner }, "select public.change_appointment($1, null, $2)", [b, slot.mid_start]));
     expect(msg).toContain("HORARIO_OCUPADO");
-    const free = (await db.as({ user: C.owner }, "select name from public.free_professionals($1, '2026-10-01 13:30-03', '2026-10-01 14:30-03')", [C.id])).rows;
+    const free = (await db.as({ user: C.owner }, "select name from public.free_professionals($1, $2, $3)", [C.id, slot.mid_start, slot.mid_end])).rows;
     expect(free).toEqual([]);
-    const later = (await db.as({ user: C.owner }, "select name from public.free_professionals($1, '2026-10-01 17:00-03', '2026-10-01 18:00-03')", [C.id])).rows;
+    const later = (await db.as({ user: C.owner }, "select name from public.free_professionals($1, $2, $3)", [C.id, slot.far_start, slot.far_end])).rows;
     expect(later).toEqual([{ name: "Ana" }]);
   });
 
