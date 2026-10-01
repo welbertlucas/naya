@@ -55,7 +55,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
         <ExportButton href={`/c/${slug}/exportar?tipo=satisfacao&dias=${days}`} />
       </PageHeader>
       <nav className="flex gap-2 text-sm">
-        <Link href={`/c/${slug}/nps`} className="rounded-lg bg-ink px-3 py-1.5 font-medium text-white">NPS</Link>
+        <Link href={`/c/${slug}/nps`} className="rounded-lg bg-ink px-3 py-1.5 font-medium text-white">Visão geral</Link>
         <Link href={`/c/${slug}/nps/pesquisas`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Pesquisas</Link>
       </nav>
       <Notice message={aviso} />

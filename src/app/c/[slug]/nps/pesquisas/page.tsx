@@ -21,11 +21,14 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
   const supabase = await createClient();
   const { data: list } = await supabase.from("surveys").select("id, name, mode, status, created_at")
     .eq("client_id", client.id).eq("status", status).order("created_at", { ascending: false }).limit(100);
+  const { count: draftCount } = status !== "rascunho"
+    ? await supabase.from("surveys").select("*", { count: "exact", head: true }).eq("client_id", client.id).eq("status", "rascunho")
+    : { count: 0 };
 
   return (
     <div className="flex flex-col gap-5">
       <nav className="flex gap-2 text-sm">
-        <Link href={`/c/${slug}/nps`} className="rounded-lg px-3 py-1.5 hover:bg-ground">NPS</Link>
+        <Link href={`/c/${slug}/nps`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Visão geral</Link>
         <Link href={`/c/${slug}/nps/pesquisas`} className="rounded-lg bg-ink px-3 py-1.5 font-medium text-white">Pesquisas</Link>
       </nav>
       <Notice message={aviso} />
@@ -86,7 +89,17 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
               </li>
             ))}
           </ul>
-        ) : <p className="text-sm text-muted">Nenhuma pesquisa {STATUS[status].label.toLowerCase()} ainda.</p>}
+        ) : (
+          <p className="text-sm text-muted">
+            Nenhuma pesquisa {STATUS[status].label.toLowerCase()} ainda.
+            {!!draftCount && (
+              <> Você tem {draftCount} em{" "}
+                <Link href={`/c/${slug}/nps/pesquisas?status=rascunho`} className="text-accent hover:underline">Rascunhos</Link>
+                {" "}— publique uma para ela aparecer aqui.
+              </>
+            )}
+          </p>
+        )}
       </Card>
     </div>
   );
