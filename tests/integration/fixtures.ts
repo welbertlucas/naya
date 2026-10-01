@@ -63,6 +63,11 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into nps_answers (client_id, response_id, touchpoint_id, label, score) values ($1, $2, $3, 'Recepção', 9), ($1, $2, $4, 'Ana', 10)",
     [c, ids.nps, await point("Recepção"), await point("Profissional que te atendeu")]);
   await db.query("insert into nps_invites (client_id, contact_id, professional_id) values ($1, $2, $3)", [c, ids.contact, ids.professional]);
+  await add("survey", "insert into surveys (client_id, name) values ($1, 'Satisfação geral') returning id");
+  await add("surveyQuestion", "insert into survey_questions (client_id, survey_id, type, text, touchpoint_id) values ($1, $2, 'nps', 'De 0 a 10, qual a chance de nos recomendar?', $3) returning id", [ids.survey, await point("Recepção")]);
+  await add("surveyInvite", "insert into survey_invites (client_id, survey_id, contact_id) values ($1, $2, $3) returning id", [ids.survey, ids.contact]);
+  await add("surveyResponse", "insert into survey_responses (client_id, survey_id, invite_id) values ($1, $2, $3) returning id", [ids.survey, ids.surveyInvite]);
+  await db.query("insert into survey_answers (response_id, question_id, client_id, value) values ($1, $2, $3, '{\"score\": 9}')", [ids.surveyResponse, ids.surveyQuestion, c]);
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
   await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);

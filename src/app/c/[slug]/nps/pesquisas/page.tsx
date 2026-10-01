@@ -1,0 +1,93 @@
+import Link from "next/link";
+import { createSurvey, duplicateSurvey, setSurveyStatus } from "./actions";
+import { Card, NoAccess, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
+import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
+import { SURVEY_TEMPLATES } from "@/lib/survey-rules";
+import { createClient } from "@/lib/supabase/server";
+
+const STATUS: Record<string, { label: string; tone: "brand" | "ok" | "muted" | "warn" }> = {
+  rascunho: { label: "Rascunho", tone: "brand" }, ativa: { label: "Ativa", tone: "ok" }, encerrada: { label: "Encerrada", tone: "warn" }, arquivada: { label: "Arquivada", tone: "muted" },
+};
+const TABS = [{ key: "rascunho", label: "Rascunhos" }, { key: "ativa", label: "Ativas" }, { key: "encerrada", label: "Encerradas" }, { key: "arquivada", label: "Arquivadas" }];
+const when = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
+
+// Pesquisas: extensão do NPS (menu NPS → aba Pesquisas). Lista, criação (com templates opcionais) e ações rápidas.
+export default async function SurveysPage({ params, searchParams }: PageProps<"/c/[slug]/nps/pesquisas">) {
+  const { slug } = await params;
+  const { aviso, status: statusParam } = await searchParams;
+  const status = ["rascunho", "ativa", "encerrada", "arquivada"].includes(String(statusParam)) ? String(statusParam) : "ativa";
+  const client = await getClientBySlug(slug);
+  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Pesquisas (NPS)" />;
+  const supabase = await createClient();
+  const { data: list } = await supabase.from("surveys").select("id, name, mode, status, created_at")
+    .eq("client_id", client.id).eq("status", status).order("created_at", { ascending: false }).limit(100);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <nav className="flex gap-2 text-sm">
+        <Link href={`/c/${slug}/nps`} className="rounded-lg px-3 py-1.5 hover:bg-ground">NPS</Link>
+        <Link href={`/c/${slug}/nps/pesquisas`} className="rounded-lg bg-ink px-3 py-1.5 font-medium text-white">Pesquisas</Link>
+      </nav>
+      <Notice message={aviso} />
+      <Card title="Nova pesquisa" note="Crie do zero ou comece de um modelo (tudo fica editável depois)">
+        <form action={createSurvey} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <input type="hidden" name="slug" value={slug} />
+          <label className="flex flex-1 flex-col gap-1 text-sm">
+            <span className="font-medium">Nome da pesquisa (só a equipe vê)</span>
+            <input name="name" required maxLength={120} placeholder="Ex.: Qual modalidade você gostaria de ver na grade?" className={inputClass} />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Modo</span>
+            <select name="mode" defaultValue="identificada" className={inputClass}>
+              <option value="identificada">Identificada (envio para contatos)</option>
+              <option value="anonima">Anônima (link/QR público)</option>
+            </select>
+          </label>
+          <button className={buttonClass}>Começar do zero</button>
+        </form>
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
+          {SURVEY_TEMPLATES.map((t) => (
+            <form action={createSurvey} key={t.key}>
+              <input type="hidden" name="slug" value={slug} /><input type="hidden" name="name" value={t.label} />
+              <input type="hidden" name="mode" value="identificada" /><input type="hidden" name="template" value={t.key} />
+              <button className={ghostButtonClass}>{t.label}</button>
+            </form>
+          ))}
+        </div>
+      </Card>
+      <nav className="inline-flex overflow-hidden self-start rounded-lg border border-line bg-surface text-sm" aria-label="Status">
+        {TABS.map((t) => (
+          <Link key={t.key} href={`/c/${slug}/nps/pesquisas?status=${t.key}`} aria-current={t.key === status ? "page" : undefined} className={`px-3 py-1.5 ${t.key === status ? "bg-ink text-white" : "hover:bg-ground"}`}>{t.label}</Link>
+        ))}
+      </nav>
+      <Card title={TABS.find((t) => t.key === status)!.label} note={`${(list ?? []).length} pesquisa(s)`}>
+        {(list ?? []).length ? (
+          <ul className="flex flex-col divide-y divide-line">
+            {(list ?? []).map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                <Link href={`/c/${slug}/nps/pesquisas/${s.id}/editar`} className="flex flex-col hover:text-accent">
+                  <span className="font-medium">{s.name}</span>
+                  <span className="text-xs text-muted">{s.mode === "anonima" ? "Anônima" : "Identificada"} · criada {when(s.created_at)}</span>
+                </Link>
+                <div className="flex items-center gap-2">
+                  <Pill tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Pill>
+                  <Link href={`/c/${slug}/nps/pesquisas/${s.id}/resultados`} className="text-xs text-accent hover:underline">Resultados</Link>
+                  <form action={duplicateSurvey}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><button className="text-xs text-muted hover:text-accent">Duplicar</button></form>
+                  {status === "rascunho" && <>
+                    <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="ativa" /><button className="text-xs font-medium text-accent hover:underline">📣 Publicar</button></form>
+                    <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="arquivada" /><button className="text-xs text-muted hover:text-bad">Arquivar</button></form>
+                  </>}
+                  {status === "ativa" && <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="encerrada" /><button className="text-xs text-muted hover:text-bad">Encerrar</button></form>}
+                  {status === "encerrada" && <>
+                    <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="ativa" /><button className="text-xs text-muted hover:text-accent">Reabrir</button></form>
+                    <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="arquivada" /><button className="text-xs text-muted hover:text-bad">Arquivar</button></form>
+                  </>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-sm text-muted">Nenhuma pesquisa {STATUS[status].label.toLowerCase()} ainda.</p>}
+      </Card>
+    </div>
+  );
+}

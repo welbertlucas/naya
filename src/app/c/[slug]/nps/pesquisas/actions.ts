@@ -1,0 +1,198 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { audienceFromForm, isAudience } from "@/lib/campaign-audience";
+import { audienceRows } from "@/lib/campaigns";
+import { SMART_LISTS } from "@/lib/radar";
+import { canDistribute, needsOptions, parseOptions, questionError, surveyNameError, surveyTemplate, thankYouTextError, type QuestionType } from "@/lib/survey-rules";
+import { createClient } from "@/lib/supabase/server";
+import { contactVars, renderTemplate } from "@/lib/templates";
+
+// Ações do módulo Pesquisas (extensão do NPS). Permissão "nps" — a mesma do relatório de NPS (o banco também
+// confere via RLS). Nunca lê/repassa client_id do formulário: todo update é sempre .eq("client_id", client.id).
+
+const str = (form: FormData, key: string, max = 2000) => String(form.get(key) ?? "").trim().slice(0, max);
+
+async function context(form: FormData) {
+  const supabase = await createClient();
+  const { data: client } = await supabase.from("clients").select("id, slug, name").eq("slug", str(form, "slug", 80)).maybeSingle();
+  if (!client) throw new Error("Empresa não encontrada ou sem acesso");
+  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "nps" });
+  if (allowed !== true) throw new Error("Sem acesso ao NPS");
+  const { data: me } = await supabase.rpc("my_name", { target: client.id });
+  return { supabase, client, who: (me as string | null) ?? "Equipe" };
+}
+function toList(slug: string, message?: string): never {
+  revalidatePath(`/c/${slug}/nps/pesquisas`);
+  redirect(`/c/${slug}/nps/pesquisas${message ? `?aviso=${encodeURIComponent(message)}` : ""}`);
+}
+function toEditor(slug: string, id: string, message?: string): never {
+  revalidatePath(`/c/${slug}/nps/pesquisas/${id}/editar`);
+  redirect(`/c/${slug}/nps/pesquisas/${id}/editar${message ? `?aviso=${encodeURIComponent(message)}` : ""}`);
+}
+
+export async function createSurvey(form: FormData) {
+  const { supabase, client, who } = await context(form);
+  const name = str(form, "name", 120);
+  const error = surveyNameError(name);
+  if (error) toList(client.slug, error);
+  const mode = str(form, "mode") === "anonima" ? "anonima" : "identificada";
+  const { data: survey, error: dbError } = await supabase.from("surveys").insert({ client_id: client.id, name, mode, created_by_name: who }).select("id").single();
+  if (dbError || !survey) toList(client.slug, "Não foi possível criar a pesquisa.");
+  const template = surveyTemplate(str(form, "template", 40));
+  if (template) {
+    await supabase.from("survey_questions").insert(template.questions.map((q, i) => ({
+      survey_id: survey.id, client_id: client.id, type: q.type, text: q.text, options: q.options ?? null, required: !!q.required, sort: i,
+    })));
+  }
+  toEditor(client.slug, survey.id, "Pesquisa criada.");
+}
+
+async function ownedSurvey(supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, id: string) {
+  const { data } = await supabase.from("surveys").select("id, name, mode, status").eq("id", id).eq("client_id", clientId).maybeSingle();
+  return data;
+}
+
+export async function saveSurveySettings(form: FormData) {
+  const { supabase, client } = await context(form);
+  const id = str(form, "id", 40);
+  const survey = await ownedSurvey(supabase, client.id, id);
+  if (!survey) toList(client.slug, "Pesquisa não encontrada.");
+  const name = str(form, "name", 120);
+  const nameErr = surveyNameError(name);
+  if (nameErr) toEditor(client.slug, id, nameErr);
+  const thankYou = str(form, "thank_you_text", 300);
+  const thankYouErr = thankYouTextError(thankYou);
+  if (thankYouErr) toEditor(client.slug, id, thankYouErr);
+  const description = str(form, "description", 500) || null;
+  const expiresLocal = str(form, "expires_at", 20); // "2026-10-20T18:00" no horário de Brasília, ou vazio
+  const expiresAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(expiresLocal) ? new Date(`${expiresLocal}:00-03:00`).toISOString() : null;
+  const maxRaw = Number(str(form, "max_responses", 10));
+  const maxResponses = Number.isInteger(maxRaw) && maxRaw > 0 ? maxRaw : null;
+  const { error } = await supabase.from("surveys").update({
+    name, description, thank_you_text: thankYou, expires_at: expiresAt, max_responses: maxResponses, updated_at: new Date().toISOString(),
+  }).eq("id", id).eq("client_id", client.id);
+  toEditor(client.slug, id, error ? "Não foi possível salvar." : "Configurações salvas.");
+}
+
+// Também usada para "Publicar pesquisa" (rascunho -> ativa): é a mesma transição de status de sempre, só muda
+// a mensagem mostrada. Nunca aceita 'rascunho' como destino — não existe ação de "voltar a ser rascunho".
+// "back=editor" vem só dos botões de status dentro do editor (fica lá); da lista, sem isso, volta pra lista.
+export async function setSurveyStatus(form: FormData) {
+  const { supabase, client } = await context(form);
+  const id = str(form, "id", 40);
+  const status = str(form, "status", 20);
+  const toEditorPage = str(form, "back", 10) === "editor";
+  const go = (message: string): never => (toEditorPage ? toEditor(client.slug, id, message) : toList(client.slug, message));
+  if (!["ativa", "encerrada", "arquivada"].includes(status)) go("Status inválido.");
+  const survey = await ownedSurvey(supabase, client.id, id);
+  if (!survey) toList(client.slug, "Pesquisa não encontrada.");
+  const wasDraft = survey.status === "rascunho";
+  const { error } = await supabase.from("surveys").update({ status, updated_at: new Date().toISOString() }).eq("id", id).eq("client_id", client.id);
+  go(error
+    ? "Não foi possível atualizar o status."
+    : status === "ativa" ? (wasDraft ? "Pesquisa publicada! Já pode ser compartilhada/enviada." : "Pesquisa reaberta.")
+    : status === "encerrada" ? "Pesquisa encerrada."
+    : "Pesquisa arquivada.");
+}
+
+export async function duplicateSurvey(form: FormData) {
+  const { supabase, client, who } = await context(form);
+  const id = str(form, "id", 40);
+  const { data: original } = await supabase.from("surveys").select("name, description, mode, thank_you_text").eq("id", id).eq("client_id", client.id).maybeSingle();
+  if (!original) toList(client.slug, "Pesquisa não encontrada.");
+  const { data: questions } = await supabase.from("survey_questions").select("type, text, description, options, touchpoint_id, required, sort").eq("survey_id", id).eq("client_id", client.id).order("sort");
+  const { data: copy, error } = await supabase.from("surveys").insert({
+    client_id: client.id, name: `${original.name} (cópia)`, description: original.description, mode: original.mode, thank_you_text: original.thank_you_text, created_by_name: who,
+  }).select("id").single();
+  if (error || !copy) toList(client.slug, "Não foi possível duplicar.");
+  if (questions?.length) await supabase.from("survey_questions").insert(questions.map((q) => ({ ...q, survey_id: copy.id, client_id: client.id })));
+  toEditor(client.slug, copy.id, "Pesquisa duplicada.");
+}
+
+// Perguntas --------------------------------------------------------------------------------------------
+
+export async function addQuestion(form: FormData) {
+  const { supabase, client } = await context(form);
+  const id = str(form, "id", 40);
+  const survey = await ownedSurvey(supabase, client.id, id);
+  if (!survey) toList(client.slug, "Pesquisa não encontrada.");
+  const type = str(form, "type", 30) as QuestionType;
+  const text = str(form, "text", 300);
+  const options = needsOptions(type) ? parseOptions(str(form, "options", 2000)) : [];
+  const error = questionError({ type, text, options });
+  if (error) toEditor(client.slug, id, error);
+  const touchpointId = str(form, "touchpoint_id", 40) || null;
+  const { count } = await supabase.from("survey_questions").select("id", { count: "exact", head: true }).eq("survey_id", id).eq("client_id", client.id);
+  const { error: insertError } = await supabase.from("survey_questions").insert({
+    survey_id: id, client_id: client.id, type, text, options: needsOptions(type) ? options : null,
+    touchpoint_id: touchpointId, required: str(form, "required") === "true", sort: count ?? 0,
+  });
+  // touchpoint_id de outra empresa é recusado pela chave composta (client_id, touchpoint_id) do banco, não só
+  // pelo <select> (que já só lista pontos de contato desta empresa) — por isso o erro é checado, não suposto.
+  toEditor(client.slug, id, insertError ? "Não foi possível adicionar a pergunta. Verifique o ponto de contato escolhido." : "Pergunta adicionada.");
+}
+
+export async function updateQuestion(form: FormData) {
+  const { supabase, client } = await context(form);
+  const surveyId = str(form, "id", 40);
+  const survey = await ownedSurvey(supabase, client.id, surveyId);
+  if (!survey) toList(client.slug, "Pesquisa não encontrada.");
+  const questionId = str(form, "question_id", 40);
+  const type = str(form, "type", 30) as QuestionType;
+  const text = str(form, "text", 300);
+  const options = needsOptions(type) ? parseOptions(str(form, "options", 2000)) : [];
+  const error = questionError({ type, text, options });
+  if (error) toEditor(client.slug, surveyId, error);
+  const touchpointId = str(form, "touchpoint_id", 40) || null;
+  const { error: updateError } = await supabase.from("survey_questions").update({
+    type, text, options: needsOptions(type) ? options : null, touchpoint_id: touchpointId, required: str(form, "required") === "true",
+  }).eq("id", questionId).eq("survey_id", surveyId).eq("client_id", client.id);
+  toEditor(client.slug, surveyId, updateError ? "Não foi possível salvar. Verifique o ponto de contato escolhido." : "Pergunta salva.");
+}
+
+export async function removeQuestion(form: FormData) {
+  const { supabase, client } = await context(form);
+  const surveyId = str(form, "id", 40);
+  const questionId = str(form, "question_id", 40);
+  const { error } = await supabase.from("survey_questions").delete().eq("id", questionId).eq("survey_id", surveyId).eq("client_id", client.id);
+  toEditor(client.slug, surveyId, error ? "Não foi possível remover a pergunta." : "Pergunta removida.");
+}
+
+export async function reorderQuestions(slug: string, surveyId: string, ids: string[]) {
+  const supabase = await createClient();
+  const { data: client } = await supabase.from("clients").select("id").eq("slug", slug).maybeSingle();
+  if (!client) return;
+  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "nps" });
+  if (!allowed) return;
+  await Promise.all(ids.map((qid, i) => supabase.from("survey_questions").update({ sort: i }).eq("id", qid).eq("survey_id", surveyId).eq("client_id", client.id)));
+  revalidatePath(`/c/${slug}/nps/pesquisas/${surveyId}/editar`);
+}
+
+// Envio para audiência (só pesquisa identificada): um convite por contato + mensagem na fila da IA, exatamente
+// como o disparo de campanhas (crm_tasks, kind "mensagem_ia") — sem fila de envio nova.
+export async function sendToAudience(form: FormData) {
+  const { supabase, client, who } = await context(form);
+  const id = str(form, "id", 40);
+  const { data: survey } = await supabase.from("surveys").select("id, name, mode, status").eq("id", id).eq("client_id", client.id).maybeSingle();
+  if (!survey) toList(client.slug, "Pesquisa não encontrada.");
+  if (survey.mode !== "identificada") toEditor(client.slug, id, "Envio para audiência só está disponível em pesquisas identificadas.");
+  if (!canDistribute(survey.status)) toEditor(client.slug, id, survey.status === "rascunho" ? "Publique a pesquisa antes de enviar para a audiência." : "A pesquisa precisa estar ativa para ser enviada.");
+  const audience = audienceFromForm(form, SMART_LISTS.map((l) => l.key));
+  if (!isAudience(audience)) toEditor(client.slug, id, "Escolha para quem enviar.");
+  const { rows } = await audienceRows(client.id, audience, 2000);
+  if (!rows.length) toEditor(client.slug, id, "Ninguém nesse público agora.");
+  const { data: invites, error: inviteError } = await supabase.from("survey_invites").insert(
+    rows.map((r) => ({ survey_id: id, client_id: client.id, contact_id: r.id, channel: r.channel, created_by_name: who })),
+  ).select("id, contact_id, token");
+  if (inviteError || !invites) toEditor(client.slug, id, "Não foi possível preparar os convites.");
+  const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
+  const vars = await contactVars(client.id, rows.map((r) => r.id));
+  const { error } = await supabase.from("crm_tasks").insert(invites.map((inv) => ({
+    client_id: client.id, contact_id: inv.contact_id, kind: "mensagem_ia", reason: `Pesquisa: ${survey.name}`,
+    message: renderTemplate("Oi {primeiro_nome}! Queremos muito ouvir sua opinião, pode responder aqui: {link}", { ...(vars.get(inv.contact_id) ?? {}), link: `${site}/p/${inv.token}` }),
+    created_by_name: who,
+  })));
+  toEditor(client.slug, id, error ? "Convites criados, mas não foi possível colocar na fila de envio." : `${invites.length} convite(s) na fila de envio.`);
+}

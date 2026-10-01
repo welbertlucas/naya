@@ -11,7 +11,7 @@ type Font = { name: string; data: ArrayBuffer; weight: 400 | 700; style: "normal
 const cache = new Map<string, Promise<Font[]>>();
 
 // Fontes do Google em TTF (o gerador de imagem não lê woff2). Ficam em memória.
-function loadFont(family: string): Promise<Font[]> {
+export function loadFont(family: string): Promise<Font[]> {
   if (!cache.has(family)) {
     cache.set(family, (async () => {
       const css = await (await fetch(`https://fonts.googleapis.com/css2?family=${family.replace(/ /g, "+")}:wght@400;700`, {
