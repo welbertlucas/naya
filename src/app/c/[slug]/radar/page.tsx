@@ -306,12 +306,12 @@ async function Queue({ slug, clientId }: { slug: string; clientId: string }) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("crm_tasks")
-    .select("id, kind, reason, message, media_url, status, created_by_name, created_at, done_by_name, contacts:contacts!crm_tasks_contact_id_fkey(name)")
+    .select("id, kind, reason, message, media_url, status, created_by_name, created_at, done_by_name, last_error, contacts:contacts!crm_tasks_contact_id_fkey(name)")
     .eq("client_id", clientId)
     .order("created_at", { ascending: false })
     .limit(100);
   const STATUS: Record<string, string> = {
-    fila: "Na fila", enviada: "Enviada pela IA", feita: "Feita", cancelada: "Cancelada",
+    fila: "Na fila", processando: "Enviando…", enviada: "Enviada pela IA", feita: "Feita", cancelada: "Cancelada", falhou: "Não enviada",
   };
   return (
     <Card title="Fila de mensagens e lembretes" note="a Naya envia as mensagens pelo canal de cada cliente quando os canais estiverem conectados">
@@ -331,9 +331,10 @@ async function Queue({ slug, clientId }: { slug: string; clientId: string }) {
                   Criado por {t.created_by_name ?? "—"} em {formatDay(t.created_at)}
                   {t.done_by_name && ` · concluído por ${t.done_by_name}`}
                 </span>
+                {t.status === "falhou" && t.last_error && <span className="text-xs text-bad">Motivo: {t.last_error}</span>}
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <span className="rounded-full bg-ground px-2.5 py-0.5 text-xs">{STATUS[t.status]}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs ${t.status === "falhou" ? "bg-bad-soft text-bad" : "bg-ground"}`}>{STATUS[t.status]}</span>
                 {t.status === "fila" && (
                   <>
                     <TaskButton slug={slug} id={t.id} status="feita" label="Marcar como feita" />
