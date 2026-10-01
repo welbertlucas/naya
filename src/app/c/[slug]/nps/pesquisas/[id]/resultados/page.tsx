@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Card, NoAccess, Notice } from "@/components/ui";
+import { Bars, Card, Kpi, NoAccess, Notice } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { formatInt } from "@/lib/format";
+import { formatDay, formatInt, formatPct } from "@/lib/format";
 import { questionTypeLabel } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -20,24 +20,32 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Pesquisas (NPS)" />;
   const supabase = await createClient();
-  const [{ data: survey }, { data: result }] = await Promise.all([
-    supabase.from("surveys").select("name").eq("id", id).eq("client_id", client.id).maybeSingle(),
+  const [{ data: survey }, { data: result }, { count: sent }, { data: last }] = await Promise.all([
+    supabase.from("surveys").select("name, mode").eq("id", id).eq("client_id", client.id).maybeSingle(),
     supabase.rpc("survey_results", { p_survey_id: id }),
+    supabase.from("survey_invites").select("*", { count: "exact", head: true }).eq("survey_id", id),
+    supabase.from("survey_responses").select("created_at").eq("survey_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (!survey) notFound();
   const r = result as { responses: number; questions: Question[] } | null;
+  const npsQuestion = r?.questions.find((q) => q.type === "nps") ?? null;
 
   return (
     <div className="flex flex-col gap-5">
       <nav className="flex gap-2 text-sm">
-        <Link href={`/c/${slug}/nps`} className="rounded-lg px-3 py-1.5 hover:bg-ground">NPS</Link>
+        <Link href={`/c/${slug}/nps`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Visão geral</Link>
         <Link href={`/c/${slug}/nps/pesquisas`} className="rounded-lg bg-ink px-3 py-1.5 font-medium text-white">Pesquisas</Link>
       </nav>
       <Notice message={aviso} />
       <div className="flex flex-col">
         <Link href={`/c/${slug}/nps/pesquisas/${id}/editar`} className="text-xs text-muted hover:text-accent">← Voltar para a pesquisa</Link>
         <h2 className="font-display text-xl font-semibold">Resultados: {survey.name}</h2>
-        <p className="text-sm text-muted">{formatInt(r?.responses ?? 0)} resposta(s) no total</p>
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi label="Respostas" value={formatInt(r?.responses ?? 0)} />
+        {survey.mode === "identificada" && <Kpi label="Taxa de resposta" value={formatPct(r?.responses ?? 0, sent ?? 0)} hint={`${formatInt(r?.responses ?? 0)} de ${formatInt(sent ?? 0)} enviadas`} />}
+        {npsQuestion && <Kpi label="NPS desta pesquisa" value={String(npsQuestion.nps ?? "—")} />}
+        <Kpi label="Última resposta" value={last ? formatDay(last.created_at) : "—"} />
       </div>
       <div className="flex flex-col gap-4">
         {(r?.questions ?? []).map((q) => (
@@ -49,19 +57,15 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
               <p className="font-display text-3xl font-bold">{q.avg_score ?? "—"}<span className="ml-2 text-sm font-normal text-muted">média de 1 a 5</span></p>
             )}
             {(q.type === "escolha_unica" || q.type === "multipla_escolha" || q.type === "sim_nao") && (
-              <ul className="flex flex-col gap-2">
-                {Object.entries(q.option_counts ?? {}).sort((a, b) => b[1] - a[1]).map(([opt, n]) => {
-                  const pct = q.answered ? Math.round((n / q.answered) * 100) : 0;
-                  const label = opt === "true" ? "Sim" : opt === "false" ? "Não" : opt;
-                  return (
-                    <li key={opt} className="flex flex-col gap-1">
-                      <div className="flex items-center justify-between text-sm"><span>{label}</span><span className="text-muted">{formatInt(n)} ({pct}%)</span></div>
-                      <div className="h-2 rounded-full bg-ground"><div className="h-2 rounded-full bg-accent" style={{ width: `${pct}%` }} /></div>
-                    </li>
-                  );
-                })}
-                {!Object.keys(q.option_counts ?? {}).length && <p className="text-sm text-muted">Sem respostas ainda.</p>}
-              </ul>
+              Object.keys(q.option_counts ?? {}).length ? (
+                <Bars
+                  rows={Object.entries(q.option_counts ?? {}).sort((a, b) => b[1] - a[1]).map(([opt, n]) => ({
+                    label: opt === "true" ? "Sim" : opt === "false" ? "Não" : opt,
+                    value: n,
+                  }))}
+                  format={(n) => `${formatInt(n)} (${formatPct(n, q.answered)})`}
+                />
+              ) : <p className="text-sm text-muted">Sem respostas ainda.</p>
             )}
             {q.type === "texto_aberto" && (
               <ul className="flex flex-col gap-2 divide-y divide-line">

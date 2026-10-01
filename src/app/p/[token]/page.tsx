@@ -97,6 +97,9 @@ function Question({ q }: { q: Question }) {
   if (q.type === "nps" || q.type === "escala_1_5") {
     const n = q.type === "nps" ? 11 : 5;
     const start = q.type === "nps" ? 0 : 1;
+    // Faixa de cor (detrator/passivo/promotor) na borda não marcada: mesma leitura rápida da Visão geral do NPS.
+    const zone = (v: number) => (q.type === "escala_1_5" ? "neutral" : v <= 6 ? "bad" : v <= 8 ? "warn" : "ok");
+    const ZONE_BORDER: Record<string, string> = { bad: "border-bad/30", warn: "border-warn/30", ok: "border-ok/30", neutral: "border-line" };
     return (
       <fieldset className="flex flex-col gap-2">
         {label}
@@ -105,10 +108,13 @@ function Question({ q }: { q: Question }) {
           {Array.from({ length: n }, (_, i) => start + i).map((v) => (
             <label key={v} className="cursor-pointer">
               <input type="radio" name={name} value={v} required={req} className="peer sr-only" />
-              <span className="grid h-10 place-items-center rounded-md border border-line text-sm font-medium peer-checked:border-transparent peer-checked:bg-[var(--b-primary)] peer-checked:text-white">{v}</span>
+              <span className={`grid h-10 place-items-center rounded-md border text-sm font-medium peer-checked:border-transparent peer-checked:bg-[var(--b-primary)] peer-checked:text-white ${ZONE_BORDER[zone(v)]}`}>{v}</span>
             </label>
           ))}
         </div>
+        {q.type === "nps" && (
+          <div className="flex justify-between text-xs opacity-60"><span>Pouco provável</span><span>Muito provável</span></div>
+        )}
       </fieldset>
     );
   }
