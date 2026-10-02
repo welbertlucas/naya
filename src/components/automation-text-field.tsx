@@ -14,7 +14,8 @@ export function AutomationTextField({ slug, id, kind, text, variables }: { slug:
   function insert(key: string) {
     const el = ref.current;
     const at = el ? [el.selectionStart, el.selectionEnd] : [value.length, value.length];
-    const token = `{${key}}`;
+    // Se o cursor está colado numa palavra, põe um espaço antes (senão sai "atendimento.{link}").
+    const token = `${at[0] > 0 && !/\s/.test(value[at[0] - 1]) ? " " : ""}{${key}}`;
     setValue((v) => v.slice(0, at[0]) + token + v.slice(at[1]));
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(at[0] + token.length, at[0] + token.length); });
   }
