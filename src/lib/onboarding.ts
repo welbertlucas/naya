@@ -1,5 +1,6 @@
 import "server-only";
 import type { Client } from "@/lib/data";
+import { toBrand } from "@/lib/brand-kit";
 import { brainMaturity } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
 
@@ -9,7 +10,7 @@ export type Step = { key: string; title: string; text: string; done: boolean; hr
 export async function getOnboarding(client: Client) {
   const supabase = await createClient();
   const count = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
-  const [m, offerings, professionals, emails, members, { data: s }, { data: ai }, connected] = await Promise.all([
+  const [m, offerings, professionals, emails, members, { data: s }, { data: ai }, connected, { data: kit }] = await Promise.all([
     brainMaturity(client.id),
     count(supabase.from("offerings").select("id", { count: "exact", head: true }).eq("client_id", client.id).eq("active", true)),
     count(supabase.from("professionals").select("id", { count: "exact", head: true }).eq("client_id", client.id).eq("active", true)),
@@ -18,6 +19,7 @@ export async function getOnboarding(client: Client) {
     supabase.from("client_settings").select("google_review_url, booking_enabled, updated_at").eq("client_id", client.id).maybeSingle(),
     supabase.from("ai_settings").select("chat_provider").eq("client_id", client.id).maybeSingle(),
     count(supabase.from("channels").select("id", { count: "exact", head: true }).eq("client_id", client.id).eq("status", "conectado").neq("kind", "simulado")),
+    supabase.from("brand_kits").select("*").eq("client_id", client.id).maybeSingle(),
   ]);
   const b = `/c/${client.slug}`;
   const steps: Step[] = [
@@ -25,6 +27,7 @@ export async function getOnboarding(client: Client) {
     { key: "servicos", title: "Serviços e preços", text: "Pelo menos 3 serviços com preço e duração, para a Naya responder e agendar.", done: offerings >= 3, href: `${b}/configuracoes/cadastros` },
     { key: "profissionais", title: "Profissionais", text: "Quem atende, para a agenda oferecer horários de cada um.", done: professionals > 0, href: `${b}/configuracoes/cadastros` },
     { key: "cerebro", title: "Cérebro da IA", text: `Responda o questionário e envie documentos. Hoje: ${m.score}% (meta: 60%).`, done: m.score >= 60, href: `${b}/cerebro/questionario` },
+    { key: "marca", title: "Kit da marca", text: "Logo, cores, fontes e fotos para artes, pôsteres e relatórios.", done: toBrand(kit).custom, href: `${b}/configuracoes/marca` },
     { key: "resumo", title: "Resumo diário por e-mail", text: "Escolha quem recebe o resumo do dia e os avisos urgentes.", done: emails > 0, href: `${b}/configuracoes/resumo` },
     { key: "equipe", title: "Convidar a equipe", text: "Recepção e profissionais com o perfil certo de acesso.", done: members > 1, href: `${b}/configuracoes/usuarios` },
     { key: "google", title: "Avaliações no Google", text: "Link para quem der nota alta avaliar a empresa.", done: !!s?.google_review_url, href: `${b}/configuracoes/atendimento` },
