@@ -173,9 +173,9 @@ export async function previewVoice(_prev: VoicePreviewState, form: FormData): Pr
   const { data: client } = await supabase.from("clients").select("id").eq("slug", slug).maybeSingle();
   if (!client) return { error: "Empresa não encontrada." };
   if (!speechConfigured()) return { error: "A voz da Naya ainda não foi configurada pela equipe Naya." };
-  const audio = await synthesize({ clientId: client.id, text: "Oi! Eu sou a Naya, a inteligência artificial que atende os seus clientes.", lang: "pt", gender: "feminina" });
+  const audio = await synthesize({ clientId: client.id, text: "Oi! Eu sou a Naya, a inteligência artificial que atende os seus clientes.", lang: "pt", gender: "feminina", format: "mp3" });
   if (!audio) return { error: "Não foi possível gerar o áudio agora. Tente de novo em instantes." };
-  return { audioUrl: `data:audio/ogg;base64,${Buffer.from(audio).toString("base64")}` };
+  return { audioUrl: `data:audio/mpeg;base64,${Buffer.from(audio).toString("base64")}` };
 }
 
 // Menu com números: só os campos do menu (o resto da IA continua em saveAi), para poder morar em Configurações → Conversas.

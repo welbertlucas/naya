@@ -45,7 +45,8 @@ async function usedThisMonth() {
   return (data ?? []).reduce((sum, r) => sum + Number(r.chars), 0);
 }
 
-export async function synthesize(input: { clientId: string; text: string; lang: string | null; gender: string; conversationId?: string | null }): Promise<Uint8Array | null> {
+// format: "ogg" (padrão, mensagem de voz do Telegram) ou "mp3" (toca em qualquer navegador, usado na amostra do painel).
+export async function synthesize(input: { clientId: string; text: string; lang: string | null; gender: string; conversationId?: string | null; format?: "ogg" | "mp3" }): Promise<Uint8Array | null> {
   const voice = voiceFor(input.lang, input.gender);
   const text = speakable(input.text);
   if (!speechConfigured() || !voice || !text || text.length > SPEECH_MAX_CHARS) return null;
@@ -57,7 +58,7 @@ export async function synthesize(input: { clientId: string; text: string; lang: 
       headers: {
         "Ocp-Apim-Subscription-Key": process.env.AZURE_SPEECH_KEY!,
         "Content-Type": "application/ssml+xml",
-        "X-Microsoft-OutputFormat": "ogg-24khz-16bit-mono-opus",
+        "X-Microsoft-OutputFormat": input.format === "mp3" ? "audio-24khz-48kbitrate-mono-mp3" : "ogg-24khz-16bit-mono-opus",
         "User-Agent": "naya",
       },
       body: `<speak version="1.0" xml:lang="${voice.locale}"><voice name="${voice.name}">${xml(text)}</voice></speak>`,
