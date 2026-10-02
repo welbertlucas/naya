@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { chat } from "@/lib/ai";
 import { artPublicUrl } from "@/lib/art-sign";
 import { writeArt } from "@/lib/art-text";
-import { type ArtContent, cleanContent, EMPTY_CONTENT, isTemplate, isVariable, PLACEMENTS, type PlacementKey, type VariableKey } from "@/lib/arts";
+import { type ArtContent, cleanContent, DEFAULT_TEMPLATE, EMPTY_CONTENT, isTemplate, isVariable, officialModel, PLACEMENTS, type PlacementKey, type VariableKey } from "@/lib/arts";
 import { getBrand } from "@/lib/brand-kit-data";
 import { listRows, SMART_LISTS } from "@/lib/radar";
 import { aiRuntime } from "@/lib/reply-data";
@@ -54,7 +54,7 @@ export async function createBlankArt(form: FormData) {
   const chosen = placementsOf(form);
   const placements: PlacementKey[] = chosen.length ? chosen : ["whatsapp_campanha"];
   const { data, error } = await supabase.from("content_arts").insert({
-    client_id: client.id, title: "Minha imagem", placements, template: "foto", content: EMPTY_CONTENT, captions: {}, hashtags: [],
+    client_id: client.id, title: "Minha imagem", placements, template: DEFAULT_TEMPLATE, content: { ...EMPTY_CONTENT, photoShade: 0, showLogo: false, showContacts: false }, captions: {}, hashtags: [],
     made_by_ai: false, created_by_name: who, updated_by_name: who,
   }).select("id").single();
   if (error || !data) done(slug, "artes", "Não foi possível criar o espaço para a imagem.");
@@ -92,7 +92,7 @@ export async function saveArt(slug: string, id: string, input: { title: string; 
   const placements = input.placements.filter((p): p is PlacementKey => p in PLACEMENTS);
   const captions = Object.fromEntries(Object.entries(input.captions ?? {}).filter(([k, v]) => typeof v === "string" && k.length < 20).map(([k, v]) => [k, v.slice(0, 2200)]));
   const { error } = await supabase.from("content_arts").update({
-    title: (input.title || "Arte").slice(0, 120), template: isTemplate(input.template) ? input.template : "foto", content: cleanContent(input.content),
+    title: (input.title || "Arte").slice(0, 120), template: isTemplate(input.template) ? input.template : DEFAULT_TEMPLATE, content: cleanContent(input.content),
     captions, hashtags: (input.hashtags ?? []).filter((x) => typeof x === "string").map((x) => x.slice(0, 40)).slice(0, 15), placements,
     updated_by_name: who, updated_at: new Date().toISOString(),
   }).eq("id", id).eq("client_id", client.id);
@@ -152,34 +152,48 @@ export async function saveTemplate(slug: string, artId: string, input: { name: s
   const { data: art } = await supabase.from("content_arts").select("template, content, placements").eq("id", artId).eq("client_id", client.id).maybeSingle();
   if (!art) return { ok: false, message: "Arte não encontrada." };
   const { error } = await supabase.from("art_templates").insert({
-    client_id: client.id, name, template: isTemplate(art.template) ? art.template : "foto", content: cleanContent(art.content),
+    client_id: client.id, name, template: isTemplate(art.template) ? art.template : DEFAULT_TEMPLATE, content: cleanContent(art.content),
     variables, placements: art.placements ?? [], created_by_name: who,
   });
   revalidatePath(`/c/${slug}/campanhas/artes`);
   return error ? { ok: false, message: "Não foi possível salvar o modelo." } : { ok: true, message: `Modelo “${name}” salvo em Meus modelos.` };
 }
 
-// Nasce uma arte nova: o conteúdo do modelo com os campos variáveis trocados pelo que foi preenchido.
+// Nasce uma arte nova a partir de um modelo (da Naya ou salvo pela empresa): o conteúdo do modelo com os campos
+// variáveis trocados pelo que foi preenchido. Com foto de fundo anexada, ela substitui o degradê da marca.
 export async function createFromTemplate(form: FormData) {
   const slug = str(form, "slug"), id = str(form, "id");
   const { supabase, client, allowed, who } = await context(slug);
   if (!allowed) done(slug, "artes", "O seu perfil não tem acesso às campanhas.");
-  const { data: tpl } = await supabase.from("art_templates").select("name, template, content, variables, placements").eq("id", id).eq("client_id", client.id).maybeSingle();
-  if (!tpl) done(slug, "artes", "Modelo não encontrado.");
+  const official = officialModel(id);
+  let tpl: { name: string; template: string; content: unknown; variables: string[]; placements: string[] } | null = null;
+  if (official) tpl = { name: official.name, template: DEFAULT_TEMPLATE, content: { ...EMPTY_CONTENT, ...official.content }, variables: official.variables, placements: [] };
+  else {
+    const { data } = await supabase.from("art_templates").select("name, template, content, variables, placements").eq("id", id).eq("client_id", client.id).maybeSingle();
+    if (data) tpl = { ...data, variables: data.variables as string[], placements: (data.placements ?? []) as string[] };
+  }
+  if (!tpl) done(slug, "artes/modelos", "Modelo não encontrado.");
   const base = cleanContent(tpl!.content);
   const filled: Partial<ArtContent> = {};
-  for (const key of (tpl!.variables as string[]).filter(isVariable)) filled[key as VariableKey] = str(form, key, 300);
-  const content = cleanContent({ ...base, ...filled });
+  for (const key of tpl!.variables.filter(isVariable)) filled[key as VariableKey] = str(form, key, 300);
+  // A foto precisa ser da própria empresa (pasta do bucket "artes" começa pelo id da empresa).
+  const photo = str(form, "photo", 400);
+  const photoOk = photo.startsWith(`${client.id}/`) && !photo.includes("..");
+  const shade = Number(str(form, "shade", 3));
+  const content = cleanContent({ ...base, ...filled, ...(photoOk ? { photo, photoFocus: { x: 50, y: 50 }, photoShade: Number.isFinite(shade) && str(form, "shade") !== "" ? shade : base.photoShade } : {}) });
+  // Com foto de fundo anexada o visual é sempre "Foto de fundo"; sem foto, modelos antigos mantêm o visual em que foram salvos.
+  const template = photoOk || !isTemplate(tpl!.template) ? DEFAULT_TEMPLATE : tpl!.template;
   const chosen = placementsOf(form);
-  const placements: PlacementKey[] = chosen.length ? chosen : ((tpl!.placements as string[]).filter((p): p is PlacementKey => p in PLACEMENTS).length ? (tpl!.placements as PlacementKey[]) : ["instagram_feed"]);
+  const saved = tpl!.placements.filter((p): p is PlacementKey => p in PLACEMENTS);
+  const placements: PlacementKey[] = chosen.length ? chosen : saved.length ? saved : ["instagram_feed"];
   // Legendas por canal e hashtags saem do mesmo gerador sem IA, a partir do que foi preenchido.
   const pedido = [content.headline, content.subheadline, content.body, content.price ? `R$ ${content.price.replace(/^R\$\s?/, "")}` : ""].filter(Boolean).join(". ");
-  const draft = writeArt(pedido || tpl!.name, placements, await getBrand(client.id), client.name, tpl!.template);
+  const draft = writeArt(pedido || tpl!.name, placements, await getBrand(client.id), client.name, template);
   const { data, error } = await supabase.from("content_arts").insert({
-    client_id: client.id, title: (content.headline || tpl!.name).slice(0, 120), prompt: pedido || null, placements, template: isTemplate(tpl!.template) ? tpl!.template : "foto",
+    client_id: client.id, title: (content.headline || tpl!.name).slice(0, 120), prompt: pedido || null, placements, template,
     content, captions: draft.captions, hashtags: draft.hashtags, made_by_ai: false, created_by_name: who, updated_by_name: who,
   }).select("id").single();
-  if (error || !data) done(slug, "artes", "Não foi possível criar a arte a partir do modelo.");
+  if (error || !data) done(slug, "artes/modelos", "Não foi possível criar a arte a partir do modelo.");
   done(slug, `artes/${data.id}`, `Arte criada a partir do modelo “${tpl!.name}”. Confira e ajuste se quiser.`);
 }
 
@@ -188,5 +202,5 @@ export async function deleteTemplate(form: FormData) {
   const { supabase, client, allowed } = await context(slug);
   if (!allowed) done(slug, "artes", "O seu perfil não tem acesso às campanhas.");
   await supabase.from("art_templates").delete().eq("id", id).eq("client_id", client.id);
-  done(slug, "artes", "Modelo excluído. As artes já criadas com ele continuam como estão.");
+  done(slug, "artes/modelos", "Modelo excluído. As artes já criadas com ele continuam como estão.");
 }

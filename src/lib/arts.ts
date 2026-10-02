@@ -30,6 +30,8 @@ export const TEMPLATES = {
   fundo: { label: "Foto de fundo", text: "A foto ocupa a arte inteira e o texto vai por cima, sobre um escurecido ajustável." },
 } as const;
 export type TemplateKey = keyof typeof TEMPLATES;
+// Toda arte nova usa o visual "Foto de fundo" (sem foto, o fundo é o degradê da marca). Os demais ficam só para artes antigas.
+export const DEFAULT_TEMPLATE: TemplateKey = "fundo";
 
 export type ArtContent = {
   badge: string; headline: string; subheadline: string; body: string;
@@ -82,3 +84,28 @@ export const VARIABLE_FIELDS = {
 } as const;
 export type VariableKey = keyof typeof VARIABLE_FIELDS;
 export const isVariable = (k: unknown): k is VariableKey => typeof k === "string" && k in VARIABLE_FIELDS;
+
+// Modelos prontos da Naya (aparecem em "Meus modelos"). Ficam no código, sem banco: a empresa usa, troca os textos e,
+// se quiser, anexa uma foto de fundo no lugar do degradê da marca. Os campos de "variables" são os que a pessoa preenche.
+export type OfficialModel = { id: string; name: string; text: string; content: Partial<ArtContent>; variables: VariableKey[] };
+export const OFFICIAL_MODELS: OfficialModel[] = [
+  { id: "n-promocao", name: "Promoção", text: "Serviço ou produto com preço em destaque.", variables: ["badge", "headline", "subheadline", "price", "oldPrice", "cta"],
+    content: { badge: "Promoção", headline: "Limpeza de pele profunda", subheadline: "Só até sexta-feira · vagas limitadas", price: "R$ 149", oldPrice: "R$ 220", cta: "Agende pelo WhatsApp" } },
+  { id: "n-aviso", name: "Aviso", text: "Feriado, horário especial ou mudança.", variables: ["badge", "headline", "subheadline"],
+    content: { badge: "Aviso", headline: "Não vamos atender na segunda-feira", subheadline: "Voltamos normalmente na terça, a partir das 8h." } },
+  { id: "n-horario", name: "Aula ou horário", text: "Aula, turma ou horário de atendimento.", variables: ["badge", "headline", "subheadline", "body", "cta"],
+    content: { badge: "Aula experimental", headline: "Aula de Pilates", subheadline: "Terças e quintas · 18h", body: "Vagas limitadas. Venha conhecer!", cta: "Reserve seu lugar" } },
+  { id: "n-aniversario", name: "Aniversário", text: "Parabéns ao cliente, com um presente.", variables: ["badge", "headline", "subheadline", "cta"],
+    content: { badge: "Parabéns!", headline: "Feliz aniversário, Maria!", subheadline: "Hoje o presente é nosso: 10% de desconto durante todo o mês do seu aniversário.", cta: "Aproveite pelo WhatsApp" } },
+  { id: "n-novidade", name: "Novidade", text: "Lançamento de serviço ou produto.", variables: ["badge", "headline", "subheadline", "cta"],
+    content: { badge: "Novidade", headline: "Chegou a massagem relaxante com pedras quentes", subheadline: "Conheça e agende a sua experiência.", cta: "Quero conhecer" } },
+  { id: "n-indicacao", name: "Indique e ganhe", text: "Programa de indicação.", variables: ["badge", "headline", "subheadline", "cta"],
+    content: { badge: "Indique e ganhe", headline: "Indique uma amiga e ganhe 20% de desconto", subheadline: "Ela também ganha um presente na primeira visita.", cta: "Peça o seu link" } },
+  { id: "n-depoimento", name: "Depoimento", text: "Frase de um cliente satisfeito.", variables: ["badge", "headline", "subheadline"],
+    content: { badge: "Depoimento", headline: "“Atendimento incrível, saí renovada!”", subheadline: "Maria Souza, cliente" } },
+  { id: "n-dica", name: "Dica", text: "Dica rápida com chamada para agendar.", variables: ["badge", "headline", "subheadline", "cta"],
+    content: { badge: "Dica da semana", headline: "Hidrate a pele todos os dias", subheadline: "Beber água e usar protetor solar fazem toda a diferença.", cta: "Agende uma avaliação" } },
+  { id: "n-data", name: "Data comemorativa", text: "Dia das Mães, Black Friday, Natal…", variables: ["badge", "headline", "subheadline", "cta"],
+    content: { badge: "Dia das Mães", headline: "Presenteie quem você mais ama", subheadline: "Vale-presente e condições especiais até domingo.", cta: "Garanta o seu" } },
+];
+export const officialModel = (id: string) => OFFICIAL_MODELS.find((m) => m.id === id);

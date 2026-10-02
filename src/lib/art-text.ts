@@ -1,5 +1,5 @@
 import "server-only";
-import { type ArtContent, EMPTY_CONTENT, isTemplate, PLACEMENTS, type PlacementKey, type TemplateKey } from "@/lib/arts";
+import { type ArtContent, DEFAULT_TEMPLATE, EMPTY_CONTENT, isTemplate, PLACEMENTS, type PlacementKey, type TemplateKey } from "@/lib/arts";
 import type { Brand } from "@/lib/brand-kit";
 
 // Textos da arte e legendas por canal, montados a partir do pedido (sem IA, sem custo).
@@ -36,6 +36,6 @@ export function writeArt(prompt: string, placements: PlacementKey[], brand: Bran
   return {
     title: cut(headline || "Nova arte", 80),
     content: { ...EMPTY_CONTENT, badge, headline: headline || company, subheadline: cut(clean.slice(first.length).replace(/^[.!?\s]+/, ""), 110), price: price ? money(price) : "", oldPrice: oldPrice ? money(oldPrice) : "", cta },
-    captions, hashtags: tags, template: isTemplate(template) ? template : "destaque", madeByAI: false,
+    captions, hashtags: tags, template: isTemplate(template) ? template : DEFAULT_TEMPLATE, madeByAI: false,
   };
 }

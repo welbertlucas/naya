@@ -4,14 +4,14 @@ import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { createArt } from "@/app/c/[slug]/campanhas/artes/actions";
 import { SparkleIcon } from "@/components/ui";
-import { PLACEMENTS, PRESETS, TEMPLATES } from "@/lib/arts";
+import { PLACEMENTS, PRESETS } from "@/lib/arts";
 
 function Submit() {
   const { pending } = useFormStatus();
   return <button disabled={pending} className="flex items-center gap-1.5 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-white hover:bg-accent-ink disabled:opacity-60"><SparkleIcon /> {pending ? "Criando…" : "Criar arte"}</button>;
 }
 
-// Pedido da arte: sobre o que é, onde vai ser usada e (opcional) o modelo.
+// Pedido da arte: sobre o que é e onde vai ser usada. O visual é sempre "Foto de fundo".
 export function ArtCreateForm({ slug }: { slug: string }) {
   const [prompt, setPrompt] = useState("");
   return (
@@ -36,12 +36,6 @@ export function ArtCreateForm({ slug }: { slug: string }) {
           ))}
         </div>
       </fieldset>
-      <label className="flex flex-col gap-1 text-sm font-medium">Modelo
-        <select name="template" defaultValue="" className="max-w-xs rounded-lg border border-line bg-ground px-3 py-2 text-sm font-normal">
-          <option value="">Destaque (padrão)</option>
-          {Object.entries(TEMPLATES).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
-        </select>
-      </label>
       <div className="flex flex-wrap items-center gap-3">
         <Submit />
         <span className="text-xs text-muted">O sistema monta os textos da arte e as legendas de cada canal a partir do pedido (sem custo). Depois você ajusta tudo no editor.</span>

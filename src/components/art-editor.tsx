@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { rewriteArt, saveArt, saveTemplate, sendArtCampaign } from "@/app/c/[slug]/campanhas/artes/actions";
-import { type ArtContent, CAPTION_LABELS, encodeArt, FORMATS, type FormatKey, PLACEMENTS, type PlacementKey, TEMPLATES, type TemplateKey, VARIABLE_FIELDS, type VariableKey } from "@/lib/arts";
+import { type ArtContent, CAPTION_LABELS, encodeArt, FORMATS, type FormatKey, PLACEMENTS, type PlacementKey, DEFAULT_TEMPLATE, TEMPLATES, type TemplateKey, VARIABLE_FIELDS, type VariableKey } from "@/lib/arts";
 import { downloadArtPptx } from "@/lib/art-pptx";
 import { closestFormat, preparePhoto } from "@/lib/photo-prep";
 import type { Brand } from "@/lib/brand-kit";
@@ -113,19 +113,12 @@ export function ArtEditor({ slug, clientId, art, photos, lists, brand }: {
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_460px]">
         <div className="flex flex-col gap-4">
-          <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-            <h3 className="text-sm font-semibold">Modelo</h3>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-              {(Object.keys(TEMPLATES) as TemplateKey[]).map((t) => (
-                <button key={t} type="button" onClick={() => { setTemplate(t); setDirty(true); }} title={TEMPLATES[t].text}
-                  className={`flex flex-col gap-1 rounded-lg border p-1 text-[11px] ${template === t ? "border-accent ring-2 ring-accent/30" : "border-line hover:border-accent"}`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`${base}/imagem?d=${encodeArt({ content: settled, template: t })}&f=quadrado`} alt={TEMPLATES[t].label} loading="lazy" className="aspect-square w-full rounded bg-ground object-cover" />
-                  {TEMPLATES[t].label}
-                </button>
-              ))}
-            </div>
-          </section>
+          {template !== DEFAULT_TEMPLATE && (
+            <section className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface p-4 text-sm">
+              <span className="flex-1 text-muted">Esta arte usa o visual antigo “{TEMPLATES[template].label}”. O criador agora usa só o visual <b>Foto de fundo</b> (com a foto ou com o degradê da marca).</span>
+              <button type="button" onClick={() => { setTemplate(DEFAULT_TEMPLATE); setDirty(true); }} className={btn}>Passar para Foto de fundo</button>
+            </section>
+          )}
 
           <section className="grid grid-cols-1 gap-3 rounded-xl border border-line bg-surface p-4 md:grid-cols-2">
             <h3 className="text-sm font-semibold md:col-span-2">Textos da arte</h3>
@@ -148,7 +141,7 @@ export function ArtEditor({ slug, clientId, art, photos, lists, brand }: {
             <p className="text-xs text-muted">Aceita <b>PNG, JPG ou WEBP</b> de até <b>25 MB</b>. A foto é endireitada e reduzida (até 2560 px) antes de enviar. Ideal: <b>1080 px</b> ou mais. Fotos de outras proporções são recortadas; escolha o ponto de foco para controlar o corte.</p>
             {template === "fundo" && (
               <div className="flex flex-col gap-1 rounded-lg border border-line bg-ground p-3 text-xs text-muted">
-                {!c.photo && <span className="text-warn">O modelo “Foto de fundo” usa a foto como fundo: escolha ou envie uma foto abaixo.</span>}
+                {!c.photo && <span>Sem foto, o fundo é o degradê das cores da marca. Para usar uma foto como fundo, escolha ou envie uma abaixo.</span>}
                 <label className="flex items-center gap-3">Escurecer a foto <b className="w-8 text-ink">{c.photoShade}%</b>
                   <input type="range" min={0} max={85} step={5} value={c.photoShade} onChange={(e) => set({ photoShade: Number(e.target.value) })} className="max-w-64 flex-1 accent-accent" aria-label="Escurecer a foto" />
                 </label>
