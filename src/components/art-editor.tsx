@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { rewriteArt, saveArt, saveTemplate, sendArtCampaign } from "@/app/c/[slug]/campanhas/artes/actions";
 import { type ArtContent, CAPTION_LABELS, encodeArt, FORMATS, type FormatKey, PLACEMENTS, type PlacementKey, TEMPLATES, type TemplateKey, VARIABLE_FIELDS, type VariableKey } from "@/lib/arts";
 import { downloadArtPptx } from "@/lib/art-pptx";
+import { closestFormat, preparePhoto } from "@/lib/photo-prep";
 import type { Brand } from "@/lib/brand-kit";
 import { createClient } from "@/lib/supabase/browser";
 
@@ -40,6 +41,7 @@ export function ArtEditor({ slug, clientId, art, photos, lists, brand }: {
   const [tplVars, setTplVars] = useState<VariableKey[]>(["headline"]);
   const [tplMsg, setTplMsg] = useState("");
   const [pptxBusy, setPptxBusy] = useState(false);
+  const [dims, setDims] = useState<{ path: string; w: number; h: number } | null>(null);
   const base = `/c/${slug}/campanhas/artes`;
   const set = (patch: Partial<ArtContent>) => { setC((x) => ({ ...x, ...patch })); setDirty(true); };
 
@@ -75,13 +77,17 @@ export function ArtEditor({ slug, clientId, art, photos, lists, brand }: {
     if (r.ok) { setTplOpen(false); setTplName(""); }
   });
   async function upload(file: File | undefined) {
-    if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 8 * 1024 * 1024) return setStatus("Envie uma foto PNG, JPG ou WEBP de até 8 MB.");
+    if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 25 * 1024 * 1024) return setStatus("Envie uma foto PNG, JPG ou WEBP de até 25 MB.");
+    setStatus("Preparando a foto…");
+    let prep;
+    try { prep = await preparePhoto(file); } catch { return setStatus("Não foi possível ler essa foto."); }
+    if (prep.blob.size > 8 * 1024 * 1024) return setStatus("A foto continua pesada demais depois de reduzida. Tente outra.");
     setStatus("Enviando a foto…");
-    const path = `${clientId}/${crypto.randomUUID()}.${file.type.split("/")[1].replace("jpeg", "jpg")}`;
-    const { error } = await createClient().storage.from("artes").upload(path, file, { contentType: file.type });
+    const path = `${clientId}/${crypto.randomUUID()}.${prep.type === "image/png" ? "png" : "jpg"}`;
+    const { error } = await createClient().storage.from("artes").upload(path, prep.blob, { contentType: prep.type });
     if (error) return setStatus("Não foi possível enviar a foto.");
     setMyPhotos((p) => [{ path, url: artFileUrl(path) }, ...p]);
-    set({ photo: path });
+    set({ photo: path, photoFocus: { x: 50, y: 50 } });
     setStatus("");
   }
   // Apaga uma foto enviada no criador de artes.
@@ -139,7 +145,7 @@ export function ArtEditor({ slug, clientId, art, photos, lists, brand }: {
               <h3 className="text-sm font-semibold">Foto</h3>
               {c.photo && <button type="button" onClick={() => set({ photo: null })} className="rounded-lg border border-line px-3 py-1 text-xs hover:border-bad hover:text-bad">Remover foto da arte</button>}
             </div>
-            <p className="text-xs text-muted">Aceita <b>PNG, JPG ou WEBP</b> de até <b>8 MB</b>. Tamanho ideal: <b>1080 × 1350 px</b> ou maior (vertical); para stories, 1080 × 1920 px. Fotos de outros tamanhos são recortadas para caber no formato.</p>
+            <p className="text-xs text-muted">Aceita <b>PNG, JPG ou WEBP</b> de até <b>25 MB</b>. A foto é endireitada e reduzida (até 2560 px) antes de enviar. Ideal: <b>1080 px</b> ou mais. Fotos de outras proporções são recortadas; escolha o ponto de foco para controlar o corte.</p>
             <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8">
               <button type="button" onClick={() => set({ photo: null })} className={`grid aspect-square place-items-center rounded-lg border text-[11px] text-muted ${!c.photo ? "border-accent ring-2 ring-accent/30" : "border-line"}`}>Sem foto</button>
               {myPhotos.map((p) => {
@@ -166,6 +172,36 @@ export function ArtEditor({ slug, clientId, art, photos, lists, brand }: {
                 <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
               </label>
             </div>
+            {c.photo && (() => {
+              const url = artFileUrl(c.photo);
+              const suggest = dims?.path === c.photo ? closestFormat(dims.w, dims.h) : null;
+              const small = dims?.path === c.photo && Math.max(dims.w, dims.h) < 1080;
+              return (
+                <div className="flex flex-wrap items-start gap-4 rounded-lg border border-line bg-ground p-3">
+                  <div className="relative w-44 shrink-0 cursor-crosshair overflow-hidden rounded-md" onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    set({ photoFocus: { x: Math.round(((e.clientX - r.left) / r.width) * 100), y: Math.round(((e.clientY - r.top) / r.height) * 100) } });
+                  }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={url} alt="Foto escolhida" className="block w-full" onLoad={(e) => setDims({ path: c.photo!, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
+                    <span className="pointer-events-none absolute size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-accent/70 shadow" style={{ left: `${c.photoFocus.x}%`, top: `${c.photoFocus.y}%` }} />
+                  </div>
+                  <div className="flex min-w-48 flex-1 flex-col gap-1.5 text-xs text-muted">
+                    <b className="text-sm text-ink">Ponto de foco</b>
+                    <span>Clique na foto no que não pode ser cortado (rosto, produto). Em cada formato o recorte preserva esse ponto.</span>
+                    {dims?.path === c.photo && <span>{dims.w} × {dims.h} px.</span>}
+                    {suggest && (
+                      <span>Essa proporção combina com <b>{FORMATS[suggest].label}</b>.{" "}
+                        <button type="button" onClick={() => setFormat(suggest)} className="text-accent hover:underline">Ver nesse formato</button>
+                        {!placements.some((p) => PLACEMENTS[p].format === suggest) && <> · <button type="button" onClick={() => { const p = (Object.keys(PLACEMENTS) as PlacementKey[]).find((k) => PLACEMENTS[k].format === suggest); if (p) { setPlacements((x) => [...x, p]); setDirty(true); } setFormat(suggest); }} className="text-accent hover:underline">Usar na arte</button></>}
+                      </span>
+                    )}
+                    {small && <span className="text-warn">A foto é pequena (menos de 1080 px): pode ficar sem nitidez. Prefira uma maior.</span>}
+                    <button type="button" onClick={() => set({ photoFocus: { x: 50, y: 50 } })} className="self-start text-accent hover:underline">Centralizar</button>
+                  </div>
+                </div>
+              );
+            })()}
             <p className="text-xs text-muted">{myPhotos.length ? "Toque no ✕ para apagar uma foto que não vai mais usar." : "Envie as fotos da empresa aqui: elas ficam disponíveis para todas as artes."}</p>
           </section>
 

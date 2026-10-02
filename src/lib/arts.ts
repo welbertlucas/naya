@@ -34,9 +34,10 @@ export type ArtContent = {
   badge: string; headline: string; subheadline: string; body: string;
   price: string; oldPrice: string; cta: string; footer: string;
   photo: string | null; // caminho na pasta da marca (ou endereço público)
+  photoFocus: { x: number; y: number }; // ponto da foto que não pode ser cortado (0–100, % da largura e da altura)
   showLogo: boolean; showContacts: boolean;
 };
-export const EMPTY_CONTENT: ArtContent = { badge: "", headline: "", subheadline: "", body: "", price: "", oldPrice: "", cta: "", footer: "", photo: null, showLogo: true, showContacts: true };
+export const EMPTY_CONTENT: ArtContent = { badge: "", headline: "", subheadline: "", body: "", price: "", oldPrice: "", cta: "", footer: "", photo: null, photoFocus: { x: 50, y: 50 }, showLogo: true, showContacts: true };
 
 // Atalhos de pedido.
 export const PRESETS = [
@@ -53,6 +54,11 @@ export const PRESETS = [
 export const encodeArt = (x: { content: ArtContent; template: string }) =>
   typeof window === "undefined" ? Buffer.from(JSON.stringify(x)).toString("base64url") : btoa(unescape(encodeURIComponent(JSON.stringify(x)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
+const pct = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 50);
+function cleanFocus(v: unknown) {
+  const f = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  return { x: pct(f.x), y: pct(f.y) };
+}
 const clip = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 export function cleanContent(v: unknown): ArtContent {
   const c = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
@@ -60,6 +66,7 @@ export function cleanContent(v: unknown): ArtContent {
     badge: clip(c.badge, 40), headline: clip(c.headline, 120), subheadline: clip(c.subheadline, 160), body: clip(c.body, 300),
     price: clip(c.price, 30), oldPrice: clip(c.oldPrice, 30), cta: clip(c.cta, 60), footer: clip(c.footer, 120),
     photo: typeof c.photo === "string" && c.photo ? c.photo.slice(0, 400) : null,
+    photoFocus: cleanFocus(c.photoFocus),
     showLogo: c.showLogo !== false, showContacts: c.showContacts !== false,
   };
 }

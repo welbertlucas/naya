@@ -28,13 +28,15 @@ function loadImage(url: string | null): Promise<HTMLImageElement | null> {
 }
 const canvasOf = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
 // Recorta a imagem para caber na caixa (como object-fit: cover), opcionalmente em círculo com borda.
-function coverImage(img: HTMLImageElement, w: number, h: number, circle?: { border: number; color: string }) {
+function coverImage(img: HTMLImageElement, w: number, h: number, focus: { x: number; y: number }, circle?: { border: number; color: string }) {
   const k = Math.min(1, 1600 / Math.max(w, h));
   const c = canvasOf(w * k, h * k);
   const g = c.getContext("2d")!;
   if (circle) { g.beginPath(); g.arc(c.width / 2, c.height / 2, c.width / 2, 0, Math.PI * 2); g.clip(); }
   const r = Math.max(c.width / img.naturalWidth, c.height / img.naturalHeight);
-  g.drawImage(img, (c.width - img.naturalWidth * r) / 2, (c.height - img.naturalHeight * r) / 2, img.naturalWidth * r, img.naturalHeight * r);
+  // Mesma regra do object-position do CSS: o ponto de foco da foto acompanha o ponto de foco da caixa.
+  const dw = img.naturalWidth * r, dh = img.naturalHeight * r;
+  g.drawImage(img, (c.width - dw) * (focus.x / 100), (c.height - dh) * (focus.y / 100), dw, dh);
   if (circle) {
     g.lineWidth = circle.border * k * 2; g.strokeStyle = circle.color;
     g.beginPath(); g.arc(c.width / 2, c.height / 2, c.width / 2, 0, Math.PI * 2); g.stroke();
@@ -185,7 +187,7 @@ export async function downloadArtPptx({ content: c, template, format, brand, fil
     const size = px(wide ? 420 : tall ? 620 : square ? 300 : 420);
     const items = [badge(col.accent, col.dark), ...texts("FFFFFF", mix("FFFFFF", col.primary, 0.85), square ? 0.8 : 1), price("FFFFFF", mix("FFFFFF", col.primary, 0.6)), cta("FFFFFF", col.primary), footer("FFFFFF", true)];
     const tgap = px(square ? 18 : 28);
-    const circle = (x: number, y: number) => { if (photo) slide.addImage({ data: coverImage(photo, size, size, { border: px(12), color: "#" + col.accent }), x: inch(x), y: inch(y), w: inch(size), h: inch(size) }); };
+    const circle = (x: number, y: number) => { if (photo) slide.addImage({ data: coverImage(photo, size, size, c.photoFocus, { border: px(12), color: "#" + col.accent }), x: inch(x), y: inch(y), w: inch(size), h: inch(size) }); };
     if (wide) {
       const tw = Math.min(px(900), W - pad * 2 - (photo ? size + gap : 0));
       const th = measure(items, tgap, tw).total;
@@ -203,7 +205,7 @@ export async function downloadArtPptx({ content: c, template, format, brand, fil
     // "foto": foto em cima (ou ao lado, no formato paisagem) e o texto num cartão.
     slide.background = { color: col.light };
     const pw = wide ? Math.round(W * 0.45) : W, ph = wide ? H : Math.round(H * (tall ? 0.5 : 0.46));
-    slide.addImage({ data: photo ? coverImage(photo, pw, ph) : gradientImage(pw, ph, "#" + col.primary, "#" + col.secondary), x: 0, y: 0, w: inch(pw), h: inch(ph) });
+    slide.addImage({ data: photo ? coverImage(photo, pw, ph, c.photoFocus) : gradientImage(pw, ph, "#" + col.primary, "#" + col.secondary), x: 0, y: 0, w: inch(pw), h: inch(ph) });
     const pad = px(wide ? 60 : 72);
     if (!wide) rect(0, ph - px(60), W, H - ph + px(60), col.light, px(60));
     const x0 = wide ? pw + pad : pad, y0 = wide ? pad : ph - px(60) + pad, w = (wide ? W - pw : W) - pad * 2;

@@ -41,6 +41,7 @@ export async function renderArt({ content: c, template, format, brand, headers }
   const head = brand.fontHeading ?? "Inter", bodyF = brand.fontBody ?? "Inter";
   const fonts = (await Promise.all([...new Set([head, bodyF])].map((f) => loadFont(f).catch(() => loadFont("Inter"))))).flat();
   const photo = photoUrl(c.photo);
+  const focus = `${c.photoFocus.x}% ${c.photoFocus.y}%`; // ponto da foto que o recorte preserva
   const contacts = c.showContacts ? [brand.instagram ? `@${brand.instagram}` : null, brand.whatsapp, brand.site].filter(Boolean).join("  ·  ") : "";
   const logo = c.showLogo ? brand.logoUrl : null;
   const logoLight = c.showLogo ? brand.logoLightUrl ?? null : null;
@@ -94,7 +95,7 @@ export async function renderArt({ content: c, template, format, brand, headers }
     el = (
       <div style={{ display: "flex", flexDirection: wide ? "row" : "column", alignItems: "center", justifyContent: "center", gap: px(square ? 30 : 60), width: "100%", height: "100%", backgroundImage: `linear-gradient(135deg, ${col.primary}, ${col.secondary})`, padding: px(square ? 56 : 80), fontFamily: bodyF }}>
         {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
-        {photo ? <img src={photo} width={size} height={size} style={{ objectFit: "cover", borderRadius: size, border: `${px(12)}px solid ${col.accent}` }} /> : null}
+        {photo ? <img src={photo} width={size} height={size} style={{ objectFit: "cover", objectPosition: focus, borderRadius: size, border: `${px(12)}px solid ${col.accent}` }} /> : null}
         <div style={{ display: "flex", flexDirection: "column", alignItems: wide ? "flex-start" : "center", gap: px(square ? 18 : 28), textAlign: wide ? "left" : "center", maxWidth: wide ? px(900) : "100%" }}>
           <Badge bg={col.accent} color={col.dark} center={!wide} />
           <Texts color="#ffffff" sub="rgba(255,255,255,0.85)" center={!wide} big={square ? 0.8 : 1} />
@@ -142,7 +143,7 @@ export async function renderArt({ content: c, template, format, brand, headers }
     // "foto": foto em cima (ou ao lado, no formato paisagem) e o texto num cartão.
     const photoBox = photo
       // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
-      ? <img src={photo} width={wide ? Math.round(W * 0.45) : W} height={wide ? H : Math.round(H * (tall ? 0.5 : 0.46))} style={{ objectFit: "cover" }} />
+      ? <img src={photo} width={wide ? Math.round(W * 0.45) : W} height={wide ? H : Math.round(H * (tall ? 0.5 : 0.46))} style={{ objectFit: "cover", objectPosition: focus }} />
       : <div style={{ display: "flex", width: wide ? Math.round(W * 0.45) : W, height: wide ? H : Math.round(H * (tall ? 0.5 : 0.46)), backgroundImage: `linear-gradient(135deg, ${col.primary}, ${col.secondary})` }} />;
     el = (
       <div style={{ display: "flex", flexDirection: wide ? "row" : "column", width: "100%", height: "100%", background: col.light, fontFamily: bodyF }}>
