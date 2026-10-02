@@ -36,7 +36,7 @@ function NavIcon({ name }: { name: IconName }) {
 }
 
 // Menu lateral do Naya (mesmo desenho do Motriz). "perm" pode ser uma lista; "match" = outros caminhos que acendem o item.
-// "children": submenu sempre visível sob o item pai (hoje só o NPS/Pesquisas usa — telas demais pra caber numa linha só).
+// "children": submenu que abre/fecha sob o item pai (hoje só o NPS/Pesquisas usa — telas demais pra caber numa linha só).
 const LINKS: { href: string; label: string; icon: IconName; perm?: string | string[]; match?: string[]; children?: { href: string; label: string }[] }[] = [
   { href: "", label: "Dashboard", icon: "dashboard", match: ["/atendimento"] },
   { href: "/conversas", label: "Conversas", icon: "conversas", perm: "conversas" },
@@ -165,6 +165,41 @@ function MenuSearch({ base, perms }: { base: string; perms: string[] }) {
   );
 }
 
+function NavGroup({ link, base, pathname, childActive }: { link: { label: string; icon: IconName; children?: { href: string; label: string }[] }; base: string; pathname: string; childActive: boolean }) {
+  const [open, setOpen] = useState(childActive);
+  // Chegar numa das telas filhas (link direto, busca do menu) abre a seção; fechar manualmente continua possível.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (childActive) setOpen(true); }, [childActive]);
+  return (
+    <div className="flex flex-col gap-0.5">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left ${childActive ? "bg-accent-soft font-semibold text-accent-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}
+      >
+        <span className="flex min-w-0 items-center gap-2.5"><NavIcon name={link.icon} />{link.label}</span>
+        <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`transition-transform ${open ? "rotate-90" : ""}`}>
+          <path d="m7.5 4.5 5.5 5.5-5.5 5.5" />
+        </svg>
+      </button>
+      {open && (
+        <div className="ml-[13px] flex flex-col gap-0.5 border-l border-line pl-[22px]">
+          {link.children!.map((c) => {
+            const cHref = base + c.href;
+            const cActive = c.href === "/nps" ? pathname === cHref : pathname.startsWith(cHref);
+            return (
+              <Link key={c.href} href={cHref} aria-current={cActive ? "page" : undefined} className={`rounded-lg px-2.5 py-1.5 ${cActive ? "bg-accent-soft font-semibold text-accent-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}>
+                {c.label}
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Cada item aparece se o perfil da pessoa libera. "*" = dono ou equipe Naya.
 // "collapsed" (só faz sentido no computador) troca o nome pelo ícone sozinho, com o nome na dica ao passar o mouse.
 export function ClientNav({ slug, perms, badges = {}, collapsed = false }: { slug: string; perms: string[]; badges?: Record<string, number>; collapsed?: boolean }) {
@@ -180,27 +215,10 @@ export function ClientNav({ slug, perms, badges = {}, collapsed = false }: { slu
           const childActive = (link.children ?? []).some((c) => (c.href === "/nps" ? pathname === base + c.href : pathname.startsWith(base + c.href)));
           const active = link.href === "" ? pathname === base : [link.href, ...(link.match ?? [])].some((h) => pathname.startsWith(base + h));
           const badge = badges[link.href];
-          // Com submenu (hoje só o NPS): o item pai vira um rótulo de seção (sem pill de ativo) e os filhos
-          // ficam sempre visíveis logo abaixo, cada um com seu próprio destaque — como nos protótipos do NPS.
+          // Com submenu (hoje só o NPS): o item pai é uma seção que abre/fecha ao clicar (não navega) e mostra só
+          // os filhos; com um filho aberto na tela, pai e filho ficam destacados e a seção abre sozinha.
           if (link.children && !collapsed) {
-            return (
-              <div key={link.label} className="flex flex-col gap-0.5">
-                <Link href={href} className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 ${childActive ? "font-semibold text-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}>
-                  <NavIcon name={link.icon} />{link.label}
-                </Link>
-                <div className="ml-[13px] flex flex-col gap-0.5 border-l border-line pl-[22px]">
-                  {link.children.map((c) => {
-                    const cHref = base + c.href;
-                    const cActive = c.href === "/nps" ? pathname === cHref : pathname.startsWith(cHref);
-                    return (
-                      <Link key={c.href} href={cHref} aria-current={cActive ? "page" : undefined} className={`rounded-lg px-2.5 py-1.5 ${cActive ? "bg-accent-soft font-semibold text-accent-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}>
-                        {c.label}
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-            );
+            return <NavGroup key={link.label} link={link} base={base} pathname={pathname} childActive={childActive} />;
           }
           return (
             <Link
