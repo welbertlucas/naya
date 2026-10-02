@@ -120,3 +120,13 @@ crescimento do armazenamento (comprimir e guardar só a exportação final); `cr
 
 Depois: esquema da cena + migration (`scene`, `art_templates`) → exportação → modelos com variáveis → IA que
 preenche → editor.
+
+## Resultado da prova de conceito (2026-10-02) — parte 1 validada, custo R$ 0
+Página temporária (removida) com `konva@10.7` + `react-konva@19.2.7` (ambas MIT; a 19.2.7 é a última 19.2.x):
+- **Imagem do Supabase Storage + `toDataURL`: funciona.** O endpoint público do Storage responde
+  `access-control-allow-origin: *`; basta `img.crossOrigin = "anonymous"` antes de definir o `src`. Canvas não contaminado, PNG gerado.
+- **Fontes locais (`/fonts/fonts.css`): funcionam**, com um cuidado obrigatório: o canvas não dispara o carregamento da fonte.
+  Chamar `document.fonts.load("700 80px Playfair Display")` (uma por fonte/peso usado) e só desenhar depois.
+- **PPTX com `pptxgenjs` (já na base)**: gerado com a mesma cena (fundo, faixa, 3 textos em fontes do kit, logo).
+  Parte 2 (importar no Canva e ver o que fica editável) depende de teste manual na conta Canva (importar PPTX é grátis).
+- Nenhum pacote entrou no `package.json` ainda; instalar na construção real: `npm i konva react-konva@19.2.7`.
