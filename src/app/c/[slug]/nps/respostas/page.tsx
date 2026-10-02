@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Avatar, Empty, NoAccess, Notice, Pill } from "@/components/ui";
+import { Avatar, Empty, NoAccess, Notice, PageHeader, Pill, SearchIcon } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { formatDay } from "@/lib/format";
+import { formatRelative } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
 type Row = {
@@ -60,21 +60,18 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
 
   return (
     <div className="flex flex-col gap-5">
-      <nav className="flex gap-2 text-sm">
-        <Link href={`/c/${slug}/nps`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Visão geral</Link>
-        <Link href={`/c/${slug}/nps/pesquisas`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Pesquisas</Link>
-        <Link href={`/c/${slug}/nps/respostas`} className="rounded-lg bg-ink px-3 py-1.5 font-medium text-white">Respostas</Link>
-      </nav>
+      <PageHeader crumbs={[{ label: "Satisfação (NPS)", href: `/c/${slug}/nps` }, { label: "Respostas" }]} title="Respostas" />
       <Notice message={aviso} />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav className="inline-flex flex-wrap overflow-hidden self-start rounded-lg border border-line bg-surface text-sm" aria-label="Filtro">
+        <nav className="flex flex-wrap gap-2 text-sm" aria-label="Filtro">
           {TABS.map((t) => (
-            <Link key={t.key} href={loopHref({ status: t.key })} aria-current={t.key === status ? "page" : undefined} className={`px-3 py-1.5 ${t.key === status ? "bg-ink text-white" : "hover:bg-ground"}`}>{t.label}</Link>
+            <Link key={t.key} href={loopHref({ status: t.key })} aria-current={t.key === status ? "page" : undefined} className={`rounded-full border px-3 py-1.5 ${t.key === status ? "border-ink bg-ink text-white" : "border-line hover:bg-ground"}`}>{t.label}</Link>
           ))}
         </nav>
-        <form action={`/c/${slug}/nps/respostas`} className="flex items-center">
+        <form action={`/c/${slug}/nps/respostas`} className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-sm text-muted focus-within:border-accent">
           {status !== "todas" && <input type="hidden" name="status" value={status} />}
-          <input name="busca" defaultValue={busca} placeholder="Buscar por nome ou texto" aria-label="Buscar por nome ou texto" className="w-64 rounded-full border border-line bg-surface px-3 py-1.5 text-sm" />
+          <SearchIcon />
+          <input name="busca" defaultValue={busca} placeholder="Buscar por nome ou texto" aria-label="Buscar por nome ou texto" className="w-56 bg-transparent text-ink outline-none placeholder:text-muted" />
         </form>
       </div>
 
@@ -85,7 +82,6 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
               <tr>
                 <th className="px-4 py-3 font-normal">Contato</th>
                 <th className="px-4 py-3 font-normal">Pesquisa</th>
-                <th className="px-4 py-3 font-normal">Nota</th>
                 <th className="px-4 py-3 font-normal">Comentário</th>
                 <th className="px-4 py-3 font-normal">Quando</th>
                 <th className="px-4 py-3 font-normal">Loop</th>
@@ -96,18 +92,16 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
                 <tr key={r.id} className="hover:bg-accent-soft/40">
                   <td className="px-4 py-3">
                     <Link href={`/c/${slug}/nps/respostas/${r.id}`} className="flex items-center gap-2.5 hover:text-accent">
+                      {r.score !== null ? (
+                        <span className={`grid size-7 shrink-0 place-items-center rounded-lg text-xs font-semibold ${CAT_CLASS(r.score, r.score_type)}`}>{r.score}</span>
+                      ) : <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-ground text-xs text-muted">—</span>}
                       <Avatar name={r.contact_name ?? "Anônimo"} size="size-7 text-[11px]" />
                       <span className="font-medium">{r.contact_name ?? "Anônimo"}</span>
                     </Link>
                   </td>
                   <td className="max-w-[220px] truncate px-4 py-3 text-muted">{r.survey_name}</td>
-                  <td className="px-4 py-3">
-                    {r.score !== null ? (
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${CAT_CLASS(r.score, r.score_type)}`}>{r.score}{r.score_type === "escala_1_5" ? "/5" : ""}</span>
-                    ) : <span className="text-muted">—</span>}
-                  </td>
                   <td className="max-w-[320px] truncate px-4 py-3 text-muted">{r.comment ? `“${r.comment}”` : "—"}</td>
-                  <td className="px-4 py-3 whitespace-nowrap text-muted">{formatDay(r.created_at)}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-muted">{formatRelative(r.created_at)}</td>
                   <td className="px-4 py-3">
                     {r.mode === "anonima" ? (
                       <Pill tone="muted">Anônima</Pill>

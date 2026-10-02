@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { createSurvey, duplicateSurvey, setSurveyStatus } from "./actions";
-import { Empty, GlobeIcon, NoAccess, Notice, PersonIcon, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
+import { Empty, GlobeIcon, NoAccess, Notice, PageHeader, PersonIcon, Pill, PlusIcon, ghostButtonClass } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatInt } from "@/lib/format";
-import { SURVEY_TEMPLATES } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
 
 const STATUS: Record<string, { label: string; tone: "brand" | "ok" | "muted" | "warn" }> = {
@@ -46,48 +45,23 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
 
   return (
     <div className="flex flex-col gap-5">
-      <nav className="flex gap-2 text-sm">
-        <Link href={`/c/${slug}/nps`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Visão geral</Link>
-        <Link href={`/c/${slug}/nps/pesquisas`} className="rounded-lg bg-ink px-3 py-1.5 font-medium text-white">Pesquisas</Link>
-        <Link href={`/c/${slug}/nps/respostas`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Respostas</Link>
-      </nav>
+      <PageHeader
+        crumbs={[{ label: "NPS", href: `/c/${slug}/nps` }, { label: "Pesquisas" }]}
+        title="Pesquisas"
+        actions={
+          <form action={createSurvey}>
+            <input type="hidden" name="slug" value={slug} /><input type="hidden" name="name" value="Nova pesquisa" /><input type="hidden" name="mode" value="identificada" />
+            <button className="flex items-center gap-1.5 rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-black"><PlusIcon /> Nova pesquisa</button>
+          </form>
+        }
+      />
       <Notice message={aviso} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-xl font-semibold">Pesquisas</h2>
-        <details className="group relative">
-          <summary className={`${buttonClass} list-none [&::-webkit-details-marker]:hidden`}>+ Nova pesquisa</summary>
-          <div className="absolute right-0 z-10 mt-2 w-[420px] rounded-xl border border-line bg-surface p-4 shadow-lg">
-            <p className="mb-3 text-sm font-medium">Crie do zero ou comece de um modelo (tudo fica editável depois)</p>
-            <form action={createSurvey} className="flex flex-col gap-3">
-              <input type="hidden" name="slug" value={slug} />
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium">Nome da pesquisa (só a equipe vê)</span>
-                <input name="name" required maxLength={120} placeholder="Ex.: Qual modalidade você gostaria de ver na grade?" className={inputClass} />
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium">Modo</span>
-                <select name="mode" defaultValue="identificada" className={inputClass}>
-                  <option value="identificada">Identificada (envio para contatos)</option>
-                  <option value="anonima">Anônima (link/QR público)</option>
-                </select>
-              </label>
-              <button className={buttonClass}>Começar do zero</button>
-            </form>
-            <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
-              {SURVEY_TEMPLATES.map((t) => (
-                <form action={createSurvey} key={t.key}>
-                  <input type="hidden" name="slug" value={slug} /><input type="hidden" name="name" value={t.label} />
-                  <input type="hidden" name="mode" value="identificada" /><input type="hidden" name="template" value={t.key} />
-                  <button className={ghostButtonClass}>{t.label}</button>
-                </form>
-              ))}
-            </div>
-          </div>
-        </details>
-      </div>
-      <nav className="inline-flex overflow-hidden self-start rounded-lg border border-line bg-surface text-sm" aria-label="Status">
+      <nav className="flex flex-wrap gap-5 border-b border-line text-sm" aria-label="Status">
         {TABS.map((t) => (
-          <Link key={t.key} href={`/c/${slug}/nps/pesquisas?status=${t.key}`} aria-current={t.key === status ? "page" : undefined} className={`px-3 py-1.5 ${t.key === status ? "bg-ink text-white" : "hover:bg-ground"}`}>{t.label} ({statusCounts[t.key]})</Link>
+          <Link key={t.key} href={`/c/${slug}/nps/pesquisas?status=${t.key}`} aria-current={t.key === status ? "page" : undefined}
+            className={`-mb-px border-b-2 px-0.5 pb-2.5 ${t.key === status ? "border-ink font-semibold text-ink" : "border-transparent text-muted hover:text-ink"}`}>
+            {t.label} ({statusCounts[t.key]})
+          </Link>
         ))}
       </nav>
       {(list ?? []).length === 0 ? (
@@ -107,11 +81,10 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
               <tr>
                 <th className="px-4 py-3 font-normal">Pesquisa</th>
                 <th className="px-4 py-3 font-normal">Tipo</th>
-                <th className="px-4 py-3 font-normal">Modo</th>
                 <th className="px-4 py-3 font-normal">Status</th>
                 <th className="px-4 py-3 font-normal">Respostas</th>
                 <th className="px-4 py-3 font-normal">Validade</th>
-                <th className="px-4 py-3 font-normal">Ações</th>
+                <th className="px-4 py-3 font-normal"><span className="sr-only">Ações</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -119,30 +92,35 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
                 <tr key={s.id} className="hover:bg-accent-soft/40">
                   <td className="px-4 py-3">
                     <Link href={`/c/${slug}/nps/pesquisas/${s.id}/editar`} className="font-medium hover:text-accent">{s.name}</Link>
-                    <div className="text-xs text-muted">criada {when(s.created_at)}</div>
+                    <div className="flex items-center gap-1 text-xs text-muted">
+                      {s.mode === "anonima" ? <GlobeIcon size={11} /> : <PersonIcon size={11} />}
+                      {s.mode === "anonima" ? "Anônima (QR Code)" : "Identificada"} · criada em {when(s.created_at)}
+                    </div>
                   </td>
                   <td className="px-4 py-3"><Pill tone="muted">{tipoLabel(s.id)}</Pill></td>
-                  <td className="px-4 py-3 text-muted">
-                    <span className="inline-flex items-center gap-1.5">{s.mode === "anonima" ? <GlobeIcon size={13} /> : <PersonIcon size={13} />} {s.mode === "anonima" ? "Anônima" : "Identificada"}</span>
-                  </td>
                   <td className="px-4 py-3"><Pill tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Pill></td>
                   <td className="px-4 py-3 text-muted">{formatInt(responseCount.get(s.id) ?? 0)}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-muted">{validade(s)}</td>
                   <td className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
                       <Link href={`/c/${slug}/nps/pesquisas/${s.id}/editar`} className={`${ghostButtonClass} px-2.5 py-1 text-xs`}>Editar</Link>
                       <Link href={`/c/${slug}/nps/pesquisas/${s.id}/compartilhar`} className={`${ghostButtonClass} px-2.5 py-1 text-xs`}>Compartilhar</Link>
                       <Link href={`/c/${slug}/nps/pesquisas/${s.id}/resultados`} className={`${ghostButtonClass} px-2.5 py-1 text-xs`}>Resultados</Link>
-                      <form action={duplicateSurvey}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><button className="text-xs text-muted hover:text-accent">Duplicar</button></form>
-                      {status === "rascunho" && <>
-                        <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="ativa" /><button className="text-xs font-medium text-accent hover:underline">📣 Publicar</button></form>
-                        <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="arquivada" /><button className="text-xs text-muted hover:text-bad">Arquivar</button></form>
-                      </>}
-                      {status === "ativa" && <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="encerrada" /><button className="text-xs text-muted hover:text-bad">Encerrar</button></form>}
-                      {status === "encerrada" && <>
-                        <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="ativa" /><button className="text-xs text-muted hover:text-accent">Reabrir</button></form>
-                        <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="arquivada" /><button className="text-xs text-muted hover:text-bad">Arquivar</button></form>
-                      </>}
+                      <details className="group relative">
+                        <summary className="flex size-7 cursor-pointer list-none items-center justify-center rounded-lg text-muted hover:bg-ground hover:text-ink [&::-webkit-details-marker]:hidden" title="Mais ações">⋯</summary>
+                        <div className="absolute right-0 z-10 mt-1 flex w-44 flex-col overflow-hidden rounded-lg border border-line bg-surface py-1 text-xs shadow-lg">
+                          <form action={duplicateSurvey}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><button className="w-full px-3 py-1.5 text-left hover:bg-ground">Duplicar</button></form>
+                          {status === "rascunho" && <>
+                            <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="ativa" /><button className="w-full px-3 py-1.5 text-left font-medium text-accent hover:bg-ground">Publicar</button></form>
+                            <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="arquivada" /><button className="w-full px-3 py-1.5 text-left text-bad hover:bg-ground">Arquivar</button></form>
+                          </>}
+                          {status === "ativa" && <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="encerrada" /><button className="w-full px-3 py-1.5 text-left text-bad hover:bg-ground">Encerrar</button></form>}
+                          {status === "encerrada" && <>
+                            <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="ativa" /><button className="w-full px-3 py-1.5 text-left text-accent hover:bg-ground">Reabrir</button></form>
+                            <form action={setSurveyStatus}><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value="arquivada" /><button className="w-full px-3 py-1.5 text-left text-bad hover:bg-ground">Arquivar</button></form>
+                          </>}
+                        </div>
+                      </details>
                     </div>
                   </td>
                 </tr>

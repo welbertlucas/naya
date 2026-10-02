@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
 
 // Componentes do painel, no mesmo visual do Motriz.
@@ -83,6 +84,24 @@ export function MicIcon({ size = 14 }: { size?: number }) {
 export function ExternalLinkIcon({ size = 13 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M8.5 4.5h-4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-4M11.5 3.5H16v4.5M15.5 4.5l-6.7 6.7" /></svg>;
 }
+export function PencilIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M13.3 3.5a1.8 1.8 0 0 1 2.6 2.6L6.3 15.7l-3.4.8.8-3.4 9.6-9.6Z" /></svg>;
+}
+export function DuplicateIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="7" y="7" width="9.5" height="9.5" rx="1.6" /><path d="M13 7V4.8A1.8 1.8 0 0 0 11.2 3H4.8A1.8 1.8 0 0 0 3 4.8v6.4A1.8 1.8 0 0 0 4.8 13H7" /></svg>;
+}
+export function TrashIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3.5 5.5h13M8 5.5V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M15 5.5l-.6 9.8a1.8 1.8 0 0 1-1.8 1.7H7.4a1.8 1.8 0 0 1-1.8-1.7L5 5.5" /></svg>;
+}
+export function PlusIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M10 3.5v13M3.5 10h13" /></svg>;
+}
+export function RocketIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9.5 12.5 7 14l.5-3M11.3 14.2 13 10l-3 1.3M7.3 11 9 4.8C10.3 2.5 13.2 2 15.5 2c.3 2.3-.2 5.2-2.5 6.5L7 10" /><circle cx="11.7" cy="8.3" r="1.1" /></svg>;
+}
+export function SearchIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.8 3.8" /></svg>;
+}
 // Estrelinha (mesmo espírito do "✦"/"✨" que a IA usava, agora em traço): botões que criam algo automaticamente.
 export function SparkleIcon({ size = 14 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor" aria-hidden><path d="M9 2.5c.3 2.9 1 4.5 2 5.5s2.6 1.7 5.5 2c-2.9.3-4.5 1-5.5 2s-1.7 2.6-2 5.5c-.3-2.9-1-4.5-2-5.5S4.4 10.3 1.5 10c2.9-.3 4.5-1 5.5-2s1.7-2.6 2-5.5Z" /></svg>;
@@ -115,12 +134,30 @@ export function Logo() {
   );
 }
 
-export function PageHeader({ eyebrow, title, subtitle, actions, children }: { eyebrow?: string; title: string; subtitle?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+// Trilha "Pesquisas / Resultados" acima do título — substitui a navegação em abas nas telas internas do
+// NPS/Pesquisas, já que a navegação entre Visão geral/Pesquisas/Respostas agora mora no submenu da sidebar.
+export function Breadcrumb({ items }: { items: { label: string; href?: string }[] }) {
+  return (
+    <nav className="flex flex-wrap items-center gap-1.5 text-xs text-muted" aria-label="Caminho">
+      {items.map((it, i) => (
+        <span key={i} className="flex items-center gap-1.5">
+          {i > 0 && <span aria-hidden>/</span>}
+          {it.href ? <Link href={it.href} className="hover:text-ink hover:underline">{it.label}</Link> : <span>{it.label}</span>}
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+export function PageHeader({ eyebrow, crumbs, title, pill, subtitle, actions, children }: {
+  eyebrow?: string; crumbs?: { label: string; href?: string }[]; title: ReactNode; pill?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children?: ReactNode;
+}) {
   return (
     <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div className="flex flex-col gap-1">
+        {crumbs && <Breadcrumb items={crumbs} />}
         {eyebrow && <p className="font-mono text-xs uppercase tracking-wider text-muted">{eyebrow}</p>}
-        <h1 className="font-display text-3xl font-bold">{title}</h1>
+        <h1 className="flex flex-wrap items-center gap-2.5 font-display text-3xl font-bold">{title}{pill}</h1>
         {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
       </div>
       {actions}

@@ -66,14 +66,36 @@ export async function saveSurveySettings(form: FormData) {
   const thankYouErr = thankYouTextError(thankYou);
   if (thankYouErr) toEditor(client.slug, id, thankYouErr);
   const description = str(form, "description", 500) || null;
-  const expiresLocal = str(form, "expires_at", 20); // "2026-10-20T18:00" no horário de Brasília, ou vazio
-  const expiresAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(expiresLocal) ? new Date(`${expiresLocal}:00-03:00`).toISOString() : null;
+  // Aceita "2026-10-20" (campo de data simples do editor) ou "2026-10-20T18:00" (datetime-local, usado em
+  // outros formulários do projeto) — ambos no horário de Brasília. Data simples encerra no fim do dia (23:59).
+  const expiresLocal = str(form, "expires_at", 20);
+  const expiresAt =
+    /^\d{4}-\d{2}-\d{2}$/.test(expiresLocal) ? new Date(`${expiresLocal}T23:59:00-03:00`).toISOString()
+    : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(expiresLocal) ? new Date(`${expiresLocal}:00-03:00`).toISOString()
+    : null;
   const maxRaw = Number(str(form, "max_responses", 10));
   const maxResponses = Number.isInteger(maxRaw) && maxRaw > 0 ? maxRaw : null;
+  const mode = str(form, "mode") === "anonima" ? "anonima" : "identificada";
   const { error } = await supabase.from("surveys").update({
-    name, description, thank_you_text: thankYou, expires_at: expiresAt, max_responses: maxResponses, updated_at: new Date().toISOString(),
+    name, description, mode, thank_you_text: thankYou, expires_at: expiresAt, max_responses: maxResponses, updated_at: new Date().toISOString(),
   }).eq("id", id).eq("client_id", client.id);
   toEditor(client.slug, id, error ? "Não foi possível salvar." : "Configurações salvas.");
+}
+
+// Aplica um modelo pronto a uma pesquisa já criada (o botão "+ Nova pesquisa" da lista cria em branco; o
+// modelo vira um atalho dentro do editor, pra quem preferir começar de um ponto de partida).
+export async function applyTemplate(form: FormData) {
+  const { supabase, client } = await context(form);
+  const id = str(form, "id", 40);
+  const survey = await ownedSurvey(supabase, client.id, id);
+  if (!survey) toList(client.slug, "Pesquisa não encontrada.");
+  const template = surveyTemplate(str(form, "template", 40));
+  if (!template) toEditor(client.slug, id, "Modelo não encontrado.");
+  const { count } = await supabase.from("survey_questions").select("id", { count: "exact", head: true }).eq("survey_id", id).eq("client_id", client.id);
+  const { error } = await supabase.from("survey_questions").insert(template.questions.map((q, i) => ({
+    survey_id: id, client_id: client.id, type: q.type, text: q.text, options: q.options ?? null, required: !!q.required, sort: (count ?? 0) + i,
+  })));
+  toEditor(client.slug, id, error ? "Não foi possível aplicar o modelo." : "Perguntas do modelo adicionadas.");
 }
 
 // Também usada para "Publicar pesquisa" (rascunho -> ativa): é a mesma transição de status de sempre, só muda
@@ -152,6 +174,18 @@ export async function updateQuestion(form: FormData) {
   toEditor(client.slug, surveyId, updateError ? "Não foi possível salvar. Verifique o ponto de contato escolhido." : "Pergunta salva.");
 }
 
+export async function duplicateQuestion(form: FormData) {
+  const { supabase, client } = await context(form);
+  const surveyId = str(form, "id", 40);
+  const questionId = str(form, "question_id", 40);
+  const { data: q } = await supabase.from("survey_questions").select("type, text, description, options, touchpoint_id, required")
+    .eq("id", questionId).eq("survey_id", surveyId).eq("client_id", client.id).maybeSingle();
+  if (!q) toEditor(client.slug, surveyId, "Pergunta não encontrada.");
+  const { count } = await supabase.from("survey_questions").select("id", { count: "exact", head: true }).eq("survey_id", surveyId).eq("client_id", client.id);
+  const { error } = await supabase.from("survey_questions").insert({ ...q, survey_id: surveyId, client_id: client.id, sort: count ?? 0 });
+  toEditor(client.slug, surveyId, error ? "Não foi possível duplicar a pergunta." : "Pergunta duplicada.");
+}
+
 export async function removeQuestion(form: FormData) {
   const { supabase, client } = await context(form);
   const surveyId = str(form, "id", 40);
@@ -170,14 +204,15 @@ export async function reorderQuestions(slug: string, surveyId: string, ids: stri
   revalidatePath(`/c/${slug}/nps/pesquisas/${surveyId}/editar`);
 }
 
-// Envio para audiência (só pesquisa identificada): um convite por contato + mensagem na fila da IA, exatamente
-// como o disparo de campanhas (crm_tasks, kind "mensagem_ia") — sem fila de envio nova.
+// Envio para audiência: um convite por contato + mensagem na fila da IA, exatamente como o disparo de
+// campanhas (crm_tasks, kind "mensagem_ia") — sem fila de envio nova. Funciona pra qualquer modo: o convite
+// tem um token próprio (survey_invites), então mesmo numa pesquisa anônima a Naya sabe pra quem mandar —
+// só a resposta em si é que não fica amarrada à identidade de quem respondeu (ver /p/[token]).
 export async function sendToAudience(form: FormData) {
   const { supabase, client, who } = await context(form);
   const id = str(form, "id", 40);
   const { data: survey } = await supabase.from("surveys").select("id, name, mode, status").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!survey) toList(client.slug, "Pesquisa não encontrada.");
-  if (survey.mode !== "identificada") toEditor(client.slug, id, "Envio para audiência só está disponível em pesquisas identificadas.");
   if (!canDistribute(survey.status)) toEditor(client.slug, id, survey.status === "rascunho" ? "Publique a pesquisa antes de enviar para a audiência." : "A pesquisa precisa estar ativa para ser enviada.");
   const audience = audienceFromForm(form, SMART_LISTS.map((l) => l.key));
   if (!isAudience(audience)) toEditor(client.slug, id, "Escolha para quem enviar.");

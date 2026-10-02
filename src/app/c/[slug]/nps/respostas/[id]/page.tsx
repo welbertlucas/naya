@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Avatar, Card, NoAccess, Pill } from "@/components/ui";
+import { Avatar, Card, NoAccess, PageHeader, Pill } from "@/components/ui";
 import { SurveyReply } from "@/components/survey-reply";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay } from "@/lib/format";
@@ -47,25 +47,16 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
 
   return (
     <div className="flex flex-col gap-5">
-      <nav className="flex gap-2 text-sm">
-        <Link href={`/c/${slug}/nps`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Visão geral</Link>
-        <Link href={`/c/${slug}/nps/pesquisas`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Pesquisas</Link>
-        <Link href={`/c/${slug}/nps/respostas`} className="rounded-lg bg-ink px-3 py-1.5 font-medium text-white">Respostas</Link>
-      </nav>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col">
-          <Link href={`/c/${slug}/nps/respostas`} className="text-xs text-muted hover:text-accent">← Todas as respostas</Link>
-          <h2 className="font-display text-xl font-semibold">Resposta{contact?.name ? ` de ${contact.name}` : ""}</h2>
-        </div>
-        <div className="flex items-center gap-2">
-          {survey.mode === "anonima" && !contact && <Pill tone="muted">Anônima</Pill>}
-          {response.conversation_id && (
-            <Link href={`/c/${slug}/conversas?c=${response.conversation_id}`} className="rounded-lg bg-ink px-3 py-1.5 text-sm font-medium text-white hover:bg-black">
-              Abrir conversa com o contato
-            </Link>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        crumbs={[{ label: "Respostas", href: `/c/${slug}/nps/respostas` }, { label: contact?.name ?? "Anônimo" }]}
+        title={`Resposta${contact?.name ? ` de ${contact.name}` : ""}`}
+        pill={survey.mode === "anonima" && !contact ? <Pill tone="muted">Anônima</Pill> : undefined}
+        actions={response.conversation_id ? (
+          <Link href={`/c/${slug}/conversas?c=${response.conversation_id}`} className="rounded-lg bg-ink px-3 py-1.5 text-sm font-medium text-white hover:bg-black">
+            Abrir conversa com o contato
+          </Link>
+        ) : undefined}
+      />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-4">

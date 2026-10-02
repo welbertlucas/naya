@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { submitSurveyResponse } from "./actions";
+import { SurveyWizard } from "@/components/survey-wizard";
 import { brandVars } from "@/lib/brand-kit";
 import { getBrand } from "@/lib/brand-kit-data";
 import { acceptsResponses } from "@/lib/survey-rules";
@@ -71,87 +72,21 @@ export default async function PublicSurveyPage({ params, searchParams }: PagePro
   const accept = isPreview ? { ok: true as const } : acceptsResponses(survey, responseCount ?? 0);
   if (!accept.ok) return shell(<div className="flex flex-col gap-3 text-center"><span className="text-4xl">🙏</span><p className="text-sm opacity-80">{accept.reason}</p></div>);
 
+  const list = (questions ?? []) as Question[];
   return shell(
     <>
-      <header className="flex flex-col gap-1">
-        <p className="text-xs font-semibold uppercase tracking-wider opacity-70">{client?.name}</p>
-        <h1 className="text-2xl font-bold">{survey.name}</h1>
-        {firstName && !isPreview && <p className="text-sm opacity-70">Oi, {firstName}! Leva menos de 1 minuto.</p>}
+      <header className="flex items-center justify-between gap-3">
+        <span className="flex items-center gap-2">
+          <span className="size-6 shrink-0 rounded-full" style={{ background: "var(--b-primary)" }} aria-hidden />
+          <span className="text-sm font-semibold">{client?.name}</span>
+        </span>
       </header>
-      <form action={submitSurveyResponse} className="flex flex-col gap-6">
+      {firstName && !isPreview && <p className="-mt-3 text-sm opacity-70">Oi, {firstName}! Leva menos de 1 minuto.</p>}
+      <form action={submitSurveyResponse} className="flex min-h-[55vh] flex-1 flex-col">
         <input type="hidden" name="token" value={token} />
         {isPreview && <input type="hidden" name="preview" value="1" />}
-        {((questions ?? []) as Question[]).map((q) => <Question key={q.id} q={q} />)}
-        <button className="rounded-xl px-4 py-3 font-semibold text-white" style={{ background: "var(--b-primary)" }}>Enviar</button>
+        <SurveyWizard questions={list} submitLabel="Enviar" />
       </form>
     </>,
-  );
-}
-
-function Question({ q }: { q: Question }) {
-  const name = `q_${q.id}`;
-  const req = q.required;
-  const label = (
-    <legend className="mb-2 text-sm font-medium">{q.text}{req && <span className="text-red-600"> *</span>}</legend>
-  );
-  if (q.type === "nps" || q.type === "escala_1_5") {
-    const n = q.type === "nps" ? 11 : 5;
-    const start = q.type === "nps" ? 0 : 1;
-    // Faixa de cor (detrator/passivo/promotor) na borda não marcada: mesma leitura rápida da Visão geral do NPS.
-    const zone = (v: number) => (q.type === "escala_1_5" ? "neutral" : v <= 6 ? "bad" : v <= 8 ? "warn" : "ok");
-    const ZONE_BORDER: Record<string, string> = { bad: "border-bad/30", warn: "border-warn/30", ok: "border-ok/30", neutral: "border-line" };
-    return (
-      <fieldset className="flex flex-col gap-2">
-        {label}
-        {q.description && <p className="-mt-1 mb-1 text-xs opacity-70">{q.description}</p>}
-        <div className={`grid gap-1 ${q.type === "nps" ? "grid-cols-11" : "grid-cols-5"}`}>
-          {Array.from({ length: n }, (_, i) => start + i).map((v) => (
-            <label key={v} className="cursor-pointer">
-              <input type="radio" name={name} value={v} required={req} className="peer sr-only" />
-              <span className={`grid h-10 place-items-center rounded-md border text-sm font-medium peer-checked:border-transparent peer-checked:bg-[var(--b-primary)] peer-checked:text-white ${ZONE_BORDER[zone(v)]}`}>{v}</span>
-            </label>
-          ))}
-        </div>
-        {q.type === "nps" && (
-          <div className="flex justify-between text-xs opacity-60"><span>Pouco provável</span><span>Muito provável</span></div>
-        )}
-      </fieldset>
-    );
-  }
-  if (q.type === "sim_nao") {
-    return (
-      <fieldset className="flex flex-col gap-2">
-        {label}
-        <div className="flex gap-3">
-          {[["true", "Sim"], ["false", "Não"]].map(([v, l]) => (
-            <label key={v} className="flex flex-1 cursor-pointer items-center justify-center rounded-xl border border-line py-3 text-sm font-medium has-[:checked]:border-transparent has-[:checked]:bg-[var(--b-primary)] has-[:checked]:text-white">
-              <input type="radio" name={name} value={v} required={req} className="sr-only" />{l}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-    );
-  }
-  if (q.type === "escolha_unica" || q.type === "multipla_escolha") {
-    const multi = q.type === "multipla_escolha";
-    return (
-      <fieldset className="flex flex-col gap-2">
-        {label}
-        <div className="flex flex-col gap-2">
-          {(q.options ?? []).map((opt) => (
-            <label key={opt} className="flex cursor-pointer items-center gap-2 rounded-xl border border-line px-3 py-2.5 text-sm has-[:checked]:border-[var(--b-primary)] has-[:checked]:bg-[var(--b-light)]">
-              <input type={multi ? "checkbox" : "radio"} name={name} value={opt} required={req && !multi} />{opt}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-    );
-  }
-  return (
-    <label className="flex flex-col gap-1 text-sm">
-      {q.text}{req && <span className="text-red-600"> *</span>}
-      {q.description && <span className="text-xs opacity-70">{q.description}</span>}
-      <textarea name={name} rows={3} maxLength={1000} required={req} className="rounded-lg border border-black/15 px-3 py-2 text-base" />
-    </label>
   );
 }

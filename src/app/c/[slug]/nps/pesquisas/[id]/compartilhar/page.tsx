@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sendToAudience, setSurveyStatus } from "../../actions";
 import { CopyButton } from "@/components/copy-button";
-import { Card, ChannelBadge, NoAccess, Notice, buttonClass, ghostButtonClass } from "@/components/ui";
+import { Card, ChannelBadge, NoAccess, Notice, PageHeader, Pill, RocketIcon, ghostButtonClass } from "@/components/ui";
 import { tagsInUse } from "@/lib/campaigns";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { qrDataUrl } from "@/lib/qr";
@@ -10,9 +10,14 @@ import { countList, SMART_LISTS } from "@/lib/radar";
 import { canDistribute } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
 
-// Compartilhamento da pesquisa: link público + QR Code + material de divulgação (modo anônimo — pensado
-// pra uso físico/QR na academia) ou envio para audiência (modo identificado — reaproveita Audience/crm_filters,
-// sem sistema de segmentação novo).
+const STATUS_TONE: Record<string, "brand" | "ok" | "warn" | "muted"> = { rascunho: "brand", ativa: "ok", encerrada: "warn", arquivada: "muted" };
+const STATUS_LABEL: Record<string, string> = { rascunho: "Rascunho", ativa: "Ativa", encerrada: "Encerrada", arquivada: "Arquivada" };
+
+// Compartilhamento da pesquisa. Link público/QR/pôster só fazem sentido (e só funcionam — ver /p/[token])
+// numa pesquisa anônima, já que o token da própria pesquisa não aceita resposta direta no modo identificado.
+// Envio para audiência e canais de envio valem pros dois modos: cada contato recebe um convite com token
+// próprio (survey_invites), então funciona mesmo numa pesquisa anônima — só a resposta em si não fica
+// amarrada à identidade de quem respondeu.
 export default async function ShareSurveyPage({ params, searchParams }: PageProps<"/c/[slug]/nps/pesquisas/[id]/compartilhar">) {
   const { slug, id } = await params;
   const { aviso } = await searchParams;
@@ -26,20 +31,18 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
   const publicUrl = `${site}/p/${survey.token}`;
   const qrSrc = survey.mode === "anonima" ? await qrDataUrl(publicUrl) : null;
   const hidden = <><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={id} /></>;
+  const distributable = canDistribute(survey.status);
 
   return (
     <div className="flex flex-col gap-5">
-      <nav className="flex gap-2 text-sm">
-        <Link href={`/c/${slug}/nps`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Visão geral</Link>
-        <Link href={`/c/${slug}/nps/pesquisas`} className="rounded-lg bg-ink px-3 py-1.5 font-medium text-white">Pesquisas</Link>
-        <Link href={`/c/${slug}/nps/respostas`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Respostas</Link>
-      </nav>
+      <PageHeader
+        crumbs={[{ label: "Pesquisas", href: `/c/${slug}/nps/pesquisas` }, { label: survey.name, href: `/c/${slug}/nps/pesquisas/${id}/editar` }, { label: "Compartilhar" }]}
+        title="Compartilhar pesquisa"
+        pill={<Pill tone={STATUS_TONE[survey.status]}>{STATUS_LABEL[survey.status]}</Pill>}
+        actions={<Link href={`/c/${slug}/nps/pesquisas/${id}/resultados`} className={ghostButtonClass}>Ver resultados</Link>}
+      />
       <Notice message={aviso} />
-      <div className="flex flex-col">
-        <Link href={`/c/${slug}/nps/pesquisas/${id}/editar`} className="text-xs text-muted hover:text-accent">← Voltar para a pesquisa</Link>
-        <h2 className="font-display text-xl font-semibold">Compartilhar: {survey.name}</h2>
-      </div>
-      {!canDistribute(survey.status) ? (
+      {!distributable ? (
         <Card title={survey.status === "rascunho" ? "Publique a pesquisa para compartilhar" : "Pesquisa não está ativa"}>
           <p className="text-sm text-muted">
             {survey.status === "rascunho"
@@ -48,42 +51,49 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
           </p>
           <form action={setSurveyStatus} className="mt-3">
             {hidden}<input type="hidden" name="status" value="ativa" /><input type="hidden" name="back" value="editor" />
-            <button className={buttonClass}>{survey.status === "rascunho" ? "📣 Publicar pesquisa" : "Reabrir pesquisa"}</button>
+            <button className="flex items-center gap-1.5 rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-black">
+              {survey.status === "rascunho" ? <><RocketIcon /> Publicar pesquisa</> : "Reabrir pesquisa"}
+            </button>
           </form>
         </Card>
-      ) : survey.mode === "anonima" ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card title="Link público">
-            <div className="flex flex-col gap-3">
-              <code className="break-all rounded-lg bg-ground px-3 py-2 text-xs">{publicUrl}</code>
-              <p className="text-xs text-muted">Qualquer pessoa com o link pode responder, mesmo sem ser cliente cadastrado.</p>
-              <div className="flex flex-wrap gap-2">
-                <CopyButton text={publicUrl} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink" />
-                <a href={publicUrl} target="_blank" rel="noreferrer" className={ghostButtonClass}>Abrir pré-visualização</a>
-              </div>
-            </div>
-          </Card>
-          <Card title="QR Code" note="Ideal para recepção, totem ou impressos">
-            <div className="flex flex-col items-center gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrSrc!} alt="QR Code da pesquisa" width={180} height={180} className="rounded-xl border border-line" />
-              <a href={qrSrc!} download={`qr-${survey.name}.png`} className="w-full rounded-lg bg-accent px-4 py-2 text-center text-sm font-medium text-white hover:bg-accent-ink">Baixar QR em alta resolução</a>
-            </div>
-          </Card>
-          <Card title="Pôster para impressão" note="Pronto pra imprimir em A4, com QR code e a identidade da empresa" className="lg:col-span-2">
-            <div className="flex flex-wrap items-center gap-4">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/c/${slug}/nps/pesquisas/${id}/poster`} alt="Material de divulgação" className="w-full max-w-[180px] rounded-xl border border-line" />
-              <a href={`/c/${slug}/nps/pesquisas/${id}/poster?dl=1`} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink">Gerar pôster (PDF)</a>
-            </div>
-          </Card>
-        </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
-          <Card title="Enviar para audiência" note="Cada contato recebe um link só dele, pela fila de mensagens já usada nas campanhas">
-            <SendForm hidden={hidden} />
-          </Card>
-          <ConnectedChannels />
+        <div className="flex flex-col gap-4">
+          {survey.mode === "anonima" && (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <Card title="Link público">
+                <div className="flex flex-col gap-3">
+                  <code className="break-all rounded-lg bg-ground px-3 py-2 text-xs">{publicUrl}</code>
+                  <p className="text-xs text-muted">Qualquer pessoa com o link pode responder, mesmo sem ser cliente cadastrado.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <CopyButton text={publicUrl} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink" />
+                    <a href={publicUrl} target="_blank" rel="noreferrer" className={ghostButtonClass}>Abrir pré-visualização</a>
+                  </div>
+                </div>
+              </Card>
+              <Card title="QR Code" note="Ideal para recepção, totem ou impressos">
+                <div className="flex flex-col items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={qrSrc!} alt="QR Code da pesquisa" width={180} height={180} className="rounded-xl border border-line" />
+                  <a href={qrSrc!} download={`qr-${survey.name}.png`} className="w-full rounded-lg bg-accent px-4 py-2 text-center text-sm font-medium text-white hover:bg-accent-ink">Baixar QR em alta resolução</a>
+                </div>
+              </Card>
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
+            <Card title="Enviar para uma audiência" note="Cada contato recebe um link só dele, pela fila de mensagens já usada nas campanhas">
+              <SendForm hidden={hidden} />
+            </Card>
+            <ConnectedChannels />
+          </div>
+          {survey.mode === "anonima" && (
+            <Card title="Pôster para impressão" note="Pronto pra imprimir em A4, com QR code e a identidade da empresa">
+              <div className="flex flex-wrap items-center gap-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/c/${slug}/nps/pesquisas/${id}/poster`} alt="Material de divulgação" className="w-full max-w-[180px] rounded-xl border border-line" />
+                <a href={`/c/${slug}/nps/pesquisas/${id}/poster?dl=1`} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink">Gerar pôster (PDF)</a>
+              </div>
+            </Card>
+          )}
         </div>
       )}
     </div>
@@ -94,8 +104,10 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
     return (
       <Card title="Canais de envio" note="por onde a Naya entrega">
         <ul className="flex flex-col gap-2.5">
-          {(channels ?? []).map((c) => (
-            <li key={c.kind} className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2">
+          {(channels ?? []).map((c, i) => (
+            // channel pode ter mais de uma linha do mesmo "kind" (ex.: dados de demonstração) — índice garante
+            // key única sem precisar de uma coluna id aqui (não é pedida em nenhum outro lugar desta tela).
+            <li key={`${c.kind}-${i}`} className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2">
               <ChannelBadge kind={c.kind} />
               <span className={`ml-auto text-xs font-medium ${c.status === "conectado" ? "text-ok" : "text-muted"}`}>{c.status === "conectado" ? "Conectado" : "Desconectado"}</span>
             </li>

@@ -36,7 +36,8 @@ function NavIcon({ name }: { name: IconName }) {
 }
 
 // Menu lateral do Naya (mesmo desenho do Motriz). "perm" pode ser uma lista; "match" = outros caminhos que acendem o item.
-const LINKS: { href: string; label: string; icon: IconName; perm?: string | string[]; match?: string[] }[] = [
+// "children": submenu sempre visível sob o item pai (hoje só o NPS/Pesquisas usa — telas demais pra caber numa linha só).
+const LINKS: { href: string; label: string; icon: IconName; perm?: string | string[]; match?: string[]; children?: { href: string; label: string }[] }[] = [
   { href: "", label: "Dashboard", icon: "dashboard", match: ["/atendimento"] },
   { href: "/conversas", label: "Conversas", icon: "conversas", perm: "conversas" },
   { href: "/equipe", label: "Chat da equipe", icon: "equipe" },
@@ -44,7 +45,10 @@ const LINKS: { href: string; label: string; icon: IconName; perm?: string | stri
   { href: "/agenda", label: "Agenda", icon: "agenda", perm: "agenda" },
   { href: "/contatos", label: "Contatos", icon: "contatos", perm: "clientes" },
   { href: "/campanhas", label: "Marketing Digital", icon: "campanhas", perm: "campanhas" },
-  { href: "/nps", label: "Satisfação (NPS)", icon: "nps", perm: "nps" },
+  {
+    href: "/nps", label: "Satisfação (NPS)", icon: "nps", perm: "nps",
+    children: [{ href: "/nps", label: "Visão geral" }, { href: "/nps/pesquisas", label: "Pesquisas" }, { href: "/nps/respostas", label: "Respostas" }],
+  },
   { href: "/cerebro", label: "Cérebro da IA", icon: "cerebro", perm: "cerebro" },
   { href: "/relatorios", label: "Relatórios", icon: "relatorios", perm: "relatorios" },
   { href: "/conectores", label: "Naya via MCP", icon: "conectores", perm: "conectores" },
@@ -67,7 +71,9 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/campanhas/indicacoes", label: "Indicações", parent: "Marketing Digital", words: "indique e ganhe link de afiliado indicador recompensa presente convite amigo" },
   { href: "/campanhas/artes", label: "Criador de artes", parent: "Marketing Digital", words: "arte post stories feed imagem canva design foto" },
   { href: "/campanhas/legendas", label: "Textos e copys", parent: "Marketing Digital", words: "texto legenda copy instagram whatsapp status hashtag escrever com ia" },
-  { href: "/nps", label: "Satisfação (NPS)", parent: "Satisfação (NPS)", words: "pesquisa nota avaliacao google promotores detratores responder" },
+  { href: "/nps", label: "Visão geral", parent: "Satisfação (NPS)", words: "nps nota avaliacao google promotores detratores responder zona" },
+  { href: "/nps/pesquisas", label: "Pesquisas", parent: "Satisfação (NPS)", words: "pesquisa personalizada criar nova rascunho ativa encerrada arquivada compartilhar qr code link publico" },
+  { href: "/nps/respostas", label: "Respostas", parent: "Satisfação (NPS)", words: "resposta comentario detrator anonima identificada sem retorno" },
   { href: "/cerebro", label: "Cérebro da IA", parent: "Cérebro da IA", words: "base de conhecimento questionario faq perguntas ensinar maturidade" },
   { href: "/relatorios", label: "Gerar relatórios e histórico", parent: "Relatórios", words: "apresentacao slides powerpoint canva pdf reuniao dono historico planilha excel" },
   { href: "/conectores", label: "Naya via MCP", parent: "Naya via MCP", words: "mcp claude chatgpt gemini conector conectar assistente celular endereco", perm: "conectores" },
@@ -171,15 +177,38 @@ export function ClientNav({ slug, perms, badges = {}, collapsed = false }: { slu
       <div className={`flex flex-col gap-0.5 text-sm ${collapsed ? "w-full items-center" : ""}`}>
         {LINKS.filter((link) => !link.perm || perms.includes("*") || [link.perm].flat().some((x) => perms.includes(x))).map((link) => {
           const href = base + link.href;
+          const childActive = (link.children ?? []).some((c) => (c.href === "/nps" ? pathname === base + c.href : pathname.startsWith(base + c.href)));
           const active = link.href === "" ? pathname === base : [link.href, ...(link.match ?? [])].some((h) => pathname.startsWith(base + h));
           const badge = badges[link.href];
+          // Com submenu (hoje só o NPS): o item pai vira um rótulo de seção (sem pill de ativo) e os filhos
+          // ficam sempre visíveis logo abaixo, cada um com seu próprio destaque — como nos protótipos do NPS.
+          if (link.children && !collapsed) {
+            return (
+              <div key={link.label} className="flex flex-col gap-0.5">
+                <Link href={href} className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 ${childActive ? "font-semibold text-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}>
+                  <NavIcon name={link.icon} />{link.label}
+                </Link>
+                <div className="ml-[13px] flex flex-col gap-0.5 border-l border-line pl-[22px]">
+                  {link.children.map((c) => {
+                    const cHref = base + c.href;
+                    const cActive = c.href === "/nps" ? pathname === cHref : pathname.startsWith(cHref);
+                    return (
+                      <Link key={c.href} href={cHref} aria-current={cActive ? "page" : undefined} className={`rounded-lg px-2.5 py-1.5 ${cActive ? "bg-accent-soft font-semibold text-accent-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}>
+                        {c.label}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          }
           return (
             <Link
               key={link.label}
               href={href}
               title={collapsed ? link.label : undefined}
-              aria-current={active ? "page" : undefined}
-              className={`relative flex items-center rounded-lg py-2 ${collapsed ? "size-10 justify-center" : "justify-between px-2.5"} ${active ? "bg-accent-soft font-semibold text-accent-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}
+              aria-current={active || childActive ? "page" : undefined}
+              className={`relative flex items-center rounded-lg py-2 ${collapsed ? "size-10 justify-center" : "justify-between px-2.5"} ${active || childActive ? "bg-accent-soft font-semibold text-accent-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}
             >
               <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}><NavIcon name={link.icon} />{!collapsed && link.label}</span>
               {badge ? (

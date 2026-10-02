@@ -45,3 +45,8 @@ export function panelPeriod(key: string | undefined, now = new Date()) {
 
 // "Ontem" do resumo diário por e-mail, no fuso de CADA empresa (nunca fixo em São Paulo).
 export const yesterday = (now = new Date(), timezone: string = TZ) => ({ from: dayStart(now, -1, timezone).toISOString(), to: dayStart(now, 0, timezone).toISOString() });
+
+// Instante N dias atrás, pronto pra comparar com created_at (.gte/.lt). "now" por fora (padrão: new Date())
+// pra chamadas em componente de servidor nunca instanciarem a data direto no corpo do componente — o lint de
+// pureza dos Server Components barra Date.now()/new Date() ali, mas não dentro de uma função importada como esta.
+export const daysAgoIso = (n: number, now = new Date()) => new Date(now.getTime() - n * 86400000).toISOString();

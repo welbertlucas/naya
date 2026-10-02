@@ -14,6 +14,21 @@ export const formatTime = (iso: string) =>
 export const formatDay = (iso: string) =>
   new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
 
+// Tempo relativo curto para listas que mudam o dia todo (respostas de pesquisa, feed de atividade):
+// "há 5 min", "há 2h", "ontem", "há 6 dias" e, depois de uma semana, a data normal (formatDay).
+export const formatRelative = (iso: string) => {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const min = Math.round(diffMs / 60000);
+  if (min < 1) return "agora";
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `há ${h}h`;
+  const d = Math.round(h / 24);
+  if (d === 1) return "ontem";
+  if (d < 7) return `há ${d} dias`;
+  return formatDay(iso);
+};
+
 // Duração em segundos para ler: "20 s", "11 min", "1 h 05 min".
 export const formatDuration = (s: number | null | undefined) => {
   if (s === null || s === undefined) return "—";

@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Bars, Card, Darkband, Kpi, NoAccess, Notice, ghostButtonClass } from "@/components/ui";
+import { Bars, Card, Darkband, NoAccess, Notice, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
+import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { formatDay, formatInt, formatPct } from "@/lib/format";
+import { formatInt, formatPct, formatRelative } from "@/lib/format";
+import { daysAgoIso } from "@/lib/period";
 import { questionTypeLabel } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -10,6 +12,8 @@ type Question = {
   id: string; type: string; text: string; answered: number; avg_score: number | null; nps: number | null;
   option_counts: Record<string, number> | null; texts: string[];
 };
+const STATUS_TONE: Record<string, "brand" | "ok" | "warn" | "muted"> = { rascunho: "brand", ativa: "ok", encerrada: "warn", arquivada: "muted" };
+const STATUS_LABEL: Record<string, string> = { rascunho: "Rascunho", ativa: "Ativa", encerrada: "Encerrada", arquivada: "Arquivada" };
 
 // Resultados por pergunta: número de respostas, percentual/distribuição, média ou NPS conforme o tipo, e as
 // respostas abertas. Tudo calculado em survey_results() (banco) — a tela só formata, como o resto do projeto.
@@ -20,49 +24,87 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Pesquisas (NPS)" />;
   const supabase = await createClient();
-  const [{ data: survey }, { data: result }, { count: sent }, { data: last }, { count: semRetorno }] = await Promise.all([
+  const weekAgo = daysAgoIso(6);
+  const [{ data: survey }, { data: result }, { count: sent }, { data: last }, { count: semRetorno }, { count: novasEstaSemana }] = await Promise.all([
     supabase.from("surveys").select("name, mode, status").eq("id", id).eq("client_id", client.id).maybeSingle(),
     supabase.rpc("survey_results", { p_survey_id: id }),
     supabase.from("survey_invites").select("*", { count: "exact", head: true }).eq("survey_id", id),
-    supabase.from("survey_responses").select("created_at").eq("survey_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("survey_responses").select("created_at, survey_invites:survey_invites!survey_responses_invite_id_fkey(channel)").eq("survey_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("survey_responses").select("*", { count: "exact", head: true }).eq("survey_id", id).is("reply_text", null),
+    supabase.from("survey_responses").select("*", { count: "exact", head: true }).eq("survey_id", id).gte("created_at", weekAgo),
   ]);
   if (!survey) notFound();
   const r = result as { responses: number; questions: Question[] } | null;
   const npsQuestion = r?.questions.find((q) => q.type === "nps") ?? null;
   const { data: npsAnswers } = npsQuestion
-    ? await supabase.from("survey_answers").select("value").eq("question_id", npsQuestion.id)
-    : { data: [] as { value: { score?: number } }[] };
+    ? await supabase.from("survey_answers").select("value, created_at").eq("question_id", npsQuestion.id)
+    : { data: [] as { value: { score?: number }; created_at: string }[] };
   const histogram = Array(11).fill(0) as number[];
   for (const a of npsAnswers ?? []) { const s = a.value?.score; if (s !== undefined && s >= 0 && s <= 10) histogram[s]++; }
   const distRows = [10, 9, 8, 7, 6, 5].map((n) => ({ n: String(n), v: histogram[n] }));
   distRows.push({ n: "≤4", v: histogram[0] + histogram[1] + histogram[2] + histogram[3] + histogram[4] });
   const distTone = (n: string) => (n === "≤4" ? 4 : Number(n)) >= 9 ? "var(--color-ok)" : (n === "≤4" ? 4 : Number(n)) >= 7 ? "var(--color-warn)" : "var(--color-bad)";
+  // NPS do mês corrente das respostas dessa pesquisa vs. mês anterior (mesmo cálculo de promotores-detratores
+  // do nps_report, só que calculado aqui em cima das respostas já carregadas — não cabe um RPC só pra isso).
+  const npsOf = (rows: { value: { score?: number } }[]) => {
+    const scores = rows.map((a) => a.value?.score).filter((s): s is number => s !== undefined);
+    if (!scores.length) return null;
+    const prom = scores.filter((s) => s >= 9).length, det = scores.filter((s) => s <= 6).length;
+    return Math.round((100 * (prom - det)) / scores.length);
+  };
+  const monthAgo = Date.parse(daysAgoIso(30)), twoMonthsAgo = Date.parse(daysAgoIso(60));
+  const npsNow = npsOf((npsAnswers ?? []).filter((a) => Date.parse(a.created_at) >= monthAgo));
+  const npsPrev = npsOf((npsAnswers ?? []).filter((a) => Date.parse(a.created_at) < monthAgo && Date.parse(a.created_at) >= twoMonthsAgo));
+  const lastInvite = (last as unknown as { survey_invites: { channel: string } | null } | null)?.survey_invites ?? null;
 
   return (
     <div className="flex flex-col gap-5">
-      <nav className="flex gap-2 text-sm">
-        <Link href={`/c/${slug}/nps`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Visão geral</Link>
-        <Link href={`/c/${slug}/nps/pesquisas`} className="rounded-lg bg-ink px-3 py-1.5 font-medium text-white">Pesquisas</Link>
-        <Link href={`/c/${slug}/nps/respostas`} className="rounded-lg px-3 py-1.5 hover:bg-ground">Respostas</Link>
-      </nav>
+      <PageHeader
+        crumbs={[{ label: "Pesquisas", href: `/c/${slug}/nps/pesquisas` }, { label: "Resultados" }]}
+        title={survey.name}
+        pill={<Pill tone={STATUS_TONE[survey.status]}>{STATUS_LABEL[survey.status]}</Pill>}
+        actions={
+          <div className="flex items-center gap-2">
+            <Link href={`/c/${slug}/nps/pesquisas/${id}/compartilhar`} className={ghostButtonClass}>Compartilhar</Link>
+            <Link href={`/c/${slug}/nps/respostas`} className={ghostButtonClass}>Ver respostas individuais</Link>
+            <a href={`/c/${slug}/nps/pesquisas/${id}/exportar`} className="rounded-lg bg-ink px-3 py-1.5 text-sm font-medium text-white hover:bg-black">Exportar CSV</a>
+          </div>
+        }
+      />
       <Notice message={aviso} />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col">
-          <div className="text-xs text-muted"><Link href={`/c/${slug}/nps/pesquisas`} className="hover:text-accent">Pesquisas</Link> / Resultados</div>
-          <div className="flex items-center gap-2"><h2 className="font-display text-xl font-semibold">{survey.name}</h2></div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link href={`/c/${slug}/nps/pesquisas/${id}/compartilhar`} className={ghostButtonClass}>Compartilhar</Link>
-          <Link href={`/c/${slug}/nps/respostas`} className={ghostButtonClass}>Ver respostas individuais</Link>
-          <a href={`/c/${slug}/nps/pesquisas/${id}/exportar`} className="rounded-lg bg-ink px-3 py-1.5 text-sm font-medium text-white hover:bg-black">Exportar CSV</a>
-        </div>
-      </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Respostas" value={formatInt(r?.responses ?? 0)} />
-        {survey.mode === "identificada" && <Kpi label="Taxa de resposta" value={formatPct(r?.responses ?? 0, sent ?? 0)} hint={`de ${formatInt(sent ?? 0)} enviados`} />}
-        {npsQuestion && <Kpi label="NPS desta pesquisa" value={String(npsQuestion.nps ?? "—")} />}
-        <Kpi label="Última resposta" value={last ? formatDay(last.created_at) : "—"} />
+        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+          <span className="text-sm text-muted">Respostas</span>
+          <div className="flex items-baseline gap-2">
+            <span className="font-display text-3xl font-bold tabular-nums">{formatInt(r?.responses ?? 0)}</span>
+            {!!novasEstaSemana && <span className="rounded-full bg-ok-soft px-1.5 py-0.5 text-xs font-medium text-ok">▲ {novasEstaSemana} esta semana</span>}
+          </div>
+        </div>
+        {survey.mode === "identificada" && (
+          <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+            <span className="text-sm text-muted">Taxa de resposta</span>
+            <span className="font-display text-3xl font-bold tabular-nums">{formatPct(r?.responses ?? 0, sent ?? 0)}</span>
+            <span className="text-xs text-muted">de {formatInt(sent ?? 0)} enviados</span>
+          </div>
+        )}
+        {npsQuestion && (
+          <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+            <span className="text-sm text-muted">NPS desta pesquisa</span>
+            <div className="flex items-baseline gap-2">
+              <span className="font-display text-3xl font-bold tabular-nums">{npsQuestion.nps ?? "—"}</span>
+              {npsNow !== null && npsPrev !== null && (
+                <span className={`rounded-full px-1.5 py-0.5 text-xs font-medium ${npsNow - npsPrev >= 0 ? "bg-ok-soft text-ok" : "bg-bad-soft text-bad"}`}>
+                  {npsNow - npsPrev >= 0 ? "▲" : "▼"} {Math.abs(npsNow - npsPrev)} pts vs. mês anterior
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+          <span className="text-sm text-muted">Última resposta</span>
+          <span className="font-display text-3xl font-bold tabular-nums">{last ? formatRelative(last.created_at) : "—"}</span>
+          {lastInvite?.channel && <span className="text-xs text-muted">via {CHANNEL_LABEL[lastInvite.channel] ?? lastInvite.channel}</span>}
+        </div>
       </div>
 
       {npsQuestion && (
