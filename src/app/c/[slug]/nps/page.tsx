@@ -1,23 +1,16 @@
 import type React from "react";
 import Link from "next/link";
-import { NpsReply } from "@/components/nps-reply";
 import { PeriodFilter } from "@/components/period-filter";
-import { Card, CheckIcon, Darkband, NoAccess, Notice, PageHeader, Pill, StarIcon } from "@/components/ui";
+import { Card, Darkband, NoAccess, Notice, PageHeader, Pill, StarIcon } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { formatDay, formatInt } from "@/lib/format";
+import { formatInt } from "@/lib/format";
 import { type NpsGroup, npsReport } from "@/lib/metrics";
-import { npsCategory, suggestedReply } from "@/lib/nps";
 import { NPS_PERIODS, npsPeriod } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
 
 // Satisfação (NPS), no desenho do Motriz. Os números vêm da função nps_report do banco. A navegação entre
 // Visão geral/Pesquisas/Respostas mora no submenu da sidebar (client-nav.tsx); aqui só o conteúdo da Visão geral.
-const CAT = {
-  promotor: { label: "Promotor", plural: "Promotores", className: "bg-ok-soft text-ok" },
-  passivo: { label: "Passivo", plural: "Passivos", className: "bg-warn-soft text-warn" },
-  detrator: { label: "Detrator", plural: "Detratores", className: "bg-bad-soft text-bad" },
-};
 const ZONE: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "muted" }> = {
   excelencia: { label: "Excelência", tone: "ok" }, qualidade: { label: "Qualidade", tone: "ok" },
   aperfeicoamento: { label: "Aperfeiçoamento", tone: "warn" }, critica: { label: "Crítica", tone: "bad" },
@@ -34,19 +27,14 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
   const period = npsPeriod(str(periodo), { de: str(de), ate: str(ate) });
   const { from, to } = period;
-  const qs = period.key === "custom" ? `periodo=custom&de=${period.de}&ate=${period.ate}` : `periodo=${period.key}`;
   // Período anterior (mesmo tamanho, logo antes de "from") só pra mostrar a variação do NPS — igual à
   // comparação de período já usada no painel principal (panel_compare).
   const prevFrom = new Date(Date.parse(from) - (Date.parse(to) - Date.parse(from))).toISOString();
 
-  const [r, prev, { data: rows }, { data: settings }, { data: me }, { count: activeSurveys }] = await Promise.all([
+  const [r, prev, { data: settings }, { count: activeSurveys }] = await Promise.all([
     npsReport(client.id, from, to),
     npsReport(client.id, prevFrom, from),
-    supabase.from("nps_responses")
-      .select("id, score, comment, channel, created_at, contact_id, conversation_id, reply_text, reply_channel, replied_at, replied_by_name, contacts:contacts!nps_responses_contact_id_fkey(name, phone, email, opted_out_at), professionals:professionals!nps_responses_professional_id_fkey(name)")
-      .eq("client_id", client.id).gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).limit(30),
     supabase.from("client_settings").select("google_review_url, review_min_score").eq("client_id", client.id).maybeSingle(),
-    supabase.rpc("my_name", { target: client.id }),
     // Ponte pra área de Pesquisas (surveys personalizadas): um atalho na própria Visão geral, não um dado do NPS tradicional.
     supabase.from("surveys").select("*", { count: "exact", head: true }).eq("client_id", client.id).eq("status", "ativa"),
   ]);
@@ -137,13 +125,13 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
       </div>
 
       {r.unanswered_detractors > 0 && (
-        <Darkband action={<a href="#ultimas-avaliacoes" className="font-semibold text-white hover:underline">Ver respostas →</a>}>
+        <Darkband action={<Link href={`/c/${slug}/nps/respostas`} className="font-semibold text-white hover:underline">Ver respostas →</Link>}>
           <b>{r.unanswered_detractors}</b> resposta(s) precisam de atenção — notas baixas ou comentários ainda sem retorno.
         </Darkband>
       )}
 
       {/* Daqui pra baixo: funcionalidades do NPS que já existiam e continuam disponíveis (avaliações no Google,
-          comparação por canal, fila de avaliações recentes pra responder), mas que não aparecem no protótipo
+          comparação por canal), mas que não aparecem no protótipo
           desta tela — por isso ficam depois da faixa de alerta, sem disputar espaço com a parte que foi
           desenhada pra bater com o protótipo (cabeçalho → KPIs → Promotores/Neutros/Detratores → Evolução
           do NPS + Pontos de contato → faixa de alerta). */}
@@ -168,48 +156,6 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
         <ul className="flex flex-col gap-2.5">
           {r.by_channel.map((g) => <li key={g.label}><ScoreRow g={{ ...g, label: CHANNEL_LABEL[g.label] ?? "Outro" }} /></li>)}
           {r.by_channel.length === 0 && <li className="text-sm text-muted">Sem dados no período.</li>}
-        </ul>
-      </Card>
-      <Card id="ultimas-avaliacoes" title="Últimas avaliações" note={r.unanswered_detractors ? `${r.unanswered_detractors} detrator(es) sem resposta` : "responda quem avaliou"}>
-        <ul className="flex flex-col divide-y divide-line">
-          {(rows ?? []).map((row) => {
-            const c = CAT[npsCategory(row.score)];
-            const contact = row.contacts as unknown as { name: string | null; phone: string | null; email: string | null; opted_out_at: string | null } | null;
-            const pro = (row.professionals as unknown as { name: string } | null)?.name;
-            return (
-              <li key={row.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <Link href={`/c/${slug}/contatos/${row.contact_id}`} className="font-medium hover:underline">{contact?.name ?? "Cliente"}</Link>
-                  <span className="text-xs text-muted"> · {CHANNEL_LABEL[row.channel ?? ""] ?? "outro canal"}{pro ? ` · ${pro}` : ""} · {formatDay(row.created_at)}</span>
-                  {row.comment && <p className="text-sm text-muted">“{row.comment}”</p>}
-                  <div className="mt-2">
-                    {row.replied_at ? (
-                      <p className="flex items-start gap-1.5 rounded-lg bg-ok-soft px-3 py-2 text-xs text-ok">
-                        <span className="mt-0.5 shrink-0"><CheckIcon size={12} /></span>
-                        <span>
-                          Respondido por {row.replied_by_name ?? "equipe"} {row.reply_channel === "email" ? "por e-mail" : row.reply_channel === "whatsapp_manual" ? "pelo WhatsApp" : "pelo canal da conversa"} em {formatDay(row.replied_at)}
-                          {row.reply_text && <span className="mt-0.5 block text-muted">“{row.reply_text}”</span>}
-                        </span>
-                      </p>
-                    ) : (
-                      <NpsReply
-                        slug={slug}
-                        surveyId={row.id}
-                        back={`nps?${qs}`}
-                        suggestion={suggestedReply({ score: row.score, name: contact?.name ?? null, company: client.name, attendant: (me as string | null) ?? null })}
-                        hasConversation={!!row.conversation_id}
-                        email={contact?.email ?? null}
-                        company={client.name}
-                        optOut={!!contact?.opted_out_at}
-                      />
-                    )}
-                  </div>
-                </div>
-                <span className={`self-start rounded-full px-2.5 py-0.5 text-xs font-medium ${c.className}`}>{row.score} · {c.label}</span>
-              </li>
-            );
-          })}
-          {(rows ?? []).length === 0 && <li className="py-3 text-sm text-muted">Nenhuma avaliação no período.</li>}
         </ul>
       </Card>
     </div>
