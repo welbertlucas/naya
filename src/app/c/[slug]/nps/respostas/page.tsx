@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Avatar, Empty, NoAccess, Notice, PageHeader, Pill, SearchIcon } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatRelative } from "@/lib/format";
+import { NpsTradicional, NPS_RETORNO } from "./nps-tradicional";
 import { createClient } from "@/lib/supabase/server";
 
 type Row = {
@@ -18,17 +19,21 @@ const CAT_CLASS = (score: number, type: string | null) => {
 };
 const PAGE_SIZE = 25;
 const TABS = [
-  { key: "todas", label: "Todas as pesquisas" },
+  { key: "todas", label: "Pesquisas" },
+  { key: "nps", label: "NPS" },
   { key: "baixa", label: "Nota ≤6" },
   { key: "identificada", label: "Identificadas" },
   { key: "anonima", label: "Anônimas" },
   { key: "sem_retorno", label: "Sem retorno" },
+  { key: "respondida", label: "Respondidas" },
 ];
 // Filtro extra (sem aba própria): vem da faixa "nota ≤6 sem retorno" de Resultados.
 const EXTRA = { key: "sem_retorno_baixa", label: "Nota ≤6 sem retorno" };
 // Precisa de retorno: nota baixa (detrator no NPS, 1–2 na escala de 1 a 5), identificada e ainda sem resposta da equipe.
 const lowScore = (r: Row) => r.score !== null && (r.score_type === "escala_1_5" ? r.score <= 2 : r.score <= 6);
 const needsReturn = (r: Row) => r.mode !== "anonima" && !r.replied_at && lowScore(r);
+// Qualquer resposta identificada sem retorno pode ser respondida (inclusive nota alta); só a de nota baixa fica em vermelho.
+const canReply = (r: Row) => r.mode !== "anonima" && !r.replied_at;
 
 // Respostas: caixa de leitura/análise de todas as respostas de todas as pesquisas personalizadas do cliente
 // (survey_responses_feed() no banco) — NÃO é uma central de atendimento. O objetivo aqui é analisar o
@@ -37,16 +42,17 @@ const needsReturn = (r: Row) => r.mode !== "anonima" && !r.replied_at && lowScor
 // rápido da tela de detalhe; esta lista nunca grava mensagem nem abre um chat próprio.
 export default async function SurveyResponsesPage({ params, searchParams }: PageProps<"/c/[slug]/nps/respostas">) {
   const { slug } = await params;
-  const { aviso, status: statusParam, busca: buscaParam, pesquisa: pesquisaParam, pagina: paginaParam } = await searchParams;
+  const { aviso, retorno: retornoParam, status: statusParam, busca: buscaParam, pesquisa: pesquisaParam, pagina: paginaParam } = await searchParams;
   const status = [...TABS, EXTRA].some((t) => t.key === statusParam) ? String(statusParam) : "todas";
   const pesquisa = typeof pesquisaParam === "string" && /^[0-9a-f-]{36}$/.test(pesquisaParam) ? pesquisaParam : null;
   const busca = typeof buscaParam === "string" ? buscaParam.trim().toLowerCase().slice(0, 60) : "";
   const pagina = typeof paginaParam === "string" && /^\d{1,5}$/.test(paginaParam) ? Math.max(1, Number(paginaParam)) : 1;
+  const retorno = NPS_RETORNO.some((t) => t.key === retornoParam) ? String(retornoParam) : "todas";
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Respostas (NPS)" />;
   const supabase = await createClient();
   // Filtros, busca e paginação acontecem no banco (survey_responses_page): a página recebe só as linhas de uma página.
-  const [{ data: feed }, { data: filtered }] = await Promise.all([
+  const [{ data: feed }, { data: filtered }] = status === "nps" ? [{ data: null }, { data: null }] : await Promise.all([
     supabase.rpc("survey_responses_page", { p_client_id: client.id, p_status: status, p_survey: pesquisa, p_search: busca, p_limit: PAGE_SIZE, p_offset: (pagina - 1) * PAGE_SIZE }),
     pesquisa ? supabase.from("surveys").select("name").eq("id", pesquisa).eq("client_id", client.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
@@ -58,14 +64,14 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
 
   const loopHref = (p: Record<string, string | null>) => {
     const u = new URLSearchParams();
-    const merged = { status, busca: busca || null, pesquisa, pagina: null, ...p };
+    const merged = { status, busca: busca || null, pesquisa, pagina: null, retorno: null, ...p };
     Object.entries(merged).forEach(([k, v]) => v && !(k === "status" && v === "todas") && u.set(k, v));
     const s = u.toString();
     return s ? `/c/${slug}/nps/respostas?${s}` : `/c/${slug}/nps/respostas`;
   };
 
   // Página além do fim (ex.: link antigo depois de um filtro): vai para a última que existe.
-  if (pagina > pages) redirect(loopHref({ pagina: pages > 1 ? String(pages) : null }));
+  if (status !== "nps" && pagina > pages) redirect(loopHref({ pagina: pages > 1 ? String(pages) : null }));
 
   return (
     <div className="flex flex-col gap-5">
@@ -74,7 +80,7 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav className="flex flex-wrap gap-2 text-sm" aria-label="Filtro">
           {[...TABS, ...(status === EXTRA.key ? [EXTRA] : [])].map((t) => {
-            // "Todas as pesquisas" também limpa o filtro de pesquisa específica.
+            // "Pesquisas" também limpa o filtro de pesquisa específica.
             const on = t.key === status && !(t.key === "todas" && pesquisa);
             return <Link key={t.key} href={loopHref(t.key === "todas" ? { status: t.key, pesquisa: null } : { status: t.key })} aria-current={on ? "page" : undefined} className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${on ? "border-ink bg-ink text-white" : "border-line bg-surface text-muted hover:text-ink"}`}>{t.label}</Link>;
           })}
@@ -84,15 +90,17 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
             </Link>
           )}
         </nav>
-        <form action={`/c/${slug}/nps/respostas`} className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-sm text-muted focus-within:border-accent">
+        {status !== "nps" && <form action={`/c/${slug}/nps/respostas`} className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-sm text-muted focus-within:border-accent">
           {status !== "todas" && <input type="hidden" name="status" value={status} />}
           {pesquisa && <input type="hidden" name="pesquisa" value={pesquisa} />}
           <SearchIcon />
           <input name="busca" defaultValue={busca} placeholder="Buscar por nome ou texto" aria-label="Buscar por nome ou texto" className="w-56 bg-transparent text-ink outline-none placeholder:text-muted" />
-        </form>
+        </form>}
       </div>
 
-      {rows.length === 0 ? <Empty>Nenhuma resposta aqui ainda.</Empty> : (
+      {status === "nps" ? (
+        <NpsTradicional slug={slug} clientId={client.id} clientName={client.name} retorno={retorno} pagina={pagina} hrefFor={loopHref} />
+      ) : rows.length === 0 ? <Empty>Nenhuma resposta aqui ainda.</Empty> : (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full min-w-[860px] text-sm">
             <thead className="border-b border-line text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
@@ -128,10 +136,10 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
                     {r.mode === "anonima" ? (
                       <span className="inline-block w-24 rounded-md border border-line px-2 py-0.5 text-[11px] font-medium text-muted">Anônima</span>
                     ) : r.replied_at ? (
-                      <Pill tone="ok">Respondida</Pill>
-                    ) : needsReturn(r) ? (
-                      <Link href={r.conversation_id ? `/c/${slug}/conversas?c=${r.conversation_id}` : `/c/${slug}/nps/respostas/${r.id}#responder`} className="inline-flex items-center whitespace-nowrap rounded-md bg-bad-soft px-2.5 py-0.5 text-[11px] font-semibold text-bad hover:underline">
-                        {r.conversation_id ? "Abrir conversa" : "Responder"}
+                      <Link href={`/c/${slug}/nps/respostas/${r.id}#responder`} title="Ver o retorno enviado"><Pill tone="ok">Respondida</Pill></Link>
+                    ) : canReply(r) ? (
+                      <Link href={`/c/${slug}/nps/respostas/${r.id}#responder`} className={`inline-flex items-center whitespace-nowrap rounded-md px-2.5 py-0.5 text-[11px] font-semibold hover:underline ${needsReturn(r) ? "bg-bad-soft text-bad" : "bg-accent-soft text-accent"}`}>
+                        Responder
                       </Link>
                     ) : <span className="inline-block w-24 rounded-md bg-ground px-2 py-0.5 text-[11px] text-muted">—</span>}
                   </td>
@@ -141,7 +149,7 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
           </table>
         </div>
       )}
-      {total > 0 && (
+      {status !== "nps" && total > 0 && (
         <nav className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted" aria-label="Paginação">
           <span>{total === 1 ? "1 resposta" : `${total} respostas`} · página {pagina} de {pages}</span>
           <div className="flex gap-2">

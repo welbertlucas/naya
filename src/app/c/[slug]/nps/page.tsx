@@ -125,7 +125,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
       </div>
 
       {r.unanswered_detractors > 0 && (
-        <Darkband action={<Link href={`/c/${slug}/nps/respostas`} className="font-semibold text-white hover:underline">Ver respostas →</Link>}>
+        <Darkband action={<Link href={`/c/${slug}/nps/respostas?status=nps&retorno=sem`} className="font-semibold text-white hover:underline">Ver respostas →</Link>}>
           <b>{r.unanswered_detractors}</b> resposta(s) precisam de atenção — notas baixas ou comentários ainda sem retorno.
         </Darkband>
       )}
