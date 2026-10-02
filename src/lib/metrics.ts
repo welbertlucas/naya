@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 
 // Camada fina de métricas: só chama as funções do banco (fonte única, ver docs/METRICAS.md) e formata.
@@ -47,8 +48,15 @@ export async function adsReturn(clientId: string, from: string, to: string, db?:
   return ((data ?? []) as AdReturn[]).map((a) => ({ ...a, contacts: Number(a.contacts), booked: Number(a.booked), sales: Number(a.sales), revenue: Number(a.revenue) }));
 }
 
+// Com a sessão da pessoa (sem "db" explícito) o resultado é guardado durante a requisição: o layout e a página
+// (Dashboard, Conversas) pedem a mesma lista e o banco responde uma vez só.
+const waitingReplyOnce = cache(async (clientId: string): Promise<Waiting[]> => {
+  const { data } = await (await createClient()).rpc("waiting_reply", { target: clientId });
+  return (data ?? []) as Waiting[];
+});
 export async function waitingReply(clientId: string, db?: Db): Promise<Waiting[]> {
-  const { data } = await (db ?? await createClient()).rpc("waiting_reply", { target: clientId });
+  if (!db) return waitingReplyOnce(clientId);
+  const { data } = await db.rpc("waiting_reply", { target: clientId });
   return (data ?? []) as Waiting[];
 }
 
@@ -57,10 +65,11 @@ export async function talkToday(clientId: string, db?: Db): Promise<TalkItem[]> 
   return ((data ?? []) as TalkItem[]).sort((a, b) => a.priority - b.priority);
 }
 
-export async function brainMaturity(clientId: string): Promise<Maturity> {
+// Guardado durante a requisição: Primeiros passos (menu) e a página do Cérebro pedem o mesmo cálculo.
+export const brainMaturity = cache(async (clientId: string): Promise<Maturity> => {
   const { data } = await (await createClient()).rpc("brain_maturity", { target: clientId });
   return data as Maturity;
-}
+});
 
 // Variação entre dois números já calculados pelo banco (só para exibir a seta e o percentual).
 export function change(current: number | null, previous: number | null) {
@@ -154,11 +163,12 @@ export async function replyLayers(clientId: string, from: string, to: string): P
 }
 
 export type Alerts = { waiting: number; detractors: number; brain_pending: number; unconfirmed_tomorrow: number; team_tasks: number; rewards: number; pending_approval: number; ai_budget_pct: number | null };
-export async function alerts(clientId: string): Promise<Alerts> {
+// Guardado durante a requisição: o sino do layout e o Dashboard pedem os mesmos alertas.
+export const alerts = cache(async (clientId: string): Promise<Alerts> => {
   const { data } = await (await createClient()).rpc("alerts", { target: clientId });
   const d = (data ?? {}) as Alerts;
   return { ...d, ai_budget_pct: num(d.ai_budget_pct) };
-}
+});
 
 // Painel da equipe Naya: todas as empresas (calculado no banco: staff_overview; vazio para quem não é da equipe).
 export type StaffClientRow = {
