@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { joinReferral } from "./actions";
-import { brandVars, googleFontsHref } from "@/lib/brand-kit";
+import { brandVars, brandFontsHref } from "@/lib/brand-kit";
 import { getBrand } from "@/lib/brand-kit-data";
 import { whatsappNumber } from "@/lib/nps";
 import { rewardText } from "@/lib/referrals";
@@ -30,7 +30,7 @@ export default async function ReferralLanding({ params, searchParams }: PageProp
   const who = ((ref.contacts as unknown as { name: string | null } | null)?.name ?? "Um amigo").split(" ")[0];
   const brand = await getBrand(ref.client_id, true);
   const gift = program.friend_reward_type ? rewardText(program.friend_reward_type, program.friend_reward_value, program.friend?.name ?? null, program.friend_reward_description) : null;
-  const fonts = googleFontsHref([brand.fontHeading, brand.fontBody]);
+  const fonts = brandFontsHref([brand.fontHeading, brand.fontBody]);
   const wa = whatsappNumber(brand.whatsapp ?? (ref.clients as unknown as { phone: string | null }).phone);
   const active = ref.active && program.active;
   const input = "w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-base";

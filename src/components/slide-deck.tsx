@@ -7,7 +7,7 @@ import { saveSlides } from "@/app/c/[slug]/relatorios/actions";
 import { CanvaButton } from "@/components/report-toolbar";
 import { KIND_LABEL, SlideFields } from "@/components/slide-editor";
 import { PrintSlides, SLIDE_H, SLIDE_W, SlideView } from "@/components/slide-view";
-import { type Brand, googleFontsHref } from "@/lib/brand-kit";
+import { type Brand, brandFontsHref } from "@/lib/brand-kit";
 import { EDITABLE, type Slide } from "@/lib/report-builder";
 
 // Escala do slide (desenhado em 1280×720) para caber na tela, sem cortar.
@@ -68,7 +68,7 @@ export function SlideDeck({ meta, slides: initialSlides, exitHref, slug, id, fil
   return (
     <>
       { }
-      {meta.brand && googleFontsHref([meta.brand.fontHeading, meta.brand.fontBody]) && <link rel="stylesheet" href={googleFontsHref([meta.brand.fontHeading, meta.brand.fontBody])!} />}
+      {meta.brand && brandFontsHref([meta.brand.fontHeading, meta.brand.fontBody]) && <link rel="stylesheet" href={brandFontsHref([meta.brand.fontHeading, meta.brand.fontBody])!} />}
       <PrintSlides slides={all} footer={meta.footer} brand={meta.brand} />
       <div className="fixed inset-0 z-[60] flex flex-col bg-[#05070f] print:hidden">
         <div className="grid min-h-0 flex-1 place-items-center overflow-hidden" onClick={(e) => go(e.clientX > window.innerWidth / 3 ? 1 : -1)}>

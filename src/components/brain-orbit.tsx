@@ -45,7 +45,7 @@ export function BrainOrbit({ score, label = "memória aprendendo" }: { score: nu
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
         <div className="ny-pulse grid size-20 place-items-center rounded-2xl border border-[#6B46E5]/20 bg-white">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.svg" alt="" className="size-12" />
+          <img src="/naya-mark.png" alt="" className="size-12 object-contain" />
         </div>
         <MemoryBar score={pct} label={label} />
       </div>

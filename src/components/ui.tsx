@@ -132,11 +132,8 @@ export function DragHandleIcon({ size = 15 }: { size?: number }) {
 
 export function Logo() {
   return (
-    <span className="inline-flex items-center gap-2 font-display text-2xl font-bold">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo.svg" alt="" width={30} height={30} className="size-[30px]" />
-      <span>naya<span className="text-accent">.ia</span></span>
-    </span>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src="/naya-logo.png" alt="Naya.ia" width={720} height={185} className="h-8 w-auto" />
   );
 }
 

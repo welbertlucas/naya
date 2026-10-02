@@ -1,7 +1,9 @@
 import "server-only";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { type ArtContent, FORMATS, type FormatKey, type TemplateKey } from "@/lib/arts";
-import { type Brand } from "@/lib/brand-kit";
+import { type Brand, FONTS, fontSlug } from "@/lib/brand-kit";
 
 const artFileUrl = (path: string) => `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/artes/${path}`;
 
@@ -10,18 +12,20 @@ const artFileUrl = (path: string) => `${process.env.NEXT_PUBLIC_SUPABASE_URL}/st
 type Font = { name: string; data: ArrayBuffer; weight: 400 | 700; style: "normal" };
 const cache = new Map<string, Promise<Font[]>>();
 
-// Fontes do Google em TTF (o gerador de imagem não lê woff2). Ficam em memória.
+// Fontes do kit da marca: arquivos locais em public/fonts (sem depender do Google). Ficam em memória.
+// Se o arquivo não estiver no pacote da função, busca no próprio site.
 export function loadFont(family: string): Promise<Font[]> {
+  if (!FONTS.includes(family)) return Promise.reject(new Error(`Fonte ${family} fora da lista`));
   if (!cache.has(family)) {
-    cache.set(family, (async () => {
-      const css = await (await fetch(`https://fonts.googleapis.com/css2?family=${family.replace(/ /g, "+")}:wght@400;700`, {
-        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 6.1) AppleWebKit/534.30 (KHTML, like Gecko) Chrome/12.0.742.112 Safari/534.30" },
-      })).text();
-      const blocks = [...css.matchAll(/font-weight:\s*(\d+);[\s\S]*?src:\s*url\(([^)]+)\)/g)];
-      const fonts = await Promise.all(blocks.map(async ([, w, url]) => ({ name: family, weight: (Number(w) >= 600 ? 700 : 400) as 400 | 700, style: "normal" as const, data: await (await fetch(url)).arrayBuffer() })));
-      if (!fonts.length) throw new Error(`Fonte ${family} indisponível`);
-      return fonts;
-    })().catch((e) => { cache.delete(family); throw e; }));
+    cache.set(family, Promise.all(([400, 700] as const).map(async (weight) => {
+      const file = `${fontSlug(family)}-${weight}.woff`;
+      const buf = await readFile(join(process.cwd(), "public", "fonts", file)).catch(async () => {
+        const res = await fetch(`${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/fonts/${file}`);
+        if (!res.ok) throw new Error(`Fonte ${family} indisponível`);
+        return Buffer.from(await res.arrayBuffer());
+      });
+      return { name: family, weight, style: "normal" as const, data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer };
+    })).catch((e) => { cache.delete(family); throw e; }));
   }
   return cache.get(family)!;
 }

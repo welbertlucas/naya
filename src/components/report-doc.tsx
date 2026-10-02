@@ -1,5 +1,5 @@
 import { BarList, ColumnChart, FunnelChart, PieChart } from "@/components/charts";
-import { type Brand, brandVars, googleFontsHref, NAYA_BRAND } from "@/lib/brand-kit";
+import { type Brand, brandVars, brandFontsHref, NAYA_BRAND } from "@/lib/brand-kit";
 import { type Block, type Chart, type Kpi, type ReportDoc, formatDelta, formatMoney, formatNumber } from "@/lib/report-builder";
 
 // Desenho do relatório gerado (página para ler e imprimir em PDF). A apresentação usa as mesmas peças.
@@ -81,7 +81,7 @@ function BlockView({ b, n }: { b: Block; n: number }) {
 }
 
 export function ReportDocument({ doc, brand = NAYA_BRAND }: { doc: ReportDoc; brand?: Brand }) {
-  const fonts = googleFontsHref([brand.fontHeading, brand.fontBody]);
+  const fonts = brandFontsHref([brand.fontHeading, brand.fontBody]);
   const logo = brand.logoLightUrl ?? brand.logoUrl;
   return (
     <article className="flex flex-col gap-8 rounded-2xl border border-line bg-ground p-5 sm:p-8 print:border-0 print:p-0" style={{ ...brandVars(brand), fontFamily: "var(--b-font)" }}>

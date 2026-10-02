@@ -27,12 +27,12 @@ export const COLOR_LABELS: Record<keyof BrandColors, string> = {
   primary: "Cor principal", secondary: "Cor secundária", accent: "Cor de destaque", dark: "Fundo escuro", light: "Fundo claro",
 };
 
-// Fontes do Google Fonts (também existem no Canva).
-export const FONTS = ["Inter", "Montserrat", "Poppins", "DM Sans", "Nunito", "Raleway", "Roboto", "Lato", "Playfair Display", "Lora", "Merriweather", "Oswald", "Bebas Neue", "Josefin Sans", "Quicksand", "Cormorant Garamond"];
-export const googleFontsHref = (fonts: (string | null)[]) => {
-  const list = [...new Set(fonts.filter((f): f is string => !!f && FONTS.includes(f)))];
-  return list.length ? `https://fonts.googleapis.com/css2?${list.map((f) => `family=${f.replace(/ /g, "+")}:wght@400;600;700`).join("&")}&display=swap` : null;
-};
+// Lista fixa de fontes do kit da marca. Arquivos locais em public/fonts (<slug>-400.woff e <slug>-700.woff),
+// declarados em public/fonts/fonts.css. Só os pesos 400 e 700: são os únicos usados nas artes, páginas e slides.
+export const FONTS = ["Inter", "Montserrat", "Poppins", "DM Sans", "Playfair Display", "Lora"];
+export const fontSlug = (family: string) => family.toLowerCase().replace(/ /g, "-");
+// Folha de estilo com os @font-face quando alguma fonte do kit está em uso (null = nada a carregar).
+export const brandFontsHref = (fonts: (string | null)[]) => (fonts.some((f) => !!f && FONTS.includes(f)) ? "/fonts/fonts.css" : null);
 
 export const brandFileUrl = (path: string) => `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/marca/${path}`;
 export const isHex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);

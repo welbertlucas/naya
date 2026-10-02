@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { CopyButton } from "@/components/copy-button";
-import { brandVars, googleFontsHref } from "@/lib/brand-kit";
+import { brandVars, brandFontsHref } from "@/lib/brand-kit";
 import { getBrand } from "@/lib/brand-kit-data";
 import { referralLink, rewardText, TRIGGERS } from "@/lib/referrals";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -50,7 +50,7 @@ export default async function ReferrerPortal({ params }: PageProps<"/minhas-indi
   const available = (rewards ?? []).filter((w) => w.status === "liberado");
   const availableValue = available.reduce((s, w) => s + Number(w.value ?? 0), 0);
   const share = `Oi! Conheço a ${company} e acho que você vai gostar.${gift ? ` Pelo meu link você ganha ${gift}:` : " Dá uma olhada:"} ${link}`;
-  const fonts = googleFontsHref([brand.fontHeading, brand.fontBody]);
+  const fonts = brandFontsHref([brand.fontHeading, brand.fontBody]);
   const card = "flex flex-col gap-3 rounded-3xl bg-white p-5 shadow-sm";
 
   return (

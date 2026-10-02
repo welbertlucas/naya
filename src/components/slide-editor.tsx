@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { saveSlides } from "@/app/c/[slug]/relatorios/actions";
 import { CanvaButton } from "@/components/report-toolbar";
 import { SLIDE_H, SLIDE_W, SlideThumb, SlideView } from "@/components/slide-view";
-import { type Brand, googleFontsHref } from "@/lib/brand-kit";
+import { type Brand, brandFontsHref } from "@/lib/brand-kit";
 import { EDITABLE, type Slide, type SlideKind } from "@/lib/report-builder";
 
 const input = "w-full rounded-lg border border-line bg-ground px-2.5 py-1.5 text-sm";
@@ -65,7 +65,7 @@ export function SlideEditor({ slug, id, title, footer, client, initial, brand }:
   const base = `/c/${slug}/relatorios/r/${id}`;
   const current = slides[Math.min(sel, slides.length - 1)];
   const meta = { title, client, footer, brand };
-  const fontsHref = googleFontsHref([brand.fontHeading, brand.fontBody]);
+  const fontsHref = brandFontsHref([brand.fontHeading, brand.fontBody]);
 
   useEffect(() => {
     const el = box.current;

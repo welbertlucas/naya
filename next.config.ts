@@ -9,7 +9,12 @@ const nextConfig: NextConfig = {
       { source: "/c/:slug/indicacoes/:path*", destination: "/c/:slug/campanhas/indicacoes/:path*", permanent: false },
     ];
   },
-  /* config options here */
+  // As artes e o pôster leem as fontes de public/fonts em tempo de execução: o rastreio precisa incluí-las.
+  outputFileTracingIncludes: {
+    "/arte/[id]": ["./public/fonts/**/*.woff"],
+    "/c/[slug]/campanhas/artes/imagem": ["./public/fonts/**/*.woff"],
+    "/c/[slug]/nps/pesquisas/[id]/poster": ["./public/fonts/**/*.woff"],
+  },
 };
 
 export default nextConfig;
