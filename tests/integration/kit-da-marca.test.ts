@@ -99,8 +99,12 @@ describe("Kit da marca: arquivos do bucket 'marca'", () => {
     expect((await db.as({ user: A.owner }, "select name from storage.objects where bucket_id = 'marca' and name like $1", [`${B.id}/%`])).rows).toHaveLength(0);
     // Não troca (nem renomeando para a própria pasta) e não apaga.
     expect((await db.as({ user: A.owner }, "update storage.objects set name = $2 where bucket_id = 'marca' and name = $1 returning name", [alvo, `${A.id}/logo/roubado.png`])).rows).toHaveLength(0);
-    expect((await db.as({ user: A.owner }, "delete from storage.objects where bucket_id = 'marca' and name = $1 returning name", [alvo])).rows).toHaveLength(0);
-    expect((await db.as({ user: A.owner }, "delete from storage.objects where bucket_id = 'marca' and name like $1 returning name", [`${B.id}/%`])).rows).toHaveLength(0);
+    // DELETE: no PGlite afeta 0 linhas (a RLS esconde o arquivo); no Supabase completo a trava storage.protect_delete()
+    // recusa qualquer DELETE direto com o erro 42501. Os dois comportamentos mantêm o arquivo intacto.
+    const deleteBarrado = (sql: string, params: unknown[]) =>
+      db.as({ user: A.owner }, sql, params).then((r) => r.rows.length, (e) => ((e as { code?: string }).code === "42501" ? 0 : Promise.reject(e)));
+    expect(await deleteBarrado("delete from storage.objects where bucket_id = 'marca' and name = $1 returning name", [alvo])).toBe(0);
+    expect(await deleteBarrado("delete from storage.objects where bucket_id = 'marca' and name like $1 returning name", [`${B.id}/%`])).toBe(0);
     expect(await fileExists(alvo)).toBe(true);
     expect(await fileExists(foto)).toBe(true);
     expect(await fileExists(`${A.id}/logo/roubado.png`)).toBe(false);
