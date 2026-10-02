@@ -75,17 +75,15 @@ export default async function PublicSurveyPage({ params, searchParams }: PagePro
   const list = (questions ?? []) as Question[];
   return shell(
     <>
-      <header className="flex items-center justify-between gap-3">
-        <span className="flex items-center gap-2">
-          <span className="size-6 shrink-0 rounded-full" style={{ background: "var(--b-primary)" }} aria-hidden />
-          <span className="text-sm font-semibold">{client?.name}</span>
-        </span>
-      </header>
-      {firstName && !isPreview && <p className="-mt-3 text-sm opacity-70">Oi, {firstName}! Leva menos de 1 minuto.</p>}
       <form action={submitSurveyResponse} className="flex min-h-[55vh] flex-1 flex-col">
         <input type="hidden" name="token" value={token} />
         {isPreview && <input type="hidden" name="preview" value="1" />}
-        <SurveyWizard questions={list} submitLabel="Enviar" />
+        <SurveyWizard
+          questions={list}
+          submitLabel="Enviar"
+          brand={<span className="flex items-center gap-2"><span className="size-6 shrink-0 rounded-full" style={{ background: "var(--b-primary)" }} aria-hidden /><span className="text-sm font-semibold opacity-80">{client?.name}</span></span>}
+          greeting={firstName && !isPreview ? `Oi, ${firstName}! Leva menos de 1 minuto.` : null}
+        />
       </form>
     </>,
   );

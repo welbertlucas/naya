@@ -49,22 +49,32 @@ export async function createSurvey(form: FormData) {
   toEditor(client.slug, survey.id, "Pesquisa criada.");
 }
 
+function toShare(slug: string, id: string, message: string): never {
+  revalidatePath(`/c/${slug}/nps/pesquisas/${id}/compartilhar`);
+  redirect(`/c/${slug}/nps/pesquisas/${id}/compartilhar?aviso=${encodeURIComponent(message)}`);
+}
+
+// Contatos que já têm convite desta pesquisa (usado no envio e na contagem do botão "Enviar para N contatos").
+async function alreadyInvited(supabase: Awaited<ReturnType<typeof createClient>>, surveyId: string) {
+  const { data } = await supabase.from("survey_invites").select("contact_id").eq("survey_id", surveyId).not("contact_id", "is", null).limit(10000);
+  return new Set((data ?? []).map((r) => r.contact_id as string));
+}
+
 async function ownedSurvey(supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, id: string) {
   const { data } = await supabase.from("surveys").select("id, name, mode, status").eq("id", id).eq("client_id", clientId).maybeSingle();
   return data;
 }
 
-export async function saveSurveySettings(form: FormData) {
-  const { supabase, client } = await context(form);
-  const id = str(form, "id", 40);
-  const survey = await ownedSurvey(supabase, client.id, id);
-  if (!survey) toList(client.slug, "Pesquisa não encontrada.");
+// Lê e grava as configurações do formulário do editor. Devolve a mensagem de erro (ou null se gravou) — usada
+// tanto pelo "Salvar" quanto pelo "Publicar pesquisa", que submete o MESMO formulário: publicar nunca descarta
+// o que foi digitado e ainda não salvo.
+async function writeSettings(supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, id: string, form: FormData): Promise<string | null> {
   const name = str(form, "name", 120);
   const nameErr = surveyNameError(name);
-  if (nameErr) toEditor(client.slug, id, nameErr);
+  if (nameErr) return nameErr;
   const thankYou = str(form, "thank_you_text", 300);
   const thankYouErr = thankYouTextError(thankYou);
-  if (thankYouErr) toEditor(client.slug, id, thankYouErr);
+  if (thankYouErr) return thankYouErr;
   const description = str(form, "description", 500) || null;
   // Aceita "2026-10-20" (campo de data simples do editor) ou "2026-10-20T18:00" (datetime-local, usado em
   // outros formulários do projeto) — ambos no horário de Brasília. Data simples encerra no fim do dia (23:59).
@@ -78,8 +88,34 @@ export async function saveSurveySettings(form: FormData) {
   const mode = str(form, "mode") === "anonima" ? "anonima" : "identificada";
   const { error } = await supabase.from("surveys").update({
     name, description, mode, thank_you_text: thankYou, expires_at: expiresAt, max_responses: maxResponses, updated_at: new Date().toISOString(),
-  }).eq("id", id).eq("client_id", client.id);
-  toEditor(client.slug, id, error ? "Não foi possível salvar." : "Configurações salvas.");
+  }).eq("id", id).eq("client_id", clientId);
+  return error ? "Não foi possível salvar." : null;
+}
+
+export async function saveSurveySettings(form: FormData) {
+  const { supabase, client } = await context(form);
+  const id = str(form, "id", 40);
+  const survey = await ownedSurvey(supabase, client.id, id);
+  if (!survey) toList(client.slug, "Pesquisa não encontrada.");
+  const error = await writeSettings(supabase, client.id, id, form);
+  toEditor(client.slug, id, error ?? "Configurações salvas.");
+}
+
+// "Publicar pesquisa" do editor: grava o formulário e só então publica. Sem nenhuma pergunta não publica — a
+// página pública não tem o que mostrar.
+export async function publishSurvey(form: FormData) {
+  const { supabase, client } = await context(form);
+  const id = str(form, "id", 40);
+  const survey = await ownedSurvey(supabase, client.id, id);
+  if (!survey) toList(client.slug, "Pesquisa não encontrada.");
+  const error = await writeSettings(supabase, client.id, id, form);
+  if (error) toEditor(client.slug, id, error);
+  const { count } = await supabase.from("survey_questions").select("id", { count: "exact", head: true }).eq("survey_id", id).eq("client_id", client.id);
+  if (!count) toEditor(client.slug, id, "Adicione pelo menos uma pergunta antes de publicar.");
+  const { error: statusError } = await supabase.from("surveys").update({ status: "ativa", updated_at: new Date().toISOString() }).eq("id", id).eq("client_id", client.id);
+  if (statusError) toEditor(client.slug, id, "Não foi possível publicar.");
+  revalidatePath(`/c/${client.slug}/nps/pesquisas`);
+  redirect(`/c/${client.slug}/nps/pesquisas/${id}/compartilhar?aviso=${encodeURIComponent("Pesquisa publicada! Agora é só compartilhar.")}`);
 }
 
 // Aplica um modelo pronto a uma pesquisa já criada (o botão "+ Nova pesquisa" da lista cria em branco; o
@@ -111,6 +147,10 @@ export async function setSurveyStatus(form: FormData) {
   const survey = await ownedSurvey(supabase, client.id, id);
   if (!survey) toList(client.slug, "Pesquisa não encontrada.");
   const wasDraft = survey.status === "rascunho";
+  if (status === "ativa") {
+    const { count } = await supabase.from("survey_questions").select("id", { count: "exact", head: true }).eq("survey_id", id).eq("client_id", client.id);
+    if (!count) go("Adicione pelo menos uma pergunta antes de publicar.");
+  }
   const { error } = await supabase.from("surveys").update({ status, updated_at: new Date().toISOString() }).eq("id", id).eq("client_id", client.id);
   go(error
     ? "Não foi possível atualizar o status."
@@ -213,15 +253,18 @@ export async function sendToAudience(form: FormData) {
   const id = str(form, "id", 40);
   const { data: survey } = await supabase.from("surveys").select("id, name, mode, status").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!survey) toList(client.slug, "Pesquisa não encontrada.");
-  if (!canDistribute(survey.status)) toEditor(client.slug, id, survey.status === "rascunho" ? "Publique a pesquisa antes de enviar para a audiência." : "A pesquisa precisa estar ativa para ser enviada.");
+  if (!canDistribute(survey.status)) toShare(client.slug, id, survey.status === "rascunho" ? "Publique a pesquisa antes de enviar para a audiência." : "A pesquisa precisa estar ativa para ser enviada.");
   const audience = audienceFromForm(form, SMART_LISTS.map((l) => l.key));
-  if (!isAudience(audience)) toEditor(client.slug, id, "Escolha para quem enviar.");
-  const { rows } = await audienceRows(client.id, audience, 2000);
-  if (!rows.length) toEditor(client.slug, id, "Ninguém nesse público agora.");
+  if (!isAudience(audience)) toShare(client.slug, id, "Escolha para quem enviar.");
+  const { rows: everyone } = await audienceRows(client.id, audience, 2000);
+  // Quem já recebeu convite desta pesquisa fica de fora (reenviar pra mesma audiência não duplica mensagem).
+  const invited = await alreadyInvited(supabase, id);
+  const rows = everyone.filter((r) => !invited.has(r.id));
+  if (!rows.length) toShare(client.slug, id, everyone.length ? "Todos desse público já receberam esta pesquisa." : "Ninguém nesse público agora.");
   const { data: invites, error: inviteError } = await supabase.from("survey_invites").insert(
     rows.map((r) => ({ survey_id: id, client_id: client.id, contact_id: r.id, channel: r.channel, created_by_name: who })),
   ).select("id, contact_id, token");
-  if (inviteError || !invites) toEditor(client.slug, id, "Não foi possível preparar os convites.");
+  if (inviteError || !invites) toShare(client.slug, id, "Não foi possível preparar os convites.");
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
   const vars = await contactVars(client.id, rows.map((r) => r.id));
   const { error } = await supabase.from("crm_tasks").insert(invites.map((inv) => ({
@@ -229,5 +272,5 @@ export async function sendToAudience(form: FormData) {
     message: renderTemplate("Oi {primeiro_nome}! Queremos muito ouvir sua opinião, pode responder aqui: {link}", { ...(vars.get(inv.contact_id) ?? {}), link: `${site}/p/${inv.token}` }),
     created_by_name: who,
   })));
-  toEditor(client.slug, id, error ? "Convites criados, mas não foi possível colocar na fila de envio." : `${invites.length} convite(s) na fila de envio.`);
+  toShare(client.slug, id, error ? "Convites criados, mas não foi possível colocar na fila de envio." : `${invites.length} convite(s) na fila de envio.`);
 }

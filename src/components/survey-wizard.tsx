@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 type Question = { id: string; type: string; text: string; description: string | null; options: string[] | null; required: boolean };
 
@@ -8,23 +8,29 @@ type Question = { id: string; type: string; text: string; description: string | 
 // mas é só apresentação: todas as perguntas continuam no mesmo <form> (ver /p/[token]/page.tsx), só escondidas
 // (hidden, não removidas) até chegar a vez delas, pra chegar inteiro no submit de sempre (submitSurveyResponse),
 // sem mudar o contrato do servidor. "Voltar"/"Continuar" não recarregam nada — só trocam qual fica visível.
-export function SurveyWizard({ questions, submitLabel }: { questions: Question[]; submitLabel: string }) {
+export function SurveyWizard({ questions, submitLabel, brand, greeting }: { questions: Question[]; submitLabel: string; brand?: ReactNode; greeting?: string | null }) {
   const [step, setStep] = useState(0);
   const [answered, setAnswered] = useState<Record<string, boolean>>({});
   const total = questions.length;
   const current = questions[step];
   const isLast = step === total - 1;
-  const canContinue = !current.required || !!answered[current.id];
+  const canContinue = !current || !current.required || !!answered[current.id];
 
+  if (!total) return <p className="text-center text-sm opacity-70">Esta pesquisa ainda não tem perguntas.</p>;
   return (
-    <div className="flex flex-col gap-5">
-      {total > 1 && (
-        <div className="flex items-center justify-end gap-1.5" aria-hidden>
-          {questions.map((q, i) => (
-            <span key={q.id} className="size-1.5 rounded-full transition-colors" style={{ background: i === step ? "var(--b-primary)" : "rgba(0,0,0,.15)" }} />
-          ))}
-        </div>
-      )}
+    <div className="flex flex-1 flex-col gap-5">
+      {/* Cabeçalho (marca à esquerda, progresso à direita) mora aqui porque o passo atual é estado do cliente. */}
+      <header className="flex items-center justify-between gap-3">
+        {brand}
+        {total > 1 && (
+          <span className="flex items-center gap-1" aria-label={`Pergunta ${step + 1} de ${total}`}>
+            {questions.map((q, i) => (
+              <span key={q.id} className="size-1.5 rounded-full transition-colors" style={{ background: i === step ? "var(--b-primary)" : "rgba(0,0,0,.15)" }} />
+            ))}
+          </span>
+        )}
+      </header>
+      {greeting && step === 0 && <p className="-mt-3 text-sm opacity-70">{greeting}</p>}
       {questions.map((q, i) => (
         <div key={q.id} hidden={i !== step} onChange={() => setAnswered((a) => (a[q.id] ? a : { ...a, [q.id]: true }))}>
           <Question q={q} />
@@ -48,7 +54,7 @@ function Question({ q }: { q: Question }) {
   const name = `q_${q.id}`;
   const req = q.required;
   const label = (
-    <legend className="mb-2 text-xl font-bold">{q.text}{req && <span className="text-red-600"> *</span>}</legend>
+    <legend className="mb-2 text-xl font-bold leading-snug">{q.text}</legend>
   );
   if (q.type === "nps" || q.type === "escala_1_5") {
     const n = q.type === "nps" ? 11 : 5;
@@ -106,7 +112,7 @@ function Question({ q }: { q: Question }) {
   }
   return (
     <label className="flex flex-col gap-2 text-sm">
-      <span className="text-xl font-bold text-[var(--b-dark)]">{q.text}{req && <span className="text-red-600"> *</span>}</span>
+      <span className="text-xl font-bold leading-snug text-[var(--b-dark)]">{q.text}</span>
       {q.description && <span className="text-sm opacity-70">{q.description}</span>}
       <textarea name={name} rows={5} maxLength={1000} required={req} className="rounded-lg border border-black/15 px-3 py-2 text-base" />
     </label>

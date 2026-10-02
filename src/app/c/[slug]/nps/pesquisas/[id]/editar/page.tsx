@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { addQuestion, applyTemplate, duplicateQuestion, removeQuestion, saveSurveySettings, setSurveyStatus, updateQuestion } from "../../actions";
+import { addQuestion, applyTemplate, duplicateQuestion, publishSurvey, removeQuestion, saveSurveySettings, setSurveyStatus, updateQuestion } from "../../actions";
 import { SurveyQuestionRow } from "@/components/survey-question-row";
 import { SurveyQuestionsOrder } from "@/components/survey-questions-order";
 import { Card, DuplicateIcon, Field, NoAccess, Notice, PageHeader, Pill, PlusIcon, RocketIcon, TrashIcon, ghostButtonClass, inputClass } from "@/components/ui";
@@ -52,7 +52,8 @@ export default async function EditSurveyPage({ params, searchParams }: PageProps
             <a href={`/p/${survey.token}?preview=1`} target="_blank" rel="noreferrer" className={ghostButtonClass}>Visualizar como cliente</a>
             {!isDraft && <Link href={`${base}/compartilhar`} className={ghostButtonClass}>Compartilhar</Link>}
             {!isDraft && <Link href={`${base}/resultados`} className={ghostButtonClass}>Resultados</Link>}
-            {isDraft && <form action={setSurveyStatus}>{statusHidden}<input type="hidden" name="status" value="ativa" /><button className="flex items-center gap-1.5 rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-black"><RocketIcon /> Publicar pesquisa</button></form>}
+            {/* Submete o formulário de configurações (form="survey-settings"): publica com o que está digitado, sem perder nada. */}
+            {isDraft && <button form="survey-settings" formAction={publishSurvey} className="flex items-center gap-1.5 rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white hover:bg-black"><RocketIcon /> Publicar pesquisa</button>}
             {survey.status === "ativa" && <form action={setSurveyStatus}>{statusHidden}<input type="hidden" name="status" value="encerrada" /><button className={ghostButtonClass}>Encerrar</button></form>}
             {(survey.status === "encerrada" || survey.status === "arquivada") && <form action={setSurveyStatus}>{statusHidden}<input type="hidden" name="status" value="ativa" /><button className={ghostButtonClass}>Reabrir</button></form>}
             {survey.status !== "arquivada" && (
@@ -71,18 +72,18 @@ export default async function EditSurveyPage({ params, searchParams }: PageProps
         <Notice tone="brand">Esta pesquisa ainda é um rascunho: monte as perguntas e, quando estiver pronta, publique. Enquanto estiver em rascunho, ela não aceita respostas nem pode ser enviada.</Notice>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr_340px]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div className="flex flex-col gap-4">
           <Card>
-            <form action={saveSurveySettings} className="flex flex-col gap-3">
+            <form id="survey-settings" action={saveSurveySettings} className="flex flex-col gap-3">
               {hidden}
-              <Field label="Nome da pesquisa (só a equipe vê)"><input name="name" defaultValue={survey.name} maxLength={120} required className={inputClass} /></Field>
+              <Field label="Nome da pesquisa"><input name="name" defaultValue={survey.name} maxLength={120} required className={inputClass} /></Field>
               <Field label="Descrição (opcional)"><textarea name="description" rows={2} maxLength={500} defaultValue={survey.description ?? ""} className={inputClass} /></Field>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Field label="Modo">
-                  <div className="flex overflow-hidden rounded-lg border border-line text-sm">
-                    <label className="flex-1"><input type="radio" name="mode" value="identificada" defaultChecked={survey.mode !== "anonima"} className="peer sr-only" /><span className="block cursor-pointer px-3 py-2 text-center peer-checked:bg-ink peer-checked:font-medium peer-checked:text-white">Identificada</span></label>
-                    <label className="flex-1"><input type="radio" name="mode" value="anonima" defaultChecked={survey.mode === "anonima"} className="peer sr-only" /><span className="block cursor-pointer px-3 py-2 text-center peer-checked:bg-ink peer-checked:font-medium peer-checked:text-white">Anônima</span></label>
+                  <div className="flex w-fit overflow-hidden rounded-lg border border-line p-0.5 text-sm">
+                    <label><input type="radio" name="mode" value="identificada" defaultChecked={survey.mode !== "anonima"} className="peer sr-only" /><span className="block cursor-pointer whitespace-nowrap rounded-md px-3 py-1.5 text-center text-muted peer-checked:bg-ink peer-checked:font-medium peer-checked:text-white">Identificada</span></label>
+                    <label><input type="radio" name="mode" value="anonima" defaultChecked={survey.mode === "anonima"} className="peer sr-only" /><span className="block cursor-pointer whitespace-nowrap rounded-md px-3 py-1.5 text-center text-muted peer-checked:bg-ink peer-checked:font-medium peer-checked:text-white">Anônima</span></label>
                   </div>
                 </Field>
                 <Field label="Data de início">
@@ -99,7 +100,7 @@ export default async function EditSurveyPage({ params, searchParams }: PageProps
                   banco exige um texto de agradecimento — preservado aqui, numa linha própria, pra não competir
                   com o layout de campos que veio do protótipo. */}
               <Field label="Texto de agradecimento"><input name="thank_you_text" maxLength={300} defaultValue={survey.thank_you_text} required className={inputClass} /></Field>
-              <button className={`self-end rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-ground`}>Salvar</button>
+              <button className={`self-end rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-ground`}>Salvar alterações</button>
             </form>
           </Card>
 
@@ -119,6 +120,7 @@ export default async function EditSurveyPage({ params, searchParams }: PageProps
                     required={q.required}
                     touchpointLabel={q.touchpoint_id ? touchpointName.get(q.touchpoint_id) : null}
                     text={q.text}
+                    options={(q.options as string[] | null) ?? []}
                     duplicateForm={<form action={duplicateQuestion}>{hidden}<input type="hidden" name="question_id" value={q.id} /><button title="Duplicar" className="flex size-7 items-center justify-center rounded-lg hover:bg-ground hover:text-ink"><DuplicateIcon /></button></form>}
                     deleteForm={<form action={removeQuestion}>{hidden}<input type="hidden" name="question_id" value={q.id} /><button title="Remover" className="flex size-7 items-center justify-center rounded-lg hover:bg-bad-soft hover:text-bad"><TrashIcon /></button></form>}
                     editForm={
@@ -178,9 +180,10 @@ export default async function EditSurveyPage({ params, searchParams }: PageProps
           )}
         </div>
 
-        <Card title="Como o cliente verá">
+        <div className="flex flex-col gap-2 lg:sticky lg:top-4">
+          <span className="text-sm font-semibold">Como o cliente verá</span>
           <PhonePreview name={client.name} question={(questions ?? [])[0] ?? null} total={(questions ?? []).length} brandStyle={brandVars(brand)} />
-        </Card>
+        </div>
       </div>
     </div>
   );
@@ -192,8 +195,8 @@ type PreviewQuestion = { type: string; text: string; options: unknown; required:
 // pesquisa pública de verdade (/p/[token]): cores da marca da empresa (brandVars) e grade 0–10 em duas linhas.
 function PhonePreview({ name, question, total, brandStyle }: { name: string; question: PreviewQuestion | null; total: number; brandStyle: React.CSSProperties }) {
   return (
-    <div className="mx-auto w-full max-w-[230px] rounded-[28px] border-[6px] border-ink bg-white p-4 shadow-sm" style={brandStyle}>
-      <div className="flex flex-col gap-3" style={{ color: "var(--b-dark)" }}>
+    <div className="flex min-h-[380px] w-full max-w-[230px] flex-col rounded-[28px] border-[6px] border-ink bg-white p-4 shadow-sm" style={brandStyle}>
+      <div className="flex flex-1 flex-col gap-3" style={{ color: "var(--b-dark)" }}>
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide">
             <span className="size-3 rounded-full" style={{ background: "var(--b-primary)" }} aria-hidden /> {name}
@@ -209,7 +212,7 @@ function PhonePreview({ name, question, total, brandStyle }: { name: string; que
         ) : (
           <PreviewQuestionBody q={question} />
         )}
-        <button disabled className="mt-2 rounded-xl py-2.5 text-xs font-semibold text-white opacity-60" style={{ background: "var(--b-primary)" }}>{total <= 1 ? "Enviar" : "Continuar"}</button>
+        <button disabled className="mt-auto rounded-xl py-2.5 text-xs font-semibold text-white opacity-60" style={{ background: "var(--b-primary)" }}>{total <= 1 ? "Enviar" : "Continuar"}</button>
       </div>
     </div>
   );

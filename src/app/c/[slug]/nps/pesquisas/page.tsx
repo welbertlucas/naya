@@ -102,7 +102,7 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
                   <td className="px-4 py-3 text-muted">{formatInt(responseCount.get(s.id) ?? 0)}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-muted">{validade(s)}</td>
                   <td className="px-4 py-3">
-                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    <div className="flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
                       <Link href={`/c/${slug}/nps/pesquisas/${s.id}/editar`} className={`${ghostButtonClass} px-2.5 py-1 text-xs`}>Editar</Link>
                       <Link href={`/c/${slug}/nps/pesquisas/${s.id}/compartilhar`} className={`${ghostButtonClass} px-2.5 py-1 text-xs`}>Compartilhar</Link>
                       <Link href={`/c/${slug}/nps/pesquisas/${s.id}/resultados`} className={`${ghostButtonClass} px-2.5 py-1 text-xs`}>Resultados</Link>

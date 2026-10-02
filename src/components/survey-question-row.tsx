@@ -8,9 +8,9 @@ import { PencilIcon, Pill } from "@/components/ui";
 // protótipos do criador de pesquisa. O formulário de edição completo (já existente) só aparece ao clicar no
 // lápis — chega pronto do servidor como children, no mesmo padrão usado por SurveyQuestionsOrder.
 export function SurveyQuestionRow({
-  typeLabel, required, touchpointLabel, text, editForm, duplicateForm, deleteForm, startOpen = false,
+  typeLabel, required, touchpointLabel, text, options = [], editForm, duplicateForm, deleteForm, startOpen = false,
 }: {
-  typeLabel: string; required: boolean; touchpointLabel?: string | null; text: string;
+  typeLabel: string; required: boolean; touchpointLabel?: string | null; text: string; options?: string[];
   editForm: ReactNode; duplicateForm: ReactNode; deleteForm: ReactNode; startOpen?: boolean;
 }) {
   const [open, setOpen] = useState(startOpen);
@@ -24,6 +24,11 @@ export function SurveyQuestionRow({
             {touchpointLabel && <Pill tone="muted">Ponto de contato: {touchpointLabel}</Pill>}
           </span>
           <span className="truncate text-sm font-medium">{text}</span>
+          {options.length > 0 && (
+            <span className="flex flex-wrap gap-1">
+              {options.map((o) => <span key={o} className="rounded-md border border-line px-1.5 py-0.5 text-[11px] text-muted">{o}</span>)}
+            </span>
+          )}
         </button>
         <div className="flex shrink-0 items-center gap-0.5 pt-0.5 text-muted">
           <button type="button" onClick={() => setOpen((o) => !o)} title="Editar" className="flex size-7 items-center justify-center rounded-lg hover:bg-ground hover:text-ink"><PencilIcon /></button>

@@ -2,8 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sendToAudience, setSurveyStatus } from "../../actions";
 import { CopyButton } from "@/components/copy-button";
-import { Card, ChannelBadge, NoAccess, Notice, PageHeader, Pill, RocketIcon, ghostButtonClass } from "@/components/ui";
-import { tagsInUse } from "@/lib/campaigns";
+import { Card, ChannelBadge, NoAccess, Notice, PageHeader, PersonIcon, Pill, RocketIcon, ghostButtonClass } from "@/components/ui";
+import { audienceFromForm, type Audience } from "@/lib/campaign-audience";
+import { audienceRows, tagsInUse } from "@/lib/campaigns";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { qrDataUrl } from "@/lib/qr";
 import { countList, SMART_LISTS } from "@/lib/radar";
@@ -12,12 +13,15 @@ import { createClient } from "@/lib/supabase/server";
 
 const STATUS_TONE: Record<string, "brand" | "ok" | "warn" | "muted"> = { rascunho: "brand", ativa: "ok", encerrada: "warn", arquivada: "muted" };
 const STATUS_LABEL: Record<string, string> = { rascunho: "Rascunho", ativa: "Ativa", encerrada: "Encerrada", arquivada: "Arquivada" };
+// Canais que a fila mensagem_ia consegue entregar sozinha (deliverToChannel na conversa do contato). O chat do
+// site não tem como "puxar" o visitante — só recebe quem abre o link público.
+const PUSH_CHANNELS = ["whatsapp", "telegram", "instagram"];
 
-// Compartilhamento da pesquisa. Link público/QR/pôster só fazem sentido (e só funcionam — ver /p/[token])
-// numa pesquisa anônima, já que o token da própria pesquisa não aceita resposta direta no modo identificado.
-// Envio para audiência e canais de envio valem pros dois modos: cada contato recebe um convite com token
-// próprio (survey_invites), então funciona mesmo numa pesquisa anônima — só a resposta em si não fica
-// amarrada à identidade de quem respondeu.
+// Compartilhamento da pesquisa. Link público/QR/pôster só funcionam numa pesquisa anônima (o token da própria
+// pesquisa não aceita resposta direta no modo identificado — ver /p/[token]). Envio para audiência vale pros
+// dois modos: cada contato recebe um convite com token próprio (survey_invites). O envio é em dois passos —
+// escolher a audiência (fica na URL: ?tipo=lista&lista=...) e confirmar em "Enviar para N contatos" — pra um
+// clique errado nunca disparar mensagem pra uma lista inteira.
 export default async function ShareSurveyPage({ params, searchParams }: PageProps<"/c/[slug]/nps/pesquisas/[id]/compartilhar">) {
   const { slug, id } = await params;
   const { aviso } = await searchParams;
@@ -57,42 +61,58 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
           </form>
         </Card>
       ) : (
-        <div className="flex flex-col gap-4">
-          {survey.mode === "anonima" && (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <Card title="Link público">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div className="flex flex-col gap-4">
+            <Card title="Link público">
+              {survey.mode === "anonima" ? (
                 <div className="flex flex-col gap-3">
-                  <code className="break-all rounded-lg bg-ground px-3 py-2 text-xs">{publicUrl}</code>
+                  <div className="flex items-center gap-2 rounded-lg border border-line bg-ground px-3 py-2.5">
+                    <code className="min-w-0 flex-1 truncate text-xs">{publicUrl.replace(/^https?:\/\//, "")}</code>
+                  </div>
                   <p className="text-xs text-muted">Qualquer pessoa com o link pode responder, mesmo sem ser cliente cadastrado.</p>
                   <div className="flex flex-wrap gap-2">
                     <CopyButton text={publicUrl} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink" />
-                    <a href={publicUrl} target="_blank" rel="noreferrer" className={ghostButtonClass}>Abrir pré-visualização</a>
+                    <a href={`${publicUrl}?preview=1`} target="_blank" rel="noreferrer" className={ghostButtonClass}>Abrir pré-visualização</a>
                   </div>
                 </div>
-              </Card>
-              <Card title="QR Code" note="Ideal para recepção, totem ou impressos">
-                <div className="flex flex-col items-center gap-3">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={qrSrc!} alt="QR Code da pesquisa" width={180} height={180} className="rounded-xl border border-line" />
-                  <a href={qrSrc!} download={`qr-${survey.name}.png`} className="w-full rounded-lg bg-accent px-4 py-2 text-center text-sm font-medium text-white hover:bg-accent-ink">Baixar QR em alta resolução</a>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  <p className="text-sm text-muted">Pesquisa <b>identificada</b>: cada contato responde por um link só dele, enviado pela audiência abaixo — assim a resposta fica ligada ao contato. Para um link aberto, QR Code e pôster, mude o modo da pesquisa para Anônima.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <a href={`${publicUrl}?preview=1`} target="_blank" rel="noreferrer" className={ghostButtonClass}>Abrir pré-visualização</a>
+                    <Link href={`/c/${slug}/nps/pesquisas/${id}/editar`} className={ghostButtonClass}>Mudar modo</Link>
+                  </div>
                 </div>
-              </Card>
-            </div>
-          )}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_300px]">
-            <Card title="Enviar para uma audiência" note="Cada contato recebe um link só dele, pela fila de mensagens já usada nas campanhas">
-              <SendForm hidden={hidden} />
+              )}
+            </Card>
+            <Card title="Enviar para uma audiência">
+              <p className="-mt-1 mb-3 text-sm text-muted">Usa os mesmos filtros de Campanhas — selecione um público e a Naya envia a cada contato por WhatsApp ou Telegram.</p>
+              <AudiencePicker />
             </Card>
             <ConnectedChannels />
           </div>
           {survey.mode === "anonima" && (
-            <Card title="Pôster para impressão" note="Pronto pra imprimir em A4, com QR code e a identidade da empresa">
-              <div className="flex flex-wrap items-center gap-4">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/c/${slug}/nps/pesquisas/${id}/poster`} alt="Material de divulgação" className="w-full max-w-[180px] rounded-xl border border-line" />
-                <a href={`/c/${slug}/nps/pesquisas/${id}/poster?dl=1`} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink">Gerar pôster (PDF)</a>
-              </div>
-            </Card>
+            <div className="flex flex-col gap-4">
+              <Card title="QR Code">
+                <div className="flex flex-col items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={qrSrc!} alt="QR Code da pesquisa" width={150} height={150} className="rounded-xl border border-line p-2" />
+                  <p className="text-xs text-muted">Ideal para recepção, totem ou impressos</p>
+                  <a href={qrSrc!} download={`qr-${survey.name}.png`} className={`${ghostButtonClass} w-full text-center font-medium`}>Baixar QR em alta resolução</a>
+                </div>
+              </Card>
+              <Card title="Pôster para impressão">
+                <div className="flex items-start gap-4">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/c/${slug}/nps/pesquisas/${id}/poster`} alt="Pôster da pesquisa" className="w-32 shrink-0 rounded-xl border border-line" />
+                  <div className="flex flex-col gap-3">
+                    <p className="text-sm text-muted">Gera um PDF pronto para impressão em A4, com o QR code, o nome da pesquisa e a identidade da {client.name}.</p>
+                    <a href={`/c/${slug}/nps/pesquisas/${id}/poster/pdf`} target="_blank" rel="noreferrer" className="rounded-lg bg-accent px-4 py-2 text-center text-sm font-medium text-white hover:bg-accent-ink">Gerar pôster (PDF)</a>
+                    <a href={`/c/${slug}/nps/pesquisas/${id}/poster?dl=1`} className="text-center text-xs text-muted hover:text-ink hover:underline">ou baixar como imagem (PNG)</a>
+                  </div>
+                </div>
+              </Card>
+            </div>
           )}
         </div>
       )}
@@ -101,64 +121,116 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
 
   async function ConnectedChannels() {
     const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id).eq("active", true).order("kind");
+    // Uma linha por tipo de canal (pode haver mais de uma conexão do mesmo tipo): conta como conectado se alguma estiver.
+    const kinds = [...new Set((channels ?? []).map((c) => c.kind))];
+    const connected = (kind: string) => (channels ?? []).some((c) => c.kind === kind && c.status === "conectado");
     return (
-      <Card title="Canais de envio" note="por onde a Naya entrega">
+      <Card title="Canais de envio">
         <ul className="flex flex-col gap-2.5">
-          {(channels ?? []).map((c, i) => (
-            // channel pode ter mais de uma linha do mesmo "kind" (ex.: dados de demonstração) — índice garante
-            // key única sem precisar de uma coluna id aqui (não é pedida em nenhum outro lugar desta tela).
-            <li key={`${c.kind}-${i}`} className="flex items-center gap-2.5 rounded-lg border border-line px-3 py-2">
-              <ChannelBadge kind={c.kind} />
-              <span className={`ml-auto text-xs font-medium ${c.status === "conectado" ? "text-ok" : "text-muted"}`}>{c.status === "conectado" ? "Conectado" : "Desconectado"}</span>
-            </li>
-          ))}
-          {!(channels ?? []).length && <li className="text-sm text-muted">Nenhum canal configurado ainda.</li>}
+          {kinds.map((kind) => {
+            const on = connected(kind);
+            const push = PUSH_CHANNELS.includes(kind);
+            return (
+              <li key={kind} className="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5">
+                <ChannelBadge kind={kind} />
+                <span className="text-xs text-muted">
+                  {!on ? "Desconectado" : push ? "Conectado · envio automático" : "Sem envio automático — quem conversa pelo site responde pelo link público"}
+                </span>
+                <span className="ml-auto">
+                  {!on ? <Pill tone="muted">Inativo</Pill> : push ? <Pill tone="ok">Ativo</Pill> : <Pill tone="muted">Passivo</Pill>}
+                </span>
+              </li>
+            );
+          })}
+          {!kinds.length && <li className="text-sm text-muted">Nenhum canal configurado ainda.</li>}
         </ul>
       </Card>
     );
   }
 
-  async function SendForm({ hidden: h }: { hidden: React.ReactNode }) {
+  async function AudiencePicker() {
+    const sp = await searchParams;
+    const pick = new FormData();
+    if (typeof sp.tipo === "string") pick.set("type", sp.tipo);
+    if (typeof sp.lista === "string") pick.set("list", sp.lista);
+    if (typeof sp.filtro === "string") pick.set("filter_id", sp.filtro);
+    for (const t of ([] as string[]).concat(sp.tags ?? [])) pick.append("tags", t);
+    const chosen = pick.has("type") ? audienceFromForm(pick, SMART_LISTS.map((l) => l.key)) : null;
+    const base = `/c/${slug}/nps/pesquisas/${id}/compartilhar`;
+
+    if (chosen) {
+      const [{ label, rows }, { data: invitedRows }] = await Promise.all([
+        audienceRows(client.id, chosen, 2000),
+        supabase.from("survey_invites").select("contact_id").eq("survey_id", id).not("contact_id", "is", null).limit(10000),
+      ]);
+      const invited = new Set((invitedRows ?? []).map((r) => r.contact_id));
+      const pending = rows.filter((r) => !invited.has(r.id)).length;
+      return (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-sm">
+            <PersonIcon size={14} /> <b>{label}</b> <span className="text-muted">· {rows.length} contato(s)</span>
+          </div>
+          {rows.length > pending && <p className="text-xs text-muted">{rows.length - pending} já receberam esta pesquisa e ficam de fora.</p>}
+          <div className="flex flex-wrap gap-2">
+            <Link href={base} className={ghostButtonClass}>Trocar audiência</Link>
+            <form action={sendToAudience}>
+              {hiddenAudience(chosen)}
+              <button disabled={!pending} className="rounded-lg bg-ink px-4 py-1.5 text-sm font-medium text-white hover:bg-black disabled:opacity-40">
+                {pending ? `Enviar para ${pending} contato${pending === 1 ? "" : "s"}` : "Ninguém novo para enviar"}
+              </button>
+            </form>
+          </div>
+          <p className="text-xs text-muted">Cada contato recebe uma mensagem com o link individual dele. Quem pediu para não receber mensagens fica de fora.</p>
+        </div>
+      );
+    }
+
     const [counts, { data: filters }, tags] = await Promise.all([
       Promise.all(SMART_LISTS.map((l) => countList(client.id, l.apply))),
       supabase.from("crm_filters").select("id, name").eq("client_id", client.id).order("name"),
       tagsInUse(client.id),
     ]);
+    const option = "flex w-full items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-left text-sm hover:border-accent";
     return (
       <div className="flex flex-col gap-4">
         <div>
-          <p className="mb-2 text-sm font-medium">Listas prontas do Radar</p>
+          <p className="mb-2 text-xs font-medium text-muted">Listas prontas do Radar</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {SMART_LISTS.map((l, i) => (
-              <form action={sendToAudience} key={l.key}>{h}<input type="hidden" name="type" value="lista" /><input type="hidden" name="list" value={l.key} />
-                <button className="flex w-full items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-left text-sm hover:border-accent"><span>{l.title}</span><span className="text-xs text-muted">{counts[i]}</span></button>
-              </form>
+              <Link key={l.key} href={`${base}?tipo=lista&lista=${l.key}`} className={option}><span>{l.title}</span><span className="text-xs text-muted">{counts[i]}</span></Link>
             ))}
-            <form action={sendToAudience}>{h}<input type="hidden" name="type" value="todos" /><button className="flex w-full items-center rounded-lg border border-line px-3 py-2 text-left text-sm hover:border-accent">Todos os contatos</button></form>
+            <Link href={`${base}?tipo=todos`} className={option}>Todos os contatos</Link>
           </div>
         </div>
         {(filters ?? []).length > 0 && (
           <div>
-            <p className="mb-2 text-sm font-medium">Filtros salvos no Radar</p>
+            <p className="mb-2 text-xs font-medium text-muted">Filtros salvos no Radar</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {(filters ?? []).map((f) => (
-                <form action={sendToAudience} key={f.id}>{h}<input type="hidden" name="type" value="filtro" /><input type="hidden" name="filter_id" value={f.id} />
-                  <button className="flex w-full items-center rounded-lg border border-line px-3 py-2 text-left text-sm hover:border-accent">{f.name}</button>
-                </form>
-              ))}
+              {(filters ?? []).map((f) => <Link key={f.id} href={`${base}?tipo=filtro&filtro=${f.id}`} className={option}>{f.name}</Link>)}
             </div>
           </div>
         )}
         {tags.length > 0 && (
-          <form action={sendToAudience} className="flex flex-col gap-2">
-            {h}<input type="hidden" name="type" value="etiquetas" />
-            <p className="text-sm font-medium">Por etiqueta</p>
+          <form action={base} className="flex flex-col gap-2">
+            <input type="hidden" name="tipo" value="etiquetas" />
+            <p className="text-xs font-medium text-muted">Por etiqueta</p>
             <div className="flex flex-wrap gap-2">{tags.map((t) => <label key={t.tag} className="flex items-center gap-1.5 rounded-lg border border-line px-2 py-1 text-xs"><input type="checkbox" name="tags" value={t.tag} />{t.tag} ({t.n})</label>)}</div>
-            <button className={`${ghostButtonClass} self-start`}>Enviar para estas etiquetas</button>
+            <button className={`${ghostButtonClass} self-start`}>Usar estas etiquetas</button>
           </form>
         )}
-        <p className="text-xs text-muted">Cada contato recebe uma mensagem com o link individual dele. Quem já pediu para não receber mensagens fica de fora.</p>
       </div>
+    );
+  }
+
+  function hiddenAudience(a: Audience) {
+    return (
+      <>
+        {hidden}
+        <input type="hidden" name="type" value={a.type} />
+        {a.type === "lista" && <input type="hidden" name="list" value={a.list} />}
+        {a.type === "filtro" && <input type="hidden" name="filter_id" value={a.filter_id} />}
+        {a.type === "etiquetas" && a.tags.map((t) => <input key={t} type="hidden" name="tags" value={t} />)}
+      </>
     );
   }
 }

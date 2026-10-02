@@ -17,11 +17,16 @@ const CAT_CLASS = (score: number, type: string | null) => {
 };
 const TABS = [
   { key: "todas", label: "Todas as pesquisas" },
-  { key: "baixa", label: "Nota ≤ 6" },
+  { key: "baixa", label: "Nota ≤6" },
   { key: "identificada", label: "Identificadas" },
   { key: "anonima", label: "Anônimas" },
   { key: "sem_retorno", label: "Sem retorno" },
 ];
+// Filtro extra (sem aba própria): vem da faixa "nota ≤6 sem retorno" de Resultados.
+const EXTRA = { key: "sem_retorno_baixa", label: "Nota ≤6 sem retorno" };
+// Precisa de retorno: nota baixa (detrator no NPS, 1–2 na escala de 1 a 5), identificada e ainda sem resposta da equipe.
+const lowScore = (r: Row) => r.score !== null && (r.score_type === "escala_1_5" ? r.score <= 2 : r.score <= 6);
+const needsReturn = (r: Row) => r.mode !== "anonima" && !r.replied_at && lowScore(r);
 
 // Respostas: caixa de leitura/análise de todas as respostas de todas as pesquisas personalizadas do cliente
 // (survey_responses_feed() no banco) — NÃO é uma central de atendimento. O objetivo aqui é analisar o
@@ -30,8 +35,9 @@ const TABS = [
 // rápido da tela de detalhe; esta lista nunca grava mensagem nem abre um chat próprio.
 export default async function SurveyResponsesPage({ params, searchParams }: PageProps<"/c/[slug]/nps/respostas">) {
   const { slug } = await params;
-  const { aviso, status: statusParam, busca: buscaParam } = await searchParams;
-  const status = TABS.some((t) => t.key === statusParam) ? String(statusParam) : "todas";
+  const { aviso, status: statusParam, busca: buscaParam, pesquisa: pesquisaParam } = await searchParams;
+  const status = [...TABS, EXTRA].some((t) => t.key === statusParam) ? String(statusParam) : "todas";
+  const pesquisa = typeof pesquisaParam === "string" && /^[0-9a-f-]{36}$/.test(pesquisaParam) ? pesquisaParam : null;
   const busca = typeof buscaParam === "string" ? buscaParam.trim().toLowerCase().slice(0, 60) : "";
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Respostas (NPS)" />;
@@ -39,10 +45,12 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
   const { data: feed } = await supabase.rpc("survey_responses_feed", { p_client_id: client.id });
   const all = (feed ?? []) as Row[];
   const rows = all.filter((r) => {
-    if (status === "baixa" && !(r.score !== null && r.score <= 6)) return false;
+    if (pesquisa && r.survey_id !== pesquisa) return false;
+    if (status === "baixa" && !lowScore(r)) return false;
+    if (status === "sem_retorno_baixa" && !needsReturn(r)) return false;
     if (status === "identificada" && r.mode !== "identificada") return false;
     if (status === "anonima" && r.mode !== "anonima") return false;
-    if (status === "sem_retorno" && r.replied_at) return false;
+    if (status === "sem_retorno" && (r.replied_at || r.mode === "anonima")) return false;
     if (busca) {
       const haystack = `${r.contact_name ?? ""} ${r.comment ?? ""}`.toLowerCase();
       if (!haystack.includes(busca)) return false;
@@ -52,7 +60,7 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
 
   const loopHref = (p: Record<string, string | null>) => {
     const u = new URLSearchParams();
-    const merged = { status, busca: busca || null, ...p };
+    const merged = { status, busca: busca || null, pesquisa, ...p };
     Object.entries(merged).forEach(([k, v]) => v && !(k === "status" && v === "todas") && u.set(k, v));
     const s = u.toString();
     return s ? `/c/${slug}/nps/respostas?${s}` : `/c/${slug}/nps/respostas`;
@@ -64,12 +72,20 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
       <Notice message={aviso} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav className="flex flex-wrap gap-2 text-sm" aria-label="Filtro">
-          {TABS.map((t) => (
-            <Link key={t.key} href={loopHref({ status: t.key })} aria-current={t.key === status ? "page" : undefined} className={`rounded-full border px-3 py-1.5 ${t.key === status ? "border-ink bg-ink text-white" : "border-line hover:bg-ground"}`}>{t.label}</Link>
-          ))}
+          {[...TABS, ...(status === EXTRA.key ? [EXTRA] : [])].map((t) => {
+            // "Todas as pesquisas" também limpa o filtro de pesquisa específica.
+            const on = t.key === status && !(t.key === "todas" && pesquisa);
+            return <Link key={t.key} href={loopHref(t.key === "todas" ? { status: t.key, pesquisa: null } : { status: t.key })} aria-current={on ? "page" : undefined} className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${on ? "border-ink bg-ink text-white" : "border-line bg-surface text-muted hover:text-ink"}`}>{t.label}</Link>;
+          })}
+          {pesquisa && (
+            <Link href={loopHref({ pesquisa: null })} className="flex items-center gap-1.5 rounded-lg border border-ink bg-ink px-3 py-1.5 text-xs font-medium text-white" title="Remover filtro de pesquisa">
+              {all.find((r) => r.survey_id === pesquisa)?.survey_name ?? "Pesquisa"} <span aria-hidden>✕</span>
+            </Link>
+          )}
         </nav>
         <form action={`/c/${slug}/nps/respostas`} className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-sm text-muted focus-within:border-accent">
           {status !== "todas" && <input type="hidden" name="status" value={status} />}
+          {pesquisa && <input type="hidden" name="pesquisa" value={pesquisa} />}
           <SearchIcon />
           <input name="busca" defaultValue={busca} placeholder="Buscar por nome ou texto" aria-label="Buscar por nome ou texto" className="w-56 bg-transparent text-ink outline-none placeholder:text-muted" />
         </form>
@@ -77,39 +93,46 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
 
       {rows.length === 0 ? <Empty>Nenhuma resposta aqui ainda.</Empty> : (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
-          <table className="w-full min-w-[760px] text-sm">
-            <thead className="border-b border-line text-left text-muted">
+          <table className="w-full min-w-[860px] text-sm">
+            <thead className="border-b border-line text-left text-[11px] font-semibold uppercase tracking-wide text-muted">
               <tr>
-                <th className="px-4 py-3 font-normal">Contato</th>
-                <th className="px-4 py-3 font-normal">Pesquisa</th>
-                <th className="px-4 py-3 font-normal">Comentário</th>
-                <th className="px-4 py-3 font-normal">Quando</th>
-                <th className="px-4 py-3 font-normal">Loop</th>
+                <th className="w-14 px-4 py-3"><span className="sr-only">Nota</span></th>
+                <th className="px-4 py-3">Contato</th>
+                <th className="px-4 py-3">Pesquisa</th>
+                <th className="px-4 py-3">Nota</th>
+                <th className="px-4 py-3">Comentário</th>
+                <th className="px-4 py-3">Quando</th>
+                <th className="px-4 py-3">Loop</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {rows.map((r) => (
                 <tr key={r.id} className="hover:bg-accent-soft/40">
                   <td className="px-4 py-3">
+                    {r.score !== null ? (
+                      <span className={`grid size-7 place-items-center rounded-lg text-xs font-semibold ${CAT_CLASS(r.score, r.score_type)}`}>{r.score}</span>
+                    ) : <span className="grid size-7 place-items-center rounded-lg bg-ground text-xs text-muted">—</span>}
+                  </td>
+                  <td className="px-4 py-3">
                     <Link href={`/c/${slug}/nps/respostas/${r.id}`} className="flex items-center gap-2.5 hover:text-accent">
-                      {r.score !== null ? (
-                        <span className={`grid size-7 shrink-0 place-items-center rounded-lg text-xs font-semibold ${CAT_CLASS(r.score, r.score_type)}`}>{r.score}</span>
-                      ) : <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-ground text-xs text-muted">—</span>}
-                      <Avatar name={r.contact_name ?? "Anônimo"} size="size-7 text-[11px]" />
-                      <span className="font-medium">{r.contact_name ?? "Anônimo"}</span>
+                      {r.contact_name ? <Avatar name={r.contact_name} size="size-7 text-[11px]" /> : <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ground text-xs text-muted">?</span>}
+                      <span className={r.contact_name ? "font-medium" : "text-muted"}>{r.contact_name ?? "Anônimo"}</span>
                     </Link>
                   </td>
-                  <td className="max-w-[220px] truncate px-4 py-3 text-muted">{r.survey_name}</td>
-                  <td className="max-w-[320px] truncate px-4 py-3 text-muted">{r.comment ? `“${r.comment}”` : "—"}</td>
+                  <td className="max-w-[200px] truncate px-4 py-3 text-muted">{r.survey_name}</td>
+                  <td className="px-4 py-3 whitespace-nowrap text-xs text-muted">{r.score === null ? "—" : r.score_type === "escala_1_5" ? `${r.score}/5` : `${r.score}/10`}</td>
+                  <td className="max-w-[300px] truncate px-4 py-3 text-muted">{r.comment ? `“${r.comment}”` : "—"}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-muted">{formatRelative(r.created_at)}</td>
                   <td className="px-4 py-3">
                     {r.mode === "anonima" ? (
-                      <Pill tone="muted">Anônima</Pill>
+                      <span className="inline-block w-24 rounded-md border border-line px-2 py-0.5 text-[11px] font-medium text-muted">Anônima</span>
                     ) : r.replied_at ? (
                       <Pill tone="ok">Respondida</Pill>
-                    ) : r.conversation_id ? (
-                      <Link href={`/c/${slug}/conversas?c=${r.conversation_id}`} className="inline-flex items-center whitespace-nowrap rounded-full bg-bad-soft px-2.5 py-0.5 text-xs font-medium text-bad hover:underline">Abrir conversa</Link>
-                    ) : <span className="text-muted">—</span>}
+                    ) : needsReturn(r) ? (
+                      <Link href={r.conversation_id ? `/c/${slug}/conversas?c=${r.conversation_id}` : `/c/${slug}/nps/respostas/${r.id}#responder`} className="inline-flex items-center whitespace-nowrap rounded-md bg-bad-soft px-2.5 py-0.5 text-[11px] font-semibold text-bad hover:underline">
+                        {r.conversation_id ? "Abrir conversa" : "Responder"}
+                      </Link>
+                    ) : <span className="inline-block w-24 rounded-md bg-ground px-2 py-0.5 text-[11px] text-muted">—</span>}
                   </td>
                 </tr>
               ))}

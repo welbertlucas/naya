@@ -39,7 +39,7 @@ export function SurveyQuestionsOrder<T extends Item>({ slug, surveyId, items, ch
           <span className="flex shrink-0 cursor-grab items-center gap-1.5 pt-3 text-muted active:cursor-grabbing" title="Arraste para mudar a ordem">
             <DragHandleIcon /> <span className="text-xs tabular-nums">{i + 1}º</span>
           </span>
-          <div className={`flex-1 ${dragId === item.id ? "opacity-40" : ""}`}>{node}</div>
+          <div className={`min-w-0 flex-1 ${dragId === item.id ? "opacity-40" : ""}`}>{node}</div>
         </div>
       ))}
     </>
