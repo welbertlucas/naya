@@ -2,7 +2,7 @@ import Link from "next/link";
 import { saveAi } from "../actions";
 import { AiConnectGuide } from "@/components/ai-connect-guide";
 import { VoicePreviewButton } from "@/components/voice-preview-button";
-import { Card, ChatIcon, ExternalLinkIcon, Field, Notice, Pill, buttonClass, inputClass } from "@/components/ui";
+import { Card, ExternalLinkIcon, Field, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { aiKeys } from "@/lib/ai";
 import { AI_PROVIDERS, type AiProvider, DEFAULT_MODEL, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { maskSecret } from "@/lib/secrets";
@@ -60,7 +60,7 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
       <Card title="Ordem das respostas" note="teste no Cérebro da IA → Simulador">
         <fieldset className="grid grid-cols-1 gap-2 lg:grid-cols-2">
           {[
-            { key: "cerebro_primeiro", label: "Respostas prontas primeiro (recomendado)", note: "A Naya responde direto o que você já cadastrou (preços, horários, endereço, pagamento e perguntas frequentes), sem gastar IA. A IA só entra quando não houver uma resposta pronta." },
+            { key: "cerebro_primeiro", label: "Respostas prontas primeiro (recomendado)", note: "A Naya primeiro consulta o Cérebro da IA, com as informações que você já cadastrou (preços, horários, endereço, formas de pagamento, perguntas frequentes etc.), sem consumir IA. A IA só é acionada quando não houver uma resposta pronta e relevante no Cérebro." },
             { key: "ia_primeiro", label: "IA em todas as respostas", note: "A IA que você conectou abaixo responde todas as mensagens, consultando as informações do Cérebro. A conversa fica mais natural, mas há custo em cada resposta." },
           ].map((o) => (
             <label key={o.key} className="flex gap-3 rounded-lg border border-line p-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
@@ -108,10 +108,10 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
                 <span className="text-xs text-muted">{NOTES[p]}</span>
               </summary>
               {/* Fora do <summary> de propósito: clicar aqui abre a conta/chat, sem abrir/fechar o quadro. */}
-              <div className="absolute right-2.5 top-2.5 flex items-center gap-3 text-xs">
-                <a href={CHAT_URL[p]} target="_blank" rel="noreferrer" title={`Abrir o chat do ${SHORT[p]} em outra aba`} aria-label={`Abrir o chat do ${SHORT[p]}`}
-                  className="flex items-center gap-1 text-accent hover:underline">
-                  <ChatIcon /> Abrir {SHORT[p]}
+              <div className="absolute right-2.5 top-1.5 flex items-center gap-3 text-xs">
+                <a href={CHAT_URL[p]} target="_blank" rel="noreferrer" title={`Abrir ${SHORT[p]}`}
+                  className={`${ghostButtonClass} flex items-center gap-1.5`}>
+                  <ExternalLinkIcon /> Abrir {SHORT[p]}
                 </a>
                 <a href={ACCOUNT_URL[p]} target="_blank" rel="noreferrer" title={`Abrir a conta do ${SHORT[p]} para gerar a chave da API`} aria-label={`Gerar a chave da API do ${SHORT[p]}`}
                   className="flex items-center gap-1 text-accent hover:underline">
