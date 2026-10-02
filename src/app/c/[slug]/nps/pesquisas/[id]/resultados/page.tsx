@@ -37,7 +37,7 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
   for (const a of npsAnswers ?? []) { const s = a.value?.score; if (s !== undefined && s >= 0 && s <= 10) histogram[s]++; }
   const distRows = [10, 9, 8, 7, 6, 5].map((n) => ({ n: String(n), v: histogram[n] }));
   distRows.push({ n: "≤4", v: histogram[0] + histogram[1] + histogram[2] + histogram[3] + histogram[4] });
-  const distTone = (n: string) => (n === "≤4" ? 4 : Number(n)) >= 9 ? "#6C5CE0" : (n === "≤4" ? 4 : Number(n)) >= 7 ? "#C8780A" : "#DD4466";
+  const distTone = (n: string) => (n === "≤4" ? 4 : Number(n)) >= 9 ? "var(--color-ok)" : (n === "≤4" ? 4 : Number(n)) >= 7 ? "var(--color-warn)" : "var(--color-bad)";
 
   return (
     <div className="flex flex-col gap-5">
@@ -70,7 +70,7 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
           <Card title="Distribuição das notas (0–10)" note={`${formatInt(npsQuestion.answered)} respostas`}>
             <Bars rows={distRows.map((d) => ({ label: d.n, value: d.v, color: distTone(d.n) }))} />
             <div className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3 text-center">
-              <div><span className="block text-xs text-muted">Promotores (9–10)</span><span className="font-display text-lg font-bold text-[#6C5CE0]">{formatPct(histogram[9] + histogram[10], npsQuestion.answered)}</span></div>
+              <div><span className="block text-xs text-muted">Promotores (9–10)</span><span className="font-display text-lg font-bold text-ok">{formatPct(histogram[9] + histogram[10], npsQuestion.answered)}</span></div>
               <div><span className="block text-xs text-muted">Neutros (7–8)</span><span className="font-display text-lg font-bold text-warn">{formatPct(histogram[7] + histogram[8], npsQuestion.answered)}</span></div>
               <div><span className="block text-xs text-muted">Detratores (0–6)</span><span className="font-display text-lg font-bold text-bad">{formatPct(histogram.slice(0, 7).reduce((a, b) => a + b, 0), npsQuestion.answered)}</span></div>
             </div>
@@ -83,7 +83,7 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
                 {Object.keys(other.option_counts ?? {}).length ? (
                   <Bars
                     rows={Object.entries(other.option_counts ?? {}).sort((a, b) => b[1] - a[1]).map(([opt, n]) => ({
-                      label: opt === "true" ? "Sim" : opt === "false" ? "Não" : opt, value: n, color: "#6C5CE0",
+                      label: opt === "true" ? "Sim" : opt === "false" ? "Não" : opt, value: n,
                     }))}
                     format={(n) => formatPct(n, other.answered)}
                   />
@@ -104,13 +104,13 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
         {(r?.questions ?? []).filter((q) => q.id !== npsQuestion?.id).map((q) => (
           <Card key={q.id} title={q.text} note={`${questionTypeLabel(q.type)} · ${formatInt(q.answered)} resposta(s)`}>
             {q.type === "escala_1_5" && (
-              <p className="font-display text-3xl font-bold text-[#6C5CE0]">{q.avg_score ?? "—"}<span className="ml-2 text-sm font-normal text-muted">média de 1 a 5</span></p>
+              <p className="font-display text-3xl font-bold">{q.avg_score ?? "—"}<span className="ml-2 text-sm font-normal text-muted">média de 1 a 5</span></p>
             )}
             {(q.type === "escolha_unica" || q.type === "multipla_escolha" || q.type === "sim_nao") && (
               Object.keys(q.option_counts ?? {}).length ? (
                 <Bars
                   rows={Object.entries(q.option_counts ?? {}).sort((a, b) => b[1] - a[1]).map(([opt, n]) => ({
-                    label: opt === "true" ? "Sim" : opt === "false" ? "Não" : opt, value: n, color: "#6C5CE0",
+                    label: opt === "true" ? "Sim" : opt === "false" ? "Não" : opt, value: n,
                   }))}
                   format={(n) => `${formatInt(n)} (${formatPct(n, q.answered)})`}
                 />

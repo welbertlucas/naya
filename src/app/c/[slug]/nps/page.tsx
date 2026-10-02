@@ -75,7 +75,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
         <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
           <span className="text-sm text-muted">NPS atual</span>
           <div className="flex items-baseline gap-2">
-            <span className="font-display text-4xl font-bold tabular-nums text-[#6C5CE0]">{r.nps ?? "—"}</span>
+            <span className="font-display text-4xl font-bold tabular-nums">{r.nps ?? "—"}</span>
             {r.nps !== null && prev.nps !== null && (
               <span className={`text-xs font-semibold ${r.nps - prev.nps >= 0 ? "text-ok" : "text-bad"}`}>
                 {r.nps - prev.nps >= 0 ? "▲" : "▼"} {Math.abs(r.nps - prev.nps)} pts
@@ -103,7 +103,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
         <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
           <span className="text-sm text-muted">Pesquisas ativas</span>
           <div className="font-display text-3xl font-bold tabular-nums">{formatInt(activeSurveys ?? 0)}</div>
-          <Link href={`/c/${slug}/nps/pesquisas?status=ativa`} className="text-xs text-[#6C5CE0] hover:underline">Ver todas →</Link>
+          <Link href={`/c/${slug}/nps/pesquisas?status=ativa`} className="text-xs text-accent hover:underline">Ver todas →</Link>
         </div>
       </section>
 
@@ -149,7 +149,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
                     (sem ele, a barra fica com altura zero mesmo com dado real, como só apareceu agora
                     que existe NPS de verdade pra desenhar). */}
                 <div className="flex w-full items-end" style={{ height: 88 }}>
-                  <div className="w-full rounded-t bg-[#6C5CE0]" style={{ height: `${Math.max(6, (t.nps + 100) / 2)}%` }} title={`${t.n} respostas`} />
+                  <div className="w-full rounded-t bg-accent" style={{ height: `${Math.max(6, (t.nps + 100) / 2)}%` }} title={`${t.n} respostas`} />
                 </div>
                 <span className="text-[11px] text-muted">{t.m.split("-").reverse().join("/")}</span>
               </div>
@@ -241,7 +241,7 @@ function ScoreRow({ g, label }: { g: NpsGroup; label?: React.ReactNode }) {
     <div className="grid grid-cols-[minmax(0,1fr)_90px_auto] items-center gap-3 text-sm">
       <span className="truncate">{label ?? <>{g.label} <span className="text-xs text-muted">({g.n})</span></>}</span>
       <div className="h-2.5 rounded bg-ground" aria-hidden>
-        <div className="h-2.5 rounded bg-[#6C5CE0]" style={{ width: `${Math.max(4, (g.nps + 100) / 2)}%` }} />
+        <div className="h-2.5 rounded bg-accent" style={{ width: `${Math.max(4, (g.nps + 100) / 2)}%` }} />
       </div>
       <span className="whitespace-nowrap text-right font-mono text-xs tabular-nums">média {Number(g.avg).toFixed(1).replace(".", ",")} · NPS {g.nps}</span>
     </div>

@@ -58,7 +58,7 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
               <code className="break-all rounded-lg bg-ground px-3 py-2 text-xs">{publicUrl}</code>
               <p className="text-xs text-muted">Qualquer pessoa com o link pode responder, mesmo sem ser cliente cadastrado.</p>
               <div className="flex flex-wrap gap-2">
-                <CopyButton text={publicUrl} className="rounded-lg bg-[#6C5CE0] px-4 py-2 text-sm font-medium text-white hover:bg-[#5A49CC]" />
+                <CopyButton text={publicUrl} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink" />
                 <a href={publicUrl} target="_blank" rel="noreferrer" className={ghostButtonClass}>Abrir pré-visualização</a>
               </div>
             </div>
@@ -67,14 +67,14 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
             <div className="flex flex-col items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={qrSrc!} alt="QR Code da pesquisa" width={180} height={180} className="rounded-xl border border-line" />
-              <a href={qrSrc!} download={`qr-${survey.name}.png`} className="w-full rounded-lg bg-[#6C5CE0] px-4 py-2 text-center text-sm font-medium text-white hover:bg-[#5A49CC]">Baixar QR em alta resolução</a>
+              <a href={qrSrc!} download={`qr-${survey.name}.png`} className="w-full rounded-lg bg-accent px-4 py-2 text-center text-sm font-medium text-white hover:bg-accent-ink">Baixar QR em alta resolução</a>
             </div>
           </Card>
           <Card title="Pôster para impressão" note="Pronto pra imprimir em A4, com QR code e a identidade da empresa" className="lg:col-span-2">
             <div className="flex flex-wrap items-center gap-4">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/c/${slug}/nps/pesquisas/${id}/poster`} alt="Material de divulgação" className="w-full max-w-[180px] rounded-xl border border-line" />
-              <a href={`/c/${slug}/nps/pesquisas/${id}/poster?dl=1`} className="rounded-lg bg-[#6C5CE0] px-4 py-2 text-sm font-medium text-white hover:bg-[#5A49CC]">Gerar pôster (PDF)</a>
+              <a href={`/c/${slug}/nps/pesquisas/${id}/poster?dl=1`} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink">Gerar pôster (PDF)</a>
             </div>
           </Card>
         </div>

@@ -121,7 +121,7 @@ export default async function EditSurveyPage({ params, searchParams }: PageProps
           </Card>
           <Card title="Status">
             <div className="flex flex-wrap gap-2">
-              {survey.status === "rascunho" && <form action={setSurveyStatus}>{statusHidden}<input type="hidden" name="status" value="ativa" /><button className="rounded-lg bg-[#6C5CE0] px-4 py-2 text-sm font-medium text-white hover:bg-[#5A49CC]">📣 Publicar pesquisa</button></form>}
+              {survey.status === "rascunho" && <form action={setSurveyStatus}>{statusHidden}<input type="hidden" name="status" value="ativa" /><button className={buttonClass}>📣 Publicar pesquisa</button></form>}
               {(survey.status === "encerrada" || survey.status === "arquivada") && <form action={setSurveyStatus}>{statusHidden}<input type="hidden" name="status" value="ativa" /><button className={ghostButtonClass}>Reabrir</button></form>}
               {survey.status === "ativa" && <form action={setSurveyStatus}>{statusHidden}<input type="hidden" name="status" value="encerrada" /><button className={ghostButtonClass}>Encerrar</button></form>}
               {survey.status !== "arquivada" && <form action={setSurveyStatus}>{statusHidden}<input type="hidden" name="status" value="arquivada" /><button className={`${ghostButtonClass} text-bad`}>Arquivar</button></form>}
@@ -161,13 +161,12 @@ function PreviewQuestionBody({ q }: { q: PreviewQuestion }) {
     const n = q.type === "nps" ? 11 : 5;
     const start = q.type === "nps" ? 0 : 1;
     const zone = (v: number) => (q.type === "escala_1_5" ? "border-line" : v <= 6 ? "border-bad/30" : v <= 8 ? "border-warn/30" : "border-ok/30");
-    const max = start + n - 1;
     return (
       <div className="flex flex-col gap-2">
         <span className="text-xs font-medium">{q.text}</span>
         <div className={`grid gap-1 ${q.type === "nps" ? "grid-cols-6" : "grid-cols-5"}`}>
           {Array.from({ length: n }, (_, i) => start + i).map((v) => (
-            <span key={v} className={v === max ? "grid h-6 place-items-center rounded bg-[#6C5CE0] text-[10px] font-medium text-white" : `grid h-6 place-items-center rounded border text-[10px] font-medium ${zone(v)}`}>{v}</span>
+            <span key={v} className={`grid h-6 place-items-center rounded border text-[10px] font-medium ${zone(v)}`}>{v}</span>
           ))}
         </div>
       </div>
