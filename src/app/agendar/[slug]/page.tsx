@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { bookOnline, holdSlot } from "./actions";
 import { bookingConfig, daySlots, demandInfo, HOLD_MINUTES, openDays, spIso, watchingNow, WEEK } from "@/lib/booking";
-import { brandVars } from "@/lib/brand-kit";
+import { brandFontsHref, brandVars } from "@/lib/brand-kit";
 import { getBrand } from "@/lib/brand-kit-data";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -42,10 +42,13 @@ export default async function BookingPage({ params, searchParams }: PageProps<"/
   const hidden = ["slug", "s", "p", "d", "h"].map((k) => <input key={k} type="hidden" name={k} value={k === "slug" ? slug : k === "d" ? day : k === "h" ? hour : q(k)} />);
 
   return (
-    <main className="min-h-screen" style={{ ...brandVars(brand), background: "var(--b-light)", color: "var(--b-dark)" }}>
+    <main className="min-h-screen" style={{ ...brandVars(brand), background: "var(--b-light)", fontFamily: "var(--b-font)", color: "var(--b-dark)" }}>
+      {/* eslint-disable-next-line @next/next/no-css-tags */}
+      {brandFontsHref([brand.fontHeading, brand.fontBody]) && <link rel="stylesheet" href="/fonts/fonts.css" />}
       <div className="mx-auto flex max-w-xl flex-col gap-5 px-5 py-8">
         <header className="flex flex-col items-center gap-2 text-center">
-          <span className="text-2xl font-bold" style={{ fontFamily: "var(--b-font-h)", color: "var(--b-primary)" }}>{cfg.client.name}</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {brand.logoUrl ? <img src={brand.logoUrl} alt={cfg.client.name} className="h-14 max-w-56 object-contain" /> : <span className="text-2xl font-bold" style={{ fontFamily: "var(--b-font-h)", color: "var(--b-primary)" }}>{brand.name ?? cfg.client.name}</span>}
           <h1 className="text-2xl font-bold" style={{ fontFamily: "var(--b-font-h)" }}>Agende seu horário</h1>
           {watching > 0 && cfg.settings.enabled && <p className="rounded-full bg-black/5 px-3 py-1 text-xs">👀 {watching === 1 ? "1 pessoa está" : `${watching} pessoas estão`} escolhendo horário agora</p>}
         </header>

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { submitSurvey } from "./actions";
-import { brandVars } from "@/lib/brand-kit";
+import { brandFontsHref, brandVars } from "@/lib/brand-kit";
 import { getBrand } from "@/lib/brand-kit-data";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -19,7 +19,9 @@ export default async function SurveyPage({ params, searchParams }: PageProps<"/p
   const company = (invite.clients as unknown as { name: string }).name;
   const brand = await getBrand(invite.client_id, true);
   const shell = (children: React.ReactNode) => (
-    <main className="min-h-screen px-4 py-8" style={{ ...brandVars(brand), background: "var(--b-light)", color: "var(--b-dark)" }}>
+    <main className="min-h-screen px-4 py-8" style={{ ...brandVars(brand), background: "var(--b-light)", fontFamily: "var(--b-font)", color: "var(--b-dark)" }}>
+      {/* eslint-disable-next-line @next/next/no-css-tags */}
+      {brandFontsHref([brand.fontHeading, brand.fontBody]) && <link rel="stylesheet" href="/fonts/fonts.css" />}
       <div className="mx-auto flex max-w-lg flex-col gap-6 rounded-3xl bg-white p-6 shadow-sm">{children}</div>
     </main>
   );

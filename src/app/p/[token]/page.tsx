@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { submitSurveyResponse } from "./actions";
 import { SurveyWizard } from "@/components/survey-wizard";
-import { brandVars } from "@/lib/brand-kit";
+import { brandFontsHref, brandVars } from "@/lib/brand-kit";
 import { getBrand } from "@/lib/brand-kit-data";
 import { acceptsResponses } from "@/lib/survey-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -52,7 +52,9 @@ export default async function PublicSurveyPage({ params, searchParams }: PagePro
   const { data: client } = await admin.from("clients").select("name").eq("id", clientId).maybeSingle();
   const brand = await getBrand(clientId, true);
   const shell = (children: React.ReactNode) => (
-    <main className="min-h-screen px-4 py-8" style={{ ...brandVars(brand), background: "var(--b-light)", color: "var(--b-dark)" }}>
+    <main className="min-h-screen px-4 py-8" style={{ ...brandVars(brand), background: "var(--b-light)", fontFamily: "var(--b-font)", color: "var(--b-dark)" }}>
+      {/* eslint-disable-next-line @next/next/no-css-tags */}
+      {brandFontsHref([brand.fontHeading, brand.fontBody]) && <link rel="stylesheet" href="/fonts/fonts.css" />}
       <div className="mx-auto flex max-w-lg flex-col gap-6 rounded-3xl bg-white p-6 shadow-sm">
         {isPreview && <p className="rounded-lg bg-ground px-3 py-1.5 text-center text-xs font-medium text-muted">Prévia — assim o cliente vai ver. Respostas aqui não são salvas.</p>}
         {children}

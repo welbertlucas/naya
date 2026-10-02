@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { brandVars } from "@/lib/brand-kit";
+import { brandFontsHref, brandVars } from "@/lib/brand-kit";
 import { getBrand } from "@/lib/brand-kit-data";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -22,7 +22,9 @@ export default async function Confirmed({ params }: PageProps<"/agendar/[slug]/c
   const brand = await getBrand(a.client_id, true);
   const when = new Date(a.starts_at).toLocaleString("pt-BR", { weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
   return (
-    <main className="grid min-h-screen place-items-center px-5" style={{ ...brandVars(brand), background: "var(--b-light)", color: "var(--b-dark)" }}>
+    <main className="grid min-h-screen place-items-center px-5" style={{ ...brandVars(brand), background: "var(--b-light)", fontFamily: "var(--b-font)", color: "var(--b-dark)" }}>
+      {/* eslint-disable-next-line @next/next/no-css-tags */}
+      {brandFontsHref([brand.fontHeading, brand.fontBody]) && <link rel="stylesheet" href="/fonts/fonts.css" />}
       <section className="flex max-w-md flex-col gap-3 rounded-3xl bg-white p-6 text-center shadow-sm">
         <span className="text-4xl">{a.status === "pendente" ? "📝" : "🎉"}</span>
         <h1 className="text-2xl font-bold">{a.status === "pendente" ? "Pedido enviado!" : "Horário marcado!"}</h1>
