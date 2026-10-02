@@ -254,6 +254,9 @@ Piloto num estúdio próprio, com **número novo**.
 - Vercel Pro e Supabase Pro com a receita do cliente.
 - Termos de uso (dono responde pelo conteúdo do Cérebro), política de privacidade completa, acordo de tratamento de dados (LGPD).
 - Messenger.
+- **Criador de artes integrado (editor + modelos com variáveis + IA).** Análise e decisões em
+  `docs/ROADMAP_CRIADOR_DE_ARTES.md` (2026-10-02). Primeiro passo: prova de conceito (Konva + exportação + PPTX no
+  Canva). Integração com a conta do Canva (API + OAuth) fica para depois da primeira versão.
 
 ### Fase 3 — Escala
 - Tech Provider da Meta: cliente conecta o próprio número e mantém o app do WhatsApp Business no celular (coexistência).
