@@ -6,7 +6,7 @@ import { aiKeys } from "@/lib/ai";
 import { AI_PROVIDERS, type AiProvider, DEFAULT_MODEL, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { maskSecret } from "@/lib/secrets";
 import { speechConfigured } from "@/lib/speech";
-import { TRANSLATE_MONTHLY_CAP, translationUsedThisMonth, translatorConfigured } from "@/lib/translate";
+import { translatorConfigured } from "@/lib/translate";
 import { getClientBySlug } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -33,12 +33,11 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const [{ data: ai }, { data: spend }, { data: c }, keys, translated] = await Promise.all([
+  const [{ data: ai }, { data: spend }, { data: c }, keys] = await Promise.all([
     supabase.from("ai_settings").select("*").eq("client_id", client.id).maybeSingle(),
     supabase.rpc("ai_spend_today", { target: client.id }),
     supabase.from("clients").select("daily_ai_budget_cents").eq("id", client.id).maybeSingle(),
     aiKeys(client.id),
-    translatorConfigured() ? translationUsedThisMonth() : Promise.resolve(0),
   ]);
   const saved = new Map(keys.map((k) => [k.name, maskSecret(k.value_enc)]));
   const main = ai?.chat_provider ?? "sistema";
@@ -46,6 +45,9 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
   const models = (ai?.provider_models as Record<string, string> | null) ?? {};
   const today = (spend ?? { cost_micros: 0, calls: 0 }) as { cost_micros: number; calls: number };
   const budget = (c?.daily_ai_budget_cents ?? 200) / 100;
+  // Há alguma IA pronta para responder? (a principal ou um plano B com chave salva). Sem isso, "IA em todas as respostas" não tem efeito.
+  const hasAi = main !== "sistema" && (saved.has(main) || fallback.some((f) => saved.has(f)));
+  const languages = (ai?.languages as string[] | null) ?? ["pt"];
 
   return (
     <>
@@ -55,12 +57,12 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
       <Card title="Ordem das respostas" note="teste no Cérebro da IA → Simulador">
         <fieldset className="grid grid-cols-1 gap-2 lg:grid-cols-2">
           {[
-            { key: "cerebro_primeiro", label: "Cérebro primeiro, depois menu, IA só se precisar (recomendado)", note: "Preço, horário, endereço, pagamento e perguntas cadastradas saem direto do Cérebro, sem custo. Se não achar, mostra o menu com números. A IA só entra se ainda assim o cliente não encontrar o que procura." },
-            { key: "ia_primeiro", label: "A IA conversa sempre (usando o Cérebro)", note: "Conversa mais natural, com custo em toda resposta. O menu aparece só se a IA estiver fora do ar ou chegar no teto de gasto." },
+            { key: "cerebro_primeiro", label: "Respostas prontas primeiro (recomendado)", note: "A Naya responde direto o que você já cadastrou (preços, horários, endereço, pagamento e perguntas frequentes), sem gastar IA. A IA só entra quando não houver uma resposta pronta." },
+            { key: "ia_primeiro", label: "IA em todas as respostas", note: "A IA que você conectou abaixo responde todas as mensagens, consultando as informações do Cérebro. A conversa fica mais natural, mas há custo em cada resposta." },
           ].map((o) => (
             <label key={o.key} className="flex gap-3 rounded-lg border border-line p-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
               <input type="radio" name="reply_mode" value={o.key} defaultChecked={(ai?.reply_mode ?? "cerebro_primeiro") === o.key} className="mt-1" />
-              <span><b className="block">{o.label}</b><span className="text-muted">{o.note}</span></span>
+              <span><b className="block">{o.label}</b><span className="text-muted">{o.note}</span>{o.key === "ia_primeiro" && !hasAi && <span className="mt-1 block text-warn">Conecte uma IA abaixo para usar esta opção. Sem ela, a Naya continua com as respostas prontas.</span>}</span>
             </label>
           ))}
         </fieldset>
@@ -68,19 +70,16 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
           <span className="text-sm font-medium">Idiomas que a Naya atende</span>
           <div className="flex flex-wrap gap-2">
             <label className="flex items-center gap-1.5 rounded-lg border border-accent bg-accent-soft px-2.5 py-1.5 text-sm"><input type="checkbox" checked disabled /> Português</label>
-            {[["en", "Inglês"], ["es", "Espanhol"], ["outros", "Outros idiomas (tradução automática)"]].map(([k, v]) => (
+            {[["en", "Inglês"], ["es", "Espanhol"], ...(translatorConfigured() ? [["outros", "Qualquer outro idioma (francês, italiano, alemão…)"]] : [])].map(([k, v]) => (
               <label key={k} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-sm has-[:checked]:border-accent">
-                <input type="checkbox" name="languages" value={k} defaultChecked={((ai?.languages as string[] | null) ?? ["pt"]).includes(k)} />{v}
+                <input type="checkbox" name="languages" value={k} defaultChecked={languages.includes(k)} />{v}
               </label>
             ))}
+            {/* Sem o recurso de outros idiomas a opção some da tela, mas a escolha já salva não se perde. */}
+            {!translatorConfigured() && languages.includes("outros") && <input type="hidden" name="languages" value="outros" />}
           </div>
-          <span className="text-xs text-muted">Quando o cliente escreve em outro idioma, a IA responde no idioma dele usando o Cérebro. Sem IA, a tradução automática passa a pergunta para o português, responde pelo Cérebro e traduz a resposta de volta, sem gastar crédito de IA.</span>
-          <span className="text-xs text-muted">
-            {translatorConfigured()
-              ? <>Tradução automática: <b className="text-ok">ligada</b> (Microsoft Translator). Usado este mês, somando todas as empresas da Naya: {Math.round(translated / 1000).toLocaleString("pt-BR")} mil de {(TRANSLATE_MONTHLY_CAP / 1_000_000).toLocaleString("pt-BR")} milhão de caracteres.</>
-              : <>Tradução automática: <b>desligada</b>. Sem ela, a Naya responde pelo Cérebro com as informações em português, avisando no idioma do cliente.</>}
-          </span>
-          <p className="text-xs text-muted">O menu com números (quando o Cérebro não acha a resposta) agora fica em Configurações → Conversas.</p>
+          <span className="text-xs text-muted">Marque os idiomas em que seus clientes podem escrever. A Naya responde no mesmo idioma deles; o português já vem ligado.</span>
+          <span className="text-xs text-muted">Com uma IA conectada, ela responde direto no idioma do cliente. Sem IA, a Naya traduz sozinha e responde com o que está cadastrado no Cérebro, sem custo.</span>
         </div>
       </Card>
       <Card title="Inteligências artificiais conectadas" note="conecte quantas quiser: a principal responde e as outras entram se ela falhar">
