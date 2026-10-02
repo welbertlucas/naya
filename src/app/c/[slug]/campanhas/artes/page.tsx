@@ -5,6 +5,7 @@ import { ArtPromptForm } from "@/components/art-prompt-form";
 import { ArtTabs } from "@/components/art-tabs";
 import { AttachIcon, Card, Notice, PaletteIcon } from "@/components/ui";
 import { PLACEMENTS, type PlacementKey } from "@/lib/arts";
+import { expiringPhotos, ORPHAN_DELETE_DAYS } from "@/lib/art-photos";
 import { getBrand } from "@/lib/brand-kit-data";
 import { getClientBySlug } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
@@ -14,18 +15,28 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZon
 // Criador de artes: novo pedido e as artes já criadas.
 export default async function ArtsPage({ params, searchParams }: PageProps<"/c/[slug]/campanhas/artes">) {
   const { slug } = await params;
-  const { aviso } = await searchParams;
+  const { aviso, n } = await searchParams;
+  // 24 por vez; "Ver mais" soma outras 24 (cada miniatura é desenhada na hora, então não carregamos tudo de uma vez).
+  const limit = Math.min(240, Math.max(24, Number(n) || 24));
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const [{ data: arts }, brand] = await Promise.all([
-    supabase.from("content_arts").select("id, title, placements, made_by_ai, created_by_name, created_at, updated_at").eq("client_id", client.id).order("created_at", { ascending: false }).limit(60),
+  const [{ data: rows }, brand, expiring] = await Promise.all([
+    supabase.from("content_arts").select("id, title, placements, made_by_ai, created_by_name, created_at, updated_at").eq("client_id", client.id).order("created_at", { ascending: false }).limit(limit + 1),
     getBrand(client.id),
+    expiringPhotos(supabase, client.id).catch(() => []),
   ]);
+  const arts = (rows ?? []).slice(0, limit);
+  const hasMore = (rows ?? []).length > limit;
   const base = `/c/${slug}/campanhas/artes`;
   return (
     <div className="flex flex-col gap-5">
       <ArtTabs slug={slug} active="artes" />
       <Notice message={aviso} />
+      {expiring.length > 0 && (
+        <p className="rounded-xl border border-dashed border-warn/50 bg-warn-soft px-4 py-3 text-sm text-warn">
+          {expiring.length} foto(s) que nenhuma arte ou modelo usa serão apagadas automaticamente nos próximos dias (fotos sem uso há mais de {ORPHAN_DELETE_DAYS} dias liberam espaço). Para guardar uma, use-a numa arte.
+        </p>
+      )}
       {!brand.custom && (
         <p className="flex items-start gap-1.5 rounded-xl border border-dashed border-line bg-surface px-4 py-3 text-sm text-muted">
           <PaletteIcon />
@@ -42,10 +53,10 @@ export default async function ArtsPage({ params, searchParams }: PageProps<"/c/[
           <button className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm hover:border-accent hover:text-accent"><AttachIcon /> Anexar imagem</button>
         </form>
       </Card>
-      <Card title="Suas artes" note={`${(arts ?? []).length} arte(s)`}>
-        {(arts ?? []).length ? (
+      <Card title="Suas artes" note={`${arts.length} arte(s)${hasMore ? " ou mais" : ""}`}>
+        {arts.length ? (
           <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {(arts ?? []).map((a) => (
+            {arts.map((a) => (
               <li key={a.id}>
                 <Link href={`${base}/${a.id}`} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-2 hover:border-accent">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -58,6 +69,7 @@ export default async function ArtsPage({ params, searchParams }: PageProps<"/c/[
             ))}
           </ul>
         ) : <p className="text-sm text-muted">Nenhuma arte ainda. Faça o primeiro pedido acima.</p>}
+        {hasMore && limit < 240 && <Link href={`${base}?n=${limit + 24}`} className="mt-4 inline-block rounded-lg border border-line px-4 py-1.5 text-sm hover:border-accent hover:text-accent">Ver mais artes</Link>}
       </Card>
     </div>
   );

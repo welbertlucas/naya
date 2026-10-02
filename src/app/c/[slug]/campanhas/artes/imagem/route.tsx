@@ -35,6 +35,10 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/c/[slug]/cam
   const safe = title.normalize("NFD").replace(/[^\w]+/g, "-").replace(/^-|-$/g, "").toLowerCase().slice(0, 60) || "arte";
   return renderArt({
     content, template, format, brand: await getBrand(client.id),
-    headers: q.get("dl") ? { "Content-Disposition": `attachment; filename="${safe}-${format}.png"` } : {},
+    headers: q.get("dl")
+      ? { "Content-Disposition": `attachment; filename="${safe}-${format}.png"` }
+      // Miniatura/prévia: o endereço já muda quando o conteúdo muda (v=data da edição, ou d=conteúdo), então pode ficar no
+      // navegador. É privado (só a pessoa logada). Um ajuste no kit da marca aparece em até 1 hora nas prévias.
+      : { "Cache-Control": q.get("d") ? "private, max-age=3600" : q.get("v") ? "private, max-age=86400" : "no-store" },
   });
 }
