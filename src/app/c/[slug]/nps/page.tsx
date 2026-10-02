@@ -7,7 +7,7 @@ import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt } from "@/lib/format";
 import { type NpsGroup, npsReport } from "@/lib/metrics";
 import { npsCategory, suggestedReply } from "@/lib/nps";
-import { PERIODS, panelPeriod } from "@/lib/period";
+import { PERIODS, dayStart, panelPeriod } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
 
 // Satisfação (NPS), no desenho do Motriz. Os números vêm da função nps_report do banco. A navegação entre
@@ -35,10 +35,15 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
   // Período anterior (mesmo tamanho, logo antes de "from") só pra mostrar a variação do NPS — igual à
   // comparação de período já usada no painel principal (panel_compare).
   const prevFrom = new Date(Date.parse(from) - (Date.parse(to) - Date.parse(from))).toISOString();
+  // "Evolução do NPS" é sempre dos últimos 6 meses (mês atual + 5 anteriores), qualquer que seja o período
+  // escolhido — antes usava o período da tela, e em "30 dias" o gráfico virava um ponto só.
+  const [y, m] = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).split("-").map(Number);
+  const trendFrom = dayStart(new Date(Date.UTC(y, m - 1 - 5, 1, 12))).toISOString();
 
-  const [r, prev, { data: rows }, { data: settings }, { data: me }, { count: activeSurveys }] = await Promise.all([
+  const [r, prev, sixMonths, { data: rows }, { data: settings }, { data: me }, { count: activeSurveys }] = await Promise.all([
     npsReport(client.id, from, to),
     npsReport(client.id, prevFrom, from),
+    npsReport(client.id, trendFrom, to),
     supabase.from("nps_responses")
       .select("id, score, comment, channel, created_at, contact_id, conversation_id, reply_text, reply_channel, replied_at, replied_by_name, contacts:contacts!nps_responses_contact_id_fkey(name, phone, email, opted_out_at), professionals:professionals!nps_responses_professional_id_fkey(name)")
       .eq("client_id", client.id).gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).limit(30),
@@ -67,7 +72,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
         <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-4">
           <span className="text-sm text-muted">NPS atual</span>
           <div className="flex items-baseline gap-2">
-            <span className="font-display text-3xl font-bold tabular-nums">{r.nps ?? "—"}</span>
+            <span className="font-display text-3xl font-bold tabular-nums">{r.nps === null ? "—" : r.nps > 0 ? `+${r.nps}` : r.nps}</span>
             {r.nps !== null && prev.nps !== null && (
               <span className={`text-xs font-semibold ${r.nps - prev.nps >= 0 ? "text-ok" : "text-bad"}`}>
                 {r.nps - prev.nps >= 0 ? "▲" : "▼"} {Math.abs(r.nps - prev.nps)} pts
@@ -115,10 +120,10 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card title="Evolução do NPS" note="últimos 6 meses">
-          <NpsTrendChart trend={r.trend} />
+          <NpsTrendChart trend={sixMonths.trend} />
         </Card>
-        <Card title="Pontos de contato" note="nota média (0–10) de cada parte do atendimento">
-          <ul className="flex flex-col gap-2.5">
+        <Card title="Pontos de contato">
+          <ul className="flex flex-col divide-y divide-line [&>li]:py-2.5 [&>li:first-child]:pt-0">
             {[...r.by_touchpoint.map((g) => ({ g, items: null as NpsGroup[] | null })), ...(r.professionals ? [{ g: r.professionals as NpsGroup, items: r.professionals.items }] : [])]
               .sort((a, b) => b.g.avg - a.g.avg)
               .map(({ g, items }) => items ? (
@@ -223,15 +228,17 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
 // a escala -100 a 100 do NPS (canais) — a mesma métrica, só muda a régua de leitura.
 function ScoreRow({ g, label, scale = "nps" }: { g: NpsGroup; label?: React.ReactNode; scale?: "avg" | "nps" }) {
   const width = scale === "avg" ? Math.max(4, (g.avg / 10) * 100) : Math.max(4, (g.nps + 100) / 2);
+  // Nota média em selo colorido (como no protótipo): ≥ 8 verde, ≥ 6 laranja, abaixo disso vermelho.
+  const tone = g.avg >= 8 ? "bg-ok-soft text-ok" : g.avg >= 6 ? "bg-warn-soft text-warn" : "bg-bad-soft text-bad";
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_90px_auto] items-center gap-3 text-sm">
-      <span className="truncate">{label ?? <>{g.label} <span className="text-xs text-muted">({g.n})</span></>}</span>
-      <div className="h-2.5 rounded bg-ground" aria-hidden>
-        <div className="h-2.5 rounded bg-accent" style={{ width: `${width}%` }} />
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(80px,110px)_44px] items-center gap-3 text-sm">
+      <span className="truncate" title={`${g.n} avaliação(ões)`}>{label ?? (scale === "nps" ? <>{g.label} <span className="text-xs text-muted">({g.n})</span></> : g.label)}</span>
+      <div className="h-1.5 rounded-full bg-ground" aria-hidden>
+        <div className="h-1.5 rounded-full bg-accent" style={{ width: `${width}%` }} />
       </div>
-      <span className="whitespace-nowrap text-right font-mono text-xs tabular-nums">
-        {scale === "avg" ? Number(g.avg).toFixed(1).replace(".", ",") : `NPS ${g.nps}`}
-      </span>
+      {scale === "avg"
+        ? <span className={`rounded-md px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums ${tone}`}>{Number(g.avg).toFixed(1).replace(".", ",")}</span>
+        : <span className="whitespace-nowrap text-right font-mono text-xs tabular-nums">NPS {g.nps}</span>}
     </div>
   );
 }
@@ -243,28 +250,28 @@ const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "
 // valores ≥ 0 e soma a série no rodapé, o que não faz sentido pra um índice -100..100).
 function NpsTrendChart({ trend }: { trend: { m: string; nps: number; n: number }[] }) {
   if (!trend.length) return <p className="flex h-[120px] items-center text-sm text-muted">Sem dados no período.</p>;
-  const W = 600, H = 120, pad = 14;
+  const W = 600, H = 150, pad = 16;
   const values = trend.map((t) => t.nps);
-  const min = Math.min(-10, ...values), max = Math.max(10, ...values);
+  // Escala ajustada aos valores (com folga), pra variação de poucos pontos não virar uma linha reta.
+  const min = Math.min(...values) - 10, max = Math.max(...values) + 10;
   const x = (i: number) => (trend.length <= 1 ? W / 2 : (i / (trend.length - 1)) * (W - pad * 2) + pad);
   const y = (v: number) => H - pad - ((v - min) / (max - min || 1)) * (H - pad * 2);
   const points = trend.map((t, i) => `${x(i).toFixed(1)},${y(t.nps).toFixed(1)}`);
   const last = trend[trend.length - 1];
   return (
     <div className="flex flex-col gap-1.5">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-[120px] w-full text-accent" preserveAspectRatio="none" role="img" aria-label="Evolução do NPS nos últimos meses">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-[150px] w-full text-accent" preserveAspectRatio="none" role="img" aria-label="Evolução do NPS nos últimos meses">
+        {[0.25, 0.5, 0.75].map((f) => <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} stroke="var(--color-line)" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
         <polyline points={points.join(" ")} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         {trend.map((t, i) => (
-          <circle key={t.m} cx={x(i)} cy={y(t.nps)} r={i === trend.length - 1 ? 4 : 2.5} fill="currentColor" />
+          <circle key={t.m} cx={x(i)} cy={y(t.nps)} r={i === trend.length - 1 ? 4.5 : 3} fill="currentColor" opacity={i === trend.length - 1 ? 1 : 0.45} />
         ))}
-        {last && (
-          <text x={Math.min(W - 4, x(trend.length - 1) + 6)} y={Math.max(12, y(last.nps) - 8)} textAnchor="end" className="fill-current text-[13px] font-semibold">
-            {last.nps > 0 ? `+${last.nps}` : last.nps}
-          </text>
-        )}
       </svg>
       <div className="flex justify-between text-[11px] text-muted">
-        {trend.map((t) => <span key={t.m}>{MONTHS[Number(t.m.split("-")[1]) - 1]}</span>)}
+        {/* Como no protótipo: o último rótulo é o valor atual (o mês dele fica no título "últimos 6 meses"). */}
+        {trend.map((t, i) => i === trend.length - 1
+          ? <span key={t.m} className="font-semibold text-accent" title={MONTHS[Number(t.m.split("-")[1]) - 1]}>{last.nps > 0 ? `+${last.nps}` : last.nps}</span>
+          : <span key={t.m}>{MONTHS[Number(t.m.split("-")[1]) - 1]}</span>)}
       </div>
     </div>
   );
