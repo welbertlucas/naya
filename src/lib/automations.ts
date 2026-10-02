@@ -2,6 +2,7 @@ import "server-only";
 import { deliverToChannel } from "@/lib/core";
 import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from "@/lib/core-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { automationSurveyGate } from "@/lib/survey-rules";
 import { contactVars, renderTemplate } from "@/lib/templates";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -49,14 +50,14 @@ export async function processDueAutomations(batch = 20): Promise<ProcessResult> 
 }
 
 async function processOne(db: Db, run: Run): Promise<Outcome> {
-  const { data: automation } = await db.from("automations").select("kind, active, steps").eq("id", run.automation_id).maybeSingle();
+  const { data: automation } = await db.from("automations").select("kind, active, steps, survey_id").eq("id", run.automation_id).maybeSingle();
   if (!automation) {
     await db.from("automation_runs").update({ status: "falhou", reason: "Automação não encontrada." }).eq("id", run.id);
     return "failed";
   }
   if (automation.kind === "falta_deteccao") return processFaltaDeteccao(db, run);
   if (automation.kind === "encerramento") return processEncerramento(db, run, { active: automation.active, steps: automation.steps });
-  if (automation.kind === "nps") return processNps(db, run, { active: automation.active, steps: automation.steps });
+  if (automation.kind === "nps") return processNps(db, run, { active: automation.active, steps: automation.steps, survey_id: automation.survey_id as string | null });
   return processMessage(db, run, { kind: automation.kind, active: automation.active, steps: automation.steps });
 }
 
@@ -206,7 +207,7 @@ async function processEncerramentoFechar(db: Db, run: Run): Promise<Outcome> {
 // — nunca editável, active=false por padrão). Uma única fase: cria (ou reaproveita) o convite em nps_invites e
 // manda o link pelo canal da própria conversa encerrada. Reaproveita nps_invites e o critério de createNpsInvite
 // (agendamento 'compareceu' mais recente, pra professional_id) — nunca chama a action em si, que depende de sessão.
-async function processNps(db: Db, run: Run, automation: { active: boolean; steps: unknown }): Promise<Outcome> {
+async function processNps(db: Db, run: Run, automation: { active: boolean; steps: unknown; survey_id: string | null }): Promise<Outcome> {
   const skip = async (reason: string): Promise<Outcome> => {
     await db.from("automation_runs").update({ status: "pulado", reason }).eq("id", run.id);
     return "skipped";
@@ -233,6 +234,19 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
     .gte("created_at", since).limit(1).maybeSingle();
   if (recent) return skip("Contato já recebeu uma pesquisa de satisfação nos últimos 30 dias.");
 
+  // Pesquisa personalizada escolhida na automação (em vez do NPS Padrão): precisa estar ativa, e o contato não pode
+  // ter convite dela nos últimos 30 dias (automático, de campanha ou manual).
+  let survey: { id: string; name: string } | null = null;
+  if (automation.survey_id) {
+    const { data: s } = await db.from("surveys").select("id, name, status, expires_at, max_responses").eq("id", automation.survey_id).eq("client_id", run.client_id).maybeSingle();
+    const { count: responses } = s ? await db.from("survey_responses").select("*", { count: "exact", head: true }).eq("survey_id", s.id) : { count: 0 };
+    const gate = automationSurveyGate(s, responses ?? 0);
+    if (!gate.ok) return skip(gate.reason);
+    const { data: sentBefore } = await db.from("survey_invites").select("id").eq("survey_id", s!.id).eq("contact_id", run.contact_id).gte("created_at", since).limit(1).maybeSingle();
+    if (sentBefore) return skip("Contato já recebeu esta pesquisa nos últimos 30 dias.");
+    survey = { id: s!.id, name: s!.name };
+  }
+
   const [{ data: client }, { data: settings }] = await Promise.all([
     db.from("clients").select("timezone").eq("id", run.client_id).maybeSingle(),
     db.from("client_settings").select("quiet_start, quiet_end, booking_days, booking_open, booking_close").eq("client_id", run.client_id).maybeSingle(),
@@ -245,6 +259,22 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
       await db.from("automation_runs").update({ status: "agendado", claimed_at: null, due_at }).eq("id", run.id);
       return "postponed";
     }
+  }
+
+  const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
+  if (survey) {
+    const { data: conv } = await db.from("conversations").select("channels:channels!conversations_channel_id_fkey(kind)").eq("id", run.conversation_id).eq("client_id", run.client_id).maybeSingle();
+    const { data: invite, error: inviteError } = await db.from("survey_invites").insert({
+      survey_id: survey.id, client_id: run.client_id, contact_id: run.contact_id, channel: (conv?.channels as unknown as { kind: string } | null)?.kind ?? null, created_by_name: "Naya",
+    }).select("token").single();
+    if (inviteError || !invite) return fail("Não foi possível criar o convite da pesquisa.");
+    const surveyVars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}), link: `${site}/p/${invite.token}` };
+    const surveySent = await deliverToChannel(run.client_id, run.conversation_id, { text: renderTemplate(step.text, surveyVars) }, { author: "sistema" });
+    if (!surveySent) return fail("Canal desconectado ou sem identidade do contato.");
+    if (!surveySent.ok) return fail(surveySent.error);
+    await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", run.conversation_id);
+    await db.from("automation_runs").update({ status: "enviado", sent_at: new Date().toISOString() }).eq("id", run.id);
+    return "sent";
   }
 
   // Reaproveita um convite já existente pra ESTA conversa (criado por esta mesma tarefa num reprocessamento
@@ -267,7 +297,7 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
     token = inserted.token as string;
   }
 
-  const vars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}), link: `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/pesquisa/${token}` };
+  const vars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}), link: `${site}/pesquisa/${token}` };
   const sent = await deliverToChannel(run.client_id, run.conversation_id, { text: renderTemplate(step.text, vars) }, { author: "sistema" });
   if (!sent) return fail("Canal desconectado ou sem identidade do contato.");
   if (!sent.ok) return fail(sent.error);

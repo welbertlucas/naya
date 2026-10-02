@@ -1,0 +1,113 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { saveAutomationSurvey, toggleAutomation } from "../actions";
+import { AutomationTextField } from "@/components/automation-text-field";
+import { buttonClass, Card, inputClass, NoAccess, Notice, PageHeader, Pill } from "@/components/ui";
+import { AUTOMATION_INFO, summarizeRuns } from "@/lib/automacoes-board";
+import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
+import { daysAgoIso } from "@/lib/period";
+import { createClient } from "@/lib/supabase/server";
+
+const RUN_LABEL: Record<string, { label: string; tone: "ok" | "muted" | "warn" | "brand" }> = {
+  enviado: { label: "Enviada", tone: "ok" }, concluido: { label: "Concluída", tone: "ok" }, agendado: { label: "Na fila", tone: "brand" }, processando: { label: "Processando", tone: "brand" },
+  pulado: { label: "Pulada", tone: "warn" }, cancelado: { label: "Cancelada", tone: "muted" }, falhou: { label: "Falhou", tone: "warn" },
+};
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "—");
+
+// Uma automação: estado, mensagem, (no NPS) qual pesquisa enviar e os últimos envios com o motivo de cada um.
+export default async function AutomacaoPage({ params, searchParams }: PageProps<"/c/[slug]/automacoes/[id]">) {
+  const { slug, id } = await params;
+  const { aviso } = await searchParams;
+  const client = await getClientBySlug(slug);
+  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Automações" />;
+  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  const supabase = await createClient();
+  const { data: a } = await supabase.from("automations").select("id, kind, active, steps, survey_id, managed").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const info = a ? AUTOMATION_INFO[a.kind] : undefined;
+  if (!a || !info) notFound();
+  const since = daysAgoIso(30);
+  const [{ data: stats }, { data: runs }, { data: surveys }] = await Promise.all([
+    supabase.rpc("automation_stats", { target: client.id, since }),
+    supabase.from("automation_runs").select("id, status, due_at, sent_at, reason, contacts:contacts!automation_runs_contact_id_fkey(name)").eq("automation_id", id).order("created_at", { ascending: false }).limit(12),
+    a.kind === "nps" ? supabase.from("surveys").select("id, name, mode").eq("client_id", client.id).eq("status", "ativa").order("name") : Promise.resolve({ data: [] as { id: string; name: string; mode: string }[] }),
+  ]);
+  const s = summarizeRuns(((stats ?? []) as { automation_id: string; status: string; n: number }[]).filter((x) => x.automation_id === id));
+  const text = (a.steps as { text?: string }[] | null)?.[0]?.text ?? "";
+  const always = a.kind === "falta_deteccao";
+  const back = `/${id}`;
+  const chosen = (surveys ?? []).find((x) => x.id === a.survey_id);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader crumbs={[{ label: "Automações", href: `/c/${slug}/automacoes` }, { label: info.name }]} title={info.name}
+        actions={always ? undefined : (
+          <form action={toggleAutomation}>
+            <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={a.id} /><input type="hidden" name="back" value={back} />
+            <input type="hidden" name="active" value={String(!a.active)} />
+            <button className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">{a.active ? "Desligar" : "Ligar"}</button>
+          </form>
+        )} />
+      <Notice message={aviso} />
+
+      <Card title="Como funciona">
+        <div className="flex items-center gap-2 text-sm">
+          <span className={`size-2.5 rounded-full ${a.active ? "bg-ok" : "bg-muted"}`} />
+          <span>{always ? "Sempre ligada" : a.active ? "Ligada" : "Desligada"}</span>
+        </div>
+        <p className="text-sm text-muted">{info.description}</p>
+        <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+          <div><dt className="text-xs text-muted">Quando começa</dt><dd>{info.trigger}</dd></div>
+          <div><dt className="text-xs text-muted">Quando manda</dt><dd>{info.timing}</dd></div>
+        </dl>
+        <p className="text-xs text-muted">
+          Últimos 30 dias: {always ? `${s.done} falta(s) corrigida(s)` : `${s.sent} enviada(s), ${s.skipped} pulada(s), ${s.failed} com falha, ${s.queued} na fila`}.
+        </p>
+      </Card>
+
+      {info.editable && (
+        <Card title="Mensagem" note="vale para os próximos envios, inclusive os que já estão na fila">
+          <AutomationTextField slug={slug} id={a.id} kind={a.kind} text={text} variables={info.variables} back={back} />
+        </Card>
+      )}
+
+      {a.kind === "nps" && (
+        <Card title="Qual pesquisa enviar" note="cada cliente recebe um link individual">
+          <form action={saveAutomationSurvey} className="flex flex-col gap-3">
+            <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={a.id} /><input type="hidden" name="back" value={back} />
+            <label className="flex flex-col gap-1 text-xs text-muted">Pesquisa
+              <select name="survey_id" defaultValue={chosen ? a.survey_id ?? "" : ""} className={`${inputClass} max-w-md`}>
+                <option value="">NPS Padrão (nota de 0 a 10 + pontos de contato)</option>
+                {(surveys ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}{x.mode === "anonima" ? " (anônima)" : ""}</option>)}
+              </select>
+            </label>
+            {a.survey_id && !chosen && <p className="text-xs text-warn">A pesquisa escolhida não está mais ativa. Enquanto isso, os envios são pulados. Escolha outra ou volte ao NPS Padrão.</p>}
+            <p className="text-xs text-muted">
+              O NPS Padrão é configurado em <Link href={`/c/${slug}/nps/pesquisas`} className="text-accent hover:underline">Satisfação → Pesquisas</Link> (pontos de contato em Configurações → Atendimento).
+              Para enviar outra pesquisa, crie e publique ela lá: só as ativas aparecem aqui.
+            </p>
+            <button className={`${buttonClass} self-start`}>Salvar pesquisa</button>
+          </form>
+        </Card>
+      )}
+
+      <Card title="Últimos envios">
+        {(runs ?? []).length === 0 ? <p className="text-sm text-muted">Nenhum envio ainda.</p> : (
+          <ul className="divide-y divide-line text-sm">
+            {(runs ?? []).map((r) => {
+              const st = RUN_LABEL[r.status] ?? { label: r.status, tone: "muted" as const };
+              const contact = (r.contacts as unknown as { name: string | null } | null)?.name ?? "Contato";
+              return (
+                <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                  <Pill tone={st.tone}>{st.label}</Pill>
+                  <span className="font-medium">{contact}</span>
+                  <span className="text-xs text-muted">{r.sent_at ? `enviada ${when(r.sent_at)}` : `prevista ${when(r.due_at)}`}</span>
+                  {r.reason && <span className="text-xs text-muted">— {r.reason}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}

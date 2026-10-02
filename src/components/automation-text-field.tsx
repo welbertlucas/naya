@@ -7,7 +7,7 @@ import { buttonClass, inputClass } from "@/components/ui";
 
 // Mensagem de uma automação: botões para inserir os dados do cliente no lugar do cursor (sem digitar chaves),
 // prévia com dados de exemplo e aviso quando falta o link da pesquisa (NPS).
-export function AutomationTextField({ slug, id, kind, text, variables }: { slug: string; id: string; kind: string; text: string; variables: string[] }) {
+export function AutomationTextField({ slug, id, kind, text, variables, back }: { slug: string; id: string; kind: string; text: string; variables: string[]; back?: string }) {
   const [value, setValue] = useState(text);
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -26,6 +26,7 @@ export function AutomationTextField({ slug, id, kind, text, variables }: { slug:
     <form action={saveAutomationText} className="flex flex-col gap-3">
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="id" value={id} />
+      {back && <input type="hidden" name="back" value={back} />}
       <label className="flex flex-col gap-1 text-xs text-muted">Mensagem
         <textarea ref={ref} name="text" rows={4} required value={value} onChange={(e) => setValue(e.target.value)} className={inputClass} />
       </label>

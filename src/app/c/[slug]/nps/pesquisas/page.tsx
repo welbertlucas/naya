@@ -28,6 +28,8 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
     const { count } = await supabase.from("surveys").select("*", { count: "exact", head: true }).eq("client_id", client.id).eq("status", t.key);
     return [t.key, count ?? 0] as const;
   })));
+  const { data: npsAuto } = await supabase.from("automations").select("id, active, survey_id").eq("client_id", client.id).eq("kind", "nps").eq("managed", true).maybeSingle();
+  const { data: npsAutoSurvey } = npsAuto?.survey_id ? await supabase.from("surveys").select("name").eq("id", npsAuto.survey_id).maybeSingle() : { data: null };
   const ids = (list ?? []).map((s) => s.id);
   const [{ data: responseRows }, { data: questionRows }] = await Promise.all([
     ids.length ? supabase.from("survey_responses").select("survey_id").in("survey_id", ids) : Promise.resolve({ data: [] as { survey_id: string }[] }),
@@ -56,6 +58,21 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
         }
       />
       <Notice message={aviso} />
+      <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-1">
+          <h2 className="font-display text-lg font-bold">NPS Padrão</h2>
+          <p className="max-w-2xl text-sm text-muted">
+            A pesquisa padrão da Naya: nota de 0 a 10 mais os pontos de contato. Cada cliente recebe um link individual.
+            {npsAuto && <> Hoje a automação “Pesquisa de satisfação” {npsAuto.active ? "está ligada e envia" : "está desligada; quando ligar, envia"}{" "}
+              <b>{npsAutoSurvey?.name ? `a pesquisa “${npsAutoSurvey.name}”` : "o NPS Padrão"}</b>.</>}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2 text-sm">
+          <Link href={`/c/${slug}/nps`} className={ghostButtonClass}>Ver resultados</Link>
+          <Link href={`/c/${slug}/configuracoes/atendimento`} className={ghostButtonClass}>Pontos de contato</Link>
+          {npsAuto && <Link href={`/c/${slug}/automacoes/${npsAuto.id}`} className={ghostButtonClass}>Automação de envio</Link>}
+        </div>
+      </section>
       <nav className="flex flex-wrap gap-5 border-b border-line text-sm" aria-label="Status">
         {TABS.map((t) => (
           <Link key={t.key} href={`/c/${slug}/nps/pesquisas?status=${t.key}`} aria-current={t.key === status ? "page" : undefined}

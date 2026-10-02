@@ -151,3 +151,16 @@ export const SURVEY_TEMPLATES: SurveyTemplate[] = [
   },
 ];
 export const surveyTemplate = (key: string) => SURVEY_TEMPLATES.find((t) => t.key === key) ?? null;
+
+// Automação de NPS que envia uma pesquisa personalizada: só manda se ela estiver ativa e dentro do prazo/limite
+// (mesma regra de quem responde). Pura, para testar sem banco.
+export function automationSurveyGate(
+  survey: { status: string; expires_at: string | null; max_responses: number | null } | null,
+  responseCount: number,
+  now: Date = new Date(),
+): { ok: true } | { ok: false; reason: string } {
+  if (!survey) return { ok: false, reason: "A pesquisa escolhida não existe mais." };
+  if (!canDistribute(survey.status)) return { ok: false, reason: survey.status === "rascunho" ? "A pesquisa escolhida ainda é um rascunho." : "A pesquisa escolhida não está ativa." };
+  const open = acceptsResponses(survey, responseCount, now);
+  return open.ok ? open : { ok: false, reason: `A pesquisa escolhida não aceita mais respostas: ${open.reason}` };
+}

@@ -1,91 +1,107 @@
-import { toggleAutomation } from "./actions";
-import { AutomationTextField } from "@/components/automation-text-field";
-import { Card, NoAccess, Notice, PageHeader } from "@/components/ui";
+import Link from "next/link";
+import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_ORDER, COMING_SOON, summarizeRuns } from "@/lib/automacoes-board";
+import { NoAccess, Notice, PageHeader } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
+import { daysAgoIso } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
 
-type Automation = { id: string; kind: string; active: boolean; steps: { text?: string }[] | null };
+type Row = { id: string; kind: string; active: boolean; steps: { text?: string }[] | null; survey_id: string | null };
+type Stat = { automation_id: string; status: string; n: number };
 
-const META: Record<string, { name: string; description: string; variables: string[] }> = {
-  lembrete: {
-    name: "Lembrete 2h antes",
-    description: "Manda uma mensagem 2h antes do horário marcado, lembrando o cliente — só se o agendamento continuar marcado/confirmado e dentro do horário permitido.",
-    variables: ["primeiro_nome", "hora", "servico", "profissional"],
-  },
-  confirmacao: {
-    name: "Confirmação 24h antes",
-    description: "Pergunta se o cliente confirma a presença 24h antes do horário. Agendamentos com menos de 24h de antecedência não recebem esta pergunta, só o lembrete.",
-    variables: ["primeiro_nome", "hora", "servico", "profissional"],
-  },
-  encerramento: {
-    name: "Encerramento por inatividade",
-    description: "Avisa o cliente 20 minutos depois da última mensagem sem resposta, e encerra a conversa 15 minutos depois se ele continuar sem responder.",
-    variables: ["primeiro_nome"],
-  },
-  nps: {
-    name: "Pesquisa de satisfação (NPS)",
-    description: "Manda o link da pesquisa 15 minutos depois que a conversa é encerrada (ou depois que o agendamento pendente é resolvido). No máximo uma pesquisa por cliente a cada 30 dias.",
-    variables: ["primeiro_nome", "link"],
-  },
-};
-const ORDER = ["lembrete", "confirmacao", "encerramento", "nps"];
-
+// Automações como "máquinas": quadro por etapa da jornada do cliente, com o estado e os números de cada uma.
+// As automações são as de sistema (cada uma com gatilho e processador próprios); a edição fica na página de cada uma.
 export default async function AutomacoesPage({ params, searchParams }: PageProps<"/c/[slug]/automacoes">) {
   const { slug } = await params;
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Automações" />;
   const supabase = await createClient();
-  const { data: rows } = await supabase.from("automations").select("id, kind, active, steps")
-    .eq("client_id", client.id).in("kind", ["falta_deteccao", "lembrete", "confirmacao", "encerramento", "nps"]);
-  const byKind = (kind: string) => (rows ?? []).find((r) => r.kind === kind) as Automation | undefined;
+  const since = daysAgoIso(30);
+  const [{ data: rows }, { data: stats }] = await Promise.all([
+    supabase.from("automations").select("id, kind, active, steps, survey_id").eq("client_id", client.id).eq("managed", true),
+    supabase.rpc("automation_stats", { target: client.id, since }),
+  ]);
+  const byKind = new Map(((rows ?? []) as Row[]).map((r) => [r.kind, r]));
+  const statsOf = (id: string) => summarizeRuns(((stats ?? []) as Stat[]).filter((s) => s.automation_id === id));
+  const all = summarizeRuns((stats ?? []) as Stat[]);
+  const on = BOARD_ORDER.filter((k) => byKind.get(k)?.active).length;
+  let n = 0;
+  const numbered = new Map<string, number>(BOARD_ORDER.map((k) => [k, ++n]));
+  const base = `/c/${slug}/automacoes`;
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader title="Automações" subtitle="Mensagens automáticas que a Naya manda sozinha, por horário e por evento da conversa." />
+      <PageHeader eyebrow={client.name} title="Automações" subtitle="Mensagens automáticas que a Naya manda sozinha, organizadas pela jornada do cliente." />
       <Notice message={aviso} />
 
-      <Card title="Detecção de falta" note="sempre ativa">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="size-2.5 rounded-full bg-ok" />
-          <span>Identifica automaticamente quando um cliente falta a um horário marcado e corrige o status.</span>
-        </div>
-        <p className="text-xs text-muted">Roda sempre, para toda empresa — não é configurável.</p>
-      </Card>
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          ["Ligadas", `${on}`, `de ${BOARD_ORDER.length} automações`],
+          ["Enviadas (30 dias)", `${all.sent}`, "mensagens"],
+          ["Puladas (30 dias)", `${all.skipped}`, "regras como descadastro e limite de frequência"],
+          ["Com falha (30 dias)", `${all.failed}`, all.failed ? "veja o motivo em cada automação" : "nenhuma"],
+        ].map(([label, value, note]) => (
+          <div key={label} className="rounded-xl border border-line bg-surface p-4">
+            <span className="text-sm text-muted">{label}</span>
+            <div className="font-display text-2xl font-bold tabular-nums">{value}</div>
+            <span className="text-xs text-muted">{note}</span>
+          </div>
+        ))}
+      </section>
 
-      {ORDER.map((kind) => {
-        const meta = META[kind];
-        const a = byKind(kind);
-        if (!a) {
-          return (
-            <Card key={kind} title={meta.name}>
-              <p className="text-sm text-muted">Ainda não configurada para esta empresa.</p>
-            </Card>
-          );
-        }
-        const text = a.steps?.[0]?.text ?? "";
-        return (
-          <Card
-            key={kind}
-            title={meta.name}
-            actions={
-              <form action={toggleAutomation}>
-                <input type="hidden" name="slug" value={slug} />
-                <input type="hidden" name="id" value={a.id} />
-                <input type="hidden" name="active" value={String(!a.active)} />
-                <button className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">{a.active ? "Desativar" : "Ativar"}</button>
-              </form>
-            }
-          >
-            <div className="flex items-center gap-2 text-sm">
-              <span className={`size-2.5 rounded-full ${a.active ? "bg-ok" : "bg-muted"}`} />
-              <span>{a.active ? "Ativa" : "Inativa"}</span>
-            </div>
-            <p className="text-sm text-muted">{meta.description}</p>
-            <AutomationTextField slug={slug} id={a.id} kind={kind} text={text} variables={meta.variables} />
-          </Card>
-        );
-      })}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+        {BOARD_LAYERS.map((layer) => (
+          <section key={layer.key} className="flex flex-col gap-2 rounded-2xl bg-ground/70 p-3">
+            <header className="px-1">
+              <span className="font-mono text-xs text-accent">{layer.n}</span>
+              <h2 className="font-display text-lg font-bold">{layer.title}</h2>
+              <p className="text-xs text-muted">{layer.text}</p>
+            </header>
+            {BOARD_ORDER.filter((k) => AUTOMATION_INFO[k].layer === layer.key).map((kind) => {
+              const info = AUTOMATION_INFO[kind];
+              const a = byKind.get(kind);
+              if (!a) return (
+                <div key={kind} className="rounded-xl border border-dashed border-line p-3 text-sm">
+                  <div className="font-medium">{info.name}</div>
+                  <div className="text-xs text-muted">Ainda não configurada para esta empresa.</div>
+                </div>
+              );
+              const s = statsOf(a.id);
+              const always = kind === "falta_deteccao";
+              return (
+                <Link key={kind} href={`${base}/${a.id}`} className={`flex flex-col gap-1.5 rounded-xl border bg-surface p-3 text-sm shadow-sm hover:border-accent ${a.active ? "border-accent/40" : "border-line"}`}>
+                  <span className="flex items-center justify-between">
+                    <span className="grid size-6 place-items-center rounded-full bg-accent text-xs font-bold text-white">{numbered.get(kind)}</span>
+                    <span className={`flex items-center gap-1 text-xs ${a.active ? "text-ok" : "text-muted"}`}>
+                      <span className={`size-1.5 rounded-full ${a.active ? "bg-ok animate-pulse" : "bg-muted"}`} />{always ? "sempre ligada" : a.active ? "ligada" : "desligada"}
+                    </span>
+                  </span>
+                  <span className="font-medium">{info.name}</span>
+                  <span className="text-xs text-muted">{info.trigger}</span>
+                  <span className="text-xs text-muted">{info.timing}</span>
+                  {kind === "nps" && <span className="text-xs text-muted">Envia: {a.survey_id ? "pesquisa escolhida" : "NPS Padrão"}</span>}
+                  <span className="mt-1 grid grid-cols-3 gap-1 border-t border-line pt-1.5 text-center text-[11px]">
+                    {always
+                      ? <span className="col-span-3"><b className="block text-sm">{s.done}</b>faltas corrigidas (30 dias)</span>
+                      : <>
+                        <span><b className="block text-sm">{s.sent}</b>enviadas</span>
+                        <span><b className="block text-sm">{s.skipped}</b>puladas</span>
+                        <span><b className={`block text-sm ${s.failed ? "text-bad" : ""}`}>{s.failed}</b>falhas</span>
+                      </>}
+                  </span>
+                </Link>
+              );
+            })}
+            {COMING_SOON.filter((c) => c.layer === layer.key).map((c) => (
+              <div key={c.name} className="flex flex-col gap-1 rounded-xl border border-dashed border-line p-3 text-sm">
+                <span className="text-xs text-muted">em breve</span>
+                <span className="font-medium">{c.name}</span>
+                <span className="text-xs text-muted">{c.text}</span>
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
