@@ -22,13 +22,18 @@ describe("ordem das respostas", () => {
   it("não troca a resposta quando a pergunta é parecida mas diferente", () => {
     expect(matchFaq("atendem crianças?", k.faqs)).toBeNull();
   });
-  it("sem resposta: primeiro o menu, depois a IA", () => {
-    const first = decideReply("vocês fazem micropigmentação?", [], k, s);
+  it("sem resposta pronta: a IA entra antes do menu", () => {
+    expect(decideReply("vocês fazem micropigmentação?", [], k, s).layer).toBe("ia");
+  });
+  it("sem resposta pronta e sem IA disponível: o menu com números, e a opção escolhida responde", () => {
+    const noAi = { ...s, aiAvailable: false };
+    const first = decideReply("vocês fazem micropigmentação?", [], k, noAi);
     expect(first.layer).toBe("menu");
     const history: Turn[] = [{ from: "cliente", text: "vocês fazem micropigmentação?" }, { from: "naya", text: first.text, layer: "menu", menu: first.menu }];
-    expect(decideReply("é para as sobrancelhas", history, k, s).layer).toBe("ia");
-    expect(decideReply("3", history, k, s)).toMatchObject({ layer: "cerebro" });
-    expect(decideReply("5", history, k, s)).toMatchObject({ layer: "equipe", handoff: true });
+    expect(decideReply("3", history, k, noAi)).toMatchObject({ layer: "cerebro" });
+    expect(decideReply("5", history, k, noAi)).toMatchObject({ layer: "equipe", handoff: true });
+    // Já mostrou o menu e a pessoa escreveu outra coisa: sem IA, vai para a equipe.
+    expect(decideReply("é para as sobrancelhas", history, k, noAi)).toMatchObject({ layer: "equipe", handoff: true });
   });
   it("oi abre o menu; pedir uma pessoa passa na frente", () => {
     expect(decideReply("Oi!", [], k, s).layer).toBe("menu");

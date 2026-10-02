@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { saveAi } from "../actions";
 import { AiConnectGuide } from "@/components/ai-connect-guide";
 import { VoicePreviewButton } from "@/components/voice-preview-button";
@@ -10,6 +11,8 @@ import { translatorConfigured } from "@/lib/translate";
 import { getClientBySlug } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
+// Nome curto de cada IA, para os links ("Abrir ChatGPT").
+const SHORT: Record<AiProvider, string> = { openai: "ChatGPT", anthropic: "Claude", google: "Gemini" };
 const NOTES: Record<AiProvider, string> = {
   openai: "Conversa natural e barata. Cerca de US$ 0,0005 por resposta.",
   anthropic: "Muito bom para seguir regras e o jeito de falar da empresa. Cerca de US$ 0,003 por resposta.",
@@ -66,6 +69,10 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
             </label>
           ))}
         </fieldset>
+        <p className="mt-3 text-xs text-muted">
+          Se não houver resposta pronta, a Naya chama a IA. O menu com números aparece depois, quando não há IA disponível (nenhuma conectada ou teto de gasto atingido).{" "}
+          <Link href={`/c/${slug}/configuracoes/conversas`} className="text-accent hover:underline">Configurar o menu →</Link>
+        </p>
         <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
           <span className="text-sm font-medium">Idiomas que a Naya atende</span>
           <div className="flex flex-wrap gap-2">
@@ -83,14 +90,17 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
         </div>
       </Card>
       <Card title="Inteligências artificiais conectadas" note="conecte quantas quiser: a principal responde e as outras entram se ela falhar">
+        <p className="mb-2 text-xs text-muted">Clique em ChatGPT, Claude ou Gemini para abrir e informar a chave da API e o modelo.</p>
         <div className="flex flex-col gap-2">
           <label className="flex items-center gap-3 rounded-lg border border-line px-3 py-2 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
             <input type="radio" name="chat_provider" value="sistema" defaultChecked={main === "sistema"} />
             <span><b>Só o sistema (sem custo)</b> <span className="text-muted">— responde pelo Cérebro, pelo catálogo e pelo menu; o que não souber vai para a equipe</span></span>
           </label>
           {AI_PROVIDERS.map((p) => (
-            <details key={p} open={main === p} className="relative rounded-lg border border-line p-2.5 has-[input[name=chat_provider]:checked]:border-accent has-[input[name=chat_provider]:checked]:bg-accent-soft">
-              <summary className="flex flex-wrap items-center gap-2 pr-32 text-sm cursor-pointer">
+            <details key={p} open={main === p} className="group relative rounded-lg border border-line p-2.5 has-[input[name=chat_provider]:checked]:border-accent has-[input[name=chat_provider]:checked]:bg-accent-soft">
+              <summary className="flex flex-wrap items-center gap-2 pr-56 text-sm cursor-pointer">
+                {/* O triângulo padrão some com o layout flex: este chevron mostra que o quadro abre e fecha. */}
+                <svg viewBox="0 0 20 20" aria-hidden className="size-4 shrink-0 text-muted transition-transform group-open:rotate-90"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 <label className="flex items-center gap-2 font-semibold"><input type="radio" name="chat_provider" value={p} defaultChecked={main === p} /> {PROVIDER_LABEL[p]}</label>
                 {saved.has(p) ? <Pill tone="ok">chave salva {saved.get(p)}</Pill> : <Pill>sem chave</Pill>}
                 {main === p && <Pill tone="brand">principal</Pill>}
@@ -99,13 +109,13 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
               </summary>
               {/* Fora do <summary> de propósito: clicar aqui abre a conta/chat, sem abrir/fechar o quadro. */}
               <div className="absolute right-2.5 top-2.5 flex items-center gap-3 text-xs">
-                <a href={CHAT_URL[p]} target="_blank" rel="noreferrer" title="Abrir o chat da IA" aria-label="Abrir o chat da IA"
+                <a href={CHAT_URL[p]} target="_blank" rel="noreferrer" title={`Abrir o chat do ${SHORT[p]} em outra aba`} aria-label={`Abrir o chat do ${SHORT[p]}`}
                   className="flex items-center gap-1 text-accent hover:underline">
-                  <ChatIcon /> Chat
+                  <ChatIcon /> Abrir {SHORT[p]}
                 </a>
-                <a href={ACCOUNT_URL[p]} target="_blank" rel="noreferrer" title="Abrir a conta" aria-label="Abrir a conta"
+                <a href={ACCOUNT_URL[p]} target="_blank" rel="noreferrer" title={`Abrir a conta do ${SHORT[p]} para gerar a chave da API`} aria-label={`Gerar a chave da API do ${SHORT[p]}`}
                   className="flex items-center gap-1 text-accent hover:underline">
-                  <ExternalLinkIcon /> Conta
+                  <ExternalLinkIcon /> Gerar chave da API
                 </a>
               </div>
               <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { automationTextError, automationToggleError } from "@/lib/automacoes-rules";
+import { automationTextError, automationToggleError, ensureNpsLink } from "@/lib/automacoes-rules";
 import { createClient } from "@/lib/supabase/server";
 
 // Ações da tela de Automações. Permissão "automacoes" (o banco também confere via RLS).
@@ -43,12 +43,13 @@ export async function toggleAutomation(form: FormData) {
 export async function saveAutomationText(form: FormData) {
   const { supabase, client } = await context(form);
   const id = str(form, "id", 40);
-  const text = str(form, "text", 2000);
+  const typed = str(form, "text", 2000);
   const { data: automation } = await supabase.from("automations").select("kind, steps").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!automation) done(client.slug, "Automação não encontrada.");
-  const textError = automationTextError(automation.kind, text);
+  const textError = automationTextError(automation.kind, typed);
   if (textError) done(client.slug, textError);
+  const { text, added } = ensureNpsLink(automation.kind, typed);
   const prevStep = (automation.steps as Record<string, unknown>[] | null)?.[0] ?? {};
   const { error } = await supabase.from("automations").update({ steps: [{ ...prevStep, text }] }).eq("id", id).eq("client_id", client.id);
-  done(client.slug, error ? "Não foi possível salvar a mensagem." : "Mensagem salva.");
+  done(client.slug, error ? "Não foi possível salvar a mensagem." : added ? "Mensagem salva. Acrescentei o link da pesquisa no final, porque sem ele o cliente não consegue responder." : "Mensagem salva.");
 }

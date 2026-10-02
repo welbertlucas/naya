@@ -1,7 +1,7 @@
 // Regras puras da tela /automacoes: falta_deteccao nunca aceita alteração (nem toggle, nem texto), e a mensagem
-// de NPS precisa conter {link} — sem isso, o cliente nunca chegaria na pesquisa.
+// de NPS sempre sai com o {link} (acrescentado no final se faltar) — sem isso, o cliente nunca chegaria na pesquisa.
 import { describe, expect, it } from "vitest";
-import { automationTextError, automationToggleError, LOCKED_KIND } from "@/lib/automacoes-rules";
+import { automationTextError, automationToggleError, ensureNpsLink, LOCKED_KIND } from "@/lib/automacoes-rules";
 
 describe("automationToggleError", () => {
   it("recusa qualquer tentativa de alterar falta_deteccao", () => {
@@ -21,8 +21,8 @@ describe("automationTextError", () => {
     expect(automationTextError("lembrete", "")).toMatch(/Escreva o texto/);
     expect(automationTextError("lembrete", "   ")).toMatch(/Escreva o texto/);
   });
-  it("NPS sem {link}: recusa com mensagem clara, nada é salvo", () => {
-    expect(automationTextError("nps", "Olá, {primeiro_nome}! Avalie nosso atendimento.")).toMatch(/\{link\}/);
+  it("NPS sem {link} não é mais recusado: o link é acrescentado ao salvar", () => {
+    expect(automationTextError("nps", "Olá, {primeiro_nome}! Avalie nosso atendimento.")).toBeNull();
   });
   it("NPS com {link}: aceita", () => {
     expect(automationTextError("nps", "Olá, {primeiro_nome}! Avalie aqui: {link}")).toBeNull();
@@ -31,5 +31,18 @@ describe("automationTextError", () => {
     expect(automationTextError("lembrete", "Oi {primeiro_nome}, lembrete às {hora}.")).toBeNull();
     expect(automationTextError("confirmacao", "Oi {primeiro_nome}, confirma?")).toBeNull();
     expect(automationTextError("encerramento", "Encerrando por enquanto.")).toBeNull();
+  });
+});
+
+describe("ensureNpsLink", () => {
+  it("NPS sem {link}: acrescenta no final e avisa", () => {
+    const r = ensureNpsLink("nps", "Olá, {primeiro_nome}! Avalie nosso atendimento.  ");
+    expect(r).toEqual({ text: "Olá, {primeiro_nome}! Avalie nosso atendimento.\n\n{link}", added: true });
+  });
+  it("NPS com {link} em qualquer posição: não mexe", () => {
+    expect(ensureNpsLink("nps", "Avalie aqui: {link} obrigado!")).toEqual({ text: "Avalie aqui: {link} obrigado!", added: false });
+  });
+  it("outras automações nunca recebem o link", () => {
+    expect(ensureNpsLink("lembrete", "Oi {primeiro_nome}")).toEqual({ text: "Oi {primeiro_nome}", added: false });
   });
 });

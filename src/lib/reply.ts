@@ -1,7 +1,7 @@
 // Ordem das respostas da Naya (sem dependência do servidor, para poder testar):
 // 1) Cérebro direto (respostas do questionário e perguntas aprovadas) e dados da empresa (preços, agenda) — custo zero;
-// 2) menu com números, quando não achou a resposta;
-// 3) IA só se ainda assim não encontrar (ou sempre, no modo "IA conversa").
+// 2) IA, quando não achou resposta pronta (ou sempre, no modo "IA conversa");
+// 3) menu com números, quando não há IA disponível (nenhuma conectada ou teto de gasto atingido).
 // Pedido para falar com uma pessoa passa na frente de tudo.
 
 export type ReplyLayer = "cerebro" | "dados" | "menu" | "ia" | "equipe";
@@ -283,8 +283,8 @@ export function decideReply(text: string, history: Turn[], k: Knowledge, s: Repl
     if (faq) return { layer: "cerebro", text: faq.answer, source: `Cérebro: “${faq.question}”` };
     const near = semanticDirect(text, k);
     if (near) return { layer: "cerebro", text: near.answer, source: `Cérebro, por significado: “${near.title}”` };
-    if (s.menu && !menuShown) return { layer: "menu", ...menuText(k, s, "Não tenho certeza se entendi. Posso ajudar com uma destas opções:") };
   }
+  // Sem resposta pronta, a IA entra antes do menu; o menu com números é o último recurso, quando não há IA disponível.
   if (s.aiAvailable) return { layer: "ia", text: "", unanswered: false };
   if (s.menu && !menuShown) return { layer: "menu", ...menuText(k, s, "Posso ajudar com uma destas opções:") };
   return { ...handoff(), unanswered: true };

@@ -25,7 +25,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
 
 // Núcleo da Naya, independente de canal: recebe a mensagem no formato único, encontra (ou cria) o contato e a conversa,
-// grava sem repetir, decide a resposta (Cérebro → menu → IA, igual ao simulador) e responde pelo adaptador do canal.
+// grava sem repetir, decide a resposta (Cérebro → IA → menu, igual ao simulador) e responde pelo adaptador do canal.
 // Roda sem ninguém logado: usa o acesso do servidor, sempre filtrando pela empresa do canal.
 
 type Db = Awaited<ReturnType<typeof createClient>>;

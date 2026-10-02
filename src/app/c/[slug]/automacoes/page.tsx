@@ -1,5 +1,6 @@
-import { saveAutomationText, toggleAutomation } from "./actions";
-import { buttonClass, Card, Field, inputClass, NoAccess, Notice, PageHeader } from "@/components/ui";
+import { toggleAutomation } from "./actions";
+import { AutomationTextField } from "@/components/automation-text-field";
+import { Card, NoAccess, Notice, PageHeader } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -81,14 +82,7 @@ export default async function AutomacoesPage({ params, searchParams }: PageProps
               <span>{a.active ? "Ativa" : "Inativa"}</span>
             </div>
             <p className="text-sm text-muted">{meta.description}</p>
-            <form action={saveAutomationText} className="flex flex-col gap-2">
-              <input type="hidden" name="slug" value={slug} />
-              <input type="hidden" name="id" value={a.id} />
-              <Field label={`Mensagem (use ${meta.variables.map((v) => `{${v}}`).join(", ")})`}>
-                <textarea name="text" rows={4} required defaultValue={text} className={inputClass} />
-              </Field>
-              <button className={`${buttonClass} self-start`}>Salvar mensagem</button>
-            </form>
+            <AutomationTextField slug={slug} id={a.id} kind={kind} text={text} variables={meta.variables} />
           </Card>
         );
       })}
