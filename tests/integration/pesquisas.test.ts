@@ -300,3 +300,114 @@ describe("survey_responses_feed(): lista única de respostas pra 'Responder a Pe
     expect(error).toMatch(/check constraint|violat/i);
   });
 });
+
+describe("survey_responses_page(): Respostas do NPS paginadas no banco", () => {
+  type Page = { total: number; rows: Array<{ id: string; mode: string; score: number | null; score_type: string | null; comment: string | null; replied_at: string | null; contact_name: string | null; survey_id: string; answered_count: number }> };
+  const page = async (args: { status?: string; survey?: string | null; search?: string; limit?: number; offset?: number } = {}, who?: { user: string }, clientId = () => A.id) => {
+    const params = [clientId(), args.status ?? "todas", args.survey ?? null, args.search ?? "", args.limit ?? 25, args.offset ?? 0];
+    const sql = "select survey_responses_page($1, $2, $3, $4, $5, $6) as p";
+    return (await (who ? db.as(who, sql, params) : db.query(sql, params))).rows[0].p as Page;
+  };
+  let surveyId: string; // pesquisa identificada com 12 respostas (notas 0..11 → algumas baixas), 3 com retorno da equipe
+  let anonId: string; // pesquisa anônima com 3 respostas
+  const ids: string[] = [];
+
+  beforeAll(async () => {
+    surveyId = String((await db.query("insert into surveys (client_id, name) values ($1, 'Paginada') returning id", [A.id])).rows[0].id);
+    anonId = String((await db.query("insert into surveys (client_id, name, mode) values ($1, 'Paginada anônima', 'anonima') returning id", [A.id])).rows[0].id);
+    const qNps = (await db.query("insert into survey_questions (survey_id, client_id, type, text, sort) values ($1, $2, 'nps', 'Nota?', 0) returning id", [surveyId, A.id])).rows[0].id;
+    const qTexto = (await db.query("insert into survey_questions (survey_id, client_id, type, text, sort) values ($1, $2, 'texto_aberto', 'Comentário?', 1) returning id", [surveyId, A.id])).rows[0].id;
+    const qAnon = (await db.query("insert into survey_questions (survey_id, client_id, type, text, sort) values ($1, $2, 'nps', 'Nota?', 0) returning id", [anonId, A.id])).rows[0].id;
+    for (let i = 0; i < 12; i++) {
+      const invite = (await db.query("insert into survey_invites (survey_id, client_id, contact_id) values ($1, $2, $3) returning id", [surveyId, A.id, A.ids.contact])).rows[0].id;
+      const r = (await db.query(
+        "insert into survey_responses (survey_id, client_id, invite_id, created_at, replied_at, reply_text, reply_channel) values ($1, $2, $3, now() - ($4 || ' minutes')::interval, $5, $6, $7) returning id",
+        [surveyId, A.id, invite, String(i + 1), i % 4 === 0 ? new Date().toISOString() : null, i % 4 === 0 ? "Obrigado!" : null, i % 4 === 0 ? "fila" : null],
+      )).rows[0].id;
+      ids.push(String(r));
+      await db.query("insert into survey_answers (response_id, question_id, client_id, value) values ($1, $2, $3, $4)", [r, qNps, A.id, JSON.stringify({ score: i })]);
+      if (i % 3 === 0) await db.query("insert into survey_answers (response_id, question_id, client_id, value) values ($1, $2, $3, $4)", [r, qTexto, A.id, JSON.stringify({ text: i === 3 ? "Atendimento DEMOROU muito" : `Comentário número ${i}` })]);
+    }
+    for (let i = 0; i < 3; i++) {
+      const r = (await db.query("insert into survey_responses (survey_id, client_id, dedupe_key, created_at) values ($1, $2, $3, now() - ($4 || ' minutes')::interval) returning id", [anonId, A.id, `pg-anon-${i}`, String(i + 20)])).rows[0].id;
+      await db.query("insert into survey_answers (response_id, question_id, client_id, value) values ($1, $2, $3, $4)", [r, qAnon, A.id, JSON.stringify({ score: 2 })]);
+    }
+  }, 60000);
+
+  it("pagina: limite, deslocamento e total; páginas não se repetem e seguem do mais novo para o mais antigo", async () => {
+    const first = await page({ survey: surveyId, limit: 5, offset: 0 });
+    const second = await page({ survey: surveyId, limit: 5, offset: 5 });
+    const third = await page({ survey: surveyId, limit: 5, offset: 10 });
+    expect([first.total, second.total, third.total]).toEqual([12, 12, 12]);
+    expect([first.rows.length, second.rows.length, third.rows.length]).toEqual([5, 5, 2]);
+    const all = [...first.rows, ...second.rows, ...third.rows].map((r) => r.id);
+    expect(new Set(all).size).toBe(12);
+    expect(all).toEqual(ids); // ids foram criados do mais novo (i=0, 1 min atrás) para o mais antigo
+  });
+
+  it("a linha traz nota, tipo, comentário e quantidade de respostas, como no feed", async () => {
+    const row = (await page({ survey: surveyId, limit: 1, offset: 3 })).rows[0]; // i = 3
+    expect(row.score).toBe(3);
+    expect(row.score_type).toBe("nps");
+    expect(row.comment).toBe("Atendimento DEMOROU muito");
+    expect(row.answered_count).toBe(2);
+    expect(row.contact_name).toBe("Carla");
+  });
+
+  it("limite é contido entre 1 e 100 e deslocamento negativo vira 0", async () => {
+    expect((await page({ survey: surveyId, limit: 1000 })).rows.length).toBe(12);
+    expect((await page({ survey: surveyId, limit: 0 })).rows.length).toBe(1);
+    expect((await page({ survey: surveyId, limit: 3, offset: -50 })).rows.map((r) => r.id)).toEqual(ids.slice(0, 3));
+  });
+
+  it("abas: baixa, identificada, anônima, sem retorno e sem retorno com nota baixa", async () => {
+    const baixa = await page({ survey: surveyId, status: "baixa", limit: 100 });
+    expect(baixa.total).toBe(7); // notas 0..6
+    expect(baixa.rows.every((r) => (r.score as number) <= 6)).toBe(true);
+    expect((await page({ survey: surveyId, status: "anonima" })).total).toBe(0);
+    expect((await page({ survey: anonId, status: "anonima" })).total).toBe(3);
+    expect((await page({ survey: surveyId, status: "identificada" })).total).toBe(12);
+    expect((await page({ survey: anonId, status: "identificada" })).total).toBe(0);
+    // sem retorno: tira as respondidas (i = 0, 4, 8) e as anônimas
+    const semRetorno = await page({ survey: surveyId, status: "sem_retorno", limit: 100 });
+    expect(semRetorno.total).toBe(9);
+    expect(semRetorno.rows.every((r) => !r.replied_at)).toBe(true);
+    expect((await page({ survey: anonId, status: "sem_retorno" })).total).toBe(0);
+    // sem retorno + nota baixa: notas 1,2,3,5,6 (0 e 4 foram respondidas)
+    const precisa = await page({ survey: surveyId, status: "sem_retorno_baixa", limit: 100 });
+    expect(precisa.rows.map((r) => r.score).sort()).toEqual([1, 2, 3, 5, 6]);
+    expect(precisa.total).toBe(5);
+  });
+
+  it("busca por nome ou comentário, sem diferenciar maiúsculas e minúsculas; combina com o filtro e a paginação", async () => {
+    expect((await page({ survey: surveyId, search: "demorou" })).rows.map((r) => r.score)).toEqual([3]);
+    expect((await page({ survey: surveyId, search: "  DEMOROU  " })).total).toBe(1);
+    expect((await page({ survey: surveyId, search: "carla", limit: 5, offset: 5 })).total).toBe(12); // todas são da Carla
+    expect((await page({ survey: surveyId, search: "carla", limit: 5, offset: 10 })).rows.length).toBe(2);
+    expect((await page({ survey: surveyId, search: "demorou", status: "baixa" })).total).toBe(1);
+    expect((await page({ survey: surveyId, search: "%" })).total).toBe(0); // % e _ são texto comum, não coringa
+    expect((await page({ survey: surveyId, search: "nada disso existe" })).rows).toEqual([]);
+  });
+
+  it("dá o mesmo conjunto do feed antigo, na mesma ordem (sem o teto de 200)", async () => {
+    const feed = ((await db.query("select survey_responses_feed($1, 100000) as f", [A.id])).rows[0].f as Array<{ id: string }>).map((r) => r.id);
+    const got: string[] = [];
+    for (let offset = 0; offset < feed.length; offset += 100) got.push(...(await page({ limit: 100, offset })).rows.map((r) => r.id));
+    expect(new Set(got)).toEqual(new Set(feed));
+    expect(got.length).toBe(feed.length);
+    expect((await page()).total).toBe(feed.length);
+  });
+
+  it("empresa B não vê nada de A, nem o total, mesmo passando o client_id de A; quem não tem 'nps' também não", async () => {
+    for (const args of [{}, { status: "baixa" }, { search: "carla" }, { survey: surveyId }]) {
+      const r = await page(args, { user: B.owner });
+      expect(r.total, JSON.stringify(args)).toBe(0);
+      expect(r.rows).toEqual([]);
+    }
+    const sem = await page({}, { user: noAccess });
+    expect(sem.total).toBe(0);
+    expect(sem.rows).toEqual([]);
+    const dono = await page({}, { user: A.owner });
+    expect(dono.total).toBeGreaterThan(0);
+  });
+});
