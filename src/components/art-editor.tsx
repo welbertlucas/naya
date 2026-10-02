@@ -115,7 +115,7 @@ export function ArtEditor({ slug, clientId, art, photos, lists, brand }: {
         <div className="flex flex-col gap-4">
           <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
             <h3 className="text-sm font-semibold">Modelo</h3>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
               {(Object.keys(TEMPLATES) as TemplateKey[]).map((t) => (
                 <button key={t} type="button" onClick={() => { setTemplate(t); setDirty(true); }} title={TEMPLATES[t].text}
                   className={`flex flex-col gap-1 rounded-lg border p-1 text-[11px] ${template === t ? "border-accent ring-2 ring-accent/30" : "border-line hover:border-accent"}`}>
@@ -146,6 +146,15 @@ export function ArtEditor({ slug, clientId, art, photos, lists, brand }: {
               {c.photo && <button type="button" onClick={() => set({ photo: null })} className="rounded-lg border border-line px-3 py-1 text-xs hover:border-bad hover:text-bad">Remover foto da arte</button>}
             </div>
             <p className="text-xs text-muted">Aceita <b>PNG, JPG ou WEBP</b> de até <b>25 MB</b>. A foto é endireitada e reduzida (até 2560 px) antes de enviar. Ideal: <b>1080 px</b> ou mais. Fotos de outras proporções são recortadas; escolha o ponto de foco para controlar o corte.</p>
+            {template === "fundo" && (
+              <div className="flex flex-col gap-1 rounded-lg border border-line bg-ground p-3 text-xs text-muted">
+                {!c.photo && <span className="text-warn">O modelo “Foto de fundo” usa a foto como fundo: escolha ou envie uma foto abaixo.</span>}
+                <label className="flex items-center gap-3">Escurecer a foto <b className="w-8 text-ink">{c.photoShade}%</b>
+                  <input type="range" min={0} max={85} step={5} value={c.photoShade} onChange={(e) => set({ photoShade: Number(e.target.value) })} className="max-w-64 flex-1 accent-accent" aria-label="Escurecer a foto" />
+                </label>
+                <span>Aumente se o texto estiver difícil de ler sobre a foto.</span>
+              </div>
+            )}
             <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8">
               <button type="button" onClick={() => set({ photo: null })} className={`grid aspect-square place-items-center rounded-lg border text-[11px] text-muted ${!c.photo ? "border-accent ring-2 ring-accent/30" : "border-line"}`}>Sem foto</button>
               {myPhotos.map((p) => {

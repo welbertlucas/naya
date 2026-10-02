@@ -27,6 +27,7 @@ export const TEMPLATES = {
   gradiente: { label: "Gradiente", text: "Degradê das cores da marca com a foto em círculo." },
   minimal: { label: "Minimalista", text: "Fundo claro, título elegante e poucos elementos." },
   depoimento: { label: "Depoimento", text: "Frase de um cliente com as estrelas." },
+  fundo: { label: "Foto de fundo", text: "A foto ocupa a arte inteira e o texto vai por cima, sobre um escurecido ajustável." },
 } as const;
 export type TemplateKey = keyof typeof TEMPLATES;
 
@@ -34,10 +35,11 @@ export type ArtContent = {
   badge: string; headline: string; subheadline: string; body: string;
   price: string; oldPrice: string; cta: string; footer: string;
   photo: string | null; // caminho na pasta da marca (ou endereço público)
+  photoShade: number; // quanto escurecer a foto de fundo (0–85, só no modelo "Foto de fundo")
   photoFocus: { x: number; y: number }; // ponto da foto que não pode ser cortado (0–100, % da largura e da altura)
   showLogo: boolean; showContacts: boolean;
 };
-export const EMPTY_CONTENT: ArtContent = { badge: "", headline: "", subheadline: "", body: "", price: "", oldPrice: "", cta: "", footer: "", photo: null, photoFocus: { x: 50, y: 50 }, showLogo: true, showContacts: true };
+export const EMPTY_CONTENT: ArtContent = { badge: "", headline: "", subheadline: "", body: "", price: "", oldPrice: "", cta: "", footer: "", photo: null, photoShade: 50, photoFocus: { x: 50, y: 50 }, showLogo: true, showContacts: true };
 
 // Atalhos de pedido.
 export const PRESETS = [
@@ -66,6 +68,7 @@ export function cleanContent(v: unknown): ArtContent {
     badge: clip(c.badge, 40), headline: clip(c.headline, 120), subheadline: clip(c.subheadline, 160), body: clip(c.body, 300),
     price: clip(c.price, 30), oldPrice: clip(c.oldPrice, 30), cta: clip(c.cta, 60), footer: clip(c.footer, 120),
     photo: typeof c.photo === "string" && c.photo ? c.photo.slice(0, 400) : null,
+    photoShade: typeof c.photoShade === "number" && Number.isFinite(c.photoShade) ? Math.min(85, Math.max(0, Math.round(c.photoShade))) : 50,
     photoFocus: cleanFocus(c.photoFocus),
     showLogo: c.showLogo !== false, showContacts: c.showContacts !== false,
   };

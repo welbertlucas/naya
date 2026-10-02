@@ -75,7 +75,29 @@ export async function renderArt({ content: c, template, format, brand, headers }
   );
 
   let el: React.ReactElement;
-  if (template === "destaque") {
+  if (template === "fundo") {
+    // Foto ocupando a arte toda, escurecida de cima para baixo (mais embaixo, onde ficam preço e botão).
+    const shade = c.photoShade / 100;
+    const rgb = [1, 3, 5].map((i) => parseInt(col.dark.slice(i, i + 2), 16)).join(",");
+    el = (
+      <div style={{ display: "flex", position: "relative", width: "100%", height: "100%", background: `linear-gradient(135deg, ${col.primary}, ${col.secondary})`, fontFamily: bodyF }}>
+        {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
+        {photo ? <img src={photo} width={W} height={H} style={{ position: "absolute", top: 0, left: 0, objectFit: "cover", objectPosition: focus }} /> : null}
+        <div style={{ display: "flex", position: "absolute", top: 0, left: 0, width: W, height: H, backgroundImage: `linear-gradient(to bottom, rgba(${rgb},${(shade * 0.55).toFixed(2)}), rgba(${rgb},${Math.min(0.95, shade * 1.3).toFixed(2)}))` }} />
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", position: "relative", width: "100%", height: "100%", padding: px(80) }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: px(36) }}>
+            <Badge bg={col.accent} color={col.dark} />
+            <Texts color="#ffffff" sub="rgba(255,255,255,0.9)" big={wide ? 0.9 : 1.1} />
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: px(40) }}>
+            <Price color="#ffffff" muted="rgba(255,255,255,0.65)" />
+            <Cta bg="#ffffff" color={col.primary} />
+            <Footer color="#ffffff" light />
+          </div>
+        </div>
+      </div>
+    );
+  } else if (template === "destaque") {
     el = (
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: "100%", height: "100%", background: col.primary, padding: px(80), fontFamily: bodyF }}>
         <div style={{ display: "flex", flexDirection: "column", gap: px(36) }}>

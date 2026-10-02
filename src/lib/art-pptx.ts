@@ -52,6 +52,16 @@ function gradientImage(w: number, h: number, c1: string, c2: string) {
   g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
   return c.toDataURL("image/jpeg", 0.92);
 }
+// Escurecido da foto de fundo: PNG com transparência, de cima (mais leve) para baixo (mais forte), como no render.
+function shadeImage(w: number, h: number, dark: string, shade: number) {
+  const c = canvasOf(8, Math.min(h, 960) / 4);
+  const g = c.getContext("2d")!;
+  const rgb = [1, 3, 5].map((i) => parseInt(dark.slice(i, i + 2), 16)).join(",");
+  const gr = g.createLinearGradient(0, 0, 0, c.height);
+  gr.addColorStop(0, `rgba(${rgb},${shade * 0.55})`); gr.addColorStop(1, `rgba(${rgb},${Math.min(0.95, shade * 1.3)})`);
+  g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+  return c.toDataURL("image/png");
+}
 function pngOf(img: HTMLImageElement) {
   const c = canvasOf(img.naturalWidth, img.naturalHeight);
   c.getContext("2d")!.drawImage(img, 0, 0);
@@ -158,7 +168,14 @@ export async function downloadArtPptx({ content: c, template, format, brand, fil
   };
 
   // ---------- modelos ----------
-  if (template === "destaque") {
+  if (template === "fundo") {
+    const pad = px(80), w = W - pad * 2;
+    slide.background = { color: col.primary };
+    slide.addImage({ data: photo ? coverImage(photo, W, H, c.photoFocus) : gradientImage(W, H, "#" + col.primary, "#" + col.secondary), x: 0, y: 0, w: inch(W), h: inch(H) });
+    slide.addImage({ data: shadeImage(W, H, "#" + col.dark, c.photoShade / 100), x: 0, y: 0, w: inch(W), h: inch(H) });
+    stack([badge(col.accent, col.dark), ...texts("FFFFFF", mix("FFFFFF", col.dark, 0.9), wide ? 0.9 : 1.1)], px(36), pad, pad, w);
+    stack([price("FFFFFF", mix("FFFFFF", col.dark, 0.65)), cta("FFFFFF", col.primary), footer("FFFFFF", true)], px(40), pad, H - pad, w, "left", "bottom");
+  } else if (template === "destaque") {
     const pad = px(80), w = W - pad * 2;
     slide.background = { color: col.primary };
     stack([badge(col.accent, col.dark), ...texts("FFFFFF", mix("FFFFFF", col.primary, 0.85), wide ? 0.9 : 1.15)], px(36), pad, pad, w);
