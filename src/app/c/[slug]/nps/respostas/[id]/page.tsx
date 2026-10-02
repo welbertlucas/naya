@@ -24,7 +24,7 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
     .select(`
       id, created_at, conversation_id, reply_text, reply_channel, replied_at, replied_by_name,
       surveys:surveys!survey_responses_survey_id_fkey(name, mode),
-      survey_invites:survey_invites!survey_responses_invite_id_fkey(created_at, contact_id, contacts:contacts!survey_invites_contact_id_fkey(name, phone, email, opted_out_at))
+      survey_invites:survey_invites!survey_responses_invite_id_fkey(created_at, contact_id, contacts:contacts!survey_invites_contact_id_fkey(name, phone, email, opted_out_at, created_at))
     `)
     .eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!response) notFound();
@@ -33,13 +33,14 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
     .eq("response_id", id).eq("client_id", client.id).order("survey_questions(sort)");
 
   const survey = response.surveys as unknown as { name: string; mode: string };
-  const invite = response.survey_invites as unknown as { created_at: string; contact_id: string | null; contacts: { name: string | null; phone: string | null; email: string | null; opted_out_at: string | null } | null } | null;
+  const invite = response.survey_invites as unknown as { created_at: string; contact_id: string | null; contacts: { name: string | null; phone: string | null; email: string | null; opted_out_at: string | null; created_at: string } | null } | null;
   const contact = invite?.contacts ?? null;
   const rows = (answers ?? []) as unknown as Answer[];
   const scoreRow = rows.find((a) => a.survey_questions.type === "nps" || a.survey_questions.type === "escala_1_5") ?? null;
   const score = scoreRow?.value.score ?? null;
   const cat = score !== null && scoreRow?.survey_questions.type === "nps" ? npsCategory(score) : null;
   const CAT_CLASS = { promotor: "bg-ok-soft text-ok", passivo: "bg-warn-soft text-warn", detrator: "bg-bad-soft text-bad" } as const;
+  const CAT_LABEL = { promotor: "Promotor", passivo: "Passivo", detrator: "Detrator" } as const;
   const suggestion = score !== null && scoreRow?.survey_questions.type === "nps"
     ? suggestedReply({ score, name: contact?.name ?? null, company: client.name, attendant: null })
     : `Oi${contact?.name ? `, ${contact.name.split(" ")[0]}` : ""}! Obrigado por responder a pesquisa "${survey.name}". Vi sua resposta aqui e quero te ajudar com isso.`;
@@ -72,10 +73,11 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
             {score !== null && (
               <span className={`grid size-14 shrink-0 place-items-center rounded-2xl text-xl font-bold ${cat ? CAT_CLASS[cat] : "bg-ground text-ink"}`}>{score}</span>
             )}
-            <div className="flex flex-col gap-0.5">
+            <div className="flex flex-1 flex-col gap-0.5">
               <span className="font-medium">{survey.name}</span>
               <span className="text-xs text-muted">Respondida em {formatDay(response.created_at)}{response.conversation_id ? "" : " · sem conversa ligada"}</span>
             </div>
+            {cat && <Pill tone={cat === "promotor" ? "ok" : cat === "passivo" ? "warn" : "bad"}>{CAT_LABEL[cat]}</Pill>}
           </div>
 
           <Card title="Respostas">
@@ -125,6 +127,7 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
                 <div className="flex flex-col">
                   <Link href={`/c/${slug}/contatos/${invite?.contact_id}`} className="font-medium hover:underline">{contact.name ?? "Cliente"}</Link>
                   <span className="text-xs text-muted">{contact.phone ?? "sem telefone"}</span>
+                  <span className="text-xs text-muted">Cliente desde {formatDay(contact.created_at)}</span>
                 </div>
               </div>
             </Card>

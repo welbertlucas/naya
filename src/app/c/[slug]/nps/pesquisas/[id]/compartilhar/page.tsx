@@ -24,6 +24,7 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
   if (!survey) notFound();
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
   const publicUrl = `${site}/p/${survey.token}`;
+  const qrSrc = survey.mode === "anonima" ? await qrDataUrl(publicUrl) : null;
   const hidden = <><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={id} /></>;
 
   return (
@@ -52,22 +53,29 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
         </Card>
       ) : survey.mode === "anonima" ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card title="Link e QR Code" note="Para uso físico: recepção, musculação, vestiários, murais...">
+          <Card title="Link público">
             <div className="flex flex-col gap-3">
               <code className="break-all rounded-lg bg-ground px-3 py-2 text-xs">{publicUrl}</code>
+              <p className="text-xs text-muted">Qualquer pessoa com o link pode responder, mesmo sem ser cliente cadastrado.</p>
               <div className="flex flex-wrap gap-2">
-                <CopyButton text={publicUrl} />
-                <a href={`https://wa.me/?text=${encodeURIComponent(`${survey.name}: ${publicUrl}`)}`} target="_blank" rel="noreferrer" className={ghostButtonClass}>Compartilhar no WhatsApp</a>
-                <a href={publicUrl} target="_blank" rel="noreferrer" className={ghostButtonClass}>Abrir</a>
+                <CopyButton text={publicUrl} className="rounded-lg bg-[#6C5CE0] px-4 py-2 text-sm font-medium text-white hover:bg-[#5A49CC]" />
+                <a href={publicUrl} target="_blank" rel="noreferrer" className={ghostButtonClass}>Abrir pré-visualização</a>
               </div>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={await qrDataUrl(publicUrl)} alt="QR Code da pesquisa" width={220} height={220} className="rounded-xl border border-line" />
             </div>
           </Card>
-          <Card title="Material de divulgação" note="Cartaz simples com título, QR Code e instrução — pronto pra imprimir">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/c/${slug}/nps/pesquisas/${id}/poster`} alt="Material de divulgação" className="w-full max-w-xs rounded-xl border border-line" />
-            <a href={`/c/${slug}/nps/pesquisas/${id}/poster?dl=1`} className={`${buttonClass} mt-3 inline-block`}>Baixar imagem</a>
+          <Card title="QR Code" note="Ideal para recepção, totem ou impressos">
+            <div className="flex flex-col items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={qrSrc!} alt="QR Code da pesquisa" width={180} height={180} className="rounded-xl border border-line" />
+              <a href={qrSrc!} download={`qr-${survey.name}.png`} className="w-full rounded-lg bg-[#6C5CE0] px-4 py-2 text-center text-sm font-medium text-white hover:bg-[#5A49CC]">Baixar QR em alta resolução</a>
+            </div>
+          </Card>
+          <Card title="Pôster para impressão" note="Pronto pra imprimir em A4, com QR code e a identidade da empresa" className="lg:col-span-2">
+            <div className="flex flex-wrap items-center gap-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/c/${slug}/nps/pesquisas/${id}/poster`} alt="Material de divulgação" className="w-full max-w-[180px] rounded-xl border border-line" />
+              <a href={`/c/${slug}/nps/pesquisas/${id}/poster?dl=1`} className="rounded-lg bg-[#6C5CE0] px-4 py-2 text-sm font-medium text-white hover:bg-[#5A49CC]">Gerar pôster (PDF)</a>
+            </div>
           </Card>
         </div>
       ) : (

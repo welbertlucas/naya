@@ -71,11 +71,11 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
       </nav>
       <Notice message={aviso} />
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <div className="col-span-2 flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5 lg:col-span-1">
-          <span className="text-sm text-muted">NPS da empresa</span>
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+          <span className="text-sm text-muted">NPS atual</span>
           <div className="flex items-baseline gap-2">
-            <span className="font-display text-4xl font-bold tabular-nums">{r.nps ?? "—"}</span>
+            <span className="font-display text-4xl font-bold tabular-nums text-[#6C5CE0]">{r.nps ?? "—"}</span>
             {r.nps !== null && prev.nps !== null && (
               <span className={`text-xs font-semibold ${r.nps - prev.nps >= 0 ? "text-ok" : "text-bad"}`}>
                 {r.nps - prev.nps >= 0 ? "▲" : "▼"} {Math.abs(r.nps - prev.nps)} pts
@@ -84,23 +84,41 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
           </div>
           {zone(r.nps) ? <Pill tone={zone(r.nps)!.tone}>Zona de {zone(r.nps)!.label}</Pill> : <span className="text-xs text-muted">Sem dados</span>}
         </div>
-        {(["promotor", "passivo", "detrator"] as const).map((c) => (
-          <div key={c} className="rounded-xl border border-line bg-surface p-5">
-            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${CAT[c].className}`}>{CAT[c].plural}</span>
-            <div className="mt-1 font-display text-3xl font-bold tabular-nums">{formatInt(count[c])}</div>
-            <span className="text-xs text-muted">{pct(share[c])} das respostas</span>
-          </div>
-        ))}
-        <div className="rounded-xl border border-line bg-surface p-5">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+          <span className="text-sm text-muted">Total de respostas</span>
+          <div className="font-display text-3xl font-bold tabular-nums">{formatInt(r.responses)}</div>
+          <span className="text-xs text-muted">de {formatInt(r.sent)} pesquisas enviadas</span>
+        </div>
+        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
           <span className="text-sm text-muted">Taxa de resposta</span>
-          <div className="font-display text-3xl font-bold tabular-nums">{pct(r.response_rate)}</div>
-          <span className="text-xs text-muted">{formatInt(r.responses)} de {formatInt(r.sent)} pesquisas</span>
+          <div className="flex items-baseline gap-2">
+            <span className="font-display text-3xl font-bold tabular-nums">{pct(r.response_rate)}</span>
+            {r.response_rate !== null && prev.response_rate !== null && (
+              <span className={`text-xs font-semibold ${r.response_rate - prev.response_rate >= 0 ? "text-ok" : "text-bad"}`}>
+                {r.response_rate - prev.response_rate >= 0 ? "▲" : "▼"} {Math.abs(Math.round((r.response_rate - prev.response_rate) * 1000) / 10)} pp
+              </span>
+            )}
+          </div>
         </div>
         <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
           <span className="text-sm text-muted">Pesquisas ativas</span>
           <div className="font-display text-3xl font-bold tabular-nums">{formatInt(activeSurveys ?? 0)}</div>
-          <Link href={`/c/${slug}/nps/pesquisas?status=ativa`} className="text-xs text-accent hover:underline">Ver todas →</Link>
+          <Link href={`/c/${slug}/nps/pesquisas?status=ativa`} className="text-xs text-[#6C5CE0] hover:underline">Ver todas →</Link>
         </div>
+      </section>
+
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {([
+          { key: "promotor", label: "Promotores", tone: "text-ok" },
+          { key: "passivo", label: "Neutros", tone: "text-warn" },
+          { key: "detrator", label: "Detratores", tone: "text-bad" },
+        ] as const).map((c) => (
+          <div key={c.key} className="rounded-xl border border-line bg-surface p-5">
+            <span className="text-sm text-muted">{c.label}</span>
+            <div className={`mt-1 font-display text-3xl font-bold tabular-nums ${c.tone}`}>{pct(share[c.key])}</div>
+            <span className="text-xs text-muted">{formatInt(count[c.key])} respostas</span>
+          </div>
+        ))}
       </section>
 
       {settings?.google_review_url ? (
@@ -122,7 +140,24 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
       )}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card title="Por ponto de contato" note="nota média e NPS de cada parte do atendimento">
+        <Card title="Evolução do NPS" note="últimos meses">
+          <div className="flex items-end gap-2" style={{ height: 120 }}>
+            {r.trend.map((t) => (
+              <div key={t.m} className="flex flex-1 flex-col items-center gap-1">
+                <span className="font-mono text-xs">{t.nps}</span>
+                {/* Altura em % só funciona com um pai de altura definida — por isso o wrapper fixo aqui
+                    (sem ele, a barra fica com altura zero mesmo com dado real, como só apareceu agora
+                    que existe NPS de verdade pra desenhar). */}
+                <div className="flex w-full items-end" style={{ height: 88 }}>
+                  <div className="w-full rounded-t bg-[#6C5CE0]" style={{ height: `${Math.max(6, (t.nps + 100) / 2)}%` }} title={`${t.n} respostas`} />
+                </div>
+                <span className="text-[11px] text-muted">{t.m.split("-").reverse().join("/")}</span>
+              </div>
+            ))}
+            {r.trend.length === 0 && <span className="text-sm text-muted">Sem dados no período.</span>}
+          </div>
+        </Card>
+        <Card title="Pontos de contato" note="nota média e NPS de cada parte do atendimento">
           <ul className="flex flex-col gap-2.5">
             {[...r.by_touchpoint.map((g) => ({ g, items: null as NpsGroup[] | null })), ...(r.professionals ? [{ g: r.professionals as NpsGroup, items: r.professionals.items }] : [])]
               .sort((a, b) => b.g.nps - a.g.nps)
@@ -142,36 +177,17 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
           </ul>
           <p className="mt-3 text-xs text-muted">Os pontos avaliados (recepção, limpeza, profissional…) são ajustados em Configurações → Atendimento e agenda.</p>
         </Card>
-        <div className="flex flex-col gap-4">
-          <Card title="Por canal">
-            <ul className="flex flex-col gap-2.5">
-              {r.by_channel.map((g) => <li key={g.label}><ScoreRow g={{ ...g, label: CHANNEL_LABEL[g.label] ?? "Outro" }} /></li>)}
-              {r.by_channel.length === 0 && <li className="text-sm text-muted">Sem dados no período.</li>}
-            </ul>
-          </Card>
-          <Card title="Evolução">
-            <div className="flex items-end gap-2" style={{ height: 120 }}>
-              {r.trend.map((t) => (
-                <div key={t.m} className="flex flex-1 flex-col items-center gap-1">
-                  <span className="font-mono text-xs">{t.nps}</span>
-                  {/* Altura em % só funciona com um pai de altura definida — por isso o wrapper fixo aqui
-                      (sem ele, a barra fica com altura zero mesmo com dado real, como só apareceu agora
-                      que existe NPS de verdade pra desenhar). */}
-                  <div className="flex w-full items-end" style={{ height: 88 }}>
-                    <div className={`w-full rounded-t ${t.nps >= 50 ? "bg-ok" : t.nps >= 0 ? "bg-warn" : "bg-bad"}`} style={{ height: `${Math.max(6, (t.nps + 100) / 2)}%` }} title={`${t.n} respostas`} />
-                  </div>
-                  <span className="text-[11px] text-muted">{t.m.split("-").reverse().join("/")}</span>
-                </div>
-              ))}
-              {r.trend.length === 0 && <span className="text-sm text-muted">Sem dados no período.</span>}
-            </div>
-          </Card>
-        </div>
+        <Card title="Por canal" className="xl:col-span-2">
+          <ul className="flex flex-col gap-2.5">
+            {r.by_channel.map((g) => <li key={g.label}><ScoreRow g={{ ...g, label: CHANNEL_LABEL[g.label] ?? "Outro" }} /></li>)}
+            {r.by_channel.length === 0 && <li className="text-sm text-muted">Sem dados no período.</li>}
+          </ul>
+        </Card>
       </div>
 
       {r.unanswered_detractors > 0 && (
         <Darkband action={<a href="#ultimas-avaliacoes" className="font-semibold text-white hover:underline">Ver respostas →</a>}>
-          <b>{r.unanswered_detractors}</b> detrator(es) ainda sem resposta — responder rápido ajuda a reverter antes que vire um cancelamento.
+          <b>{r.unanswered_detractors}</b> resposta(s) precisam de atenção — notas baixas ou comentários ainda sem retorno.
         </Darkband>
       )}
       <Card id="ultimas-avaliacoes" title="Últimas avaliações" note={r.unanswered_detractors ? `${r.unanswered_detractors} detrator(es) sem resposta` : "responda quem avaliou"}>
@@ -225,7 +241,7 @@ function ScoreRow({ g, label }: { g: NpsGroup; label?: React.ReactNode }) {
     <div className="grid grid-cols-[minmax(0,1fr)_90px_auto] items-center gap-3 text-sm">
       <span className="truncate">{label ?? <>{g.label} <span className="text-xs text-muted">({g.n})</span></>}</span>
       <div className="h-2.5 rounded bg-ground" aria-hidden>
-        <div className={`h-2.5 rounded ${g.nps >= 50 ? "bg-ok" : g.nps >= 0 ? "bg-warn" : "bg-bad"}`} style={{ width: `${Math.max(4, (g.nps + 100) / 2)}%` }} />
+        <div className="h-2.5 rounded bg-[#6C5CE0]" style={{ width: `${Math.max(4, (g.nps + 100) / 2)}%` }} />
       </div>
       <span className="whitespace-nowrap text-right font-mono text-xs tabular-nums">média {Number(g.avg).toFixed(1).replace(".", ",")} · NPS {g.nps}</span>
     </div>
