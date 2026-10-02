@@ -1,5 +1,4 @@
 import type React from "react";
-import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
 import { NpsReply } from "@/components/nps-reply";
 import { Card, CheckIcon, Darkband, NoAccess, Notice, PageHeader, Pill, StarIcon } from "@/components/ui";
@@ -52,26 +51,23 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
   const share = { promotor: r.promoters_rate, passivo: r.passives_rate, detrator: r.detractors_rate };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <PageHeader eyebrow={client.name} title="Satisfação (NPS) — Visão geral">
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border border-line bg-surface p-1 text-sm">
-            {PERIODS.map((x) => (
-              <Link key={x.key} href={`/c/${slug}/nps?periodo=${x.key}`} aria-current={x.key === period.key ? "page" : undefined} className={`rounded-md px-3 py-1.5 ${x.key === period.key ? "bg-accent text-white" : "text-muted hover:text-ink"}`}>
-                {x.label}
-              </Link>
-            ))}
-          </div>
-          <ExportButton href={`/c/${slug}/exportar?tipo=satisfacao&dias=${Math.round((Date.parse(to) - Date.parse(from)) / 86400000)}`} />
+        <div className="flex rounded-lg border border-line bg-surface p-1 text-sm">
+          {PERIODS.map((x) => (
+            <Link key={x.key} href={`/c/${slug}/nps?periodo=${x.key}`} aria-current={x.key === period.key ? "page" : undefined} className={`rounded-md px-3 py-1.5 ${x.key === period.key ? "bg-accent text-white" : "text-muted hover:text-ink"}`}>
+              {x.label}
+            </Link>
+          ))}
         </div>
       </PageHeader>
       <Notice message={aviso} />
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-4">
           <span className="text-sm text-muted">NPS atual</span>
           <div className="flex items-baseline gap-2">
-            <span className="font-display text-4xl font-bold tabular-nums">{r.nps ?? "—"}</span>
+            <span className="font-display text-3xl font-bold tabular-nums">{r.nps ?? "—"}</span>
             {r.nps !== null && prev.nps !== null && (
               <span className={`text-xs font-semibold ${r.nps - prev.nps >= 0 ? "text-ok" : "text-bad"}`}>
                 {r.nps - prev.nps >= 0 ? "▲" : "▼"} {Math.abs(r.nps - prev.nps)} pts
@@ -80,12 +76,12 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
           </div>
           {zone(r.nps) ? <Pill tone={zone(r.nps)!.tone}>Zona de {zone(r.nps)!.label}</Pill> : <span className="text-xs text-muted">Sem dados</span>}
         </div>
-        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-4">
           <span className="text-sm text-muted">Total de respostas</span>
           <div className="font-display text-3xl font-bold tabular-nums">{formatInt(r.responses)}</div>
           <span className="text-xs text-muted">de {formatInt(r.sent)} pesquisas enviadas</span>
         </div>
-        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-4">
           <span className="text-sm text-muted">Taxa de resposta</span>
           <div className="flex items-baseline gap-2">
             <span className="font-display text-3xl font-bold tabular-nums">{pct(r.response_rate)}</span>
@@ -96,7 +92,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
             )}
           </div>
         </div>
-        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-4">
           <span className="text-sm text-muted">Pesquisas ativas</span>
           <div className="font-display text-3xl font-bold tabular-nums">{formatInt(activeSurveys ?? 0)}</div>
           <Link href={`/c/${slug}/nps/pesquisas?status=ativa`} className="text-xs text-accent hover:underline">Ver todas →</Link>
@@ -109,31 +105,13 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
           { key: "passivo", label: "Neutros", tone: "text-warn" },
           { key: "detrator", label: "Detratores", tone: "text-bad" },
         ] as const).map((c) => (
-          <div key={c.key} className="rounded-xl border border-line bg-surface p-5">
+          <div key={c.key} className="rounded-xl border border-line bg-surface p-4">
             <span className="text-sm text-muted">{c.label}</span>
             <div className={`mt-1 font-display text-3xl font-bold tabular-nums ${c.tone}`}>{pct(share[c.key])}</div>
             <span className="text-xs text-muted">{formatInt(count[c.key])} respostas</span>
           </div>
         ))}
       </section>
-
-      {settings?.google_review_url ? (
-        <section className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-surface p-4 lg:grid-cols-4">
-          <div className="col-span-2 flex flex-col gap-1 lg:col-span-1">
-            <span className="flex items-center gap-1.5 text-sm font-semibold"><StarIcon /> Avaliações no Google</span>
-            <span className="text-xs text-muted">quem dá nota {settings.review_min_score === 10 ? "10" : `${settings.review_min_score} a 10`} recebe o convite para avaliar</span>
-          </div>
-          <div><span className="text-xs text-muted">Podiam ser convidados</span><div className="font-display text-2xl font-bold tabular-nums">{formatInt(r.google.eligible)}</div></div>
-          <div><span className="text-xs text-muted">Convites enviados</span><div className="font-display text-2xl font-bold tabular-nums">{formatInt(r.google.asked)}</div></div>
-          <div><span className="text-xs text-muted">Clicaram para avaliar</span><div className="font-display text-2xl font-bold tabular-nums">{formatInt(r.google.clicked)}</div></div>
-        </section>
-      ) : (
-        <p className="flex items-start gap-1.5 rounded-xl border border-dashed border-line bg-surface px-4 py-3 text-sm text-muted">
-          <StarIcon />
-          <span>Transforme notas altas em avaliações no Google: cadastre o link em{" "}
-          <Link href={`/c/${slug}/configuracoes/atendimento`} className="text-accent hover:underline">Configurações → Atendimento e agenda</Link>.</span>
-        </p>
-      )}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card title="Evolução do NPS" note="últimos 6 meses">
@@ -159,12 +137,6 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
           </ul>
           <p className="mt-3 text-xs text-muted">Os pontos avaliados (recepção, limpeza, profissional…) são ajustados em Configurações → Atendimento e agenda.</p>
         </Card>
-        <Card title="Por canal" className="xl:col-span-2">
-          <ul className="flex flex-col gap-2.5">
-            {r.by_channel.map((g) => <li key={g.label}><ScoreRow g={{ ...g, label: CHANNEL_LABEL[g.label] ?? "Outro" }} /></li>)}
-            {r.by_channel.length === 0 && <li className="text-sm text-muted">Sem dados no período.</li>}
-          </ul>
-        </Card>
       </div>
 
       {r.unanswered_detractors > 0 && (
@@ -172,6 +144,35 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
           <b>{r.unanswered_detractors}</b> resposta(s) precisam de atenção — notas baixas ou comentários ainda sem retorno.
         </Darkband>
       )}
+
+      {/* Daqui pra baixo: funcionalidades do NPS que já existiam e continuam disponíveis (avaliações no Google,
+          comparação por canal, fila de avaliações recentes pra responder), mas que não aparecem no protótipo
+          desta tela — por isso ficam depois da faixa de alerta, sem disputar espaço com a parte que foi
+          desenhada pra bater com o protótipo (cabeçalho → KPIs → Promotores/Neutros/Detratores → Evolução
+          do NPS + Pontos de contato → faixa de alerta). */}
+      {settings?.google_review_url ? (
+        <section className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-surface p-4 lg:grid-cols-4">
+          <div className="col-span-2 flex flex-col gap-1 lg:col-span-1">
+            <span className="flex items-center gap-1.5 text-sm font-semibold"><StarIcon /> Avaliações no Google</span>
+            <span className="text-xs text-muted">quem dá nota {settings.review_min_score === 10 ? "10" : `${settings.review_min_score} a 10`} recebe o convite para avaliar</span>
+          </div>
+          <div><span className="text-xs text-muted">Podiam ser convidados</span><div className="font-display text-2xl font-bold tabular-nums">{formatInt(r.google.eligible)}</div></div>
+          <div><span className="text-xs text-muted">Convites enviados</span><div className="font-display text-2xl font-bold tabular-nums">{formatInt(r.google.asked)}</div></div>
+          <div><span className="text-xs text-muted">Clicaram para avaliar</span><div className="font-display text-2xl font-bold tabular-nums">{formatInt(r.google.clicked)}</div></div>
+        </section>
+      ) : (
+        <p className="flex items-start gap-1.5 rounded-xl border border-dashed border-line bg-surface px-4 py-3 text-sm text-muted">
+          <StarIcon />
+          <span>Transforme notas altas em avaliações no Google: cadastre o link em{" "}
+          <Link href={`/c/${slug}/configuracoes/atendimento`} className="text-accent hover:underline">Configurações → Atendimento e agenda</Link>.</span>
+        </p>
+      )}
+      <Card title="Por canal">
+        <ul className="flex flex-col gap-2.5">
+          {r.by_channel.map((g) => <li key={g.label}><ScoreRow g={{ ...g, label: CHANNEL_LABEL[g.label] ?? "Outro" }} /></li>)}
+          {r.by_channel.length === 0 && <li className="text-sm text-muted">Sem dados no período.</li>}
+        </ul>
+      </Card>
       <Card id="ultimas-avaliacoes" title="Últimas avaliações" note={r.unanswered_detractors ? `${r.unanswered_detractors} detrator(es) sem resposta` : "responda quem avaliou"}>
         <ul className="flex flex-col divide-y divide-line">
           {(rows ?? []).map((row) => {

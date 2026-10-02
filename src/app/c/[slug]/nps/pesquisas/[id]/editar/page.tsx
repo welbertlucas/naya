@@ -92,15 +92,18 @@ export default async function EditSurveyPage({ params, searchParams }: PageProps
                 </Field>
                 <Field label="Encerramento (opcional)"><input type="date" name="expires_at" defaultValue={survey.expires_at ? toDate(survey.expires_at) : ""} className={inputClass} /></Field>
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Field label="Limite de respostas (opcional)"><input type="number" name="max_responses" min={1} defaultValue={survey.max_responses ?? ""} className={inputClass} /></Field>
-                <Field label="Texto de agradecimento"><input name="thank_you_text" maxLength={300} defaultValue={survey.thank_you_text} required className={inputClass} /></Field>
               </div>
+              {/* Não está nos protótipos (que não mostram essa tela com o texto final já configurado), mas o
+                  banco exige um texto de agradecimento — preservado aqui, numa linha própria, pra não competir
+                  com o layout de campos que veio do protótipo. */}
+              <Field label="Texto de agradecimento"><input name="thank_you_text" maxLength={300} defaultValue={survey.thank_you_text} required className={inputClass} /></Field>
               <button className={`self-end rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium hover:bg-ground`}>Salvar</button>
             </form>
           </Card>
 
-          <Card title="Perguntas" note={`${(questions ?? []).length} pergunta(s) · modo ${survey.mode === "anonima" ? "anônimo" : "identificado"}`}>
+          <Card title="Perguntas" note={`${(questions ?? []).length} pergunta(s)`}>
             <div className="flex flex-col gap-3">
               {/* key: a ordem interna do arrastar-e-soltar vive em useState (só roda uma vez na montagem); sem
                   essa key, adicionar/duplicar/remover pergunta troca os dados mas reaproveita a mesma instância

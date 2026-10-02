@@ -73,7 +73,7 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
       />
       <Notice message={aviso} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-4">
           <span className="text-sm text-muted">Respostas</span>
           <div className="flex items-baseline gap-2">
             <span className="font-display text-3xl font-bold tabular-nums">{formatInt(r?.responses ?? 0)}</span>
@@ -81,14 +81,14 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
           </div>
         </div>
         {survey.mode === "identificada" && (
-          <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+          <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-4">
             <span className="text-sm text-muted">Taxa de resposta</span>
             <span className="font-display text-3xl font-bold tabular-nums">{formatPct(r?.responses ?? 0, sent ?? 0)}</span>
             <span className="text-xs text-muted">de {formatInt(sent ?? 0)} enviados</span>
           </div>
         )}
         {npsQuestion && (
-          <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+          <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-4">
             <span className="text-sm text-muted">NPS desta pesquisa</span>
             <div className="flex items-baseline gap-2">
               <span className="font-display text-3xl font-bold tabular-nums">{npsQuestion.nps ?? "—"}</span>
@@ -100,7 +100,7 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
             </div>
           </div>
         )}
-        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-4">
           <span className="text-sm text-muted">Última resposta</span>
           <span className="font-display text-3xl font-bold tabular-nums">{last ? formatRelative(last.created_at) : "—"}</span>
           {lastInvite?.channel && <span className="text-xs text-muted">via {CHANNEL_LABEL[lastInvite.channel] ?? lastInvite.channel}</span>}
@@ -136,12 +136,8 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
         </div>
       )}
 
-      {!!semRetorno && !!r?.responses && (
-        <Darkband action={<Link href={`/c/${slug}/nps/respostas?status=sem_retorno`} className="font-semibold text-white hover:underline">Ver respostas →</Link>}>
-          <b>{semRetorno}</b> resposta(s) com nota ≤6 ainda sem retorno. Abra a conversa com o contato direto pela Naya para fechar o loop.
-        </Darkband>
-      )}
-
+      {/* No protótipo, as demais perguntas (incluindo as abertas) ficam acima da faixa de alerta — a faixa é
+          sempre o último elemento da tela. */}
       <div className="flex flex-col gap-4">
         {(r?.questions ?? []).filter((q) => q.id !== npsQuestion?.id).map((q) => (
           <Card key={q.id} title={q.text} note={`${questionTypeLabel(q.type)} · ${formatInt(q.answered)} resposta(s)`}>
@@ -167,6 +163,12 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
         ))}
         {!(r?.questions ?? []).length && <p className="text-sm text-muted">Esta pesquisa ainda não tem perguntas.</p>}
       </div>
+
+      {!!semRetorno && !!r?.responses && (
+        <Darkband action={<Link href={`/c/${slug}/nps/respostas?status=sem_retorno`} className="font-semibold text-white hover:underline">Ver respostas →</Link>}>
+          <b>{semRetorno}</b> resposta(s) com nota ≤6 ainda sem retorno. Abra a conversa com o contato direto pela Naya para fechar o loop.
+        </Darkband>
+      )}
     </div>
   );
 }

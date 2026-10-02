@@ -2,8 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar, Card, NoAccess, PageHeader, Pill } from "@/components/ui";
 import { SurveyReply } from "@/components/survey-reply";
+import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { formatDay } from "@/lib/format";
+import { formatDay, formatTime } from "@/lib/format";
 import { npsCategory, suggestedReply } from "@/lib/nps";
 import { questionTypeLabel } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
@@ -24,7 +25,7 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
     .select(`
       id, created_at, conversation_id, reply_text, reply_channel, replied_at, replied_by_name,
       surveys:surveys!survey_responses_survey_id_fkey(name, mode),
-      survey_invites:survey_invites!survey_responses_invite_id_fkey(created_at, contact_id, contacts:contacts!survey_invites_contact_id_fkey(name, phone, email, opted_out_at, created_at))
+      survey_invites:survey_invites!survey_responses_invite_id_fkey(created_at, contact_id, channel, contacts:contacts!survey_invites_contact_id_fkey(name, phone, email, opted_out_at, created_at))
     `)
     .eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!response) notFound();
@@ -33,7 +34,7 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
     .eq("response_id", id).eq("client_id", client.id).order("survey_questions(sort)");
 
   const survey = response.surveys as unknown as { name: string; mode: string };
-  const invite = response.survey_invites as unknown as { created_at: string; contact_id: string | null; contacts: { name: string | null; phone: string | null; email: string | null; opted_out_at: string | null; created_at: string } | null } | null;
+  const invite = response.survey_invites as unknown as { created_at: string; contact_id: string | null; channel: string | null; contacts: { name: string | null; phone: string | null; email: string | null; opted_out_at: string | null; created_at: string } | null } | null;
   const contact = invite?.contacts ?? null;
   const rows = (answers ?? []) as unknown as Answer[];
   const scoreRow = rows.find((a) => a.survey_questions.type === "nps" || a.survey_questions.type === "escala_1_5") ?? null;
@@ -66,7 +67,10 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
             )}
             <div className="flex flex-1 flex-col gap-0.5">
               <span className="font-medium">{survey.name}</span>
-              <span className="text-xs text-muted">Respondida em {formatDay(response.created_at)}{response.conversation_id ? "" : " · sem conversa ligada"}</span>
+              <span className="text-xs text-muted">
+                Respondida em {formatDay(response.created_at)} às {formatTime(response.created_at)}
+                {invite?.channel ? ` · via ${CHANNEL_LABEL[invite.channel] ?? invite.channel}` : !response.conversation_id ? " · sem conversa ligada" : ""}
+              </span>
             </div>
             {cat && <Pill tone={cat === "promotor" ? "ok" : cat === "passivo" ? "warn" : "bad"}>{CAT_LABEL[cat]}</Pill>}
           </div>
