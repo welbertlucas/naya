@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { rewriteArt, saveArt, sendArtCampaign } from "@/app/c/[slug]/campanhas/artes/actions";
-import { type ArtContent, CAPTION_LABELS, encodeArt, FORMATS, type FormatKey, PLACEMENTS, type PlacementKey, TEMPLATES, type TemplateKey } from "@/lib/arts";
+import { rewriteArt, saveArt, saveTemplate, sendArtCampaign } from "@/app/c/[slug]/campanhas/artes/actions";
+import { type ArtContent, CAPTION_LABELS, encodeArt, FORMATS, type FormatKey, PLACEMENTS, type PlacementKey, TEMPLATES, type TemplateKey, VARIABLE_FIELDS, type VariableKey } from "@/lib/arts";
 import { createClient } from "@/lib/supabase/browser";
 
 const input = "w-full rounded-lg border border-line bg-ground px-3 py-2 text-sm";
@@ -33,6 +33,10 @@ export function ArtEditor({ slug, clientId, art, photos, lists }: {
   const [myPhotos, setMyPhotos] = useState(photos);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [tplOpen, setTplOpen] = useState(false);
+  const [tplName, setTplName] = useState("");
+  const [tplVars, setTplVars] = useState<VariableKey[]>(["headline"]);
+  const [tplMsg, setTplMsg] = useState("");
   const base = `/c/${slug}/campanhas/artes`;
   const set = (patch: Partial<ArtContent>) => { setC((x) => ({ ...x, ...patch })); setDirty(true); };
 
@@ -50,6 +54,11 @@ export function ArtEditor({ slug, clientId, art, photos, lists }: {
     const r = await saveArt(slug, art.id, { title, template, content: c, captions, hashtags: hashtags.split(/\s+/).filter(Boolean), placements });
     setStatus(r.message);
     if (r.ok) setDirty(false);
+  });
+  const saveAsTemplate = () => start(async () => {
+    const r = await saveTemplate(slug, art.id, { name: tplName, variables: tplVars });
+    setTplMsg(r.message);
+    if (r.ok) { setTplOpen(false); setTplName(""); }
   });
   async function upload(file: File | undefined) {
     if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 8 * 1024 * 1024) return setStatus("Envie uma foto PNG, JPG ou WEBP de até 8 MB.");
@@ -199,6 +208,32 @@ export function ArtEditor({ slug, clientId, art, photos, lists }: {
             </span>
           </div>
           <p className="text-[11px] text-muted">Textos, modelo e foto se editam aqui. Para mexer livremente no desenho, use “Abrir no Canva”.</p>
+
+          <section className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3">
+            <h3 className="text-sm font-semibold">Meus modelos</h3>
+            {tplOpen ? (
+              <>
+                <input value={tplName} onChange={(e) => setTplName(e.target.value)} maxLength={80} placeholder="Nome do modelo (ex.: Promoção da semana)" aria-label="Nome do modelo" className={input} />
+                <p className="text-xs text-muted">Marque o que muda a cada uso. O resto (modelo visual, foto, logo, cores) fica como está.</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(Object.keys(VARIABLE_FIELDS) as VariableKey[]).map((k) => (
+                    <label key={k} className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-line px-2 py-1 text-xs has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+                      <input type="checkbox" checked={tplVars.includes(k)} onChange={() => setTplVars((v) => (v.includes(k) ? v.filter((x) => x !== k) : [...v, k]))} className="accent-accent" />
+                      {VARIABLE_FIELDS[k]}
+                    </label>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <button type="button" onClick={saveAsTemplate} disabled={pending || dirty} title={dirty ? "Salve a arte antes" : undefined} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-ink disabled:opacity-50">Salvar modelo</button>
+                  <button type="button" onClick={() => setTplOpen(false)} className={btn}>Cancelar</button>
+                </div>
+                {dirty && <p className="text-xs text-warn">Salve a arte antes: o modelo guarda a versão salva.</p>}
+              </>
+            ) : (
+              <button type="button" onClick={() => { setTplOpen(true); setTplMsg(""); }} className={`${btn} self-start`}>Salvar como modelo</button>
+            )}
+            {tplMsg && <p className="text-xs text-muted" role="status">{tplMsg}</p>}
+          </section>
 
           <form action={sendArtCampaign} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3">
             <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={art.id} />

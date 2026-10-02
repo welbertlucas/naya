@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { chat } from "@/lib/ai";
 import { artPublicUrl } from "@/lib/art-sign";
 import { writeArt } from "@/lib/art-text";
-import { cleanContent, EMPTY_CONTENT, isTemplate, PLACEMENTS, type PlacementKey } from "@/lib/arts";
+import { type ArtContent, cleanContent, EMPTY_CONTENT, isTemplate, isVariable, PLACEMENTS, type PlacementKey, type VariableKey } from "@/lib/arts";
 import { getBrand } from "@/lib/brand-kit-data";
 import { listRows, SMART_LISTS } from "@/lib/radar";
 import { aiRuntime } from "@/lib/reply-data";
@@ -138,4 +138,55 @@ export async function sendArtCampaign(form: FormData) {
     client_id: client.id, contact_id: r.id, kind: "mensagem_ia", reason: `Campanha: ${art!.title}`, message, media_url: media, created_by_name: who,
   })));
   done(slug, `artes/${id}`, error ? "Não foi possível criar a campanha." : `${rows.length} mensagem(ns) com a arte na fila do Radar (“${list!.title}”). Saem quando os canais estiverem conectados.`);
+}
+
+// ============ Meus modelos ============
+// Salva uma arte já pronta como modelo; "variables" são os campos de texto que mudam a cada uso.
+export async function saveTemplate(slug: string, artId: string, input: { name: string; variables: string[] }) {
+  const { supabase, client, allowed, who } = await context(slug);
+  if (!allowed) return { ok: false, message: "Sem acesso às campanhas." };
+  const name = (input.name ?? "").trim().slice(0, 80);
+  const variables = [...new Set((input.variables ?? []).filter(isVariable))];
+  if (!name) return { ok: false, message: "Dê um nome ao modelo." };
+  if (!variables.length) return { ok: false, message: "Marque ao menos um campo que muda a cada uso." };
+  const { data: art } = await supabase.from("content_arts").select("template, content, placements").eq("id", artId).eq("client_id", client.id).maybeSingle();
+  if (!art) return { ok: false, message: "Arte não encontrada." };
+  const { error } = await supabase.from("art_templates").insert({
+    client_id: client.id, name, template: isTemplate(art.template) ? art.template : "foto", content: cleanContent(art.content),
+    variables, placements: art.placements ?? [], created_by_name: who,
+  });
+  revalidatePath(`/c/${slug}/campanhas/artes`);
+  return error ? { ok: false, message: "Não foi possível salvar o modelo." } : { ok: true, message: `Modelo “${name}” salvo em Meus modelos.` };
+}
+
+// Nasce uma arte nova: o conteúdo do modelo com os campos variáveis trocados pelo que foi preenchido.
+export async function createFromTemplate(form: FormData) {
+  const slug = str(form, "slug"), id = str(form, "id");
+  const { supabase, client, allowed, who } = await context(slug);
+  if (!allowed) done(slug, "artes", "O seu perfil não tem acesso às campanhas.");
+  const { data: tpl } = await supabase.from("art_templates").select("name, template, content, variables, placements").eq("id", id).eq("client_id", client.id).maybeSingle();
+  if (!tpl) done(slug, "artes", "Modelo não encontrado.");
+  const base = cleanContent(tpl!.content);
+  const filled: Partial<ArtContent> = {};
+  for (const key of (tpl!.variables as string[]).filter(isVariable)) filled[key as VariableKey] = str(form, key, 300);
+  const content = cleanContent({ ...base, ...filled });
+  const chosen = placementsOf(form);
+  const placements: PlacementKey[] = chosen.length ? chosen : ((tpl!.placements as string[]).filter((p): p is PlacementKey => p in PLACEMENTS).length ? (tpl!.placements as PlacementKey[]) : ["instagram_feed"]);
+  // Legendas por canal e hashtags saem do mesmo gerador sem IA, a partir do que foi preenchido.
+  const pedido = [content.headline, content.subheadline, content.body, content.price ? `R$ ${content.price.replace(/^R\$\s?/, "")}` : ""].filter(Boolean).join(". ");
+  const draft = writeArt(pedido || tpl!.name, placements, await getBrand(client.id), client.name, tpl!.template);
+  const { data, error } = await supabase.from("content_arts").insert({
+    client_id: client.id, title: (content.headline || tpl!.name).slice(0, 120), prompt: pedido || null, placements, template: isTemplate(tpl!.template) ? tpl!.template : "foto",
+    content, captions: draft.captions, hashtags: draft.hashtags, made_by_ai: false, created_by_name: who, updated_by_name: who,
+  }).select("id").single();
+  if (error || !data) done(slug, "artes", "Não foi possível criar a arte a partir do modelo.");
+  done(slug, `artes/${data.id}`, `Arte criada a partir do modelo “${tpl!.name}”. Confira e ajuste se quiser.`);
+}
+
+export async function deleteTemplate(form: FormData) {
+  const slug = str(form, "slug"), id = str(form, "id");
+  const { supabase, client, allowed } = await context(slug);
+  if (!allowed) done(slug, "artes", "O seu perfil não tem acesso às campanhas.");
+  await supabase.from("art_templates").delete().eq("id", id).eq("client_id", client.id);
+  done(slug, "artes", "Modelo excluído. As artes já criadas com ele continuam como estão.");
 }

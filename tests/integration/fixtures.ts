@@ -81,6 +81,7 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await add("referral", "insert into referrals (client_id, program_id, referrer_id, referred_contact_id) values ($1, $2, $3, $4) returning id", [ids.program, ids.referrer, ids.friend]);
   await db.query("insert into referral_rewards (client_id, referral_id, beneficiary, contact_id, description) values ($1, $2, 'indicado', $3, '10% de desconto')", [c, ids.referral, ids.friend]);
   await db.query("insert into content_arts (client_id, title) values ($1, 'Promoção')", [c]);
+  await db.query("insert into art_templates (client_id, name) values ($1, 'Promoção da semana')", [c]);
   await db.query("insert into content_copies (client_id, objective, channel, body) values ($1, 'promocao', 'instagram', 'Texto')", [c]);
   await db.query("insert into departments (client_id, name) values ($1, 'Recepção')", [c]);
   // Data fixa (e distante de qualquer data usada por outros testes de agenda): antes era relativa a now(),

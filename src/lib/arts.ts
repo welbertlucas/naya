@@ -65,3 +65,10 @@ export function cleanContent(v: unknown): ArtContent {
 }
 export const isTemplate = (t: unknown): t is TemplateKey => typeof t === "string" && t in TEMPLATES;
 export const isFormat = (f: unknown): f is FormatKey => typeof f === "string" && f in FORMATS;
+
+// Meus modelos: campos de texto que podem mudar a cada uso do modelo (a foto, o logo e os contatos ficam fixos).
+export const VARIABLE_FIELDS = {
+  badge: "Selo", headline: "Título", subheadline: "Subtítulo", body: "Texto de apoio", price: "Preço", oldPrice: "Preço antigo", cta: "Chamada (botão)", footer: "Rodapé",
+} as const;
+export type VariableKey = keyof typeof VARIABLE_FIELDS;
+export const isVariable = (k: unknown): k is VariableKey => typeof k === "string" && k in VARIABLE_FIELDS;
