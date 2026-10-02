@@ -1,0 +1,4094 @@
+{
+ "ads": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "ai_settings": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "ai_usage": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "appointment_history": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "appointments": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "automation_runs": {
+  "dono A → empresa A": {
+   "s": 5,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 5,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 5,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 5,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 5,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 5,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "automations": {
+  "dono A → empresa A": {
+   "s": 6,
+   "u": 6,
+   "d": "ERR"
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 6,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 6,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 6,
+   "u": 6,
+   "d": "ERR"
+  },
+  "equipe Naya → empresa A": {
+   "s": 6,
+   "u": 6,
+   "d": "ERR"
+  },
+  "equipe Naya → empresa B": {
+   "s": 6,
+   "u": 6,
+   "d": "ERR"
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "booking_holds": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "brain_chunks": {
+  "dono A → empresa A": {
+   "s": 2,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 2,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 2,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 2,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 2,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 2,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "brain_documents": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "brain_exams": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "brain_history": {
+  "dono A → empresa A": {
+   "s": 3,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 3,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 3,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 3,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 3,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 3,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "brain_items": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "brain_pending": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "brand_kits": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "campaigns": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "channels": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "client_settings": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "close_reasons": {
+  "dono A → empresa A": {
+   "s": 6,
+   "u": 6,
+   "d": 6
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 6,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 6,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 6,
+   "u": 6,
+   "d": 6
+  },
+  "equipe Naya → empresa A": {
+   "s": 6,
+   "u": 6,
+   "d": 6
+  },
+  "equipe Naya → empresa B": {
+   "s": 6,
+   "u": 6,
+   "d": 6
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "contact_identities": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "contact_memory": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "contacts": {
+  "dono A → empresa A": {
+   "s": 2,
+   "u": 2,
+   "d": 2
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 2,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 2,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 2,
+   "u": 2,
+   "d": 2
+  },
+  "equipe Naya → empresa A": {
+   "s": 2,
+   "u": 2,
+   "d": 2
+  },
+  "equipe Naya → empresa B": {
+   "s": 2,
+   "u": 2,
+   "d": 2
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "content_arts": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "content_copies": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "conversation_notes": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "conversations": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "crm_filters": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "crm_tasks": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "daily_summary_log": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "departments": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "integrations": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "invites": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "mcp_tokens": {
+  "dono A → empresa A": {
+   "s": 2,
+   "u": 2,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 2,
+   "u": 2,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 2,
+   "u": 2,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 2,
+   "u": 2,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "meeting_minutes": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "members": {
+  "dono A → empresa A": {
+   "s": 3,
+   "u": 3,
+   "d": 3
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 3,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 3,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 2,
+   "u": 2,
+   "d": 2
+  },
+  "equipe Naya → empresa A": {
+   "s": 3,
+   "u": 3,
+   "d": 3
+  },
+  "equipe Naya → empresa B": {
+   "s": 2,
+   "u": 2,
+   "d": 2
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "menu_items": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "message_templates": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "messages": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "notification_targets": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "nps_answers": {
+  "dono A → empresa A": {
+   "s": 2,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 2,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 2,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 2,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 2,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "nps_invites": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "nps_responses": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "nps_touchpoints": {
+  "dono A → empresa A": {
+   "s": 6,
+   "u": 6,
+   "d": 6
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 6,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 6,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 6,
+   "u": 6,
+   "d": 6
+  },
+  "equipe Naya → empresa A": {
+   "s": 6,
+   "u": 6,
+   "d": 6
+  },
+  "equipe Naya → empresa B": {
+   "s": 6,
+   "u": 6,
+   "d": 6
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "offerings": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "pending_actions": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "professional_offerings": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "professionals": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "quick_replies": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "referral_programs": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "referral_rewards": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "referrals": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "referrers": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "reports": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "roles": {
+  "dono A → empresa A": {
+   "s": 5,
+   "u": 5,
+   "d": 5
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 5,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 5,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 4,
+   "u": 4,
+   "d": 4
+  },
+  "equipe Naya → empresa A": {
+   "s": 5,
+   "u": 5,
+   "d": 5
+  },
+  "equipe Naya → empresa B": {
+   "s": 4,
+   "u": 4,
+   "d": 4
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "sales": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "secrets": {
+  "dono A → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "dono A → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "recepção A → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "recepção A → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "sem permissões A → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "sem permissões A → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "dono B → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "dono B → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "equipe Naya → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "equipe Naya → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "visitante → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "visitante → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  }
+ },
+ "speech_usage": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "survey_answers": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "survey_invites": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "survey_questions": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "survey_responses": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "surveys": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "team_messages": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "team_reads": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "team_rooms": {
+  "dono A → empresa A": {
+   "s": 2,
+   "u": 2,
+   "d": 1
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 2,
+   "u": 2,
+   "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 2,
+   "u": 2,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 2,
+   "u": 2,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ },
+ "translation_usage": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  }
+ }
+}
