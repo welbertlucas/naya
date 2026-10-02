@@ -21,11 +21,10 @@ export async function saveBrandKit(form: FormData) {
   const own = (p: string | null) => (p && p.startsWith(`${client.id}/`) ? p : null);
   const colors = Object.fromEntries(["primary", "secondary", "accent", "dark", "light"].map((k) => [k, form.get(`color_${k}`)]).filter(([, v]) => isHex(v)));
   const font = (k: string) => (FONTS.includes(str(k) ?? "") ? str(k) : null);
-  const photos = form.getAll("photos").map(String).filter((p) => own(p)).slice(0, 24);
   const { data: me } = await supabase.rpc("my_name", { target: client.id });
   const { error } = await supabase.from("brand_kits").upsert({
     client_id: client.id, display_name: str("display_name", 120), slogan: str("slogan"), logo_path: own(str("logo_path", 400)),
-    logo_light_path: own(str("logo_light_path", 400)), colors, font_heading: font("font_heading"), font_body: font("font_body"), photos,
+    logo_light_path: own(str("logo_light_path", 400)), colors, font_heading: font("font_heading"), font_body: font("font_body"),
     instagram: str("instagram", 80)?.replace(/^@/, "") ?? null, site: str("site"), whatsapp: str("whatsapp", 40),
     updated_by_name: (me as string | null) ?? "Equipe", updated_at: new Date().toISOString(),
   });

@@ -11,7 +11,6 @@ export type Brand = {
   colors: BrandColors;
   fontHeading: string | null;
   fontBody: string | null;
-  photos: { path: string; url: string }[];
   instagram: string | null;
   site: string | null;
   whatsapp: string | null;
@@ -20,7 +19,7 @@ export type Brand = {
 export const NAYA_COLORS: BrandColors = { primary: "#6B46E5", secondary: "#15201B", accent: "#B9A4FF", dark: "#15201B", light: "#F7F6FC" };
 export const NAYA_BRAND: Brand = {
   custom: false, name: null, slogan: null, logoUrl: null, logoLightUrl: null, colors: NAYA_COLORS,
-  fontHeading: null, fontBody: null, photos: [], instagram: null, site: null, whatsapp: null,
+  fontHeading: null, fontBody: null, instagram: null, site: null, whatsapp: null,
 };
 
 export const COLOR_LABELS: Record<keyof BrandColors, string> = {
@@ -62,7 +61,6 @@ export function toBrand(row: Record<string, unknown> | null | undefined): Brand 
     colors: { primary: pick("primary"), secondary: pick("secondary"), accent: pick("accent"), dark: pick("dark"), light: pick("light") },
     fontHeading: FONTS.includes(str("font_heading") ?? "") ? str("font_heading") : null,
     fontBody: FONTS.includes(str("font_body") ?? "") ? str("font_body") : null,
-    photos: ((row.photos as string[] | null) ?? []).map((p) => ({ path: p, url: brandFileUrl(p) })),
     instagram: str("instagram"), site: str("site"), whatsapp: str("whatsapp"),
   };
 }
