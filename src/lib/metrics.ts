@@ -99,6 +99,7 @@ export type NpsReport = {
   promoters_rate: number | null; passives_rate: number | null; detractors_rate: number | null;
   sent: number; response_rate: number | null; unanswered_detractors: number;
   by_professional: NpsGroup[]; by_channel: NpsGroup[]; trend: { m: string; n: number; nps: number }[];
+  series: { m: string; n: number; nps: number }[]; series_unit: "day" | "week" | "month";
   by_touchpoint: NpsGroup[]; professionals: (NpsGroup & { items: NpsGroup[] }) | null;
   google: { eligible: number; asked: number; clicked: number };
 };
@@ -107,7 +108,7 @@ export async function npsReport(clientId: string, from: string, to: string): Pro
   const { data, error } = await (await createClient()).rpc("nps_report", { target: clientId, date_from: from, date_to: to });
   if (error) throw error;
   const r = data as NpsReport;
-  return { ...r, by_touchpoint: r.by_touchpoint ?? [], professionals: r.professionals ? { ...r.professionals, label: "Profissionais" } : null, avg: num(r.avg), response_rate: num(r.response_rate), nps: num(r.nps), promoters_rate: num(r.promoters_rate), passives_rate: num(r.passives_rate), detractors_rate: num(r.detractors_rate) };
+  return { ...r, series: r.series ?? [], series_unit: r.series_unit ?? "month", by_touchpoint: r.by_touchpoint ?? [], professionals: r.professionals ? { ...r.professionals, label: "Profissionais" } : null, avg: num(r.avg), response_rate: num(r.response_rate), nps: num(r.nps), promoters_rate: num(r.promoters_rate), passives_rate: num(r.passives_rate), detractors_rate: num(r.detractors_rate) };
 }
 
 export type ServiceRow = {

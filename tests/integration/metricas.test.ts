@@ -278,3 +278,34 @@ describe("Satisfação por ponto de contato", () => {
   });
 });
 
+
+describe("Visão geral do NPS: pesquisas com pergunta nps entram na conta", () => {
+  it("nota geral, enviadas, taxa, ponto de contato e série do período", async () => {
+    const c = B.id;
+    const survey = (await one("insert into surveys (client_id, name, status) values ($1, 'Mensal', 'ativa') returning id", [c])).id;
+    const qNps = (await one("insert into survey_questions (survey_id, client_id, type, text, sort) values ($1, $2, 'nps', 'Recomendaria?', 0) returning id", [survey, c])).id;
+    const tp = (await one("insert into nps_touchpoints (client_id, name, kind) values ($1, 'Limpeza da pesquisa', 'ambiente') returning id", [c])).id;
+    const qTp = (await one("insert into survey_questions (survey_id, client_id, type, text, sort, touchpoint_id) values ($1, $2, 'nps', 'Limpeza?', 1, $3) returning id", [survey, c, tp])).id;
+    const answer = async (at: string, score: number, tpScore: number | null, invited: boolean) => {
+      const inv = invited ? (await one("insert into survey_invites (survey_id, client_id, channel, created_at) values ($1, $2, 'whatsapp', $3) returning id", [survey, c, at])).id : null;
+      const resp = (await one("insert into survey_responses (survey_id, client_id, invite_id, created_at) values ($1, $2, $3, $4) returning id", [survey, c, inv, at])).id;
+      await db.query("insert into survey_answers (response_id, question_id, client_id, value) values ($1, $2, $3, $4)", [resp, qNps, c, { score }]);
+      if (tpScore !== null) await db.query("insert into survey_answers (response_id, question_id, client_id, value) values ($1, $2, $3, $4)", [resp, qTp, c, { score: tpScore }]);
+    };
+    await answer("2026-07-10 12:00-03", 10, 8, true);
+    await answer("2026-07-11 12:00-03", 3, null, true);
+    await answer("2026-07-12 12:00-03", 9, 6, false); // anônima: entra no NPS, não na taxa de resposta
+    await one("insert into survey_invites (survey_id, client_id, channel, created_at) values ($1, $2, 'whatsapp', '2026-07-13 12:00-03') returning id", [survey, c]); // sem resposta
+
+    const r = (await db.as({ user: B.owner }, "select nps_report($1, '2026-07-01 00:00-03', '2026-07-31 00:00-03') as r", [c])).rows[0].r as Record<string, unknown>;
+    expect(r).toMatchObject({ responses: 3, nps: 33, promoters: 2, detractors: 1, sent: 3, series_unit: "day" });
+    expect(Number(r.response_rate)).toBe(0.6667);
+    expect(r.by_touchpoint).toEqual([{ label: "Limpeza da pesquisa", n: 2, avg: 7, nps: -50 }]);
+    expect((r.series as { m: string }[]).map((s) => s.m)).toEqual(["2026-07-10", "2026-07-11", "2026-07-12"]);
+    const longer = (await db.as({ user: B.owner }, "select nps_report($1, '2026-01-01 00:00-03', '2026-09-30 00:00-03') as r", [c])).rows[0].r as Record<string, unknown>;
+    expect(longer.series_unit).toBe("month");
+    expect(longer.series).toEqual([{ m: "2026-07-01", n: 3, nps: 33 }]);
+    const other = (await db.as({ user: A.owner }, "select nps_report($1, '2026-07-01 00:00-03', '2026-07-31 00:00-03') as r", [c])).rows[0].r as Record<string, unknown>;
+    expect([other.responses, other.sent]).toEqual([0, 0]);
+  });
+});

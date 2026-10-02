@@ -11,7 +11,7 @@ begin
     raise exception 'Empresa de exemplo (studio-exemplo, demo = true) não encontrada — nada foi alterado.';
   end if;
   delete from automation_runs where client_id = c and reason = 'seed-nps-demo';
-  delete from surveys where client_id = c and id = md5('naya-seed-nps-survey-1')::uuid;
+  delete from surveys where client_id = c and id in (md5('naya-seed-nps-survey-1')::uuid, md5('naya-seed-nps-survey-2')::uuid);
   delete from nps_responses where client_id = c
     and id in (select md5('naya-seed-nps-r-' || g)::uuid from generate_series(1, 20000) g);
   delete from nps_touchpoints where client_id = c

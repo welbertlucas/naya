@@ -93,6 +93,12 @@ export function DuplicateIcon({ size = 14 }: { size?: number }) {
 export function TrashIcon({ size = 14 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3.5 5.5h13M8 5.5V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M15 5.5l-.6 9.8a1.8 1.8 0 0 1-1.8 1.7H7.4a1.8 1.8 0 0 1-1.8-1.7L5 5.5" /></svg>;
 }
+export function CalendarIcon({ size = 15 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3" y="4.5" width="14" height="12.5" rx="2" /><path d="M3 8.5h14M7 2.8v3.4M13 2.8v3.4" /></svg>;
+}
+export function ChevronDownIcon({ size = 14 }: { size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5.5 8 4.5 4.5L14.5 8" /></svg>;
+}
 export function PlusIcon({ size = 14 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M10 3.5v13M3.5 10h13" /></svg>;
 }

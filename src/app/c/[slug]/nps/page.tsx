@@ -1,13 +1,14 @@
 import type React from "react";
 import Link from "next/link";
 import { NpsReply } from "@/components/nps-reply";
+import { PeriodFilter } from "@/components/period-filter";
 import { Card, CheckIcon, Darkband, NoAccess, Notice, PageHeader, Pill, StarIcon } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt } from "@/lib/format";
 import { type NpsGroup, npsReport } from "@/lib/metrics";
 import { npsCategory, suggestedReply } from "@/lib/nps";
-import { PERIODS, dayStart, panelPeriod } from "@/lib/period";
+import { NPS_PERIODS, npsPeriod } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
 
 // Satisfação (NPS), no desenho do Motriz. Os números vêm da função nps_report do banco. A navegação entre
@@ -26,24 +27,21 @@ const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(1).
 
 export default async function NpsPage({ params, searchParams }: PageProps<"/c/[slug]/nps">) {
   const { slug } = await params;
-  const { periodo, aviso } = await searchParams;
+  const { periodo, de, ate, aviso } = await searchParams;
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Satisfação (NPS)" />;
   const supabase = await createClient();
-  const period = panelPeriod(typeof periodo === "string" ? periodo : undefined);
+  const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+  const period = npsPeriod(str(periodo), { de: str(de), ate: str(ate) });
   const { from, to } = period;
+  const qs = period.key === "custom" ? `periodo=custom&de=${period.de}&ate=${period.ate}` : `periodo=${period.key}`;
   // Período anterior (mesmo tamanho, logo antes de "from") só pra mostrar a variação do NPS — igual à
   // comparação de período já usada no painel principal (panel_compare).
   const prevFrom = new Date(Date.parse(from) - (Date.parse(to) - Date.parse(from))).toISOString();
-  // "Evolução do NPS" é sempre dos últimos 6 meses (mês atual + 5 anteriores), qualquer que seja o período
-  // escolhido — antes usava o período da tela, e em "30 dias" o gráfico virava um ponto só.
-  const [y, m] = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).split("-").map(Number);
-  const trendFrom = dayStart(new Date(Date.UTC(y, m - 1 - 5, 1, 12))).toISOString();
 
-  const [r, prev, sixMonths, { data: rows }, { data: settings }, { data: me }, { count: activeSurveys }] = await Promise.all([
+  const [r, prev, { data: rows }, { data: settings }, { data: me }, { count: activeSurveys }] = await Promise.all([
     npsReport(client.id, from, to),
     npsReport(client.id, prevFrom, from),
-    npsReport(client.id, trendFrom, to),
     supabase.from("nps_responses")
       .select("id, score, comment, channel, created_at, contact_id, conversation_id, reply_text, reply_channel, replied_at, replied_by_name, contacts:contacts!nps_responses_contact_id_fkey(name, phone, email, opted_out_at), professionals:professionals!nps_responses_professional_id_fkey(name)")
       .eq("client_id", client.id).gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).limit(30),
@@ -58,13 +56,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
   return (
     <div className="flex flex-col gap-4">
       <PageHeader eyebrow={client.name} title="Satisfação (NPS) — Visão geral">
-        <div className="flex rounded-lg border border-line bg-surface p-1 text-sm">
-          {PERIODS.map((x) => (
-            <Link key={x.key} href={`/c/${slug}/nps?periodo=${x.key}`} aria-current={x.key === period.key ? "page" : undefined} className={`rounded-md px-3 py-1.5 ${x.key === period.key ? "bg-accent text-white" : "text-muted hover:text-ink"}`}>
-              {x.label}
-            </Link>
-          ))}
-        </div>
+        <PeriodFilter base={`/c/${slug}/nps`} options={NPS_PERIODS} current={period.key} de={period.de} ate={period.ate} />
       </PageHeader>
       <Notice message={aviso} />
 
@@ -119,8 +111,8 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
       </section>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card title="Evolução do NPS" note="últimos 6 meses">
-          <NpsTrendChart trend={sixMonths.trend} />
+        <Card title="Evolução do NPS" note={period.key === "custom" ? `${fmtYmd(period.de!)} a ${fmtYmd(period.ate!)}` : period.label.toLowerCase()}>
+          <NpsTrendChart trend={r.series} unit={r.series_unit} />
         </Card>
         <Card title="Pontos de contato">
           <ul className="flex flex-col divide-y divide-line [&>li]:py-2.5 [&>li:first-child]:pt-0">
@@ -203,7 +195,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
                       <NpsReply
                         slug={slug}
                         surveyId={row.id}
-                        back={`nps?periodo=${period.key}`}
+                        back={`nps?${qs}`}
                         suggestion={suggestedReply({ score: row.score, name: contact?.name ?? null, company: client.name, attendant: (me as string | null) ?? null })}
                         hasConversation={!!row.conversation_id}
                         email={contact?.email ?? null}
@@ -244,11 +236,18 @@ function ScoreRow({ g, label, scale = "nps" }: { g: NpsGroup; label?: React.Reac
 }
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+const fmtYmd = (ymd: string) => ymd.split("-").reverse().join("/");
+// Rótulo de cada ponto: mês ("Set") quando a série é por mês; dia/mês ("14/09") quando é por dia ou semana.
+const bucketLabel = (m: string, unit: string) => {
+  const [, mo, d] = m.split("-");
+  return unit === "month" ? MONTHS[Number(mo) - 1] : `${d}/${mo}`;
+};
 
 // Linha (não barras) com a bolinha final e o valor atual destacado — mesmo espírito do mini-gráfico do
 // dashboard, mas resolvido com SVG simples porque o NPS pode ser negativo (o AreaChart de charts.tsx assume
-// valores ≥ 0 e soma a série no rodapé, o que não faz sentido pra um índice -100..100).
-function NpsTrendChart({ trend }: { trend: { m: string; nps: number; n: number }[] }) {
+// valores ≥ 0 e soma a série no rodapé, o que não faz sentido pra um índice -100..100). Os pontos são do
+// período escolhido: por dia (até 31 dias), por semana (até ~3 meses) ou por mês (nps_report → series).
+function NpsTrendChart({ trend, unit }: { trend: { m: string; nps: number; n: number }[]; unit: string }) {
   if (!trend.length) return <p className="flex h-[120px] items-center text-sm text-muted">Sem dados no período.</p>;
   const W = 600, H = 150, pad = 16;
   const values = trend.map((t) => t.nps);
@@ -258,20 +257,29 @@ function NpsTrendChart({ trend }: { trend: { m: string; nps: number; n: number }
   const y = (v: number) => H - pad - ((v - min) / (max - min || 1)) * (H - pad * 2);
   const points = trend.map((t, i) => `${x(i).toFixed(1)},${y(t.nps).toFixed(1)}`);
   const last = trend[trend.length - 1];
+  // Com muitos pontos (30 dias), só alguns rótulos no rodapé pra não encavalar; o último é sempre o valor atual.
+  const every = Math.ceil(trend.length / 7);
   return (
     <div className="flex flex-col gap-1.5">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-[150px] w-full text-accent" preserveAspectRatio="none" role="img" aria-label="Evolução do NPS nos últimos meses">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-[150px] w-full text-accent" preserveAspectRatio="none" role="img" aria-label="Evolução do NPS no período">
         {[0.25, 0.5, 0.75].map((f) => <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} stroke="var(--color-line)" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
         <polyline points={points.join(" ")} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         {trend.map((t, i) => (
-          <circle key={t.m} cx={x(i)} cy={y(t.nps)} r={i === trend.length - 1 ? 4.5 : 3} fill="currentColor" opacity={i === trend.length - 1 ? 1 : 0.45} />
+          <circle key={t.m} cx={x(i)} cy={y(t.nps)} r={i === trend.length - 1 ? 4.5 : 3} fill="currentColor" opacity={i === trend.length - 1 ? 1 : 0.45}>
+            <title>{`${bucketLabel(t.m, unit)}: NPS ${t.nps} (${t.n} respostas)`}</title>
+          </circle>
         ))}
       </svg>
-      <div className="flex justify-between text-[11px] text-muted">
-        {/* Como no protótipo: o último rótulo é o valor atual (o mês dele fica no título "últimos 6 meses"). */}
-        {trend.map((t, i) => i === trend.length - 1
-          ? <span key={t.m} className="font-semibold text-accent" title={MONTHS[Number(t.m.split("-")[1]) - 1]}>{last.nps > 0 ? `+${last.nps}` : last.nps}</span>
-          : <span key={t.m}>{MONTHS[Number(t.m.split("-")[1]) - 1]}</span>)}
+      {/* Cada rótulo fica embaixo do seu ponto. Como no protótipo: o último rótulo é o valor atual. */}
+      <div className="relative h-4 text-[11px] text-muted">
+        {trend.map((t, i) => {
+          if (i !== trend.length - 1 && (trend.length - 1 - i) % every !== 0) return null;
+          const left = (x(i) / W) * 100;
+          const style = { left: `${left}%`, transform: `translateX(${left < 8 ? "0" : left > 92 ? "-100%" : "-50%"})` };
+          return i === trend.length - 1
+            ? <span key={t.m} style={style} className="absolute whitespace-nowrap font-semibold text-accent" title={bucketLabel(t.m, unit)}>{last.nps > 0 ? `+${last.nps}` : last.nps}</span>
+            : <span key={t.m} style={style} className="absolute whitespace-nowrap">{bucketLabel(t.m, unit)}</span>;
+        })}
       </div>
     </div>
   );
