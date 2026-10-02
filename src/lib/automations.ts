@@ -2,6 +2,7 @@ import "server-only";
 import { deliverToChannel } from "@/lib/core";
 import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from "@/lib/core-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ensureNpsLink } from "@/lib/automacoes-rules";
 import { automationSurveyGate } from "@/lib/survey-rules";
 import { contactVars, renderTemplate } from "@/lib/templates";
 
@@ -221,6 +222,8 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
   if (!automation.active) return skip("Automação desligada.");
   const step = (automation.steps as Step[] | null)?.[0];
   if (!step?.text) return skip("Sem texto definido para a pesquisa.");
+  // Defesa extra: texto salvo antes da regra (ou por importação) sem {link} nunca sai sem o link da pesquisa.
+  const messageText = ensureNpsLink("nps", step.text).text;
 
   const { data: contact } = await db.from("contacts").select("opted_out_at").eq("id", run.contact_id).maybeSingle();
   if (contact?.opted_out_at) return skip("Contato optou por sair.");
@@ -269,7 +272,7 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
     }).select("token").single();
     if (inviteError || !invite) return fail("Não foi possível criar o convite da pesquisa.");
     const surveyVars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}), link: `${site}/p/${invite.token}` };
-    const surveySent = await deliverToChannel(run.client_id, run.conversation_id, { text: renderTemplate(step.text, surveyVars) }, { author: "sistema" });
+    const surveySent = await deliverToChannel(run.client_id, run.conversation_id, { text: renderTemplate(messageText, surveyVars) }, { author: "sistema" });
     if (!surveySent) return fail("Canal desconectado ou sem identidade do contato.");
     if (!surveySent.ok) return fail(surveySent.error);
     await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", run.conversation_id);
@@ -298,7 +301,7 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
   }
 
   const vars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}), link: `${site}/pesquisa/${token}` };
-  const sent = await deliverToChannel(run.client_id, run.conversation_id, { text: renderTemplate(step.text, vars) }, { author: "sistema" });
+  const sent = await deliverToChannel(run.client_id, run.conversation_id, { text: renderTemplate(messageText, vars) }, { author: "sistema" });
   if (!sent) return fail("Canal desconectado ou sem identidade do contato.");
   if (!sent.ok) return fail(sent.error);
 
