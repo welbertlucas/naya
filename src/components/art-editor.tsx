@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { rewriteArt, saveArt, saveTemplate, sendArtCampaign } from "@/app/c/[slug]/campanhas/artes/actions";
 import { type ArtContent, CAPTION_LABELS, encodeArt, FORMATS, type FormatKey, PLACEMENTS, type PlacementKey, TEMPLATES, type TemplateKey, VARIABLE_FIELDS, type VariableKey } from "@/lib/arts";
+import { downloadArtPptx } from "@/lib/art-pptx";
+import type { Brand } from "@/lib/brand-kit";
 import { createClient } from "@/lib/supabase/browser";
 
 const input = "w-full rounded-lg border border-line bg-ground px-3 py-2 text-sm";
@@ -13,8 +15,8 @@ type Art = { id: string; title: string; prompt: string | null; template: Templat
 // Editor da arte: textos, modelo, foto e formatos com prévia ao vivo; legendas por canal; e para onde ela vai.
 const artFileUrl = (path: string) => `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/artes/${path}`;
 
-export function ArtEditor({ slug, clientId, art, photos, lists }: {
-  slug: string; clientId: string; art: Art; photos: { path: string; url: string }[]; lists: { key: string; title: string }[];
+export function ArtEditor({ slug, clientId, art, photos, lists, brand }: {
+  slug: string; clientId: string; art: Art; brand: Brand; photos: { path: string; url: string }[]; lists: { key: string; title: string }[];
 }) {
   const [title, setTitle] = useState(art.title);
   const [template, setTemplate] = useState<TemplateKey>(art.template);
@@ -37,6 +39,7 @@ export function ArtEditor({ slug, clientId, art, photos, lists }: {
   const [tplName, setTplName] = useState("");
   const [tplVars, setTplVars] = useState<VariableKey[]>(["headline"]);
   const [tplMsg, setTplMsg] = useState("");
+  const [pptxBusy, setPptxBusy] = useState(false);
   const base = `/c/${slug}/campanhas/artes`;
   const set = (patch: Partial<ArtContent>) => { setC((x) => ({ ...x, ...patch })); setDirty(true); };
 
@@ -55,6 +58,17 @@ export function ArtEditor({ slug, clientId, art, photos, lists }: {
     setStatus(r.message);
     if (r.ok) setDirty(false);
   });
+  // PPTX com camadas editáveis, montado no navegador a partir do que está na tela (não precisa salvar antes).
+  async function editInCanva() {
+    setPptxBusy(true);
+    try {
+      await downloadArtPptx({ content: c, template, format, brand, fileName: `${(title || "arte").normalize("NFD").replace(/[^\w]+/g, "-").replace(/^-|-$/g, "").toLowerCase().slice(0, 60) || "arte"}-${format}.pptx` });
+      setTip(true);
+    } catch {
+      setStatus("Não foi possível gerar o arquivo para o Canva.");
+    }
+    setPptxBusy(false);
+  }
   const saveAsTemplate = () => start(async () => {
     const r = await saveTemplate(slug, art.id, { name: tplName, variables: tplVars });
     setTplMsg(r.message);
@@ -198,16 +212,17 @@ export function ArtEditor({ slug, clientId, art, photos, lists }: {
           <div className="flex flex-wrap gap-2">
             <a href={png(format, true)} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-ink">Baixar imagem</a>
             <span className="relative">
-              <button type="button" className={btn} onClick={() => { setTip(true); window.open("https://www.canva.com/", "_blank", "noopener"); window.location.href = png(format, true); }}>Abrir no Canva</button>
+              <button type="button" className={btn} disabled={pptxBusy} onClick={editInCanva}>{pptxBusy ? "Gerando…" : "Editar no Canva (PPTX)"}</button>
               {tip && (
                 <span role="status" className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-line bg-surface p-3 text-xs shadow-lg">
-                  A imagem foi baixada e o Canva abriu numa aba nova. No Canva: <b>Criar design → Importar arquivo</b> (ou arraste a imagem) para editar.
-                  <button type="button" onClick={() => setTip(false)} className="mt-2 block text-accent hover:underline">Entendi</button>
+                  O arquivo <b>.pptx</b> foi baixado, com textos, formas, foto e logo em camadas separadas. No Canva: <b>Criar design → Importar arquivo</b> e escolha o arquivo.
+                  <a href="https://www.canva.com/" target="_blank" rel="noopener" className="mt-2 block text-accent hover:underline">Abrir o Canva</a>
+                  <button type="button" onClick={() => setTip(false)} className="mt-1 block text-accent hover:underline">Entendi</button>
                 </span>
               )}
             </span>
           </div>
-          <p className="text-[11px] text-muted">Textos, modelo e foto se editam aqui. Para mexer livremente no desenho, use “Abrir no Canva”.</p>
+          <p className="text-[11px] text-muted">Textos, modelo e foto se editam aqui. Para mexer livremente no desenho, use “Editar no Canva (PPTX)”.</p>
 
           <section className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3">
             <h3 className="text-sm font-semibold">Meus modelos</h3>
