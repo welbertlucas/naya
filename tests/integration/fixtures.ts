@@ -95,6 +95,7 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into conversation_notes (client_id, conversation_id, user_id, author_name, body) values ($1, $2, $3, 'Dona', 'Cliente VIP')", [c, ids.conversation, owner]);
   await db.query("insert into notification_targets (client_id, user_id, kind, address) values ($1, $2, 'email', 'dona@teste.naya')", [c, owner]);
   await db.query("insert into menu_items (client_id, label, answer) values ($1, 'Planos da academia', 'Temos planos mensal e anual.')", [c]);
+  await db.query("insert into brand_kits (client_id, display_name, colors) values ($1, $2, '{\"primary\":\"#0f766e\"}')", [c, `Marca ${s}`]);
   await db.query("insert into speech_usage (client_id, chars, lang) values ($1, 80, 'pt-BR')", [c]);
   await db.query("insert into translation_usage (client_id, chars, from_lang, to_lang) values ($1, 120, 'es', 'pt')", [c]);
   await add("mcpOwner", "insert into mcp_tokens (client_id, user_id, user_name, name, token_hash) values ($1, $2, 'Dona', 'Claude da dona', $3) returning id", [owner, `hash-dona-${s}`]);
