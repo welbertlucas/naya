@@ -17,7 +17,7 @@ export default async function BrandKitPage({ params, searchParams }: PageProps<"
         O kit da marca é usado nas <b>artes</b> (Campanhas), no <b>pôster das pesquisas</b>, nos <b>relatórios e apresentações</b> e nas páginas que seus clientes veem (agendamento, indicação e pesquisa).
         Sem kit, tudo segue o padrão Naya.ia.
       </p>
-      <BrandKitForm slug={slug} clientId={client.id} brand={brand} companyName={client.name} />
+      <BrandKitForm key={brand.custom ? "kit" : "padrao"} slug={slug} clientId={client.id} brand={brand} companyName={client.name} />
       {brand.custom && (
         <form action={resetBrandKit} className="self-start">
           <input type="hidden" name="slug" value={slug} />
