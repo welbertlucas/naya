@@ -38,7 +38,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
   // comparação de período já usada no painel principal (panel_compare).
   const prevFrom = dayStart(now, -(2 * days - 1)).toISOString();
 
-  const [r, prev, { data: rows }, { data: settings }, { data: me }] = await Promise.all([
+  const [r, prev, { data: rows }, { data: settings }, { data: me }, { count: activeSurveys }] = await Promise.all([
     npsReport(client.id, from, to),
     npsReport(client.id, prevFrom, from),
     supabase.from("nps_responses")
@@ -46,6 +46,8 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
       .eq("client_id", client.id).gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).limit(30),
     supabase.from("client_settings").select("google_review_url, review_min_score").eq("client_id", client.id).maybeSingle(),
     supabase.rpc("my_name", { target: client.id }),
+    // Ponte pra área de Pesquisas (surveys personalizadas): um atalho na própria Visão geral, não um dado do NPS tradicional.
+    supabase.from("surveys").select("*", { count: "exact", head: true }).eq("client_id", client.id).eq("status", "ativa"),
   ]);
   const count = { promotor: r.promoters, passivo: r.passives, detrator: r.detractors };
   const share = { promotor: r.promoters_rate, passivo: r.passives_rate, detrator: r.detractors_rate };
@@ -69,7 +71,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
       </nav>
       <Notice message={aviso} />
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <div className="col-span-2 flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5 lg:col-span-1">
           <span className="text-sm text-muted">NPS da empresa</span>
           <div className="flex items-baseline gap-2">
@@ -93,6 +95,11 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
           <span className="text-sm text-muted">Taxa de resposta</span>
           <div className="font-display text-3xl font-bold tabular-nums">{pct(r.response_rate)}</div>
           <span className="text-xs text-muted">{formatInt(r.responses)} de {formatInt(r.sent)} pesquisas</span>
+        </div>
+        <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-5">
+          <span className="text-sm text-muted">Pesquisas ativas</span>
+          <div className="font-display text-3xl font-bold tabular-nums">{formatInt(activeSurveys ?? 0)}</div>
+          <Link href={`/c/${slug}/nps/pesquisas?status=ativa`} className="text-xs text-accent hover:underline">Ver todas →</Link>
         </div>
       </section>
 
