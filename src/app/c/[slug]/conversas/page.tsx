@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { addNote, assumeConversation, closeConversation, deleteNote, replyAsStaff, returnToAi, sendStaffAudio, translateConversation } from "../actions";
 import { ConversationComposer } from "@/components/conversation-composer";
@@ -28,8 +29,8 @@ type Row = {
   contacts: { name: string | null; photo_path: string | null; tags: string[]; source: string | null; temperature: string | null; ads: { name: string } | null } | null;
   channels: { kind: string } | null;
 };
-type Msg = { id: number; direction: string; author: string; author_user: string | null; body: string; created_at: string; delivery_status: string; kind: string; media_path: string | null; transcript: string | null; translation: string | null; payload: { lang_code?: string; language?: string; delivery_error?: string } | null };
-type Note = { id: string; user_id: string | null; author_name: string | null; body: string; created_at: string };
+type Msg = { id: number; conversation_id: string; direction: string; author: string; author_user: string | null; body: string; created_at: string; delivery_status: string; kind: string; media_path: string | null; transcript: string | null; translation: string | null; payload: { lang_code?: string; language?: string; delivery_error?: string } | null };
+type Note = { id: string; conversation_id: string; user_id: string | null; author_name: string | null; body: string; created_at: string };
 
 export default async function Conversations({ params, searchParams }: PageProps<"/c/[slug]/conversas">) {
   const { slug } = await params;
@@ -56,7 +57,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   // Números da barra de filtros (contagem geral, sem levar em conta busca/etiqueta em uso agora).
   const counts: Record<string, number> = { todas: cTodas, minhas: cMinhas, espera: waiting.length, humano: cHumano, ia: cIa, encerrada: cEncerrada };
 
-  let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey!inner(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
+  let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey!inner(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(240);
   if (canal) q = q.eq("channels.kind", canal);
   // Busca única por protocolo, nome, telefone ou CPF (os dois últimos comparados só pelos números). O PostgREST não
   // filtra uma tabela relacionada (contacts.name) dentro de um "or"; por isso acha os contatos antes, à parte.
@@ -78,7 +79,9 @@ export default async function Conversations({ params, searchParams }: PageProps<
   if (status === "minhas") q = q.eq("assignee", user.id).neq("status", "encerrada");
   if (status === "espera") q = q.in("id", waitingIds.size ? [...waitingIds] : ["00000000-0000-0000-0000-000000000000"]);
   const { data } = await q;
-  const rows = (data ?? []) as unknown as Row[];
+  // Uma linha por contato: a conversa mais recente (a lista vem ordenada). O histórico dos atendimentos anteriores abre junto, no próprio chat.
+  const seenContacts = new Set<string>();
+  const rows = ((data ?? []) as unknown as Row[]).filter((r) => (seenContacts.has(r.contact_id) ? false : (seenContacts.add(r.contact_id), true))).slice(0, 80);
   // Prévia da última mensagem de cada conversa (nome + hora em cima, prévia embaixo, como no WhatsApp Web).
   const { data: previewRows } = rows.length ? await supabase.rpc("conversation_previews", { ids: rows.map((r) => r.id) }) : { data: [] };
   const previews = new Map((previewRows ?? []).map((p: { conversation_id: string; preview: string; is_out: boolean }) => [p.conversation_id, p]));
@@ -88,11 +91,19 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const { data: sel } = selectedId && !selected
     ? await supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
     : { data: null };
-  const conv = (selected ?? (sel as unknown as Row | null));
+  // Abriu uma conversa antiga (link do perfil do contato)? Mostra o contato pela conversa mais recente dele, com o histórico todo.
+  const base0Conv = (selected ?? (sel as unknown as Row | null));
+  const conv = base0Conv ? rows.find((r) => r.contact_id === base0Conv.contact_id) ?? base0Conv : null;
+  // Todos os atendimentos do contato (mais antigo primeiro): as mensagens deles formam um histórico só.
+  const { data: threadData } = conv
+    ? await supabase.from("conversations").select("id, protocol, channels:channels!conversations_channel_id_fkey(kind)").eq("client_id", client.id).eq("contact_id", conv.contact_id).order("created_at")
+    : { data: [] };
+  const thread = (threadData ?? []) as unknown as { id: string; protocol: string | null; channels: { kind: string } | null }[];
+  const threadIds = thread.length ? thread.map((t) => t.id) : conv ? [conv.id] : [];
   const [{ data: msgs }, { data: notes }, { data: quick }, { data: reasons }, { data: me }, contactInfo, { data: journeyData }] = conv
     ? await Promise.all([
-        supabase.from("messages").select("id, direction, author, author_user, body, created_at, delivery_status, kind, media_path, transcript, translation, payload").eq("conversation_id", conv.id).order("created_at").order("id"),
-        supabase.from("conversation_notes").select("id, user_id, author_name, body, created_at").eq("conversation_id", conv.id).order("created_at"),
+        supabase.from("messages").select("id, conversation_id, direction, author, author_user, body, created_at, delivery_status, kind, media_path, transcript, translation, payload").in("conversation_id", threadIds).order("created_at").order("id"),
+        supabase.from("conversation_notes").select("id, conversation_id, user_id, author_name, body, created_at").in("conversation_id", threadIds).order("created_at"),
         supabase.from("quick_replies").select("shortcut, title, body, image_url").eq("client_id", client.id).order("shortcut"),
         supabase.from("close_reasons").select("name").eq("client_id", client.id).eq("active", true).order("sort"),
         supabase.rpc("my_name", { target: client.id }),
@@ -103,9 +114,10 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const journey = (journeyData ?? []) as { step: string; at: string }[];
   const canReply = hasPerm(perms, "conversas");
   // Conversa em outro idioma: a equipe vê o português e pode responder com tradução automática.
-  const lang = conv ? conversationLang((msgs ?? []) as Msg[]) : null;
+  const current = ((msgs ?? []) as Msg[]).filter((m) => m.conversation_id === conv?.id); // tradução vale só para o atendimento atual
+  const lang = conv ? conversationLang(current) : null;
   const canTranslate = !!lang && translatorConfigured();
-  const untranslated = ((msgs ?? []) as Msg[]).some((m) => m.translation === null && m.author !== "sistema");
+  const untranslated = current.some((m) => m.translation === null && m.author !== "sistema");
   const timeline = [
     ...((msgs ?? []) as Msg[]).map((m) => ({ kind: "msg" as const, at: m.created_at, m })),
     ...((notes ?? []) as Note[]).map((n) => ({ kind: "note" as const, at: n.created_at, n })),
@@ -272,7 +284,18 @@ export default async function Conversations({ params, searchParams }: PageProps<
             )}
             {/* Cores iguais às do WhatsApp: fundo bege, balão verde claro (nós) e branco (o cliente). */}
             <ol className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto bg-[#efeae2] px-8 py-6">
-              {timeline.map((t) => {
+              {timeline.map((t, i) => {
+                // Mais de um atendimento do mesmo contato: uma divisória marca onde cada um começa.
+                const cid = t.kind === "msg" ? t.m.conversation_id : t.n.conversation_id;
+                const prev = timeline[i - 1];
+                const startsNew = thread.length > 1 && (!prev || (prev.kind === "msg" ? prev.m.conversation_id : prev.n.conversation_id) !== cid);
+                const th = startsNew ? thread.find((x) => x.id === cid) : null;
+                const divider = th ? (
+                  <li key={`d${cid}`} className="self-center rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-muted shadow-sm">
+                    Atendimento {th.protocol ?? ""} · {CHANNEL_LABEL[th.channels?.kind ?? ""] ?? th.channels?.kind ?? ""} · {formatDay(t.at)}
+                  </li>
+                ) : null;
+                const item = (() => {
                 if (t.kind === "note") {
                   const n = t.n;
                   return (
@@ -303,6 +326,8 @@ export default async function Conversations({ params, searchParams }: PageProps<
                     <span className="text-xs text-muted">{m.author === "equipe" ? (nameByUser.get(m.author_user ?? "") ?? "Equipe") : ""} {formatTime(m.created_at)}{m.direction === "out" && <DeliveryMark status={m.delivery_status} error={m.payload?.delivery_error} />}</span>
                   </li>
                 );
+                })();
+                return <Fragment key={t.kind === "msg" ? `m${t.m.id}` : `n${t.n.id}`}>{divider}{item}</Fragment>;
               })}
               <li><ScrollToBottom scrollKey={conv.id} /></li>
             </ol>
@@ -313,8 +338,8 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 quick={(quick ?? []) as { shortcut: string; title: string; body: string }[]}
                 vars={{ primeiro_nome: (conv.contacts?.name ?? "").split(" ")[0] ?? "", nome: conv.contacts?.name ?? "", atendente: myName, empresa: client.name }}
                 humanMode={conv.status === "humano"}
-                initialText={selectedId === conv.id && typeof sp.texto === "string" ? sp.texto.slice(0, 2000) : undefined}
-                npsRef={selectedId === conv.id && typeof sp.ref === "string" && /^(nps|survey):[0-9a-f-]{36}$/.test(sp.ref) ? sp.ref : undefined}
+                initialText={(!!selectedId && threadIds.includes(selectedId)) && typeof sp.texto === "string" ? sp.texto.slice(0, 2000) : undefined}
+                npsRef={(!!selectedId && threadIds.includes(selectedId)) && typeof sp.ref === "string" && /^(nps|survey):[0-9a-f-]{36}$/.test(sp.ref) ? sp.ref : undefined}
                 translateTo={translatorConfigured() ? { default: lang && lang !== "auto" ? lang : null, defaultName: lang && lang !== "auto" ? languageName(lang) : null } : null}
               />
             )}
