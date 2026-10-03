@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { chat } from "@/lib/ai";
 import { artPublicUrl } from "@/lib/art-sign";
-import { writeArt } from "@/lib/art-text";
+import { type ArtDraft, writeArt } from "@/lib/art-text";
+import { applyModelPick, parseModelPick, pickInstructions } from "@/lib/art-model-pick";
 import { type ArtContent, cleanContent, DEFAULT_TEMPLATE, EMPTY_CONTENT, isTemplate, isVariable, officialModel, PLACEMENTS, type PlacementKey, type VariableKey } from "@/lib/arts";
 import { getBrand } from "@/lib/brand-kit-data";
 import { listRows, SMART_LISTS } from "@/lib/radar";
@@ -16,7 +17,7 @@ import { createClient } from "@/lib/supabase/server";
 const str = (form: FormData, key: string, max = 500) => String(form.get(key) ?? "").trim().slice(0, max);
 async function context(slug: string) {
   const supabase = await createClient();
-  const { data: client } = await supabase.from("clients").select("id, slug, name").eq("slug", slug).maybeSingle();
+  const { data: client } = await supabase.from("clients").select("id, slug, name, segment").eq("slug", slug).maybeSingle();
   if (!client) throw new Error("Empresa não encontrada ou sem acesso");
   const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "campanhas" });
   const { data: me } = await supabase.rpc("my_name", { target: client.id });
@@ -25,6 +26,19 @@ async function context(slug: string) {
 function done(slug: string, path: string, message: string): never {
   revalidatePath(`/c/${slug}/campanhas`, "layout");
   redirect(`/c/${slug}/campanhas/${path}${path.includes("?") ? "&" : "?"}aviso=${encodeURIComponent(message)}`);
+}
+// Com a IA da empresa ligada (e dentro do teto de gasto), ela escolhe o modelo pronto e escreve os campos dele. Qualquer falha
+// (sem IA, teto atingido, resposta fora do formato) devolve o texto de sempre, sem custo: criar a arte nunca depende da IA.
+async function withAiModel(supabase: Awaited<ReturnType<typeof createClient>>, client: { id: string; name: string; segment: string | null }, prompt: string, base: ArtDraft): Promise<{ draft: ArtDraft; model: string | null }> {
+  try {
+    const ai = await aiRuntime(client.id, supabase);
+    if (!ai.chain.length || !ai.underBudget) return { draft: base, model: null };
+    const res = await chat({ clientId: client.id, chain: ai.chain, task: "copy", instructions: pickInstructions(client.name, client.segment), messages: [{ role: "user", content: prompt }] });
+    const pick = res.ok ? parseModelPick(res.text, prompt) : null;
+    return pick ? { draft: applyModelPick(base, pick), model: pick.model.name } : { draft: base, model: null };
+  } catch {
+    return { draft: base, model: null };
+  }
 }
 const placementsOf = (form: FormData) => form.getAll("placements").map(String).filter((p): p is PlacementKey => p in PLACEMENTS);
 
@@ -36,13 +50,13 @@ export async function createArt(form: FormData) {
   const placements = placementsOf(form);
   if (!prompt) done(slug, "artes", "Conte sobre o que é a arte.");
   if (!placements.length) done(slug, "artes", "Escolha onde a arte vai ser usada.");
-  const draft = writeArt(prompt, placements, await getBrand(client.id), client.name, str(form, "template"));
+  const { draft, model } = await withAiModel(supabase, client, prompt, writeArt(prompt, placements, await getBrand(client.id), client.name, str(form, "template")));
   const { data, error } = await supabase.from("content_arts").insert({
     client_id: client.id, title: draft.title, prompt, placements, template: draft.template, content: draft.content, captions: draft.captions,
-    hashtags: draft.hashtags, made_by_ai: false, created_by_name: who, updated_by_name: who,
+    hashtags: draft.hashtags, made_by_ai: draft.madeByAI, created_by_name: who, updated_by_name: who,
   }).select("id").single();
   if (error || !data) done(slug, "artes", "Não foi possível criar a arte.");
-  done(slug, `artes/${data.id}`, "Arte criada a partir do seu pedido. Ajuste os textos, o modelo e a foto como quiser.");
+  done(slug, `artes/${data.id}`, model ? `Arte criada a partir do seu pedido, no modelo “${model}” escolhido pela IA. Ajuste os textos e a foto como quiser.` : "Arte criada a partir do seu pedido. Ajuste os textos, o modelo e a foto como quiser.");
 }
 
 // Quem já tem a imagem pronta e não quer passar pelo texto: cria uma arte em branco e manda direto para o
@@ -107,9 +121,9 @@ export async function rewriteArt(form: FormData) {
   const { data: art } = await supabase.from("content_arts").select("prompt, placements, template, content").eq("id", id).eq("client_id", client.id).maybeSingle();
   const prompt = str(form, "prompt", 1500) || art?.prompt;
   if (!art || !prompt) done(slug, `artes/${id}`, "Escreva o pedido para refazer os textos.");
-  const draft = writeArt(prompt!, art!.placements as PlacementKey[], await getBrand(client.id), client.name, art!.template);
+  const { draft } = await withAiModel(supabase, client, prompt!, writeArt(prompt!, art!.placements as PlacementKey[], await getBrand(client.id), client.name, art!.template));
   await supabase.from("content_arts").update({
-    prompt, content: { ...draft.content, photo: (art!.content as { photo?: string | null }).photo ?? null },
+    prompt, made_by_ai: draft.madeByAI, content: { ...draft.content, photo: (art!.content as { photo?: string | null }).photo ?? null },
     captions: draft.captions, hashtags: draft.hashtags, updated_by_name: who, updated_at: new Date().toISOString(),
   }).eq("id", id).eq("client_id", client.id);
   done(slug, `artes/${id}`, "Textos e legendas refeitos a partir do pedido.");
