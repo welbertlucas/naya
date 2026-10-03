@@ -23,6 +23,7 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
   const sp = await searchParams;
   const busca = typeof sp.busca === "string" ? sp.busca.trim().slice(0, 60) : "";
   const incompletos = sp.filtro === "incompletos";
+  const etiqueta = typeof sp.etiqueta === "string" ? sp.etiqueta.trim().toLowerCase().slice(0, 30) : "";
   const pagina = typeof sp.pagina === "string" && /^\d{1,6}$/.test(sp.pagina) ? Math.max(1, Number(sp.pagina)) : 1;
   const aviso = typeof sp.aviso === "string" ? sp.aviso : undefined;
   const client = await getClientBySlug(slug);
@@ -32,6 +33,7 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
     .range((pagina - 1) * PAGE_SIZE, pagina * PAGE_SIZE - 1);
   if (busca) q = q.or(`name.ilike.%${busca.replace(/[%,()]/g, "")}%,phone.ilike.%${busca.replace(/\D/g, "") || "~"}%`);
   if (incompletos) q = q.or(INCOMPLETE_FILTER);
+  if (etiqueta) q = q.contains("tags", [etiqueta]);
   const { data, count } = await q;
   const rows = (data ?? []) as unknown as Row[];
   const total = count ?? rows.length;
@@ -40,6 +42,7 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
     const u = new URLSearchParams();
     if (busca) u.set("busca", busca);
     if (incompletos) u.set("filtro", "incompletos");
+    if (etiqueta) u.set("etiqueta", etiqueta);
     if (p > 1) u.set("pagina", String(p));
     const qs = u.toString();
     return `/c/${slug}/contatos${qs ? `?${qs}` : ""}`;
@@ -48,16 +51,23 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
 
   return (
     <>
-      <PageHeader eyebrow={client.name} title="Contatos" subtitle={`${total.toLocaleString("pt-BR")} ${total === 1 ? "pessoa" : "pessoas"}${incompletos ? " com cadastro incompleto" : ""}${busca ? ` com “${busca}”` : ""}`} actions={<ExportButton href={`/c/${slug}/exportar?tipo=contatos`} />} />
+      <PageHeader eyebrow={client.name} title="Contatos" subtitle={`${total.toLocaleString("pt-BR")} ${total === 1 ? "pessoa" : "pessoas"}${incompletos ? " com cadastro incompleto" : ""}${busca ? ` com “${busca}”` : ""}${etiqueta ? ` com a etiqueta #${etiqueta}` : ""}`} actions={<ExportButton href={`/c/${slug}/exportar?tipo=contatos`} />} />
       <Notice message={aviso} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <form className="w-full max-w-md">
           {incompletos && <input type="hidden" name="filtro" value="incompletos" />}
+          {etiqueta && <input type="hidden" name="etiqueta" value={etiqueta} />}
           <input name="busca" defaultValue={busca} placeholder="Buscar por nome ou telefone" className={inputClass} />
         </form>
         <Link href={`/c/${slug}/contatos${incompletos ? "" : "?filtro=incompletos"}`} className="text-sm text-accent hover:underline">
           {incompletos ? "Ver todos" : "Só cadastro incompleto (sem nome ou WhatsApp)"}
         </Link>
+        {etiqueta && (
+          <span className="flex items-center gap-2 rounded-full bg-accent-soft px-3 py-1 text-sm text-accent-ink">
+            Etiqueta #{etiqueta}
+            <Link href={`/c/${slug}/contatos${busca || incompletos ? `?${new URLSearchParams({ ...(busca ? { busca } : {}), ...(incompletos ? { filtro: "incompletos" } : {}) })}` : ""}`} aria-label="Tirar o filtro de etiqueta" className="text-muted hover:text-ink">×</Link>
+          </span>
+        )}
       </div>
       {canEdit && (
         <details className="mb-4 rounded-2xl border border-line bg-surface p-4">
@@ -104,7 +114,7 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
         </details>
       )}
       {rows.length === 0 ? <Empty>Ninguém encontrado.</Empty> : (
-        <ContactSelectionProvider key={`${busca}|${incompletos}`} pageIds={rows.map((r) => r.id)} total={total} filter={{ ...(busca ? { busca } : {}), ...(incompletos ? { filtro: "incompletos" } : {}) }}>
+        <ContactSelectionProvider key={`${busca}|${incompletos}|${etiqueta}`} pageIds={rows.map((r) => r.id)} total={total} filter={{ ...(busca ? { busca } : {}), ...(incompletos ? { filtro: "incompletos" } : {}), ...(etiqueta ? { etiqueta } : {}) }}>
         <SelectionBar />
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full min-w-[760px] text-sm">

@@ -48,7 +48,7 @@ function NavIcon({ name }: { name: IconName }) {
 }
 
 // Menu lateral do Naya (mesmo desenho do Motriz). "perm" pode ser uma lista; "match" = outros caminhos que acendem o item.
-// "children": submenu que abre/fecha sob o item pai (hoje o NPS/Pesquisas e as Máquinas usam — telas demais pra caber numa linha só).
+// "children": submenu que abre/fecha sob o item pai (hoje NPS/Pesquisas e Contatos usam — telas demais pra caber numa linha só).
 const LINKS: { href: string; label: string; icon: IconName; perm?: string | string[]; unless?: string; match?: string[]; children?: { href: string; label: string }[] }[] = [
   { href: "", label: "Dashboard", icon: "dashboard", match: ["/atendimento"] },
   { href: "/conversas", label: "Conversas", icon: "conversas", perm: "conversas", match: ["/equipe"] },
@@ -56,7 +56,10 @@ const LINKS: { href: string; label: string; icon: IconName; perm?: string | stri
   { href: "/equipe", label: "Chat da equipe", icon: "equipe", unless: "conversas" },
   { href: "/radar", label: "Radar (CRM)", icon: "radar", perm: "radar" },
   { href: "/agenda", label: "Agenda", icon: "agenda", perm: "agenda" },
-  { href: "/contatos", label: "Contatos", icon: "contatos", perm: "clientes" },
+  {
+    href: "/contatos", label: "Contatos", icon: "contatos", perm: "clientes",
+    children: [{ href: "/contatos", label: "Todos os contatos" }, { href: "/contatos/etiquetas", label: "Etiquetas" }],
+  },
   { href: "/campanhas", label: "Marketing Digital", icon: "campanhas", perm: "campanhas" },
   {
     href: "/nps", label: "Satisfação (NPS)", icon: "nps", perm: "nps",
@@ -80,6 +83,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/radar?aba=modelos", label: "Modelos de mensagem", parent: "Radar (CRM)", words: "templates textos prontos meta whatsapp aprovado" },
   { href: "/agenda", label: "Agenda", parent: "Agenda", words: "horarios agendamentos marcar remarcar desmarcar confirmar faltas profissionais calendario semana mes grade quem esta livre" },
   { href: "/contatos", label: "Contatos", parent: "Contatos", words: "clientes leads pacientes alunos memoria perfil" },
+  { href: "/contatos/etiquetas", label: "Etiquetas", parent: "Contatos", words: "tag marcar segmentar segmentacao grupo filtro renomear juntar apagar organizar vip interessado" },
   { href: "/campanhas/criador", label: "Criador de campanhas", parent: "Marketing Digital", words: "campanha disparo envio em massa mensagem lista público etiqueta agendar envio" },
   { href: "/campanhas/indicacoes", label: "Indicações", parent: "Marketing Digital", words: "indique e ganhe link de afiliado indicador recompensa presente convite amigo" },
   { href: "/campanhas/artes", label: "Criador de artes", parent: "Marketing Digital", words: "arte post stories feed imagem canva design foto" },
