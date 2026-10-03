@@ -78,7 +78,10 @@ describe("menu: grupos expansíveis aprovados", () => {
     expect(on("/cerebro/questionario")).toEqual(["Treinar"]); // Dados do negócio
     expect(on("/cerebro/prova")).toEqual(["Testar"]);
   });
-  it("não existe item Questionários ainda (é a Etapa 3)", () => {
-    expect(LINKS.some((l) => /question/i.test(l.label))).toBe(false);
+  it("Questionários é um menu simples (sem submenu), visível com qualquer uma das duas permissões do módulo", () => {
+    const qq = LINKS.find((l) => l.label === "Questionários")!;
+    expect(qq.href).toBe("/questionarios"); expect(qq.children).toBeUndefined();
+    expect(qq.perm).toEqual(["questionarios", "questionarios_respostas"]);
+    expect(hasAny(["questionarios_respostas"], qq.perm)).toBe(true); expect(hasAny(["conversas"], qq.perm)).toBe(false);
   });
 });

@@ -105,6 +105,16 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into translation_usage (client_id, chars, from_lang, to_lang) values ($1, 120, 'es', 'pt')", [c]);
   await add("mcpOwner", "insert into mcp_tokens (client_id, user_id, user_name, name, token_hash) values ($1, $2, 'Dona', 'Claude da dona', $3) returning id", [owner, `hash-dona-${s}`]);
   await add("mcpReception", "insert into mcp_tokens (client_id, user_id, user_name, name, token_hash) values ($1, $2, 'Recepção', 'Claude da recepção', $3) returning id", [reception, `hash-recepcao-${s}`]);
+  // Questionários: modelo com uma versão publicada, um envio, uma resposta com valor e o aceite (as respostas só entram pela página pública; aqui, pelo servidor).
+  await add("questionnaire", "insert into questionnaires (client_id, name, required) values ($1, 'Ficha cadastral', true) returning id");
+  await add("questionnaireVersion", `insert into questionnaire_versions (client_id, questionnaire_id, version, status, title, questions, acceptance_required, acceptance_text, published_at)
+    values ($1, $2, 1, 'publicada', 'Ficha', '[{"key":"p1","type":"texto_curto","text":"Nome?","options":[],"required":true}]', true, 'Declaro que sou eu.', now()) returning id`, [ids.questionnaire]);
+  await db.query("update questionnaires set current_version_id = $1 where id = $2", [ids.questionnaireVersion, ids.questionnaire]);
+  await add("questionnaireAssignment", "insert into questionnaire_assignments (client_id, questionnaire_id, version_id, contact_id, status) values ($1, $2, $3, $4, 'enviado') returning id", [ids.questionnaire, ids.questionnaireVersion, ids.contact]);
+  await add("questionnaireResponse", "insert into questionnaire_responses (client_id, questionnaire_id, version_id, assignment_id, contact_id) values ($1, $2, $3, $4, $5) returning id", [ids.questionnaire, ids.questionnaireVersion, ids.questionnaireAssignment, ids.contact]);
+  await db.query("insert into questionnaire_answers (client_id, response_id, question_key, value) values ($1, $2, 'p1', '{\"text\":\"Carla\"}')", [c, ids.questionnaireResponse]);
+  await db.query("insert into questionnaire_acceptances (client_id, response_id, contact_id, questionnaire_id, version_id, acceptance_text, acceptance_text_sha256, ip) values ($1, $2, $3, $4, $5, 'Declaro que sou eu.', $6, '203.0.113.7')",
+    [c, ids.questionnaireResponse, ids.contact, ids.questionnaire, ids.questionnaireVersion, "b".repeat(64)]);
   return { id: c, owner, reception, ids };
 }
 

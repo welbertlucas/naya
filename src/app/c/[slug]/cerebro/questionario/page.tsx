@@ -9,7 +9,7 @@ import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
 // Treinar → Dados do negócio (antes "Questionário"): preenchimento guiado, uma etapa por vez. O nome mudou para não confundir com o módulo Questionários.
-export default async function BrainQuestionnaire({ params, searchParams }: PageProps<"/c/[slug]/cerebro/questionario">) {
+export default async function BrainBusinessData({ params, searchParams }: PageProps<"/c/[slug]/cerebro/questionario">) {
   const { slug } = await params;
   const { etapa, aviso } = await searchParams;
   const client = await getClientBySlug(slug);

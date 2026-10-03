@@ -11,7 +11,7 @@ const NAV_KEY = "naya_nav_collapsed";
 const ICON = 20; // todos os ícones do menu têm o mesmo tamanho
 
 // Ícone de cada item do menu: traço simples (não emoji), no mesmo estilo dos outros ícones do painel.
-type IconName = "dashboard" | "conversas" | "equipe" | "radar" | "agenda" | "contatos" | "campanhas" | "nps" | "cerebro" | "relatorios" | "conectores" | "automacoes" | "config";
+type IconName = "dashboard" | "conversas" | "equipe" | "radar" | "agenda" | "contatos" | "campanhas" | "nps" | "questionarios" | "cerebro" | "relatorios" | "conectores" | "automacoes" | "config";
 function NavIcon({ name }: { name: IconName }) {
   const p = { width: ICON, height: ICON, viewBox: "0 0 20 20", fill: "none" as const, stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const, className: "shrink-0" };
   switch (name) {
@@ -28,6 +28,7 @@ function NavIcon({ name }: { name: IconName }) {
       </svg>
     );
     case "nps": return <svg {...p} strokeLinejoin="round"><path d="M10 2.5l2.35 4.76 5.25.76-3.8 3.7.9 5.23L10 14.5l-4.7 2.45.9-5.23-3.8-3.7 5.25-.76L10 2.5Z" /></svg>;
+    case "questionarios": return <svg {...p}><rect x="4" y="2.5" width="12" height="15" rx="2" /><path d="M7.5 2.5h5v2h-5zM7 9.5l1.6 1.6L12.5 7.5M7 14h6" /></svg>;
     case "cerebro": return (
       <svg width={ICON} height={ICON} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
         <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
@@ -83,6 +84,7 @@ export const LINKS: NavLink[] = [
     href: "/nps", label: "Satisfação (NPS)", icon: "nps", perm: "nps",
     children: [{ href: "/nps", label: "Visão geral" }, { href: "/nps/pesquisas", label: "Pesquisas" }, { href: "/nps/respostas", label: "Respostas" }],
   },
+  { href: "/questionarios", label: "Questionários", icon: "questionarios", perm: ["questionarios", "questionarios_respostas"] }, // menu simples: Modelos, Respostas e Pendências ficam dentro da própria tela
   {
     href: "/cerebro", label: "Cérebro da IA", icon: "cerebro", perm: "cerebro",
     children: [
@@ -119,6 +121,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/nps", label: "Visão geral", parent: "Satisfação (NPS)", words: "nps nota avaliacao google promotores detratores responder zona" },
   { href: "/nps/pesquisas", label: "Pesquisas", parent: "Satisfação (NPS)", words: "pesquisa personalizada criar nova rascunho ativa encerrada arquivada compartilhar qr code link publico" },
   { href: "/nps/respostas", label: "Respostas", parent: "Satisfação (NPS)", words: "resposta comentario detrator anonima identificada sem retorno" },
+  { href: "/questionarios", label: "Questionários", parent: "Questionários", words: "formulario ficha anamnese par-q parq saude termo cadastral aceite declaracao pendencia obrigatorio versao respostas" },
   { href: "/cerebro", label: "Visão geral do Cérebro", parent: "Cérebro da IA", words: "base de conhecimento maturidade o que a naya sabe" },
   { href: "/cerebro/aprendizado", label: "Aprendizado", parent: "Cérebro da IA", words: "ensine a naya sugestoes aprender aprovar descartar conhecimento detectado respostas da equipe" },
   { href: "/cerebro/perguntas", label: "Perguntas e respostas", parent: "Cérebro da IA", words: "faq perguntas frequentes respostas aprovadas ensinar" },

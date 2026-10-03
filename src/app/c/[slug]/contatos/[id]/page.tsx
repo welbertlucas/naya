@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { emailSender } from "@/lib/questionnaire-sender";
+import { ContactQuestionnaires, type ContactAssignment } from "@/components/contact-questionnaires";
 import { notFound } from "next/navigation";
 import { Fragment } from "react";
 import { createNpsInvite, deleteMemory, updateContactProfile } from "../../actions";
@@ -41,6 +43,15 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
     supabase.from("contact_memory").select("id, fact, created_at").eq("contact_id", id).order("created_at", { ascending: false }),
     supabase.from("nps_responses").select("score, comment, created_at").eq("contact_id", id).order("created_at", { ascending: false }).limit(5),
   ]);
+  // Questionários: só o estado por contato (nunca as respostas). Aparece para quem gerencia os modelos.
+  const canQuestionnaires = hasPerm(perms, "questionarios");
+  const [{ data: qAssignments }, { data: qOptions }] = canQuestionnaires ? await Promise.all([
+    supabase.from("questionnaire_assignments").select("id, status, created_at, answered_at, questionnaires:questionnaires!questionnaire_assignments_questionnaire_id_fkey(name), questionnaire_versions:questionnaire_versions!questionnaire_assignments_version_id_fkey(version)").eq("contact_id", id).order("created_at", { ascending: false }).limit(20),
+    supabase.from("questionnaires").select("id, name").eq("client_id", client.id).eq("status", "ativo").not("current_version_id", "is", null).order("name"),
+  ]) : [{ data: [] }, { data: [] }];
+  const qSender = canQuestionnaires ? await emailSender(supabase, client.id, slug) : { own: false, address: "" };
+  // Canal WhatsApp disponível para este contato (só existe envio por onde já há conversa conectada).
+  const waConversation = canQuestionnaires && (convs ?? []).some((v) => (v.channels as unknown as { kind: string } | null)?.kind === "whatsapp");
   const ad = (c.ads as unknown as { name: string | null } | null)?.name;
   const canEdit = hasPerm(perms, "clientes");
   const refs = p.referrals;
@@ -133,6 +144,8 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
             </ul>
           ) : <Empty>Nada guardado ainda.</Empty>}
         </Card>
+
+        {canQuestionnaires && <ContactQuestionnaires slug={slug} contact={{ id, name: c.name, email: c.email, hasWhatsapp: waConversation, optedOut: !!c.opted_out_at }} assignments={(qAssignments ?? []) as unknown as ContactAssignment[]} options={(qOptions ?? []) as { id: string; name: string }[]} sender={qSender} />}
 
         <Card title="Conversas">
           <ul className="flex flex-col divide-y divide-line">

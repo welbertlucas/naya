@@ -6,14 +6,19 @@ type Admin = ReturnType<typeof createAdminClient>;
 
 // Mesmo cliente com dois cadastros (ex.: falou pelo site e depois deu o WhatsApp de um cliente já conhecido):
 // tudo do cadastro "from" passa para "into" e o "from" é apagado.
-export async function mergeContact(db: Admin, clientId: string, from: string, into: string) {
-  if (from === into) return;
+// Devolve false (sem mexer em nada) quando o cadastro antigo tem histórico protegido (ex.: respostas e aceites de questionário): ele é preservado,
+// com a evidência, e os dois cadastros continuam existindo até a central de retenção e direitos do titular tratar o caso.
+export async function mergeContact(db: Admin, clientId: string, from: string, into: string): Promise<boolean> {
+  if (from === into) return true;
+  const { data: protectedHistory } = await db.rpc("contact_has_protected_history", { contact: from });
+  if (protectedHistory === true) return false;
   await Promise.all([
     db.from("contact_identities").update({ contact_id: into }).eq("client_id", clientId).eq("contact_id", from),
     db.from("conversations").update({ contact_id: into }).eq("client_id", clientId).eq("contact_id", from),
     db.from("contact_memory").update({ contact_id: into }).eq("client_id", clientId).eq("contact_id", from),
   ]);
-  await db.from("contacts").delete().eq("client_id", clientId).eq("id", from);
+  const { error } = await db.from("contacts").delete().eq("client_id", clientId).eq("id", from);
+  return !error; // se o banco recusar apagar, o cadastro antigo fica (nada some em silêncio)
 }
 
 export type Person = { id: string; name: string | null; phone: string | null; email: string | null; tags: string[] };
@@ -32,9 +37,10 @@ export async function saveLead(db: Admin, clientId: string, person: Person, got:
     const { data: byEmail } = !byPhone && got.email && !p.email ? await db.from("contacts").select("id").eq("client_id", clientId).ilike("email", got.email).neq("id", p.id).limit(1).maybeSingle() : { data: null };
     const known = (byPhone?.id ?? byEmail?.id) as string | undefined;
     if (known) {
-      await mergeContact(db, clientId, p.id, known);
-      const merged = await loadPerson(db, clientId, known);
-      if (merged) p = { ...merged, tags: [...new Set([...merged.tags, ...p.tags])], name: hasRealName(merged.name) ? merged.name : p.name };
+      if (await mergeContact(db, clientId, p.id, known)) {
+        const merged = await loadPerson(db, clientId, known);
+        if (merged) p = { ...merged, tags: [...new Set([...merged.tags, ...p.tags])], name: hasRealName(merged.name) ? merged.name : p.name };
+      } else got = { ...got, phone: null, email: null }; // cadastro antigo preservado: o telefone e o e-mail continuam no outro cadastro
     }
   }
   const update: Record<string, unknown> = {};
