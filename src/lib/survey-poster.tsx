@@ -14,9 +14,19 @@ export async function renderSurveyPoster({ title, question, url, brand }: { titl
   const fonts = (await Promise.all([...new Set([head, bodyF])].map((f) => loadFont(f).catch(() => loadFont("Inter"))))).flat();
   const col = brand.colors;
   const qr = await qrDataUrl(url);
+  // Logo no topo. O fundo do cartaz é a cor principal da marca, então vale a versão "para fundo escuro" (igual às artes); sem ela,
+  // o logo normal (feito para fundo claro) vai numa placa branca arredondada, como o QR, para não sumir sobre a cor.
+  const logoSrc = brand.logoLightUrl ?? brand.logoUrl;
+  const plate = !brand.logoLightUrl && !!brand.logoUrl;
   const el = (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", width: "100%", height: "100%", background: col.primary, padding: 80, fontFamily: bodyF, textAlign: "center" }}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 24 }}>
+        {logoSrc ? (
+          <div style={{ display: "flex", background: plate ? "#ffffff" : "transparent", borderRadius: 20, padding: plate ? "14px 28px" : 0, marginBottom: 12 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
+            <img src={logoSrc} height={90} style={{ objectFit: "contain", maxWidth: 420 }} />
+          </div>
+        ) : null}
         <div style={{ display: "flex", fontFamily: head, fontWeight: 700, fontSize: 56, lineHeight: 1.1, color: "#ffffff", textTransform: "uppercase" }}>{title}</div>
         <div style={{ display: "flex", fontSize: 38, lineHeight: 1.3, color: "rgba(255,255,255,0.9)", maxWidth: 820 }}>{question}</div>
       </div>
