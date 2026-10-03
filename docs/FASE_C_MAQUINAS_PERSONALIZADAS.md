@@ -73,15 +73,52 @@ Extrair de `processMessage` os blocos compartilhados (sem mudar comportamento do
 - Cada coluna nova entra no teste de isolamento entre empresas e no snapshot da RLS; tabela nenhuma é criada, então o snapshot só muda se a matriz mudar.
 - Auditoria: `created_by_name` / `updated_by_name` (padrão do projeto).
 
-## 6. Omnichannel (verificado na empresa de exemplo: WhatsApp, Instagram, chat do site e Telegram, inclusive o bot real)
-- Canais com adaptador de envio hoje: **Telegram, WhatsApp, chat do site**. **Instagram e Messenger não enviam** mensagens automáticas.
-- Hoje, lembrete e confirmação mandam pela **conversa mais recente do contato, de qualquer canal**. Se a mais recente for do Instagram (sem adaptador) o envio falha, mesmo que o cliente tenha conversa no Telegram. **Recomendação (precisa de aprovação, porque muda motor existente):** escolher a conversa mais recente **cujo canal consegue entregar** (adaptador, conectado, cliente com conta no canal). Valeria para as máquinas personalizadas e, depois, para lembrete/confirmação.
-- A tela de criação mostra, por gatilho, o canal que será usado (`conversa_encerrada` usa a própria conversa; os demais, a conversa entregável mais recente) e avisa quando o cliente de exemplo não teria canal entregável.
-- **WhatsApp:** a Meta só aceita texto livre até 24h depois da última mensagem do cliente; depois disso exige modelo de mensagem aprovado. Passos com atraso maior que 24h (ex.: "1 dia depois") **vão falhar no WhatsApp** sem modelos. v1: a tela avisa quando o atraso passa de 24h e a empresa tem WhatsApp; a falha aparece com o motivo no histórico. Modelos aprovados da Meta = fase própria (C.4).
-- **Telegram:** sem janela de 24h, mas o cliente precisa ter iniciado conversa com o bot.
-- **Chat do site:** a mensagem fica gravada e aparece quando a pessoa estiver com o chat aberto.
+## 6. Canais das Máquinas (arquitetura revisada — proposta, aguardando aprovação)
+Revisão pedida: **sem "todos os canais"**. Canais de envio das Máquinas = **WhatsApp, Telegram e E-mail**. Instagram, Messenger e chat do site **não** são opções de envio das Máquinas neste momento.
 
-## 6.1 Integrações (Fase D, sem retrabalho)
+### 6.1 Seleção de canais
+- `automations.channels text[]` — subconjunto de `{whatsapp, telegram, email}` (check no banco; vazio não é permitido para `personalizada`). **Ligar uma máquina exige ao menos um canal.**
+- Cada tipo de máquina declara em código os canais permitidos (`allowedChannels`): lembrete/confirmação/NPS aceitam os três; **encerramento por inatividade** fica só nos canais de chat da própria conversa (aviso de cortesia de uma conversa não faz sentido por e-mail); `falta_deteccao` não envia nada.
+- Máquinas de sistema existentes: `channels = null` significa **comportamento atual (canal da conversa), sem mudança**. A seleção explícita entra para elas só depois, como etapa própria, com padrão que preserva o comportamento atual.
+
+### 6.2 Envio simultâneo (fan-out)
+- Na criação do evento, o gatilho do banco cria **uma execução por passo e por canal** (`automation_runs.channel`), todas com o mesmo `due_at`.
+- Cada execução é reivindicada e processada **de forma independente** (o mesmo `claim_automation_runs`): se o Telegram falhar, o WhatsApp não é afetado. O histórico mostra **cada tentativa separadamente**, com canal, situação e motivo.
+- Alcançabilidade é verificada **na hora do envio**, por canal: WhatsApp (canal conectado + telefone do contato + dentro da janela de 24h ou modelo aprovado), Telegram (cliente já iniciou conversa com o bot), E-mail (contato tem e-mail, não saiu da lista e o envio está configurado). Cliente inalcançável por um canal vira **"pulada"** com o motivo; erro real do provedor vira **"falhou"**.
+- Idempotência: índice único `(automation_id, contact_id, event_key, step, channel)`.
+- `stop_when: respondeu` considera resposta em **qualquer canal**: se o cliente respondeu pelo Telegram, os próximos passos pendentes no WhatsApp também são pulados.
+- Teto diário por contato **por canal**. O silêncio global e o descadastro valem para todos os canais.
+- Aviso na tela: com mais de um canal marcado, quem estiver em todos recebe a mensagem em cada um.
+
+### 6.3 E-mail: mesma Máquina, configuração própria
+Avaliação técnica: o e-mail **não** tem a mesma lógica de uma mensagem de chat.
+| Aspecto | WhatsApp / Telegram | E-mail |
+|---|---|---|
+| Campos | só a mensagem | **assunto obrigatório** + corpo em HTML |
+| Conversa | grava em `messages` na conversa do canal | não há conversa; resposta vai para o e-mail da empresa |
+| Janela / regras | 24h (WhatsApp), cliente precisa ter iniciado (Telegram) | descadastro obrigatório no rodapé, reputação do domínio |
+| Estado de entrega | recibos do canal | só o provedor (Resend), rejeição/spam por webhook (futuro) |
+| Infraestrutura | já conectada | **ainda não configurada em produção** (ver seção 6.5) |
+**Decisão recomendada:** e-mail na **mesma Máquina** (mesmos gatilho, tempo e passos), mas como **bloco próprio**: por passo, `email_subject` e `email_text`, dentro do próprio `steps jsonb` (sem coluna nova). O texto do e-mail **não é o mesmo campo** do chat; ao marcar E-mail pela primeira vez a tela oferece "copiar do texto do chat" como ponto de partida. O visual é um **template fixo** da Naya com as cores/logo do Kit da marca (como o e-mail do resumo diário, HTML com estilos inline), com rodapé da empresa e link de descadastro. Sem editor de layout.
+
+### 6.4 Efeito no modelo atual
+| Tabela | Mudança | Impacto nas Máquinas existentes |
+|---|---|---|
+| `automations` | `channels text[]` (+ as colunas da seção 2) | nenhum: `null` = comportamento atual |
+| `automation_runs` | `channel text`, `event_key text`, `provider_id text` (id do provedor, p.ex. Resend) | nenhum: nulos nas execuções de sistema; índices atuais ficam |
+| `contacts` | possivelmente `email_opted_out_at` (hoje `opted_out_at` é geral) | nenhum |
+| `conversations` | uma conversa por (contato, canal) é criada/reaproveitada ao enviar por WhatsApp/Telegram sem conversa prévia | aparece em Conversas com só mensagem de saída: o "aguardando resposta" não pode contá-la |
+| Código | `deliverToContact(contato, canal, mensagem)` novo (acha ou cria a conversa/identidade); `deliverEmail`; `deliverToChannel` não muda | os 5 processadores de sistema não mudam |
+| API/rotas | rota pública de descadastro de e-mail (`/sair-email/<token assinado>`, entra em `PUBLIC_PATHS`); sem API externa nova | nenhum |
+Banco: **sim** (colunas e índices acima, 1 migration). API: **não** há API externa nova; há uma rota pública e a configuração do Resend.
+
+### 6.5 Pré-requisitos e achados de produção (verificados em 2026-10-02/03)
+1. **O agendador não autentica em produção.** Todas as chamadas do `pg_cron` às rotas `/api/cron/*` voltam **401** (150 de 150 no período guardado pelo banco), e o `CRON_SECRET` não aparece entre as variáveis de **Produção** da Vercel (o segredo existe no cofre do Supabase). Efeito: nenhuma Máquina de sistema envia, a fila de mensagens da IA e o resumo diário não rodam. Fila parada: 4 execuções de máquinas (a mais antiga de 26/09) e 6 mensagens da IA (29/09). Corrigir isso é **pré-requisito de tudo** (inclusive de testar a Fase C em produção).
+2. **E-mail não está configurado em produção:** `RESEND_API_KEY` existe só em Preview/Development e não há `RESEND_FROM`. O remetente padrão (`onboarding@resend.dev`) do Resend só entrega ao dono da conta. Para e-mail a clientes: chave de produção + domínio verificado (SPF/DKIM) + `RESEND_FROM` + limites do plano (a chave é única da Naya: um teto diário por empresa evita que uma empresa esgote a cota das outras).
+3. **WhatsApp:** o adaptador só envia texto livre; **não há envio de modelo aprovado**. Mensagem iniciada pela empresa (cliente sem conversa recente, ou passo com atraso > 24h) é recusada pela Meta. Hoje as identidades de WhatsApp/Telegram só nascem quando o cliente escreve; contato cadastrado só com telefone não tem identidade.
+4. **Telegram:** funciona (bot real conectado), mas só alcança quem já iniciou conversa com o bot.
+
+## 6.6 Integrações (Fase D, sem retrabalho)
 - Gatilho de integração = `trigger_event` com prefixo `integracao.` (ex.: `integracao.evo.cobranca_atrasada`), `source = 'integracao'`, `layer = 'integracoes'`.
 - O Naya Connect (poll, sem barramento) grava o fato como uma execução com `event_key` do provedor (id da cobrança); o motor e as guardas são os mesmos. A tela só passa a listar os gatilhos que a empresa tem conectados.
 
@@ -118,8 +155,9 @@ Extrair de `processMessage` os blocos compartilhados (sem mudar comportamento do
 | **C.4** | modelos prontos, restaurar arquivadas, WhatsApp com modelos aprovados | depende |
 | **D** | gatilhos de integração (Naya Connect) | depende |
 
-## 11. Decisões que dependem de você
-1. **Canal entregável:** aprova escolher a conversa mais recente cujo canal consegue entregar (e depois aplicar também a lembrete/confirmação)?
-2. **Limites:** 20 máquinas ativas por empresa, 3 passos, 3 mensagens automáticas por contato por dia — servem como ponto de partida?
-3. **WhatsApp além de 24h:** aceita que, no v1, esses passos apenas avisem e falhem com motivo claro, deixando os modelos aprovados da Meta para depois?
-4. **Quem cria:** a permissão atual (Gerente e dono) basta?
+## 11. Decisões pendentes (nenhuma das respostas anteriores está aprovada; primeiro fechar a arquitetura de canais)
+1. **Pré-requisito do agendador:** corrigir o `CRON_SECRET` de produção antes da Fase C (e o que fazer com a fila parada).
+2. **Canais:** aprova WhatsApp/Telegram/E-mail com seleção por máquina, fan-out por canal e `channels = null` preservando as máquinas atuais?
+3. **E-mail:** aprova bloco próprio (assunto + texto) com template fixo, e quando configurar Resend/domínio?
+4. **WhatsApp fora da janela:** v1 avisa e falha com motivo; modelos aprovados da Meta ficam para depois?
+5. Limites iniciais, quem cria máquinas e a escolha de canal entregável (itens da primeira versão do plano) — só depois dos itens acima.
