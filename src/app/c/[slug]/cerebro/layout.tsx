@@ -13,13 +13,14 @@ export default async function BrainLayout({ children, params }: LayoutProps<"/c/
       <SubTabs
         base={`/c/${slug}/cerebro`}
         label="Seções do Cérebro"
+        hideOnDesktop
         tabs={[
           { href: "", label: "Visão geral" },
-          { href: "/entrevista", label: "Entrevista" },
-          { href: "/questionario", label: "Questionário" },
-          { href: "/documentos", label: "Documentos" },
+          { href: "/aprendizado", label: "Aprendizado" },
           { href: "/perguntas", label: "Perguntas e respostas" },
-          { href: "/prova", label: "Prova" },
+          { href: "/documentos", label: "Documentos" },
+          { href: "/entrevista", label: "Treinar", also: ["/questionario"] },
+          { href: "/prova", label: "Testar" },
         ]}
       />
       {!canEdit && <p className="rounded-lg bg-ground px-3 py-2 text-sm text-muted">Você pode consultar e testar o Cérebro. Para editar, o seu perfil precisa da permissão “Cérebro da IA”.</p>}

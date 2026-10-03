@@ -46,3 +46,39 @@ describe("menu: MCP e Chat da equipe", () => {
     expect(team.unless).toBe("conversas");
   });
 });
+
+describe("menu: grupos expansíveis aprovados", () => {
+  const groups = LINKS.filter((l) => l.children).map((l) => l.label);
+  it("só Radar, Marketing Digital, Satisfação (NPS) e Cérebro da IA são expansíveis; o resto é acesso direto", () => {
+    expect(groups).toEqual(["Radar", "Marketing Digital", "Satisfação (NPS)", "Cérebro da IA"]);
+    for (const l of ["Dashboard", "Conversas", "Agenda", "Relatórios", "Naya via MCP", "Máquinas", "Configurações"]) expect(LINKS.find((x) => x.label === l)?.children).toBeUndefined();
+  });
+  it("Radar mantém as 6 seções separadas (Fila e Modelos não se juntam) e ainda não tem Pendências", () => {
+    expect(kids.map((c) => c.label)).toEqual(["Visão geral", "Contatos", "Etiquetas", "Funil", "Fila de mensagens", "Modelos de mensagem"]);
+    expect(kids.some((c) => /pend/i.test(c.label))).toBe(false);
+  });
+  it("Satisfação mantém o nome e as 3 seções", () => {
+    const s = LINKS.find((l) => l.label === "Satisfação (NPS)")!;
+    expect(s.children!.map((c) => c.label)).toEqual(["Visão geral", "Pesquisas", "Respostas"]);
+  });
+  it("Marketing Digital: Campanhas, E-mail Marketing, Criador de artes, Textos e copys, Indicações", () => {
+    const m = LINKS.find((l) => l.label === "Marketing Digital")!;
+    expect(m.children!.map((c) => c.label)).toEqual(["Campanhas", "E-mail Marketing", "Criador de artes", "Textos e copys", "Indicações"]);
+    expect(m.children!.map((c) => c.href)).toEqual(["/campanhas/criador", "/campanhas/email-marketing", "/campanhas/artes", "/campanhas/legendas", "/campanhas/indicacoes"]);
+  });
+  it("Cérebro: Visão geral, Aprendizado, Perguntas e respostas, Documentos, Treinar, Testar — sem a palavra Questionário", () => {
+    const c = LINKS.find((l) => l.label === "Cérebro da IA")!;
+    expect(c.children!.map((x) => x.label)).toEqual(["Visão geral", "Aprendizado", "Perguntas e respostas", "Documentos", "Treinar", "Testar"]);
+    expect(c.children!.some((x) => /question/i.test(x.label))).toBe(false);
+    const ck = c.children!;
+    const on = (path: string) => ck.filter((x) => childIsActive(ck, x, `${base}${path}`, base, null)).map((x) => x.label);
+    expect(on("/cerebro")).toEqual(["Visão geral"]);
+    expect(on("/cerebro/aprendizado")).toEqual(["Aprendizado"]);
+    expect(on("/cerebro/entrevista")).toEqual(["Treinar"]);
+    expect(on("/cerebro/questionario")).toEqual(["Treinar"]); // Dados do negócio
+    expect(on("/cerebro/prova")).toEqual(["Testar"]);
+  });
+  it("não existe item Questionários ainda (é a Etapa 3)", () => {
+    expect(LINKS.some((l) => /question/i.test(l.label))).toBe(false);
+  });
+});

@@ -15,7 +15,7 @@ const SECTIONS: { key: RadarSection; label: string; href: string; perm: string }
 
 export function RadarNav({ slug, perms, active }: { slug: string; perms: string[]; active: RadarSection }) {
   return (
-    <nav aria-label="Seções do Radar" className="flex gap-1 overflow-x-auto border-b border-line">
+    <nav aria-label="Seções do Radar" className="section-tabs flex gap-1 overflow-x-auto border-b border-line">
       {SECTIONS.filter((s) => hasPerm(perms, s.perm)).map((s) => (
         <Link key={s.key} href={`/c/${slug}${s.href}`} aria-current={active === s.key ? "page" : undefined}
           className={`whitespace-nowrap px-3 py-2 text-sm ${active === s.key ? "border-b-2 border-accent font-semibold" : "text-muted hover:text-ink"}`}>

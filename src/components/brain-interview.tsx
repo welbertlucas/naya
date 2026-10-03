@@ -24,7 +24,7 @@ export function BrainInterview({ slug, hasAI }: { slug: string; hasAI: boolean }
     setState(s);
     setBubbles((b) => [...b, s.question
       ? { from: "naya", text: `${lead ? `${lead}\n\n` : ""}${s.question.label}`, hint: s.question.hint }
-      : { from: "naya", text: `${lead ? `${lead}\n\n` : ""}Pronto! Respondemos todas as perguntas 🎉 Você pode revisar tudo no Questionário e testar no Simulador.` }]);
+      : { from: "naya", text: `${lead ? `${lead}\n\n` : ""}Pronto! Respondemos todas as perguntas 🎉 Você pode revisar tudo em Dados do negócio e testar em Testar.` }]);
   };
   const run = (job: () => Promise<void>) => start(async () => {
     setError(null);

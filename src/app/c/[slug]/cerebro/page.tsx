@@ -67,7 +67,7 @@ export default async function BrainOverview({ params, searchParams }: PageProps<
               })}
             </div>
           )}
-          {m.pending > 0 && <Link href={`${base}/perguntas`} className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{m.pending} pergunta(s) que a Naya não soube responder esperando você →</Link>}
+          {m.pending > 0 && <Link href={`${base}/aprendizado`} className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{m.pending} pergunta(s) que a Naya não soube responder esperando você →</Link>}
         </Card>
       </div>
 

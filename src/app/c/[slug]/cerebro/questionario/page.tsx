@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TrainTabs } from "@/components/train-tabs";
 import { saveAnswers } from "../actions";
 import { buttonClass, Card, ghostButtonClass, Notice } from "@/components/ui";
 import { SECTIONS } from "@/lib/brain";
@@ -7,7 +8,7 @@ import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
-// Questionário guiado (como no Motriz): uma etapa por vez.
+// Treinar → Dados do negócio (antes "Questionário"): preenchimento guiado, uma etapa por vez. O nome mudou para não confundir com o módulo Questionários.
 export default async function BrainQuestionnaire({ params, searchParams }: PageProps<"/c/[slug]/cerebro/questionario">) {
   const { slug } = await params;
   const { etapa, aviso } = await searchParams;
@@ -20,8 +21,9 @@ export default async function BrainQuestionnaire({ params, searchParams }: PageP
 
   return (
     <div className="flex flex-col gap-4">
+      <TrainTabs slug={slug} active="dados" />
       <Notice message={aviso} />
-      <nav aria-label="Etapas do questionário" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+      <nav aria-label="Etapas dos dados do negócio" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {SECTIONS.map((s, i) => {
           const got = s.questions.filter((q) => brain.answers.get(q.key)?.answer?.trim()).length;
           const full = got === s.questions.length;

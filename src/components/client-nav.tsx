@@ -49,7 +49,7 @@ function NavIcon({ name }: { name: IconName }) {
 
 // Menu lateral do Naya (mesmo desenho do Motriz). "perm" pode ser uma lista; "match" = outros caminhos que acendem o item.
 // "children": submenu que abre/fecha sob o item pai (hoje NPS/Pesquisas e Contatos usam — telas demais pra caber numa linha só).
-type Child = { href: string; label: string; perm?: string | string[] };
+type Child = { href: string; label: string; perm?: string | string[]; also?: string[] }; // "also": outros caminhos que acendem a mesma seção
 type NavLink = { href: string; label: string; icon: IconName; perm?: string | string[]; unless?: string; match?: string[]; hint?: string; children?: Child[] };
 export const LINKS: NavLink[] = [
   { href: "", label: "Dashboard", icon: "dashboard", match: ["/atendimento"] },
@@ -69,12 +69,31 @@ export const LINKS: NavLink[] = [
     ],
   },
   { href: "/agenda", label: "Agenda", icon: "agenda", perm: "agenda" },
-  { href: "/campanhas", label: "Marketing Digital", icon: "campanhas", perm: "campanhas" },
+  {
+    href: "/campanhas", label: "Marketing Digital", icon: "campanhas", perm: "campanhas",
+    children: [
+      { href: "/campanhas/criador", label: "Campanhas" },
+      { href: "/campanhas/email-marketing", label: "E-mail Marketing" },
+      { href: "/campanhas/artes", label: "Criador de artes" },
+      { href: "/campanhas/legendas", label: "Textos e copys" },
+      { href: "/campanhas/indicacoes", label: "Indicações" },
+    ],
+  },
   {
     href: "/nps", label: "Satisfação (NPS)", icon: "nps", perm: "nps",
     children: [{ href: "/nps", label: "Visão geral" }, { href: "/nps/pesquisas", label: "Pesquisas" }, { href: "/nps/respostas", label: "Respostas" }],
   },
-  { href: "/cerebro", label: "Cérebro da IA", icon: "cerebro", perm: "cerebro" },
+  {
+    href: "/cerebro", label: "Cérebro da IA", icon: "cerebro", perm: "cerebro",
+    children: [
+      { href: "/cerebro", label: "Visão geral" },
+      { href: "/cerebro/aprendizado", label: "Aprendizado" },
+      { href: "/cerebro/perguntas", label: "Perguntas e respostas" },
+      { href: "/cerebro/documentos", label: "Documentos" },
+      { href: "/cerebro/entrevista", label: "Treinar", also: ["/cerebro/questionario"] }, // Entrevista e Dados do negócio
+      { href: "/cerebro/prova", label: "Testar" },
+    ],
+  },
   { href: "/relatorios", label: "Relatórios", icon: "relatorios", perm: "relatorios" },
   { href: "/conectores", label: "Naya via MCP", icon: "conectores", perm: "conectores", hint: "Conecte Claude e ChatGPT" }, // diferencial: fica no menu principal, com uma linha explicando
   { href: "/maquinas", label: "Máquinas", icon: "automacoes", perm: "automacoes" }, // um módulo só: tipos e filtros ficam dentro da página
@@ -93,14 +112,20 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/agenda", label: "Agenda", parent: "Agenda", words: "horarios agendamentos marcar remarcar desmarcar confirmar faltas profissionais calendario semana mes grade quem esta livre" },
   { href: "/contatos", label: "Contatos", parent: "Radar", perm: "clientes", words: "clientes leads pacientes alunos memoria perfil" },
   { href: "/contatos/etiquetas", label: "Etiquetas", parent: "Radar", perm: "clientes", words: "tag marcar segmentar segmentacao grupo filtro renomear juntar apagar organizar vip interessado" },
-  { href: "/campanhas/criador", label: "Criador de campanhas", parent: "Marketing Digital", words: "campanha disparo envio em massa mensagem lista público etiqueta agendar envio" },
+  { href: "/campanhas/criador", label: "Campanhas", parent: "Marketing Digital", words: "campanha disparo envio em massa mensagem lista público etiqueta agendar envio" },
   { href: "/campanhas/indicacoes", label: "Indicações", parent: "Marketing Digital", words: "indique e ganhe link de afiliado indicador recompensa presente convite amigo" },
   { href: "/campanhas/artes", label: "Criador de artes", parent: "Marketing Digital", words: "arte post stories feed imagem canva design foto" },
   { href: "/campanhas/legendas", label: "Textos e copys", parent: "Marketing Digital", words: "texto legenda copy instagram whatsapp status hashtag escrever com ia" },
   { href: "/nps", label: "Visão geral", parent: "Satisfação (NPS)", words: "nps nota avaliacao google promotores detratores responder zona" },
   { href: "/nps/pesquisas", label: "Pesquisas", parent: "Satisfação (NPS)", words: "pesquisa personalizada criar nova rascunho ativa encerrada arquivada compartilhar qr code link publico" },
   { href: "/nps/respostas", label: "Respostas", parent: "Satisfação (NPS)", words: "resposta comentario detrator anonima identificada sem retorno" },
-  { href: "/cerebro", label: "Cérebro da IA", parent: "Cérebro da IA", words: "base de conhecimento questionario faq perguntas ensinar maturidade" },
+  { href: "/cerebro", label: "Visão geral do Cérebro", parent: "Cérebro da IA", words: "base de conhecimento maturidade o que a naya sabe" },
+  { href: "/cerebro/aprendizado", label: "Aprendizado", parent: "Cérebro da IA", words: "ensine a naya sugestoes aprender aprovar descartar conhecimento detectado respostas da equipe" },
+  { href: "/cerebro/perguntas", label: "Perguntas e respostas", parent: "Cérebro da IA", words: "faq perguntas frequentes respostas aprovadas ensinar" },
+  { href: "/cerebro/documentos", label: "Documentos", parent: "Cérebro da IA", words: "pdf arquivo cardapio tabela politica regulamento enviar" },
+  { href: "/cerebro/entrevista", label: "Treinar: entrevista", parent: "Cérebro da IA", words: "treinar ensinar conversa perguntas sobre o negocio preencher" },
+  { href: "/cerebro/questionario", label: "Treinar: dados do negócio", parent: "Cérebro da IA", words: "treinar dados do negocio questionario guiado etapas identidade voz operacao politicas limites" },
+  { href: "/cerebro/prova", label: "Testar o Cérebro", parent: "Cérebro da IA", words: "prova teste simular avaliar ia perguntas fixas" },
   { href: "/relatorios", label: "Gerar relatórios e histórico", parent: "Relatórios", words: "apresentacao slides powerpoint canva pdf reuniao dono historico planilha excel" },
   { href: "/conectores", label: "Naya via MCP", parent: "Naya via MCP", words: "integracao integrar mcp claude chatgpt gemini conector conectar assistente celular endereco", perm: "conectores" },
   { href: "/maquinas?filtro=email", label: "Máquinas de e-mail", parent: "Máquinas", words: "email e-mail marketing newsletter promocao publico filtros descadastro unsubscribe nao vem ha dias aniversario recorrente agendar envio", perm: "automacoes" },
@@ -121,11 +146,12 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
 // Uma seção do submenu acende pelo caminho e, quando o endereço dela tem ?aba=, também pela aba (Radar). Entre seções com caminhos
 // que começam igual (/contatos e /contatos/etiquetas), vale a mais específica; /radar sem aba é a Visão geral.
 const splitHref = (h: string) => { const [path, q = ""] = h.split("?"); return { path, aba: new URLSearchParams(q).get("aba") }; };
-export const childIsActive = (siblings: { href: string }[], c: { href: string }, pathname: string, base: string, aba: string | null) => {
+export const childIsActive = (siblings: { href: string; also?: string[] }[], c: { href: string; also?: string[] }, pathname: string, base: string, aba: string | null) => {
   const me = splitHref(c.href);
   const under = (path: string) => pathname === base + path || pathname.startsWith(`${base}${path}/`);
+  if ((c.also ?? []).some(under)) return true;
   if (!under(me.path)) return false;
-  if (siblings.some((o) => { const x = splitHref(o.href); return x.path.length > me.path.length && x.path.startsWith(`${me.path}/`) && under(x.path); })) return false;
+  if (siblings.some((o) => [splitHref(o.href).path, ...(o.also ?? [])].some((p) => p.length > me.path.length && p.startsWith(`${me.path}/`) && under(p)))) return false;
   const tabs = siblings.filter((o) => splitHref(o.href).path === me.path && splitHref(o.href).aba);
   if (tabs.length) return me.aba ? aba === me.aba : !tabs.some((o) => splitHref(o.href).aba === aba);
   return true;
@@ -307,6 +333,8 @@ export function DesktopSidebar({ slug, perms, badges, logo, clientBox, onboardin
   // Só lê a preferência salva no primeiro carregamento (o servidor não tem acesso ao localStorage).
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (localStorage.getItem(NAV_KEY) === "1") setCollapsed(true); }, []);
+  // Avisa o CSS se o menu está recolhido (as abas de seção no topo reaparecem nesse caso).
+  useEffect(() => { document.documentElement.dataset.navCollapsed = collapsed ? "1" : "0"; }, [collapsed]);
   const toggle = () => setCollapsed((c) => { localStorage.setItem(NAV_KEY, c ? "0" : "1"); return !c; });
 
   return (
