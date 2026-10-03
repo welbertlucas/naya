@@ -1,6 +1,6 @@
 # Fase C — Máquinas criadas pelo usuário · desenho final
 
-Status: **C.1 implementada (2026-10-02), aguardando `db push` e aprovação**; C.2, C.3, C.4 e P.1 não iniciadas. Desenho aprovado em 2026-10-03. Fases A e B já estão em produção.
+Status: **C.1 implementada (2026-10-02), aguardando `db push` e aprovação**; **C.2 implementada localmente em 2026-10-03 (ver `FASE_C2_EMAIL_MARKETING.md`; não vai como bloco de e-mail dentro das máquinas de chat, e sim como máquinas de E-mail Marketing)**; C.3, C.4 e P.1 não iniciadas. Desenho aprovado em 2026-10-03. Fases A e B já estão em produção.
 
 ## 0. Pré-requisitos de produção
 | Item | Situação |

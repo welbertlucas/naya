@@ -35,7 +35,9 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   const liveCustoms = customs.filter((c) => !c.archived_at);
   const byKind = new Map(((rows ?? []) as Row[]).map((r) => [r.kind, r]));
   const statsOf = (id: string) => summarizeRuns(((stats ?? []) as Stat[]).filter((s) => s.automation_id === id));
-  const all = summarizeRuns((stats ?? []) as Stat[]);
+  // Os totais do quadro contam só as máquinas do quadro (as de E-mail Marketing têm página e números próprios).
+  const boardIds = new Set([...(rows ?? []).map((r) => r.id as string), ...customs.map((c) => c.id)]);
+  const all = summarizeRuns(((stats ?? []) as Stat[]).filter((s) => boardIds.has(s.automation_id)));
   const on = BOARD_ORDER.filter((k) => byKind.get(k)?.active).length + liveCustoms.filter((c) => c.active).length;
   let n = 0;
   const numbered = new Map<string, number>(BOARD_ORDER.map((k) => [k, ++n]));

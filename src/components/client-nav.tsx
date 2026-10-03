@@ -43,7 +43,7 @@ function NavIcon({ name }: { name: IconName }) {
 }
 
 // Menu lateral do Naya (mesmo desenho do Motriz). "perm" pode ser uma lista; "match" = outros caminhos que acendem o item.
-// "children": submenu que abre/fecha sob o item pai (hoje só o NPS/Pesquisas usa — telas demais pra caber numa linha só).
+// "children": submenu que abre/fecha sob o item pai (hoje o NPS/Pesquisas e as Máquinas usam — telas demais pra caber numa linha só).
 const LINKS: { href: string; label: string; icon: IconName; perm?: string | string[]; match?: string[]; children?: { href: string; label: string }[] }[] = [
   { href: "", label: "Dashboard", icon: "dashboard", match: ["/atendimento"] },
   { href: "/conversas", label: "Conversas", icon: "conversas", perm: "conversas" },
@@ -59,7 +59,10 @@ const LINKS: { href: string; label: string; icon: IconName; perm?: string | stri
   { href: "/cerebro", label: "Cérebro da IA", icon: "cerebro", perm: "cerebro" },
   { href: "/relatorios", label: "Relatórios", icon: "relatorios", perm: "relatorios" },
   { href: "/conectores", label: "Naya via MCP", icon: "conectores", perm: "conectores" },
-  { href: "/maquinas", label: "Máquinas", icon: "automacoes", perm: "automacoes" },
+  {
+    href: "/maquinas", label: "Máquinas", icon: "automacoes", perm: "automacoes",
+    children: [{ href: "/maquinas", label: "Quadro" }, { href: "/maquinas/email-marketing", label: "E-mail Marketing" }],
+  },
   { href: "/configuracoes", label: "Configurações", icon: "config", perm: "configuracoes" },
 ];
 
@@ -84,6 +87,8 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/cerebro", label: "Cérebro da IA", parent: "Cérebro da IA", words: "base de conhecimento questionario faq perguntas ensinar maturidade" },
   { href: "/relatorios", label: "Gerar relatórios e histórico", parent: "Relatórios", words: "apresentacao slides powerpoint canva pdf reuniao dono historico planilha excel" },
   { href: "/conectores", label: "Naya via MCP", parent: "Naya via MCP", words: "mcp claude chatgpt gemini conector conectar assistente celular endereco", perm: "conectores" },
+  { href: "/maquinas/email-marketing", label: "E-mail Marketing", parent: "Máquinas", words: "email e-mail marketing newsletter promocao publico filtros descadastro unsubscribe nao vem ha dias aniversario recorrente agendar envio", perm: "automacoes" },
+  { href: "/configuracoes/email", label: "E-mail: remetente e templates", parent: "Configurações", words: "email e-mail remetente from reply-to resend template modelo de e-mail assunto botao prévia previa" },
   { href: "/maquinas", label: "Máquinas", parent: "Máquinas", words: "automacao automacoes lembrete confirmacao encerramento nps pesquisa satisfacao falta deteccao mensagem automatica ligar desligar ativar desativar", perm: "automacoes" },
   { href: "/primeiros-passos", label: "Primeiros passos", parent: "Primeiros passos", words: "configurar comecar checklist onboarding", perm: "configuracoes" },
   { href: "/configuracoes", label: "Empresa", parent: "Configurações", words: "nome cidade segmento fuso cnpj cep endereco telefone email inauguracao previsao do tempo clima" },
@@ -96,6 +101,9 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/configuracoes/ia", label: "Inteligência artificial", parent: "Configurações", words: "claude chatgpt gemini chave custo teto gasto modo sugestao" },
   { href: "/configuracoes/usuarios", label: "Usuários e permissões", parent: "Configurações", words: "acesso equipe convite perfil permissao senha login usuario" },
 ];
+// O filho cujo caminho é prefixo do caminho de outro filho (ex.: /nps e /nps/pesquisas) só acende na página exata.
+const childIsActive = (siblings: { href: string }[], c: { href: string }, pathname: string, base: string) =>
+  siblings.some((o) => o !== c && o.href.startsWith(`${c.href}/`)) ? pathname === base + c.href : pathname.startsWith(base + c.href);
 const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 // Busca dos menus: filtra as telas pelo nome e por palavras parecidas; Enter abre a primeira.
@@ -195,7 +203,7 @@ function NavGroup({ link, base, pathname, childActive }: { link: { label: string
         <div className="ml-[13px] flex flex-col gap-0.5 border-l border-line pl-[22px]">
           {link.children!.map((c) => {
             const cHref = base + c.href;
-            const cActive = c.href === "/nps" ? pathname === cHref : pathname.startsWith(cHref);
+            const cActive = childIsActive(link.children!, c, pathname, base);
             return (
               <Link key={c.href} href={cHref} aria-current={cActive ? "page" : undefined} className={`rounded-lg px-2.5 py-1.5 ${cActive ? "bg-accent-soft font-semibold text-accent-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}>
                 {c.label}
@@ -220,13 +228,14 @@ export function ClientNav({ slug, perms, badges = {}, collapsed = false }: { slu
       <div className={`flex flex-col gap-0.5 text-sm ${collapsed ? "w-full items-center" : ""}`}>
         {LINKS.filter((link) => !link.perm || perms.includes("*") || [link.perm].flat().some((x) => perms.includes(x))).map((link) => {
           const href = base + link.href;
-          const childActive = (link.children ?? []).some((c) => (c.href === "/nps" ? pathname === base + c.href : pathname.startsWith(base + c.href)));
+          const childActive = (link.children ?? []).some((c) => childIsActive(link.children!, c, pathname, base));
           const active = link.href === "" ? pathname === base : [link.href, ...(link.match ?? [])].some((h) => pathname.startsWith(base + h));
+          const groupActive = childActive || (!!link.children && active); // o pai de um submenu acende em qualquer tela da seção
           const badge = badges[link.href];
           // Com submenu (hoje só o NPS): o item pai é uma seção que abre/fecha ao clicar (não navega) e mostra só
           // os filhos; com um filho aberto na tela, pai e filho ficam destacados e a seção abre sozinha.
           if (link.children && !collapsed) {
-            return <NavGroup key={link.label} link={link} base={base} pathname={pathname} childActive={childActive} />;
+            return <NavGroup key={link.label} link={link} base={base} pathname={pathname} childActive={groupActive} />;
           }
           return (
             <Link

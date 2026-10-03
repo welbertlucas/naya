@@ -57,6 +57,10 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   // pra não ambiguar com elas nos testes — aqui só serve de FK genérica pra exercitar automation_runs.
   await add("automation", "insert into automations (client_id, kind, name) values ($1, 'reativacao', 'Reativação de leads') returning id");
   await db.query("insert into automation_runs (client_id, automation_id, contact_id, appointment_id, due_at) values ($1, $2, $3, $4, now())", [c, ids.automation, ids.contact, ids.appointment]);
+  // E-mail Marketing (C.2): remetente, uma máquina (desligada, com o template padrão que nasce com a empresa) e uma rodada.
+  await db.query("insert into client_email_settings (client_id, from_name, from_address) values ($1, 'Studio', 'contato@naya.com.br')", [c]);
+  await add("email_machine", "insert into automations (client_id, kind, name, channels, email_template_id, audience, schedule) values ($1, 'email_marketing', 'E-mail de teste', '{email}', (select id from email_templates where client_id = $1 and is_default), '{}', '{\"mode\":\"agora\"}') returning id");
+  await db.query("insert into email_marketing_executions (client_id, automation_id, scheduled_for) values ($1, $2, now())", [c, ids.email_machine]);
   await db.query("insert into daily_summary_log (client_id, day, status, recipients) values ($1, current_date - 1, 'enviado', 1)", [c]);
   await add("pendingAction", `insert into pending_actions (client_id, kind, label, payload, requested_by, requested_by_name)
     values ($1, 'agendar', 'Agendar Carla', $2, 'mcp', 'Claude') returning id`,

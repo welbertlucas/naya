@@ -12,9 +12,16 @@ const DEFAULT_FROM = "Naya.ia <onboarding@resend.dev>";
 
 export type EmailResult = { ok: true; id: string | null } | { ok: false; error: string };
 
-export async function sendEmail(to: string, subject: string, html: string): Promise<EmailResult> {
+// "opts" é para quem tem remetente próprio (E-mail Marketing: From/Reply-To da empresa, texto simples e cabeçalhos de
+// descadastro). Sem opts, o comportamento é o de sempre (resumo diário).
+export type EmailOptions = { from?: string; replyTo?: string; text?: string; headers?: Record<string, string>; idempotencyKey?: string };
+
+export async function sendEmail(to: string, subject: string, html: string, opts: EmailOptions = {}): Promise<EmailResult> {
   if (!process.env.RESEND_API_KEY) return { ok: false, error: "RESEND_API_KEY não configurado" };
-  const { data, error } = await resend().emails.send({ from: process.env.RESEND_FROM || DEFAULT_FROM, to, subject, html });
+  const { data, error } = await resend().emails.send({
+    from: opts.from || process.env.RESEND_FROM || DEFAULT_FROM, to, subject, html,
+    ...(opts.text ? { text: opts.text } : {}), ...(opts.replyTo ? { replyTo: opts.replyTo } : {}), ...(opts.headers ? { headers: opts.headers } : {}),
+  }, opts.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : undefined);
   if (error) return { ok: false, error: error.message || String(error) };
   return { ok: true, id: data?.id ?? null };
 }

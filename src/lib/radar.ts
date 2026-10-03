@@ -158,6 +158,7 @@ export type Conditions = {
   days_since_activity_gte?: number;
   days_since_activity_lte?: number;
   days_since_attendance_gte?: number;
+  days_since_attendance_lte?: number;
   visits_gte?: number;
   days_to_birthday_lte?: number;
 };
@@ -171,6 +172,7 @@ export function applyConditions(q: Query, c: Conditions) {
   if (c.days_since_activity_gte != null) q = q.gte("days_since_activity", c.days_since_activity_gte);
   if (c.days_since_activity_lte != null) q = q.lte("days_since_activity", c.days_since_activity_lte);
   if (c.days_since_attendance_gte != null) q = q.gte("days_since_attendance", c.days_since_attendance_gte);
+  if (c.days_since_attendance_lte != null) q = q.lte("days_since_attendance", c.days_since_attendance_lte);
   if (c.visits_gte != null) q = q.gte("visits", c.visits_gte);
   if (c.days_to_birthday_lte != null) q = q.gte("days_to_birthday", 0).lte("days_to_birthday", c.days_to_birthday_lte);
   return q;
