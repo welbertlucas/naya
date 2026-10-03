@@ -48,7 +48,7 @@ export default async function QuestionnairePage({ params, searchParams }: PagePr
 
       {current && q.status === "ativo" && (
         <Card title="Enviar questionário" note="a um contato que já está no cadastro; o link é individual e vale para uma única resposta">
-          <SendFromQuestionnaire slug={slug} questionnaire={{ id: q.id, name: q.name }} sender={sender} />
+          <SendFromQuestionnaire key={current.id} slug={slug} questionnaire={{ id: q.id, name: q.name }} sender={sender} />
           <p className="mt-2 text-xs text-muted">Também dá para enviar pela ficha do contato (Radar → Contatos): + Enviar questionário.</p>
         </Card>
       )}
@@ -102,7 +102,7 @@ export default async function QuestionnairePage({ params, searchParams }: PagePr
 
       <form action={setQuestionnaireStatus} className="flex items-center gap-3 text-sm">
         {hidden}<input type="hidden" name="status" value={q.status === "ativo" ? "arquivado" : "ativo"} />
-        <button className={ghostButtonClass}>{q.status === "ativo" ? "Arquivar (o link público deixa de receber respostas)" : "Reativar"}</button>
+        <button className={ghostButtonClass}>{q.status === "ativo" ? "Arquivar (os links enviados deixam de receber respostas)" : "Reativar"}</button>
         <span className="text-xs text-muted">Arquivar não apaga nada: respostas, versões e aceites continuam guardados.</span>
       </form>
     </div>

@@ -87,3 +87,25 @@ describe("aceite, envio e atribuição", () => {
     expect(floodedQuestionnaire(59)).toBe(false); expect(floodedQuestionnaire(60)).toBe(true);
   });
 });
+
+import { sameContent } from "@/lib/questionnaire-rules";
+import { formatBrPhone } from "@/lib/phone";
+describe("sameContent e telefone", () => {
+  const base = { title: "PAR-Q", intro: null, thank_you_text: "Obrigado!", acceptance_required: true, acceptance_text: "Declaro.", questions: [{ key: "p1", type: "sim_nao", text: "Dor?", description: "", options: [], required: true }] };
+  it("igual: nada mudou (espaços e vazio vs nulo não contam)", () => {
+    expect(sameContent(base, { ...base, title: " PAR-Q ", intro: "" })).toBe(true);
+    expect(sameContent({ ...base, acceptance_required: false, acceptance_text: "a" }, { ...base, acceptance_required: false, acceptance_text: "b" })).toBe(true); // sem aceite, o texto não importa
+  });
+  it("qualquer mudança real é diferente (pergunta, opção, obrigatoriedade, aceite, título)", () => {
+    expect(sameContent(base, { ...base, title: "PAR-Q 2" })).toBe(false);
+    expect(sameContent(base, { ...base, questions: [{ ...base.questions[0], text: "Dor forte?" }] })).toBe(false);
+    expect(sameContent(base, { ...base, questions: [{ ...base.questions[0], required: false }] })).toBe(false);
+    expect(sameContent(base, { ...base, questions: [] })).toBe(false);
+    expect(sameContent(base, { ...base, acceptance_text: "Outro texto." })).toBe(false);
+  });
+  it("telefone para exibição", () => {
+    expect(formatBrPhone("5561992121026")).toBe("(61) 99212-1026");
+    expect(formatBrPhone("556133334444")).toBe("(61) 3333-4444");
+    expect(formatBrPhone("abc")).toBe("abc"); expect(formatBrPhone(null)).toBe("");
+  });
+});

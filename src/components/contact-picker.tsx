@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { listContactsForPicker, type PickerContact } from "@/app/c/[slug]/questionarios/actions";
 import { Avatar, inputClass } from "@/components/ui";
+import { formatBrPhone } from "@/lib/phone";
 
 // Seletor de contatos: uma lista visual (foto, nome, telefone, e-mail) para escolher a pessoa certa sem errar. A busca fica DENTRO do seletor,
 // como filtro. Já nasce preparado para seleção múltipla (value é uma lista de ids; com `multiple` cada clique marca e desmarca), embora hoje
@@ -43,7 +44,7 @@ export function ContactPicker({ slug, value, onChange, multiple = false }: { slu
                 <Avatar name={c.name ?? "?"} src={c.photoUrl} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate font-medium">{c.name ?? "Sem nome"}</span>
-                  <span className="truncate text-xs text-muted">{[c.phone, c.email].filter(Boolean).join(" · ") || "sem telefone nem e-mail"}</span>
+                  <span className="truncate text-xs text-muted">{[c.phone ? formatBrPhone(c.phone) : null, c.email].filter(Boolean).join(" · ") || "sem telefone nem e-mail"}</span>
                 </span>
               </label>
             </li>

@@ -42,6 +42,14 @@ export function normalizeQuestions(raw: unknown): Question[] {
   return out;
 }
 
+// O rascunho é igual à versão publicada atual? (Publicar sem mudar nada só criaria uma versão idêntica.)
+export type VersionContent = { title: string; intro: string | null; thank_you_text: string; questions: unknown; acceptance_required: boolean; acceptance_text: string | null };
+export function sameContent(a: VersionContent, b: VersionContent): boolean {
+  const norm = (v: VersionContent) => JSON.stringify([v.title.trim(), (v.intro ?? "").trim(), v.thank_you_text.trim(), v.acceptance_required, v.acceptance_required ? (v.acceptance_text ?? "").trim() : "",
+    normalizeQuestions(v.questions).map((q) => [q.key, q.type, q.text, q.description, q.options, q.required])]);
+  return norm(a) === norm(b);
+}
+
 // Erros que impedem PUBLICAR (rascunho pode ficar incompleto). null = pode publicar.
 export function publishError(v: { title: string; questions: Question[]; acceptanceRequired: boolean; acceptanceText: string }): string | null {
   if (!v.title.trim()) return "Dê um título ao questionário (é o que a pessoa vê no topo).";

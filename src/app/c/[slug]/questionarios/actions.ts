@@ -6,7 +6,7 @@ import { deliverToChannel, whyNotDelivered } from "@/lib/core";
 import { sendEmail } from "@/lib/email";
 import { emailSender } from "@/lib/questionnaire-sender";
 import { sendQuestionnaire, type SendDeps, type SendResult } from "@/lib/questionnaire-send";
-import { LIMITS, normalizeQuestions, publishError } from "@/lib/questionnaire-rules";
+import { LIMITS, normalizeQuestions, publishError, sameContent } from "@/lib/questionnaire-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -90,6 +90,13 @@ export async function saveQuestionnaire(form: FormData) {
 
   const problem = publishError({ title: content.title, questions: content.questions, acceptanceRequired: content.acceptance_required, acceptanceText: content.acceptance_text ?? "" });
   if (problem) done(slug, `/${qid}`, `Rascunho salvo, mas não dá para publicar ainda: ${problem}`);
+  // Nada mudou desde a versão atual? Então não cria uma versão idêntica.
+  const { data: cur } = await supabase.from("questionnaires").select("current_version_id").eq("id", qid).eq("client_id", client.id).maybeSingle();
+  const { data: curV } = cur?.current_version_id ? await supabase.from("questionnaire_versions").select("version, title, intro, thank_you_text, questions, acceptance_required, acceptance_text").eq("id", cur.current_version_id).maybeSingle() : { data: null };
+  if (curV && sameContent({ ...content, title: content.title }, curV as never)) {
+    await supabase.from("questionnaire_versions").delete().eq("id", draftId).eq("status", "rascunho");
+    done(slug, `/${qid}`, `Nada mudou desde a versão ${curV.version}: altere algo para publicar uma nova versão.`);
+  }
   const { data: n, error: pError } = await supabase.rpc("publish_questionnaire_draft", { q: qid });
   if (pError) done(slug, `/${qid}`, pError.code === "P0001" ? pError.message : "Não foi possível publicar.");
   done(slug, `/${qid}`, `Versão ${n} publicada. As respostas já dadas continuam ligadas às versões anteriores.`);
@@ -108,7 +115,7 @@ export async function setQuestionnaireStatus(form: FormData) {
   const { supabase, client, allowed } = await context(slug);
   if (!allowed) done(slug, "", DENIED);
   await supabase.from("questionnaires").update({ status, updated_at: new Date().toISOString() }).eq("id", qid).eq("client_id", client.id);
-  done(slug, `/${qid}`, status === "ativo" ? "Questionário ativo: o link público volta a receber respostas." : "Questionário arquivado: o link público deixou de receber respostas. O histórico continua guardado.");
+  done(slug, `/${qid}`, status === "ativo" ? "Questionário ativo: os links já enviados voltam a receber respostas e é possível enviar de novo." : "Questionário arquivado: os links já enviados deixam de receber respostas e não dá para enviar novos. O histórico continua guardado.");
 }
 
 // Questionário obrigatório: cria a pendência no cadastro dos contatos que ainda não responderam. A cobrança automática fica para as Máquinas.

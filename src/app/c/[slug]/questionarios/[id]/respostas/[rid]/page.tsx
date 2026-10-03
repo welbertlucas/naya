@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { Card, NoAccess, PageHeader, Pill } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatTime } from "@/lib/format";
+import { formatBrPhone } from "@/lib/phone";
 import { answerLabel, normalizeQuestions } from "@/lib/questionnaire-rules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -31,7 +32,7 @@ export default async function ResponsePage({ params }: PageProps<"/c/[slug]/ques
     <div className="flex flex-col gap-5">
       <PageHeader crumbs={[{ label: "Questionários", href: `/c/${slug}/questionarios?aba=respostas` }, { label: q?.name ?? "Questionário" }]} title={contact?.name ?? "Resposta"}
         pill={<Pill tone="muted">Versão {version?.version ?? "?"}</Pill>}
-        subtitle={`${formatDay(r.created_at)} às ${formatTime(r.created_at)}${contact?.phone ? ` · ${contact.phone}` : ""}${contact?.email ? ` · ${contact.email}` : ""}`} />
+        subtitle={`${formatDay(r.created_at)} às ${formatTime(r.created_at)}${contact?.phone ? ` · ${formatBrPhone(contact.phone)}` : ""}${contact?.email ? ` · ${contact.email}` : ""}`} />
       <Card title={version?.title || "Respostas"} note="as perguntas são as da versão que a pessoa viu">
         <dl className="flex flex-col divide-y divide-line text-sm">
           {questions.map((qq) => (

@@ -17,3 +17,11 @@ export function normalizeBrPhone(input: string | null | undefined): string | nul
 }
 
 export const isMobile = (e164: string) => e164.length === 13;
+
+// Para mostrar: 5561992121026 vira (61) 99212-1026. Se não for um número no formato padrão, devolve como veio.
+export function formatBrPhone(e164: string | null | undefined): string {
+  const d = (e164 ?? "").replace(/\D/g, "");
+  if (d.length === 13 && d.startsWith("55")) return `(${d.slice(2, 4)}) ${d.slice(4, 9)}-${d.slice(9)}`;
+  if (d.length === 12 && d.startsWith("55")) return `(${d.slice(2, 4)}) ${d.slice(4, 8)}-${d.slice(8)}`;
+  return e164 ?? "";
+}
