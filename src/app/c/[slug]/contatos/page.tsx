@@ -57,7 +57,7 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
       <div className="mb-4"><RadarNav slug={slug} perms={perms} active="contatos" /></div>
       <Notice message={aviso} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <form className="w-full max-w-md">
+        <form className="min-w-[16rem] max-w-md flex-1">
           {incompletos && <input type="hidden" name="filtro" value="incompletos" />}
           {etiqueta && <input type="hidden" name="etiqueta" value={etiqueta} />}
           <input name="busca" defaultValue={busca} placeholder="Buscar por nome ou telefone" className={inputClass} />
