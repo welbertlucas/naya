@@ -22,6 +22,7 @@ import { decrypt } from "@/lib/secrets";
 import { recognize, synthesize } from "@/lib/speech";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
+import { redirectFor, testModeFromEnv } from "@/lib/test-mode";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -418,7 +419,14 @@ export async function deliverToChannel(
     }).select("id").single();
     savedId = (saved?.id as number | undefined) ?? null;
   }
-  const sent = await adapter.send(auth ?? { token: "", account: channel.external_id }, ident.external_id, msg);
+  // Modo teste: o envio proativo vai para o destino de teste do canal (ou é bloqueado), nunca para o contato.
+  let to = ident.external_id, out = msg;
+  const redirect = redirectFor(testModeFromEnv(), channel.kind, ident.external_id, (await db.from("contacts").select("name").eq("id", conv.contact_id).maybeSingle()).data?.name as string | null | undefined);
+  if (redirect) {
+    if (!redirect.ok) { if (savedId !== null) await db.from("messages").update({ delivery_status: "falhou" }).eq("id", savedId); return { ok: false, error: redirect.error }; }
+    to = redirect.to; out = { ...msg, text: `${redirect.tag} ${msg.text}`.trim() };
+  }
+  const sent = await adapter.send(auth ?? { token: "", account: channel.external_id }, to, out);
   if (savedId !== null) await db.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", savedId);
   return sent;
 }
