@@ -52,52 +52,42 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
       <span className={`size-1.5 rounded-full ${active ? "bg-ok animate-pulse" : "bg-muted"}`} />{label ?? (active ? "ligada" : "desligada")}
     </span>
   );
-  const statsGrid = (id: string) => {
+  const statsLine = (id: string) => {
     const s = statsOf(id);
+    if (!s.sent && !s.skipped && !s.failed) return <span className="text-[11px] text-muted">sem envios nos últimos 30 dias</span>;
     return (
-      <span className="mt-1 grid grid-cols-3 gap-1 border-t border-line pt-1.5 text-center text-[11px]">
-        <span><b className="block text-sm">{s.sent}</b>enviadas</span>
-        <span><b className="block text-sm">{s.skipped}</b>puladas</span>
-        <span><b className={`block text-sm ${s.failed ? "text-bad" : ""}`}>{s.failed}</b>falhas</span>
+      <span className="text-[11px] text-muted">
+        <b className="text-ink">{s.sent}</b> enviadas · <b className="text-ink">{s.skipped}</b> puladas · <b className={s.failed ? "text-bad" : "text-ink"}>{s.failed}</b> falhas
       </span>
     );
   };
   // Cartão: o corpo todo abre a máquina; "Editar" é um segundo link, à direita, que leva direto ao formulário.
-  const card = (o: { key: string; href: string; edit?: string; active: boolean; status?: string; name: string; lines: ReactNode; stats: ReactNode }) => (
+  const card = (o: { key: string; href: string; edit?: string; active: boolean; status?: string; name: string; desc: string; meta?: ReactNode; stats: ReactNode }) => (
     <div key={o.key} className={`relative rounded-xl border bg-surface shadow-sm hover:border-accent ${o.active ? "border-accent/40" : "border-line"}`}>
-      <Link href={o.href} className="flex flex-col gap-1.5 p-3 text-sm">
+      <Link href={o.href} className="flex flex-col gap-1 px-3 py-2.5 text-sm">
         <span className="flex items-center justify-between">{state(o.active, o.status)}</span>
-        <span className="font-medium">{o.name}</span>
-        {o.lines}
-        {o.stats}
+        <span className="font-medium leading-snug">{o.name}</span>
+        <span className="line-clamp-2 text-xs text-muted">{o.desc}</span>
+        {o.meta}
+        <span className="mt-0.5">{o.stats}</span>
       </Link>
-      {o.edit && <Link href={o.edit} className="absolute right-3 top-3 text-xs font-medium text-accent hover:underline">Editar</Link>}
+      {o.edit && <Link href={o.edit} className="absolute right-3 top-2.5 text-xs font-medium text-accent hover:underline">Editar</Link>}
     </div>
   );
   const customCard = (c: Custom) => {
     const steps = c.steps?.length ?? 0;
     return card({
       key: c.id, href: `${base}/${c.id}`, edit: c.archived_at ? undefined : `${base}/${c.id}#editar`, active: c.active, status: c.archived_at ? "arquivada" : undefined, name: c.name,
-      lines: (
-        <>
-          <span className="text-xs text-muted">Quando: {isMachineTrigger(c.trigger_event) ? MACHINE_TRIGGERS[c.trigger_event].label : c.trigger_event}</span>
-          <span className="text-xs text-muted">{steps} passo(s)</span>
-          <span className="flex flex-wrap items-center gap-2 text-xs text-muted">Por onde sai: {c.channels.map((k) => <ChannelBadge key={k} kind={k} />)}</span>
-        </>
-      ),
-      stats: statsGrid(c.id),
+      desc: `Quando: ${isMachineTrigger(c.trigger_event) ? MACHINE_TRIGGERS[c.trigger_event].label : c.trigger_event} · ${steps} passo(s)`,
+      meta: <span className="flex flex-wrap items-center gap-1.5">{c.channels.map((k) => <ChannelBadge key={k} kind={k} />)}</span>,
+      stats: statsLine(c.id),
     });
   };
   const emailCard = (m: Email) => card({
     key: m.id, href: `${base}/email-marketing/${m.id}`, edit: m.archived_at ? undefined : `${base}/email-marketing/${m.id}#editar`, active: m.active, status: m.archived_at ? "arquivada" : undefined, name: m.name,
-    lines: (
-      <>
-        <span className="text-xs text-muted">Público: {isMarketingFilters(m.audience) ? describeFilters(m.audience) : "—"}</span>
-        <span className="text-xs text-muted">Quando manda: {isSchedule(m.schedule) ? scheduleLabel(m.schedule, client.timezone) : "—"}</span>
-        <span className="flex flex-wrap items-center gap-2 text-xs text-muted">Por onde sai: <ChannelBadge kind="email" /></span>
-      </>
-    ),
-    stats: statsGrid(m.id),
+    desc: `Público: ${isMarketingFilters(m.audience) ? describeFilters(m.audience) : "—"} · ${isSchedule(m.schedule) ? scheduleLabel(m.schedule, client.timezone) : "—"}`,
+    meta: <span className="flex flex-wrap items-center gap-1.5"><ChannelBadge kind="email" /></span>,
+    stats: statsLine(m.id),
   });
 
   return (
@@ -145,7 +135,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                   const info = AUTOMATION_INFO[kind];
                   const a = byKind.get(kind);
                   if (!a) return (
-                    <div key={kind} className="rounded-xl border border-dashed border-line p-3 text-sm">
+                    <div key={kind} className="rounded-xl border border-dashed border-line px-3 py-2.5 text-sm">
                       <div className="font-medium">{info.name}</div>
                       <div className="text-xs text-muted">Ainda não criada para esta empresa.</div>
                     </div>
@@ -154,30 +144,23 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                   const always = kind === "falta_deteccao";
                   return card({
                     key: kind, href: `${base}/${a.id}`, edit: EDITABLE_SYSTEM.has(kind) ? `${base}/${a.id}#mensagem` : undefined, active: a.active, status: always ? "sempre ligada" : undefined, name: info.name,
-                    lines: (
-                      <>
-                        <span className="text-xs text-muted">Quando: {info.trigger}</span>
-                        {always ? <span className="text-xs text-muted">{info.channel}</span> : <span className="text-xs text-muted">Quando manda: {info.timing}</span>}
-                        {!always && <span className="text-xs text-muted">Por onde sai: {info.channel.charAt(0).toLowerCase() + info.channel.slice(1)}</span>}
-                        {kind === "nps" && <span className="text-xs text-muted">Envia: {a.survey_id ? "pesquisa escolhida" : "NPS Padrão"}</span>}
-                      </>
-                    ),
+                    desc: always ? `${info.trigger} · ${info.channel}` : `${info.trigger} · ${info.timing}${kind === "nps" ? ` · envia ${a.survey_id ? "pesquisa escolhida" : "NPS Padrão"}` : ""}`,
                     stats: always
-                      ? <span className="mt-1 border-t border-line pt-1.5 text-center text-[11px]"><b className="block text-sm">{s.done}</b>faltas corrigidas (30 dias)</span>
-                      : statsGrid(a.id),
+                      ? <span className="text-[11px] text-muted"><b className="text-ink">{s.done}</b> faltas corrigidas (30 dias)</span>
+                      : statsLine(a.id),
                   });
                 })}
                 {liveCustoms.filter((c) => c.layer === layer.key).map(customCard)}
                 {isEmail && liveEmails.map(emailCard)}
                 {COMING_SOON.filter((c) => c.layer === layer.key).map((c) => (
-                  <div key={c.name} className="flex flex-col gap-1 rounded-xl border border-dashed border-line p-3 text-sm">
+                  <div key={c.name} className="flex flex-col gap-1 rounded-xl border border-dashed border-line px-3 py-2.5 text-sm">
                     <span className="text-xs text-muted">em breve</span>
                     <span className="font-medium">{c.name}</span>
-                    <span className="text-xs text-muted">{c.text}</span>
+                    <span className="line-clamp-2 text-xs text-muted">{c.text}</span>
                   </div>
                 ))}
                 {isEmail && EMAIL_MACHINE_MODELS.map((m) => (
-                  <div key={m.key} className="flex flex-col gap-1.5 rounded-xl border border-dashed border-line p-3 text-sm">
+                  <div key={m.key} className="flex flex-col gap-1.5 rounded-xl border border-dashed border-line px-3 py-2.5 text-sm">
                     <span className="text-xs text-muted">modelo pronto</span>
                     <span className="font-medium">{m.name}</span>
                     <span className="text-xs text-muted">{m.text}</span>
