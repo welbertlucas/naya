@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { automationTextError, automationToggleError, ensureNpsLink } from "@/lib/automacoes-rules";
+import { channelReady, validateMachine } from "@/lib/maquinas-rules";
+import { CHANNEL_LABEL } from "@/lib/channels";
 import { canDistribute } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -29,6 +31,12 @@ async function context(form: FormData) {
   if (!allowed) done(slug, "O seu perfil não tem acesso às máquinas.");
   return { supabase, client, back: backOf(form) };
 }
+async function myName(supabase: Awaited<ReturnType<typeof createClient>>, clientId: string) {
+  const { data } = await supabase.rpc("my_name", { target: clientId });
+  return (data as string | null) ?? "Equipe";
+}
+// Regras do banco (limite de máquinas ligadas, passos...) já vêm em português: mostra a mensagem delas.
+const dbMessage = (error: { code?: string; message: string }, fallback: string) => (error.code === "P0001" ? error.message : fallback);
 function done(slug: string, message: string, back = ""): never {
   revalidatePath(`/c/${slug}/maquinas`, "layout");
   redirect(`/c/${slug}/maquinas${back}?aviso=${encodeURIComponent(message)}`);
@@ -38,12 +46,22 @@ export async function toggleAutomation(form: FormData) {
   const { supabase, client, back } = await context(form);
   const id = str(form, "id", 40);
   const active = str(form, "active") === "true";
-  const { data: automation } = await supabase.from("automations").select("kind").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data: automation } = await supabase.from("automations").select("kind, channels, archived_at").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!automation) done(client.slug, "Máquina não encontrada.", back);
   const toggleError = automationToggleError(automation.kind);
   if (toggleError) done(client.slug, toggleError, back);
-  const { error } = await supabase.from("automations").update({ active }).eq("id", id).eq("client_id", client.id);
-  done(client.slug, error ? "Não foi possível atualizar a máquina." : active ? "Máquina ligada." : "Máquina desligada.", back);
+  const patch: Record<string, unknown> = { active };
+  if (automation.kind === "personalizada") {
+    if (active) {
+      if (automation.archived_at) done(client.slug, "Restaure a máquina antes de ligar.", back);
+      const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id);
+      const notReady = ((automation.channels as string[] | null) ?? []).filter((k) => !channelReady(channels ?? [], k));
+      if (notReady.length) done(client.slug, `Conecte o canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} em Configurações → Canais, ou retire-o da máquina, antes de ligar.`, back);
+    }
+    patch.updated_by_name = await myName(supabase, client.id);
+  }
+  const { error } = await supabase.from("automations").update(patch).eq("id", id).eq("client_id", client.id);
+  done(client.slug, error ? dbMessage(error, "Não foi possível atualizar a máquina.") : active ? "Máquina ligada." : "Máquina desligada.", back);
 }
 
 export async function saveAutomationText(form: FormData) {
@@ -78,4 +96,77 @@ export async function saveAutomationSurvey(form: FormData) {
   if (!canDistribute(survey.status)) done(client.slug, "Escolha uma pesquisa ativa: publique-a em Satisfação → Pesquisas.", back);
   const { error } = await supabase.from("automations").update({ survey_id: survey.id }).eq("id", id).eq("client_id", client.id);
   done(client.slug, error ? "Não foi possível salvar." : `Pronto: a máquina envia a pesquisa “${survey.name}”. Cada cliente recebe o próprio link.`, back);
+}
+
+// ---- Máquinas criadas pelo usuário (kind = 'personalizada') ----------------------------------------------------
+// Nunca repassa kind/managed/active do formulário: a máquina nasce sempre personalizada, desligada e não arquivada
+// (o banco confere de novo). Canais e passos passam por validateMachine (maquinas-rules.ts, testada à parte).
+
+function readMachine(form: FormData) {
+  const steps = [1, 2, 3].map((i) => ({ text: String(form.get(`text_${i}`) ?? ""), delay: Number(String(form.get(`delay_${i}`) || "0")), unit: str(form, `unit_${i}`, 10) || "minutos" }));
+  return validateMachine({
+    name: str(form, "name", 200), description: str(form, "description", 1000), layer: str(form, "layer", 30), trigger: str(form, "trigger", 40),
+    channels: form.getAll("channels").map(String), steps,
+  });
+}
+
+export async function createMachine(form: FormData) {
+  const { supabase, client } = await context(form);
+  const parsed = readMachine(form);
+  if (!parsed.ok) done(client.slug, parsed.error, "/nova");
+  const v = parsed.value;
+  const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id);
+  const notReady = v.channels.filter((k) => !channelReady(channels ?? [], k));
+  if (notReady.length) done(client.slug, `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações → Canais ou desmarque.`, "/nova");
+  const me = await myName(supabase, client.id);
+  const { data, error } = await supabase.from("automations").insert({
+    client_id: client.id, kind: "personalizada", name: v.name, description: v.description, layer: v.layer, trigger_event: v.trigger,
+    channels: v.channels, steps: v.steps, active: false, managed: false, created_by_name: me, updated_by_name: me,
+  }).select("id").single();
+  if (error || !data) {
+    done(client.slug, error?.code === "23505" ? "Já existe uma máquina com esse nome." : dbMessage(error ?? { message: "" }, "Não foi possível criar a máquina."), "/nova");
+  }
+  done(client.slug, "Máquina criada, desligada. Revise e ligue quando quiser.", `/${data.id}`);
+}
+
+export async function saveMachine(form: FormData) {
+  const { supabase, client, back } = await context(form);
+  const id = str(form, "id", 40);
+  const { data: current } = await supabase.from("automations").select("kind, channels, archived_at").eq("id", id).eq("client_id", client.id).maybeSingle();
+  if (!current || current.kind !== "personalizada") done(client.slug, "Máquina não encontrada.", back);
+  if (current.archived_at) done(client.slug, "Restaure a máquina para editar.", back);
+  const parsed = readMachine(form);
+  if (!parsed.ok) done(client.slug, parsed.error, back);
+  const v = parsed.value;
+  // Canal novo precisa estar conectado (os que já estavam marcados ficam como estão).
+  const added = v.channels.filter((k) => !((current.channels as string[] | null) ?? []).includes(k));
+  const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id);
+  const notReady = added.filter((k) => !channelReady(channels ?? [], k));
+  if (notReady.length) done(client.slug, `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações → Canais ou desmarque.`, back);
+  const { error } = await supabase.from("automations").update({
+    name: v.name, description: v.description, layer: v.layer, trigger_event: v.trigger, channels: v.channels, steps: v.steps, updated_by_name: await myName(supabase, client.id),
+  }).eq("id", id).eq("client_id", client.id).eq("kind", "personalizada");
+  done(client.slug, error ? (error.code === "23505" ? "Já existe uma máquina com esse nome." : dbMessage(error, "Não foi possível salvar a máquina.")) : "Máquina salva. Atraso, gatilho e canais valem para os próximos eventos; o texto vale também para a fila.", back);
+}
+
+// Arquivar: desliga, cancela só o que ainda está na fila (trigger do banco) e preserva todo o histórico.
+export async function archiveMachine(form: FormData) {
+  const { supabase, client, back } = await context(form);
+  const id = str(form, "id", 40);
+  const { data: a } = await supabase.from("automations").select("kind").eq("id", id).eq("client_id", client.id).maybeSingle();
+  if (!a || a.kind !== "personalizada") done(client.slug, "Máquina não encontrada.", back);
+  const { error } = await supabase.from("automations").update({ active: false, archived_at: new Date().toISOString(), archived_by_name: await myName(supabase, client.id) })
+    .eq("id", id).eq("client_id", client.id).eq("kind", "personalizada").is("archived_at", null);
+  done(client.slug, error ? "Não foi possível arquivar a máquina." : "Máquina arquivada. Os envios que estavam na fila foram cancelados e o histórico foi mantido.", back);
+}
+
+// Restaurar: volta desligada (nunca religa sozinha).
+export async function restoreMachine(form: FormData) {
+  const { supabase, client, back } = await context(form);
+  const id = str(form, "id", 40);
+  const { data: a } = await supabase.from("automations").select("kind").eq("id", id).eq("client_id", client.id).maybeSingle();
+  if (!a || a.kind !== "personalizada") done(client.slug, "Máquina não encontrada.", back);
+  const { error } = await supabase.from("automations").update({ active: false, archived_at: null, archived_by_name: null, updated_by_name: await myName(supabase, client.id) })
+    .eq("id", id).eq("client_id", client.id).eq("kind", "personalizada").not("archived_at", "is", null);
+  done(client.slug, error ? (error.code === "23505" ? "Já existe uma máquina com esse nome. Renomeie a outra antes de restaurar." : "Não foi possível restaurar a máquina.") : "Máquina restaurada, desligada. Ligue quando quiser.", back);
 }

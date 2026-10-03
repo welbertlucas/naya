@@ -1,6 +1,6 @@
 # Fase C — Máquinas criadas pelo usuário · desenho final
 
-Status: **desenho para aprovação, nada implementado** (2026-10-03). Fases A e B já estão em produção.
+Status: **C.1 implementada (2026-10-02), aguardando `db push` e aprovação**; C.2, C.3, C.4 e P.1 não iniciadas. Desenho aprovado em 2026-10-03. Fases A e B já estão em produção.
 
 ## 0. Pré-requisitos de produção
 | Item | Situação |
@@ -141,3 +141,12 @@ Integração: cada gatilho × canal cria as execuções certas só para `persona
 2. Confirmar a **ordem**: C.1 primeiro (chat) e e-mail depois em C.2, já que o Resend ainda não está pronto — ou esperar o e-mail para entregar tudo junto.
 3. Limites iniciais: 20 máquinas ativas por empresa, 3 passos e 3 mensagens por contato por canal por dia.
 4. Quem cria: a permissão atual (Gerente e dono) basta?
+
+## 13. C.1 — como ficou (implementação)
+Migration `20261125000001_maquinas_personalizadas.sql`. Diferenças em relação ao desenho acima:
+- **Passos**: a C.1 já aceita até 3 passos (limite aprovado), cada um com atraso em minutos/horas/dias depois do gatilho. `stop_when`, `cooldown_days`, `anchor` e aniversário ficam para a C.3.
+- **Gatilhos**: agendamento criado, compareceu, faltou, cancelou, conversa encerrada.
+- **Alcance**: o motor **não cria conversa**. Sem conta no canal → `pulado` ("Cliente sem conta no Telegram"); com conta mas sem conversa naquele canal → `pulado`. WhatsApp fora da janela de 24h → `falhou` com o motivo.
+- **Limites no banco**: 20 máquinas **ligadas** por empresa (desligadas e arquivadas não contam), 1–3 passos, texto ≤ 1.000, atraso 0–30 dias. Teto de 3 mensagens por contato, por canal, por dia: conferido no motor (conta só envios de máquinas personalizadas).
+- **Índices**: os dois índices únicos das máquinas de sistema passaram a valer só para `event_key is null`, e os 7 gatilhos de sistema tiveram só o `on conflict ... where` reescrito (corpo idêntico). Os testes de sistema passam sem edição.
+- Arquivar cancela só `agendado`; restaurar volta desligada; a sessão não apaga máquina (policy restritiva).

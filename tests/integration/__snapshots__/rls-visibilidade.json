@@ -437,7 +437,7 @@
   "dono A → empresa A": {
    "s": 6,
    "u": 6,
-   "d": "ERR"
+   "d": 0
   },
   "dono A → empresa B": {
    "s": 0,
@@ -472,17 +472,17 @@
   "dono B → empresa B": {
    "s": 6,
    "u": 6,
-   "d": "ERR"
+   "d": 0
   },
   "equipe Naya → empresa A": {
    "s": 6,
    "u": 6,
-   "d": "ERR"
+   "d": 0
   },
   "equipe Naya → empresa B": {
    "s": 6,
    "u": 6,
-   "d": "ERR"
+   "d": 0
   },
   "visitante → empresa A": {
    "s": 0,

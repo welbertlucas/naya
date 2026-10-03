@@ -1,0 +1,97 @@
+import { archiveMachine, restoreMachine, toggleAutomation } from "../actions";
+import { MachineForm } from "@/components/machine-form";
+import { Card, Notice, PageHeader, Pill } from "@/components/ui";
+import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
+import { MACHINE_TRIGGERS, delayLabel, isMachineTrigger, type MachineStep } from "@/lib/maquinas-rules";
+import { machineChannelStates } from "@/lib/maquinas-ui";
+import { summarizeRuns } from "@/lib/automacoes-board";
+import { daysAgoIso } from "@/lib/period";
+import { createClient } from "@/lib/supabase/server";
+
+const RUN_LABEL: Record<string, { label: string; tone: "ok" | "muted" | "warn" | "brand" }> = {
+  enviado: { label: "Enviada", tone: "ok" }, agendado: { label: "Na fila", tone: "brand" }, processando: { label: "Processando", tone: "brand" },
+  pulado: { label: "Pulada", tone: "warn" }, cancelado: { label: "Cancelada", tone: "muted" }, falhou: { label: "Falhou", tone: "warn" },
+};
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "—");
+
+// Uma máquina criada pelo usuário: estado, ações (ligar/desligar, arquivar/restaurar), edição e histórico com uma linha por
+// tentativa (cada canal tem a sua).
+export async function CustomMachine({ slug, clientId, id, aviso }: { slug: string; clientId: string; id: string; aviso?: string }) {
+  const supabase = await createClient();
+  const [{ data: a }, { data: channels }, { data: stats }, { data: runs }] = await Promise.all([
+    supabase.from("automations").select("id, name, description, layer, trigger_event, channels, steps, active, archived_at, archived_by_name, created_by_name, updated_by_name, updated_at").eq("id", id).eq("client_id", clientId).eq("kind", "personalizada").maybeSingle(),
+    supabase.from("channels").select("kind, status").eq("client_id", clientId),
+    supabase.rpc("automation_stats", { target: clientId, since: daysAgoIso(30) }),
+    supabase.from("automation_runs").select("id, status, due_at, sent_at, reason, channel, step, contacts:contacts!automation_runs_contact_id_fkey(name)").eq("automation_id", id).eq("client_id", clientId).order("created_at", { ascending: false }).limit(40),
+  ]);
+  if (!a) return null;
+  const s = summarizeRuns(((stats ?? []) as { automation_id: string; status: string; n: number }[]).filter((x) => x.automation_id === id));
+  const steps = (a.steps as MachineStep[] | null) ?? [];
+  const back = `/${id}`;
+  const archived = !!a.archived_at;
+  const trigger = a.trigger_event && isMachineTrigger(a.trigger_event) ? MACHINE_TRIGGERS[a.trigger_event].label : a.trigger_event;
+  const hidden = (<><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={a.id} /><input type="hidden" name="back" value={back} /></>);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: a.name }]} title={a.name} pill={archived ? <Pill tone="muted">Arquivada</Pill> : undefined}
+        actions={archived ? (
+          <form action={restoreMachine}>{hidden}<button className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">Restaurar</button></form>
+        ) : (
+          <div className="flex gap-2">
+            <form action={toggleAutomation}>{hidden}<input type="hidden" name="active" value={String(!a.active)} />
+              <button className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">{a.active ? "Desligar" : "Ligar"}</button></form>
+            <form action={archiveMachine}>{hidden}<button className="rounded-lg border border-line px-3 py-1.5 text-sm text-bad hover:bg-ground">Arquivar</button></form>
+          </div>
+        )} />
+      <Notice message={aviso} />
+
+      <Card title="Como funciona">
+        <div className="flex items-center gap-2 text-sm">
+          <span className={`size-2.5 rounded-full ${a.active ? "bg-ok" : "bg-muted"}`} />
+          <span>{archived ? `Arquivada${a.archived_by_name ? ` por ${a.archived_by_name}` : ""}: nada novo é enviado. O histórico fica guardado.` : a.active ? "Ligada" : "Desligada"}</span>
+        </div>
+        {a.description && <p className="text-sm text-muted">{a.description}</p>}
+        <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+          <div><dt className="text-xs text-muted">Quando começa</dt><dd>{trigger}</dd></div>
+          <div><dt className="text-xs text-muted">Canais</dt><dd className="flex flex-wrap gap-3">{((a.channels as string[] | null) ?? []).map((k) => (
+            <span key={k} className="flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: CHANNEL_COLOR[k] }} />{CHANNEL_LABEL[k] ?? k}</span>))}</dd></div>
+          {steps.map((st, i) => <div key={i}><dt className="text-xs text-muted">Passo {i + 1}</dt><dd>{delayLabel(st.delay_minutes)}</dd></div>)}
+        </dl>
+        <p className="text-xs text-muted">
+          Últimos 30 dias: {s.sent} enviada(s), {s.skipped} pulada(s), {s.failed} com falha, {s.queued} na fila.
+          {a.created_by_name ? ` Criada por ${a.created_by_name}.` : ""}{a.updated_by_name ? ` Última alteração: ${a.updated_by_name}, ${when(a.updated_at)}.` : ""}
+        </p>
+      </Card>
+
+      {!archived && (
+        <Card title="Editar" note="o texto vale também para a fila; atraso, gatilho e canais valem para os próximos eventos">
+          <MachineForm slug={slug} channelStates={machineChannelStates(channels ?? [])} value={{
+            id: a.id, name: a.name, description: a.description ?? "", layer: a.layer ?? "depois", trigger: a.trigger_event ?? "compareceu",
+            channels: (a.channels as string[] | null) ?? [], steps,
+          }} />
+        </Card>
+      )}
+
+      <Card title="Histórico" note="uma linha por tentativa, com o canal">
+        {(runs ?? []).length === 0 ? <p className="text-sm text-muted">Nenhum envio ainda.</p> : (
+          <ul className="divide-y divide-line text-sm">
+            {(runs ?? []).map((r) => {
+              const st = RUN_LABEL[r.status] ?? { label: r.status, tone: "muted" as const };
+              const contact = (r.contacts as unknown as { name: string | null } | null)?.name ?? "Contato";
+              return (
+                <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                  <Pill tone={st.tone}>{st.label}</Pill>
+                  <span className="font-medium">{contact}</span>
+                  {r.channel && <span className="flex items-center gap-1 text-xs text-muted"><span className="size-2 rounded-full" style={{ background: CHANNEL_COLOR[r.channel] }} />{CHANNEL_LABEL[r.channel] ?? r.channel}</span>}
+                  <span className="text-xs text-muted">passo {r.step + 1} · {r.sent_at ? `enviada ${when(r.sent_at)}` : `prevista ${when(r.due_at)}`}</span>
+                  {r.reason && <span className="text-xs text-muted">— {r.reason}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}

@@ -1,0 +1,186 @@
+// Motor das máquinas personalizadas (processCustom), com banco simulado: cada canal é processado de forma independente,
+// e tudo é reconferido na hora do envio (ligada/arquivada, gatilho, descadastro, silêncio, teto, alcance, janela de 24h).
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+
+type Filters = Record<string, unknown>;
+type Cfg = {
+  automation: Record<string, unknown>;
+  appointment: Record<string, unknown> | null;
+  conversationStatus: string | null;
+  optedOut: boolean;
+  quiet: boolean;
+  identities: string[]; // canais em que o contato tem conta
+  conversations: string[]; // canais em que já existe conversa
+  sentToday: number;
+  lastInboundAt: string | null;
+  runs: Record<string, unknown>[];
+  sendResult: { ok: true; externalId: string } | { ok: false; error: string } | null;
+};
+let cfg: Cfg;
+const updates: { id: unknown; patch: Record<string, unknown> }[] = [];
+const delivered: { conversationId: string; text: string }[] = [];
+
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => {
+    const resolve = (table: string, f: Filters): unknown => {
+      switch (table) {
+        case "automations": return cfg.automation;
+        case "appointments": return cfg.appointment;
+        case "conversations": return f.id ? (cfg.conversationStatus ? { status: cfg.conversationStatus } : null)
+          : cfg.conversations.includes(String(f["channels.kind"])) ? { id: `conv-${f["channels.kind"]}` } : null;
+        case "contacts": return { opted_out_at: cfg.optedOut ? "2026-01-01T00:00:00Z" : null };
+        case "clients": return { timezone: "America/Sao_Paulo" };
+        case "client_settings": return { quiet_start: cfg.quiet ? "00:00" : "03:00", quiet_end: cfg.quiet ? "23:59" : "03:01" };
+        case "contact_identities": return cfg.identities.includes(String(f.channel_kind)) ? { id: "ident" } : null;
+        case "messages": return cfg.lastInboundAt ? { created_at: cfg.lastInboundAt } : null;
+        default: return null;
+      }
+    };
+    const chain = (table: string, head = false) => {
+      const f: Filters = {};
+      const c: Record<string, unknown> = {};
+      for (const m of ["select", "order", "limit", "gt", "gte", "in"]) c[m] = () => c;
+      c.eq = (k: string, v: unknown) => { f[k] = v; return c; };
+      c.maybeSingle = async () => ({ data: resolve(table, f), error: null });
+      c.then = (ok: (v: unknown) => unknown) => ok(head ? { count: cfg.sentToday, data: null, error: null } : { data: null, error: null });
+      return c;
+    };
+    return {
+      from: (table: string) => ({
+        select: (_cols: string, opts?: { head?: boolean }) => chain(table, !!opts?.head),
+        update: (patch: Record<string, unknown>) => ({ eq: async (_k: string, id: unknown) => { if (table === "automation_runs" || table === "conversations") updates.push({ id, patch }); return { data: null, error: null }; } }),
+      }),
+      rpc: async () => ({ data: cfg.runs, error: null }),
+    };
+  },
+}));
+vi.mock("@/lib/core", () => ({
+  deliverToChannel: async (_c: string, conversationId: string, msg: { text: string }) => {
+    delivered.push({ conversationId, text: msg.text });
+    return cfg.sendResult;
+  },
+  whyNotDelivered: async () => "O canal Telegram não está conectado.",
+}));
+vi.mock("@/lib/templates", () => ({
+  contactVars: async () => new Map([["contato-1", { primeiro_nome: "Carla", servico: "outro", hora: "00:00" }]]),
+  renderTemplate: (b: string, v: Record<string, string>) => b.replace(/\{([a-z_]+)\}/g, (w, k) => v[k] ?? w),
+}));
+
+const { processDueAutomations } = await import("@/lib/automations");
+
+const run = (id: string, channel: string, step = 0) => ({
+  id, client_id: "empresa-1", automation_id: "maq-1", contact_id: "contato-1", appointment_id: "ag-1", conversation_id: null, step,
+  created_at: "2026-10-01T10:00:00Z", channel, event_key: "ag-1",
+});
+const base = (over: Partial<Cfg> = {}): Cfg => ({
+  automation: { kind: "personalizada", active: true, archived_at: null, trigger_event: "compareceu", channels: ["whatsapp", "telegram"], survey_id: null, steps: [{ delay_minutes: 0, text: "Oi {primeiro_nome}, como foi {servico} às {hora}?" }] },
+  appointment: { starts_at: "2026-10-01T10:00:00-03:00", status: "compareceu", offerings: { name: "Limpeza de pele" }, professionals: { name: "Ana" } },
+  conversationStatus: null, optedOut: false, quiet: false, identities: ["whatsapp", "telegram"], conversations: ["whatsapp", "telegram"], sentToday: 0,
+  lastInboundAt: "2026-10-01T14:00:00-03:00", runs: [run("r-wa", "whatsapp"), run("r-tg", "telegram")], sendResult: { ok: true, externalId: "x" }, ...over,
+});
+const statusOf = (id: string) => updates.filter((u) => u.id === id && u.patch.status).at(-1)?.patch;
+
+describe("Motor: máquinas personalizadas", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-01T15:00:00-03:00")); updates.length = 0; delivered.length = 0; });
+  afterEach(() => vi.useRealTimers());
+
+  it("manda pelos dois canais, de forma independente, com os dados do atendimento que disparou (não o 'próximo' do cliente)", async () => {
+    cfg = base();
+    const r = await processDueAutomations();
+    expect(r.sent).toBe(2);
+    expect(delivered.map((d) => d.conversationId).sort()).toEqual(["conv-telegram", "conv-whatsapp"]);
+    expect(delivered[0].text).toBe("Oi Carla, como foi Limpeza de pele às 10:00?");
+    expect(statusOf("r-wa")?.status).toBe("enviado");
+    expect(statusOf("r-tg")?.status).toBe("enviado");
+  });
+
+  it("falha de um canal não impede o outro: WhatsApp fora da janela de 24h falha com motivo, Telegram sai", async () => {
+    cfg = base({ lastInboundAt: "2026-09-29T10:00:00-03:00" });
+    const r = await processDueAutomations();
+    expect(r.failed).toBe(1);
+    expect(r.sent).toBe(1);
+    expect(statusOf("r-wa")).toMatchObject({ status: "falhou" });
+    expect(String(statusOf("r-wa")?.reason)).toMatch(/janela de 24h/);
+    expect(statusOf("r-tg")?.status).toBe("enviado");
+  });
+
+  it("erro do provedor num canal = falhou com o motivo", async () => {
+    cfg = base({ runs: [run("r-tg", "telegram")], sendResult: { ok: false, error: "bot bloqueado" } });
+    await processDueAutomations();
+    expect(statusOf("r-tg")).toEqual({ status: "falhou", reason: "bot bloqueado" });
+  });
+
+  it("cliente sem conta no canal = pulado (não falha); sem conversa também", async () => {
+    cfg = base({ identities: ["whatsapp"], runs: [run("r-tg", "telegram")] });
+    await processDueAutomations();
+    expect(statusOf("r-tg")).toEqual({ status: "pulado", reason: "Cliente sem conta no Telegram." });
+    cfg = base({ conversations: [], runs: [run("r-tg", "telegram")] });
+    await processDueAutomations();
+    expect(String(statusOf("r-tg")?.reason)).toMatch(/ainda não conversou/);
+    expect(delivered).toHaveLength(0);
+  });
+
+  it("desligada, arquivada ou canal retirado da máquina: nada é enviado", async () => {
+    for (const [over, motivo] of [
+      [{ active: false }, /desligada/], [{ archived_at: "2026-10-01T12:00:00Z", active: false }, /arquivada/], [{ channels: ["whatsapp"] }, /retirado/],
+    ] as const) {
+      cfg = base({ runs: [run("r-tg", "telegram")] });
+      cfg.automation = { ...cfg.automation, ...over };
+      await processDueAutomations();
+      expect(statusOf("r-tg")?.status).toBe("pulado");
+      expect(String(statusOf("r-tg")?.reason)).toMatch(motivo);
+    }
+    expect(delivered).toHaveLength(0);
+  });
+
+  it("gatilho que deixou de valer (compareceu → virou faltou) é pulado", async () => {
+    cfg = base({ appointment: { starts_at: "2026-10-01T10:00:00-03:00", status: "faltou", offerings: null, professionals: null } });
+    const r = await processDueAutomations();
+    expect(r.skipped).toBe(2);
+    expect(delivered).toHaveLength(0);
+  });
+
+  it("descadastro vale para todos os canais", async () => {
+    cfg = base({ optedOut: true });
+    const r = await processDueAutomations();
+    expect(r.skipped).toBe(2);
+    expect(String(statusOf("r-wa")?.reason)).toMatch(/optou por sair/);
+  });
+
+  it("teto de 3 mensagens por contato, por canal, por dia", async () => {
+    cfg = base({ sentToday: 3 });
+    const r = await processDueAutomations();
+    expect(r.skipped).toBe(2);
+    expect(String(statusOf("r-tg")?.reason)).toMatch(/Limite diário/);
+    cfg = base({ sentToday: 2, runs: [run("r-tg", "telegram")] });
+    expect((await processDueAutomations()).sent).toBe(1);
+  });
+
+  it("silêncio global adia (volta para a fila), nunca pula", async () => {
+    cfg = base({ quiet: true });
+    const r = await processDueAutomations();
+    expect(r.postponed).toBe(2);
+    expect(statusOf("r-wa")).toMatchObject({ status: "agendado", claimed_at: null });
+    expect(delivered).toHaveLength(0);
+  });
+
+  it("variável sem valor para o gatilho nunca sai crua para o cliente", async () => {
+    cfg = base({ runs: [run("r-tg", "telegram")] });
+    cfg.automation = { ...cfg.automation, steps: [{ delay_minutes: 0, text: "Olá {primeiro_nome}, use o código {cupom}" }] };
+    await processDueAutomations();
+    expect(statusOf("r-tg")?.status).toBe("pulado");
+    expect(delivered).toHaveLength(0);
+  });
+
+  it("conversa encerrada: só envia se a conversa continua encerrada", async () => {
+    const conv = { ...run("r-tg", "telegram"), appointment_id: null, conversation_id: "c-1" };
+    cfg = base({ runs: [conv], conversationStatus: "ia" });
+    cfg.automation = { ...cfg.automation, trigger_event: "conversa_encerrada" };
+    await processDueAutomations();
+    expect(String(statusOf("r-tg")?.reason)).toMatch(/reaberta/);
+    cfg = base({ runs: [conv], conversationStatus: "encerrada", appointment: null });
+    cfg.automation = { ...cfg.automation, trigger_event: "conversa_encerrada", steps: [{ delay_minutes: 0, text: "Obrigada, {primeiro_nome}!" }] };
+    expect((await processDueAutomations()).sent).toBe(1);
+  });
+});

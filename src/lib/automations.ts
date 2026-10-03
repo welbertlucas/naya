@@ -3,12 +3,15 @@ import { deliverToChannel, whyNotDelivered } from "@/lib/core";
 import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from "@/lib/core-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureNpsLink } from "@/lib/automacoes-rules";
+import { CHANNEL_LABEL } from "@/lib/channels";
+import { dailyCapReached, hasUnfilledVariable, isMachineTrigger, triggerStillHolds, whatsappWindowOpen } from "@/lib/maquinas-rules";
+import { dayStart } from "@/lib/period";
 import { automationSurveyGate } from "@/lib/survey-rules";
 import { contactVars, renderTemplate } from "@/lib/templates";
 
 type Db = ReturnType<typeof createAdminClient>;
 type Step = { text?: string; after_hours?: number; template_id?: string };
-type Run = { id: string; client_id: string; automation_id: string; contact_id: string; appointment_id: string | null; conversation_id: string | null; step: number; created_at: string };
+type Run = { id: string; client_id: string; automation_id: string; contact_id: string; appointment_id: string | null; conversation_id: string | null; step: number; created_at: string; channel: string | null; event_key: string | null };
 type Outcome = "sent" | "done" | "postponed" | "skipped" | "failed";
 const REENGAGEMENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // falta detectada depois disso: corrige o status, não manda mensagem
 const ENCERRAMENTO_AVISO_WINDOW_MS = 20 * 60 * 1000; // mesma janela do trigger messages_encerramento
@@ -51,10 +54,13 @@ export async function processDueAutomations(batch = 20): Promise<ProcessResult> 
 }
 
 async function processOne(db: Db, run: Run): Promise<Outcome> {
-  const { data: automation } = await db.from("automations").select("kind, active, steps, survey_id").eq("id", run.automation_id).maybeSingle();
+  const { data: automation } = await db.from("automations").select("kind, active, steps, survey_id, trigger_event, archived_at, channels").eq("id", run.automation_id).maybeSingle();
   if (!automation) {
     await db.from("automation_runs").update({ status: "falhou", reason: "Máquina não encontrada." }).eq("id", run.id);
     return "failed";
+  }
+  if (automation.kind === "personalizada") {
+    return processCustom(db, run, { active: automation.active, steps: automation.steps, trigger_event: automation.trigger_event as string | null, archived_at: automation.archived_at as string | null, channels: automation.channels as string[] | null });
   }
   if (automation.kind === "falta_deteccao") return processFaltaDeteccao(db, run);
   if (automation.kind === "encerramento") return processEncerramento(db, run, { active: automation.active, steps: automation.steps });
@@ -384,5 +390,110 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
 
   await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv.id);
   await db.from("automation_runs").update({ status: "enviado", sent_at: new Date().toISOString() }).eq("id", run.id);
+  return "sent";
+}
+
+// Máquina criada pelo usuário (kind='personalizada'). O banco criou uma execução por passo × canal (mesmo due_at); cada
+// uma é processada de forma independente, então a falha de um canal nunca afeta o outro. Tudo é reconferido NA HORA do
+// envio (máquina ligada e não arquivada, gatilho ainda válido, descadastro, silêncio, teto diário, alcance no canal).
+// "pulado" = regra ou cliente inalcançável; "falhou" = erro de envio ou limite do canal (o motivo vai no histórico).
+async function processCustom(
+  db: Db, run: Run,
+  automation: { active: boolean; steps: unknown; trigger_event: string | null; archived_at: string | null; channels: string[] | null },
+): Promise<Outcome> {
+  const skip = async (reason: string): Promise<Outcome> => {
+    await db.from("automation_runs").update({ status: "pulado", reason }).eq("id", run.id);
+    return "skipped";
+  };
+  const fail = async (reason: string): Promise<Outcome> => {
+    await db.from("automation_runs").update({ status: "falhou", reason }).eq("id", run.id);
+    return "failed";
+  };
+
+  if (automation.archived_at) return skip("Máquina arquivada.");
+  if (!automation.active) return skip("Máquina desligada.");
+  const channel = run.channel;
+  if (!channel || !automation.channels?.includes(channel)) return skip("Este canal foi retirado da máquina.");
+  const label = CHANNEL_LABEL[channel] ?? channel;
+  const step = (automation.steps as { text?: string }[] | null)?.[run.step];
+  if (!step?.text) return skip("Sem texto definido para este passo.");
+  if (!automation.trigger_event || !isMachineTrigger(automation.trigger_event)) return fail("Gatilho desconhecido.");
+  const trigger = automation.trigger_event;
+
+  // Gatilho ainda vale? (agendamento mudou de situação, conversa reaberta...)
+  let appt: { starts_at: string; status: string; offerings: unknown; professionals: unknown } | null = null;
+  let convStatus: string | null = null;
+  if (run.appointment_id) {
+    const { data } = await db.from("appointments")
+      .select("starts_at, status, offerings:offerings!appointments_offering_id_fkey(name), professionals:professionals!appointments_professional_id_fkey(name)")
+      .eq("id", run.appointment_id).eq("client_id", run.client_id).maybeSingle();
+    appt = data;
+  }
+  if (run.conversation_id) {
+    const { data } = await db.from("conversations").select("status").eq("id", run.conversation_id).eq("client_id", run.client_id).maybeSingle();
+    convStatus = data?.status ?? null;
+  }
+  const stale = triggerStillHolds(trigger, { appointmentStatus: appt?.status, appointmentStartsAt: appt?.starts_at, conversationStatus: convStatus }, new Date());
+  if (stale) return skip(stale);
+
+  const [{ data: contact }, { data: client }, { data: settings }] = await Promise.all([
+    db.from("contacts").select("opted_out_at").eq("id", run.contact_id).eq("client_id", run.client_id).maybeSingle(),
+    db.from("clients").select("timezone").eq("id", run.client_id).maybeSingle(),
+    db.from("client_settings").select("quiet_start, quiet_end").eq("client_id", run.client_id).maybeSingle(),
+  ]);
+  if (!contact) return skip("Contato não encontrado.");
+  if (contact.opted_out_at) return skip("Contato optou por sair.");
+  const timezone = client?.timezone ?? "America/Sao_Paulo";
+
+  // Silêncio global: adia (nunca pula) para o próximo horário permitido.
+  if (settings && isQuietNow(new Date(), timezone, settings.quiet_start, settings.quiet_end)) {
+    const due_at = nextAllowedSend(new Date(), timezone, { start: settings.quiet_start, end: settings.quiet_end }, null).toISOString();
+    await db.from("automation_runs").update({ status: "agendado", claimed_at: null, due_at }).eq("id", run.id);
+    return "postponed";
+  }
+
+  // Alcance no canal: o cliente precisa ter conta e conversa naquele canal (a Naya não cria conversa por conta própria).
+  const { data: ident } = await db.from("contact_identities").select("id").eq("client_id", run.client_id).eq("contact_id", run.contact_id).eq("channel_kind", channel).limit(1).maybeSingle();
+  if (!ident) return skip(`Cliente sem conta no ${label}.`);
+  const { data: conv } = await db.from("conversations")
+    .select("id, channels:channels!conversations_channel_id_fkey!inner(kind)")
+    .eq("client_id", run.client_id).eq("contact_id", run.contact_id).eq("channels.kind", channel)
+    .order("last_message_at", { ascending: false }).limit(1).maybeSingle();
+  if (!conv) return skip(`Cliente ainda não conversou pelo ${label}.`);
+
+  // Teto diário por contato e canal, no fuso da empresa (conta o que as máquinas já enviaram hoje).
+  const { count: sentToday } = await db.from("automation_runs").select("id", { count: "exact", head: true })
+    .eq("client_id", run.client_id).eq("contact_id", run.contact_id).eq("channel", channel).eq("status", "enviado")
+    .gte("sent_at", dayStart(new Date(), 0, timezone).toISOString());
+  if (dailyCapReached(sentToday ?? 0)) return skip(`Limite diário de mensagens para este cliente no ${label} atingido.`);
+
+  // WhatsApp: texto livre só dentro de 24h da última mensagem do cliente (modelo aprovado da Meta é etapa própria).
+  if (channel === "whatsapp") {
+    const { data: lastIn } = await db.from("messages").select("created_at").eq("conversation_id", conv.id).eq("direction", "in")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (!whatsappWindowOpen(lastIn?.created_at ?? null, new Date())) {
+      return fail("Fora da janela de 24h do WhatsApp: a Meta exige um modelo de mensagem aprovado, que a Naya ainda não envia.");
+    }
+  }
+
+  // Dados do cliente; nas máquinas de agendamento, os do atendimento que disparou (não o "próximo" do cliente).
+  const vars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}) };
+  if (appt) {
+    const when = new Date(appt.starts_at);
+    vars.servico = (appt.offerings as { name: string } | null)?.name ?? "seu atendimento";
+    vars.profissional = (appt.professionals as { name: string } | null)?.name ?? "nossa equipe";
+    vars.data = when.toLocaleDateString("pt-BR", { timeZone: timezone, day: "2-digit", month: "2-digit" });
+    vars.hora = when.toLocaleTimeString("pt-BR", { timeZone: timezone, hour: "2-digit", minute: "2-digit" });
+  }
+  const text = renderTemplate(step.text, vars);
+  if (hasUnfilledVariable(text)) return skip("A mensagem usa uma informação que não existe para este gatilho.");
+
+  const sent = await deliverToChannel(run.client_id, conv.id, { text }, { author: "sistema" });
+  if (!sent) return fail(await whyNotDelivered(run.client_id, conv.id));
+  if (!sent.ok) return fail(sent.error);
+
+  const sentAt = new Date().toISOString();
+  await db.from("conversations").update({ last_message_at: sentAt }).eq("id", conv.id);
+  await db.from("automation_runs").update({ status: "enviado", sent_at: sentAt }).eq("id", run.id);
   return "sent";
 }

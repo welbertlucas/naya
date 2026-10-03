@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { saveAutomationSurvey, toggleAutomation } from "../actions";
+import { CustomMachine } from "./custom";
 import { AutomationTextField } from "@/components/automation-text-field";
 import { ChannelDelivery } from "@/components/channel-delivery";
 import { buttonClass, Card, inputClass, NoAccess, Notice, PageHeader, Pill } from "@/components/ui";
@@ -25,6 +26,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const supabase = await createClient();
   const { data: a } = await supabase.from("automations").select("id, kind, active, steps, survey_id, managed").eq("id", id).eq("client_id", client.id).maybeSingle();
+  if (a?.kind === "personalizada") return (await CustomMachine({ slug, clientId: client.id, id, aviso: typeof aviso === "string" ? aviso : undefined })) ?? notFound();
   const info = a ? AUTOMATION_INFO[a.kind] : undefined;
   if (!a || !info) notFound();
   const since = daysAgoIso(30);
