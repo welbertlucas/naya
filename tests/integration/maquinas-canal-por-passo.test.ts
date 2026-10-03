@@ -116,6 +116,36 @@ describe("E-mail num passo: template da própria empresa", () => {
   });
 });
 
+describe("Editar uma máquina ligada preserva execuções e histórico", () => {
+  it("trocar gatilho, canais e atraso não mexe nas execuções existentes; só os próximos eventos usam a nova configuração", async () => {
+    const C = await company(db, "ED");
+    const m = await machine(C, { channels: ["whatsapp", "telegram"], steps: [step({ channels: ["whatsapp", "telegram"], delay_minutes: 30 })] });
+    await turnOn(m);
+    await attended(C);
+    const before = (await db.query("select id, step, channel, status, due_at, event_key from automation_runs where automation_id = $1 order by channel", [m])).rows;
+    expect(before.map((r) => r.channel)).toEqual(["telegram", "whatsapp"]);
+    // um deles já foi enviado (histórico)
+    await db.query("update automation_runs set status = 'enviado', sent_at = now() where id = $1", [before[1].id]);
+    const historic = (await db.query("select * from automation_runs where id = $1", [before[1].id])).rows[0];
+
+    // edição: outro gatilho, só Telegram, atraso de 2 dias (o mesmo update que a tela faz)
+    await db.query("update automations set trigger_event = 'faltou', channels = '{telegram}', steps = $2 where id = $1", [m, JSON.stringify([step({ channels: ["telegram"], delay_minutes: 2880 })])]);
+
+    const after = (await db.query("select id, step, channel, status, due_at, event_key from automation_runs where automation_id = $1 order by channel", [m])).rows;
+    expect(after).toHaveLength(before.length); // nada foi criado, apagado ou remarcado
+    expect(after.find((r) => r.id === before[0].id)).toMatchObject({ status: "agendado", due_at: before[0].due_at }); // o da fila segue na fila (o motor reavalia na hora do envio)
+    expect((await db.query("select * from automation_runs where id = $1", [before[1].id])).rows[0]).toEqual(historic); // o histórico é idêntico
+
+    // próximo evento: segue a nova configuração (gatilho "faltou", só Telegram)
+    await attended(C); // "compareceu" não dispara mais
+    expect((await db.query("select count(*)::int as n from automation_runs where automation_id = $1", [m])).rows[0].n).toBe(before.length);
+    const missed = String((await db.query("insert into appointments (client_id, contact_id, starts_at, ends_at) values ($1, $2, now() + interval '9 days', now() + interval '9 days 1 hour') returning id", [C.id, C.ids.contact])).rows[0].id);
+    await db.query("update appointments set status = 'faltou' where id = $1", [missed]);
+    const novos = (await db.query("select channel, due_at > now() + interval '47 hours' as longe from automation_runs where automation_id = $1 and event_key = $2", [m, missed])).rows;
+    expect(novos).toEqual([{ channel: "telegram", longe: true }]);
+  });
+});
+
 describe("Uso do template pelos passos (filtro JSON)", () => {
   it("o filtro cs do PostgREST acha as máquinas de chat com passo de e-mail que usam o template (e só elas, da própria empresa)", async () => {
     const t = await tpl(A);

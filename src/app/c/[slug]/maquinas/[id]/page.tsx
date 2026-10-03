@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { saveAutomationSurvey, toggleAutomation } from "../actions";
 import { CustomMachine } from "./custom";
 import { AutomationTextField } from "@/components/automation-text-field";
-import { buttonClass, Card, inputClass, NoAccess, Notice, PageHeader, Pill } from "@/components/ui";
+import { buttonClass, Card, ghostButtonClass, inputClass, NoAccess, Notice, PageHeader, Pill } from "@/components/ui";
 import { AUTOMATION_INFO, summarizeRuns } from "@/lib/automacoes-board";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
@@ -44,11 +44,14 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
     <div className="flex flex-col gap-5">
       <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: info.name }]} title={info.name}
         actions={always ? undefined : (
-          <form action={toggleAutomation}>
-            <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={a.id} /><input type="hidden" name="back" value={back} />
-            <input type="hidden" name="active" value={String(!a.active)} />
-            <button className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">{a.active ? "Desligar" : "Ligar"}</button>
-          </form>
+          <div className="flex gap-2">
+            {info.editable && <a href="#mensagem" className={ghostButtonClass}>Editar</a>}
+            <form action={toggleAutomation}>
+              <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={a.id} /><input type="hidden" name="back" value={back} />
+              <input type="hidden" name="active" value={String(!a.active)} />
+              <button className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">{a.active ? "Desligar" : "Ligar"}</button>
+            </form>
+          </div>
         )} />
       <Notice message={aviso} />
 
@@ -63,6 +66,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
           <div><dt className="text-xs text-muted">Por onde sai</dt><dd>{info.channel}</dd></div>
           <div><dt className="text-xs text-muted">Quando manda</dt><dd>{info.timing}</dd></div>
         </dl>
+        <p className="text-xs text-muted">Quando começa, por onde sai e quando manda são regras fixas das máquinas de sistema (a Naya as cumpre no banco, do mesmo jeito para toda empresa).{info.editable ? " O que você edita aqui é a mensagem." : ""}</p>
         <p className="text-xs text-muted">
           Últimos 30 dias: {always ? `${s.done} falta(s) corrigida(s)` : `${s.sent} enviada(s), ${s.skipped} pulada(s), ${s.failed} com falha, ${s.queued} na fila`}.
         </p>
@@ -70,7 +74,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
 
 
       {info.editable && (
-        <Card title="Mensagem" note="vale para os próximos envios, inclusive os que já estão na fila">
+        <Card id="mensagem" title="Mensagem" note="vale para os próximos envios, inclusive os que já estão na fila">
           <AutomationTextField slug={slug} id={a.id} kind={a.kind} text={text} variables={info.variables} back={back} />
         </Card>
       )}

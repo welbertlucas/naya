@@ -1,6 +1,6 @@
 import { archiveMachine, restoreMachine, toggleAutomation } from "../actions";
 import { MachineForm } from "@/components/machine-form";
-import { Card, ChannelBadge, Notice, PageHeader, Pill } from "@/components/ui";
+import { Card, ChannelBadge, Notice, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
 import { emailServiceProblem } from "@/lib/email-marketing";
 import { MACHINE_TRIGGERS, delayLabel, isMachineTrigger, type MachineStep } from "@/lib/maquinas-rules";
 import { machineChannelStates } from "@/lib/maquinas-ui";
@@ -42,6 +42,7 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
           <form action={restoreMachine}>{hidden}<button className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">Restaurar</button></form>
         ) : (
           <div className="flex gap-2">
+            <a href="#editar" className={ghostButtonClass}>Editar</a>
             <form action={toggleAutomation}>{hidden}<input type="hidden" name="active" value={String(!a.active)} />
               <button className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">{a.active ? "Desligar" : "Ligar"}</button></form>
             <form action={archiveMachine}>{hidden}<button className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-bad hover:bg-ground">Arquivar</button></form>
@@ -61,9 +62,9 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
             const offTemplate = st.email_template_id && tplOff.has(st.email_template_id);
             return (
               <li key={i} className="flex flex-col gap-1.5 p-3">
-                <span className="flex flex-wrap items-baseline gap-x-2"><b>Passo {i + 1}</b><span className="text-xs text-muted">{delayLabel(st.delay_minutes)}</span></span>
+                <span className="flex flex-wrap items-baseline gap-x-2"><b>Passo {i + 1}</b><span className="text-xs text-muted">Quando manda: {delayLabel(st.delay_minutes)}</span></span>
                 <span className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-muted">Canais deste passo:</span>
+                  <span className="text-xs text-muted">Por onde sai:</span>
                   {(st.channels ?? ((a.channels as string[] | null) ?? [])).map((k) => <ChannelBadge key={k} kind={k} />)}
                 </span>
                 {st.email_template_id && (
@@ -85,7 +86,7 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
       </Card>
 
       {!archived && (
-        <Card title="Editar" note="o texto vale também para a fila; atraso, gatilho e canais de cada passo valem para os próximos eventos">
+        <Card id="editar" title="Editar máquina" note="Quando começa, por onde sai e quando manda: as mudanças valem para os próximos eventos; o que já aconteceu e o histórico ficam como estão (só o texto vale também para a fila)">
           <MachineForm slug={slug} channelStates={machineChannelStates(channels ?? [], !emailServiceProblem())}
             emailTemplates={(templates ?? []).filter((t) => !t.archived_at).map((t) => ({ id: t.id as string, name: t.name as string, active: !!t.active }))} value={{
             id: a.id, name: a.name, description: a.description ?? "", layer: a.layer ?? "depois", trigger: a.trigger_event ?? "compareceu",

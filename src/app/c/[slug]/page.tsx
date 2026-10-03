@@ -4,7 +4,7 @@ import { Card, Empty, Kpi, PageHeader } from "@/components/ui";
 import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug } from "@/lib/data";
 import { formatDuration, formatInt } from "@/lib/format";
-import { adsReturn, afterHours, alerts, change, closeReasons, messageHeatmap, panelCompare, replyLayers, type ServiceRow, serviceDashboard, waitingReply } from "@/lib/metrics";
+import { afterHours, alerts, change, closeReasons, messageHeatmap, panelCompare, replyLayers, type ServiceRow, serviceDashboard, waitingReply } from "@/lib/metrics";
 import { PERIODS, panelPeriod } from "@/lib/period";
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
@@ -12,15 +12,15 @@ const DOW = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const share = (part: number, total: number) => (total > 0 ? `${Math.round((part / total) * 100)}%` : "—");
 
 // Dashboard: atendimento (IA × equipe), agenda e clientes numa tela só, sem número repetido.
-// Tudo calculado no banco (panel_summary, service_dashboard, message_heatmap, after_hours, reply_layers, ads_return).
+// Tudo calculado no banco (panel_summary, service_dashboard, message_heatmap, after_hours, reply_layers).
 export default async function Dashboard({ params, searchParams }: PageProps<"/c/[slug]">) {
   const { slug } = await params;
   const { periodo } = await searchParams;
   const client = await getClientBySlug(slug);
   const period = panelPeriod(typeof periodo === "string" ? periodo : undefined);
-  const [{ current: s, previous: p }, d, heat, off, layers, ads, waiting, reasons, a] = await Promise.all([
+  const [{ current: s, previous: p }, d, heat, off, layers, waiting, reasons, a] = await Promise.all([
     panelCompare(client.id, period.from, period.to), serviceDashboard(client.id, period.from, period.to), messageHeatmap(client.id, period.from, period.to),
-    afterHours(client.id, period.from, period.to), replyLayers(client.id, period.from, period.to), adsReturn(client.id, period.from, period.to),
+    afterHours(client.id, period.from, period.to), replyLayers(client.id, period.from, period.to),
     waitingReply(client.id), closeReasons(client.id, period.from, period.to), alerts(client.id),
   ]);
   const max = Math.max(1, ...heat.map((h) => h.inbound));
@@ -139,42 +139,18 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
         </div>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Mensagens fora do horário" note="a Naya atende 24 horas">
-          <p className="text-sm text-muted">
-            {formatInt(off.inbound)} mensagem(ns) chegaram fora do horário de atendimento; a IA respondeu {formatInt(off.answered_ai)} ({pct(off.answered_ai_rate)}), em média em {formatDuration(off.avg_ai_s)}.
-          </p>
-          {off.latest?.length ? (
-            <ul className="flex flex-col divide-y divide-line text-sm">
-              {off.latest.map((l, i) => (
-                <li key={i} className="flex justify-between py-1.5"><span className="font-mono text-xs">{l.at}</span><span className={l.replied_by === "ia" ? "text-ok" : "text-muted"}>{l.replied_by === "ia" ? "respondida pela IA" : l.replied_by === "equipe" ? "respondida pela equipe" : "sem resposta"}</span></li>
-              ))}
-            </ul>
-          ) : null}
-        </Card>
-        <Card title="O que os anúncios trouxeram">
-          {ads.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-muted">
-                  <tr><th className="pb-2 font-normal">Anúncio</th><th className="whitespace-nowrap pb-2 pl-4 text-right font-normal">Contatos</th><th className="whitespace-nowrap pb-2 pl-4 text-right font-normal">Agendamentos</th></tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {ads.map((a) => (
-                    <tr key={a.ad_id}>
-                      <td className="py-2">{a.name}</td>
-                      <td className="py-2 pl-4 text-right">{formatInt(a.contacts)}</td>
-                      <td className="py-2 pl-4 text-right font-medium">{formatInt(a.booked)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <Empty>Nenhum anúncio trouxe contatos no período.</Empty>
-          )}
-        </Card>
-      </div>
+      <Card title="Mensagens fora do horário" note="a Naya atende 24 horas">
+        <p className="text-sm text-muted">
+          {formatInt(off.inbound)} mensagem(ns) chegaram fora do horário de atendimento; a IA respondeu {formatInt(off.answered_ai)} ({pct(off.answered_ai_rate)}), em média em {formatDuration(off.avg_ai_s)}.
+        </p>
+        {off.latest?.length ? (
+          <ul className="flex flex-col divide-y divide-line text-sm">
+            {off.latest.map((l, i) => (
+              <li key={i} className="flex justify-between py-1.5"><span className="font-mono text-xs">{l.at}</span><span className={l.replied_by === "ia" ? "text-ok" : "text-muted"}>{l.replied_by === "ia" ? "respondida pela IA" : l.replied_by === "equipe" ? "respondida pela equipe" : "sem resposta"}</span></li>
+            ))}
+          </ul>
+        ) : null}
+      </Card>
 
       <Card title="Principais números de cada atendente" note="conversas que passaram para a equipe">
         <AttendantTable rows={d.by_attendant} teamTotal={d.by_team} ai={{ conversations: d.by_ai, firstResponse: d.avg_first_response_ai_s, booked: d.booked_ai, nps: d.nps_ai, npsN: d.nps_ai_responses }} />

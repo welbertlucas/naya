@@ -134,6 +134,38 @@ describe("Motor: máquinas personalizadas", () => {
     expect(delivered).toHaveLength(0);
   });
 
+  // Editar uma máquina ligada: o que já está na fila é reavaliado na hora do envio (nunca com a configuração antiga).
+  describe("depois de editar a máquina (fila reavaliada)", () => {
+    const edited = (over: Record<string, unknown>, runs = [run("r-wa", "whatsapp"), run("r-tg", "telegram")]) => {
+      cfg = base({ runs });
+      cfg.automation = { ...cfg.automation, ...over };
+    };
+    it("passo que deixou de usar o canal: pulada com o motivo; o outro canal do passo sai", async () => {
+      edited({ steps: [{ delay_minutes: 0, text: "Oi {primeiro_nome}", channels: ["whatsapp"] }] });
+      await processDueAutomations();
+      expect(statusOf("r-tg")).toEqual({ status: "pulado", reason: "Este canal foi retirado deste passo." });
+      expect(statusOf("r-wa")?.status).toBe("enviado");
+    });
+    it("passo apagado: pulada com o motivo", async () => {
+      edited({}, [{ ...run("r-wa", "whatsapp", 1) }]);
+      await processDueAutomations();
+      expect(statusOf("r-wa")).toEqual({ status: "pulado", reason: "Sem texto definido para este passo." });
+      expect(delivered).toHaveLength(0);
+    });
+    it("gatilho trocado (compareceu → faltou) enquanto o atendimento continua 'compareceu': pulada, fora de contexto", async () => {
+      edited({ trigger_event: "faltou" });
+      const r = await processDueAutomations();
+      expect(r.skipped).toBe(2);
+      expect(String(statusOf("r-wa")?.reason)).toMatch(/mudou de situação/);
+    });
+    it("texto editado vale para o que já está na fila; atraso editado não muda quem já foi agendado", async () => {
+      edited({ steps: [{ delay_minutes: 99999, text: "Texto novo, {primeiro_nome}!" }] });
+      await processDueAutomations();
+      expect(delivered.map((d) => d.text)).toEqual(["Texto novo, Carla!", "Texto novo, Carla!"]);
+      expect(statusOf("r-wa")?.status).toBe("enviado");
+    });
+  });
+
   it("gatilho que deixou de valer (compareceu → virou faltou) é pulado", async () => {
     cfg = base({ appointment: { starts_at: "2026-10-01T10:00:00-03:00", status: "faltou", offerings: null, professionals: null } });
     const r = await processDueAutomations();

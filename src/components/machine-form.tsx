@@ -94,7 +94,7 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
           return (
             <div key={i} className="flex flex-col gap-2 rounded-xl border border-line p-3">
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <b>Passo {n}</b>
+                <b>Passo {n}</b><span className="text-xs text-muted">Quando manda:</span>
                 <input type="number" name={`delay_${n}`} min={0} step={1} value={s.value} onChange={(e) => set(i, { value: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} className={`${inputClass} w-24`} />
                 <select name={`unit_${n}`} value={s.unit} onChange={(e) => set(i, { unit: e.target.value })} className={inputClass}>
                   {DELAY_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
@@ -105,7 +105,7 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
-                <span className="text-xs text-muted">Canais deste passo:</span>
+                <span className="text-xs text-muted">Por onde sai:</span>
                 {channelStates.map((c) => {
                   const checked = s.channels.includes(c.kind);
                   const blocked = !c.ready && !checked; // quem já estava marcado pode ser desmarcado; um canal fora do ar não pode ser marcado

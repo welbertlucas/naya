@@ -55,6 +55,7 @@ export default async function EmailMachinePage({ params, searchParams }: PagePro
           <div className="flex flex-wrap gap-2">
             {m.archived_at ? <form action={restoreEmailMachine}>{hidden}<button className={ghostButtonClass}>Restaurar</button></form> : (
               <>
+                <a href="#editar" className={ghostButtonClass}>Editar</a>
                 <form action={toggleEmailMachine}>{hidden}<input type="hidden" name="active" value={m.active ? "false" : "true"} />
                   <button className={m.active ? ghostButtonClass : buttonClass}>{m.active ? "Desligar" : schedule.mode === "agora" ? `Ligar e enviar agora (${e.willSend})` : "Ligar"}</button>
                 </form>
@@ -87,7 +88,7 @@ export default async function EmailMachinePage({ params, searchParams }: PagePro
         </details>
       </Card>
 
-      <Card title="Configuração" note={m.active ? "desligue a máquina para editar" : undefined}>
+      <Card id="editar" title="Editar máquina" note={m.active ? "desligue a máquina para editar" : "público, quando manda e template: valem para as próximas rodadas; o histórico fica como está"}>
         <EmailMachineForm slug={slug} templates={templates ?? []} tags={tags} disabled={m.active || !!m.archived_at}
           value={{ id, name: m.name, template_id: m.email_template_id ?? "", filters, schedule, min_interval_days: m.min_interval_days, date: at.date, time: at.time }} />
       </Card>

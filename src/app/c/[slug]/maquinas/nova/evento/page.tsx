@@ -18,7 +18,7 @@ export default async function NovaMaquinaPage({ params, searchParams }: PageProp
   ]);
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: "Nova máquina", href: `/c/${slug}/maquinas/nova` }, { label: "Por evento" }]} title="Nova máquina por evento" subtitle="Algo acontece e a sequência de mensagens é disparada: escolha quando começa, por onde cada passo envia e o que dizer." />
+      <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: "Nova máquina", href: `/c/${slug}/maquinas#criar` }, { label: "Por evento" }]} title="Nova máquina por evento" subtitle="Algo acontece e a sequência de mensagens é disparada: escolha quando começa, por onde cada passo envia e o que dizer." />
       <Notice message={aviso} />
       <Card>
         <MachineForm slug={slug} channelStates={machineChannelStates(channels ?? [], !emailServiceProblem())} emailTemplates={templates ?? []}
