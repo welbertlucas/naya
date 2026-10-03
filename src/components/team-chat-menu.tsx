@@ -11,7 +11,7 @@ export function TeamChatMenu({ slug, rooms, unread, unreadByRoom }: {
   return (
     <div className="flex flex-col gap-0.5">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
-        className="flex items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm text-muted hover:bg-ground hover:text-ink">
+        className="flex items-center justify-between gap-2 whitespace-nowrap rounded-lg bg-accent-soft px-3 py-2 text-left text-sm font-medium text-accent-ink">
         <span className="flex items-center gap-2">
           <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0"><circle cx="7" cy="6.5" r="2.5" /><circle cx="14" cy="7.5" r="2" /><path d="M2.5 17c0-2.76 2-5 4.5-5s4.5 2.24 4.5 5M12.5 12.7c1.9.3 3.3 2.1 3.3 4.3" /></svg>
           Chat da equipe
