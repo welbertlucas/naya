@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ProfileMenu, type ProfileLinks, type ViewAsOptions } from "@/components/profile-menu";
-import { SparkleIcon } from "@/components/ui";
+import { RocketIcon, SparkleIcon } from "@/components/ui";
 
 const NAV_KEY = "naya_nav_collapsed";
 
@@ -25,7 +25,7 @@ function NavIcon({ name }: { name: IconName }) {
     case "cerebro": return <svg {...p}><path d="M7 3.8c-1.8.3-3 1.8-2.8 3.5-1 .6-1.6 1.8-1.3 3 .2 1 1 1.8 1.9 2-.3 1.5.6 3 2.1 3.4.6.2 1.3.2 1.9 0M13 3.8c1.8.3 3 1.8 2.8 3.5 1 .6 1.6 1.8 1.3 3-.2 1-1 1.8-1.9 2 .3 1.5-.6 3-2.1 3.4-.6.2-1.3.2-1.9 0M10 3.5v13" /></svg>;
     case "relatorios": return <svg {...p}><rect x="2.5" y="2.5" width="15" height="15" rx="2" /><path d="M6 13.5V9M10 13.5V6M14 13.5v-3" /></svg>;
     case "conectores": return <SparkleIcon size={18} />;
-    case "automacoes": return <svg {...p}><path d="M4 10a6 6 0 0 1 10.2-4.3M16 10a6 6 0 0 1-10.2 4.3" /><path d="M14 3v3h-3M6 17v-3h3" /></svg>;
+    case "automacoes": return <RocketIcon size={18} />; // foguete (o mesmo ícone de "Publicar pesquisa"): máquina ligada, em ação
     case "config": return (
       <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
         <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
