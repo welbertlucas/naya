@@ -48,6 +48,9 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   // Cresce com o texto (como no WhatsApp), até um limite, depois rola por dentro.
   // Sem isso, o navegador arredonda a altura para cima e deixa uma barra de rolagem à toa mesmo cabendo tudo.
   const grow = (el: HTMLTextAreaElement) => {
+    // Vazia: uma linha (rows=1). O scrollHeight de um campo vazio conta o texto de exemplo quebrado em linhas, e se a
+    // largura ainda não estava definida na hora de montar, a caixa travava na altura máxima.
+    if (!el.value) { el.style.height = "auto"; el.style.overflowY = "hidden"; return; }
     el.style.height = "auto";
     const capped = el.scrollHeight > 140;
     el.style.height = `${capped ? 140 : el.scrollHeight}px`;
@@ -55,6 +58,15 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   };
   // Recalcula a altura sempre que o texto muda, mesmo quando não veio de digitar (resposta rápida, limpar após enviar).
   useEffect(() => { if (area.current) grow(area.current); }, [text]);
+  // A largura muda (painel abre, janela redimensiona): recalcula a altura para o texto que já está escrito.
+  useEffect(() => {
+    const el = area.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    const ro = new ResizeObserver(() => { if (el.clientWidth !== width) { width = el.clientWidth; grow(el); } });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const formRef = useRef<HTMLFormElement>(null);
 
   return (
