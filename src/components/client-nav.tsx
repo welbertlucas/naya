@@ -221,7 +221,7 @@ function NavGroup({ link, base, pathname, childActive }: { link: { label: string
 
 // Cada item aparece se o perfil da pessoa libera. "*" = dono ou equipe Naya.
 // "collapsed" (só faz sentido no computador) troca o nome pelo ícone sozinho, com o nome na dica ao passar o mouse.
-export function ClientNav({ slug, perms, badges = {}, counts = {}, collapsed = false }: { slug: string; perms: string[]; badges?: Record<string, number>; counts?: Record<string, number>; collapsed?: boolean }) {
+export function ClientNav({ slug, perms, badges = {}, collapsed = false }: { slug: string; perms: string[]; badges?: Record<string, number>; collapsed?: boolean }) {
   const pathname = usePathname();
   const base = `/c/${slug}`;
 
@@ -235,7 +235,6 @@ export function ClientNav({ slug, perms, badges = {}, counts = {}, collapsed = f
           const active = link.href === "" ? pathname === base : [link.href, ...(link.match ?? [])].some((h) => pathname.startsWith(base + h));
           const groupActive = childActive || (!!link.children && active); // o pai de um submenu acende em qualquer tela da seção
           const badge = badges[link.href];
-          const total = counts[link.href]; // total fixo ao lado do nome, em cinza (diferente do selo de pendência)
           // Com submenu (hoje só o NPS): o item pai é uma seção que abre/fecha ao clicar (não navega) e mostra só
           // os filhos; com um filho aberto na tela, pai e filho ficam destacados e a seção abre sozinha.
           if (link.children && !collapsed) {
@@ -245,11 +244,11 @@ export function ClientNav({ slug, perms, badges = {}, counts = {}, collapsed = f
             <Link
               key={link.label}
               href={href}
-              title={collapsed ? (total !== undefined ? `${link.label} (${total.toLocaleString("pt-BR")})` : link.label) : undefined}
+              title={collapsed ? link.label : undefined}
               aria-current={active || childActive ? "page" : undefined}
               className={`relative flex items-center rounded-lg py-2 ${collapsed ? "size-10 justify-center" : "justify-between px-2.5"} ${active || childActive ? "bg-side-active font-semibold text-side-ink" : "text-side-text hover:bg-side-hover hover:text-side-ink"}`}
             >
-              <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}><span className="text-side-icon"><NavIcon name={link.icon} /></span>{!collapsed && link.label}{!collapsed && total !== undefined && <span className="ml-1.5 font-normal text-side-muted tabular-nums">({total.toLocaleString("pt-BR")})</span>}</span>
+              <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}><span className="text-side-icon"><NavIcon name={link.icon} /></span>{!collapsed && link.label}</span>
               {badge ? (
                 collapsed
                   ? <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-icon px-1 text-[10px] font-semibold text-white">{badge}</span>
@@ -275,8 +274,8 @@ function ChevronIcon({ open }: { open: boolean }) {
 // Recolhe para só ícones (como o rail do Octadesk) ao clicar na seta; lembra a escolha entre visitas.
 type Profile = { name: string; hasName: boolean; role: string; avatar: string | null; links: ProfileLinks; viewAs?: ViewAsOptions | null };
 
-export function DesktopSidebar({ slug, perms, badges, counts, logo, clientBox, onboarding, profile }: {
-  slug: string; perms: string[]; badges?: Record<string, number>; counts?: Record<string, number>; logo: ReactNode; clientBox: ReactNode; onboarding: ReactNode; profile: Profile;
+export function DesktopSidebar({ slug, perms, badges, logo, clientBox, onboarding, profile }: {
+  slug: string; perms: string[]; badges?: Record<string, number>; logo: ReactNode; clientBox: ReactNode; onboarding: ReactNode; profile: Profile;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   // Só lê a preferência salva no primeiro carregamento (o servidor não tem acesso ao localStorage).
@@ -296,7 +295,7 @@ export function DesktopSidebar({ slug, perms, badges, counts, logo, clientBox, o
       <div className={`mt-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto ${collapsed ? "w-full items-center" : ""}`}>
         {!collapsed && clientBox}
         {!collapsed && onboarding}
-        <ClientNav slug={slug} perms={perms} badges={badges} counts={counts} collapsed={collapsed} />
+        <ClientNav slug={slug} perms={perms} badges={badges} collapsed={collapsed} />
       </div>
       {/* Perfil no canto de baixo, em vez do topo da tela. */}
       <div className={`mt-3 w-full border-t border-side-line pt-3 ${collapsed ? "flex justify-center" : ""}`}>
