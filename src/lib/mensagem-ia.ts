@@ -1,5 +1,6 @@
 import "server-only";
 import { deliverToChannel } from "@/lib/core";
+import { latestDeliverableConversation } from "@/lib/conversation-pick";
 import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from "@/lib/core-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -40,11 +41,11 @@ async function processOne(db: Db, task: Task): Promise<Outcome> {
     return "failed";
   };
 
-  const [{ data: contact }, { data: conv }, { data: client }, { data: settings }] = await Promise.all([
+  const [{ data: contact }, conv, { data: client }, { data: settings }] = await Promise.all([
     db.from("contacts").select("opted_out_at").eq("id", task.contact_id).maybeSingle(),
     // Conversa mais recente do contato, qualquer status (mesmo critério já usado em createNpsInvite) — nunca
     // cria uma nova: sem conversa existente, não dá pra mandar a primeira mensagem de forma proativa hoje.
-    db.from("conversations").select("id").eq("client_id", task.client_id).eq("contact_id", task.contact_id).order("last_message_at", { ascending: false }).limit(1).maybeSingle(),
+    latestDeliverableConversation(db, task.client_id, task.contact_id),
     db.from("clients").select("timezone").eq("id", task.client_id).maybeSingle(),
     db.from("client_settings").select("quiet_start, quiet_end, booking_days, booking_open, booking_close").eq("client_id", task.client_id).maybeSingle(),
   ]);

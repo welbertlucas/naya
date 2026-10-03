@@ -206,7 +206,7 @@ async function deliver(ctx: Ctx, run: Run, client: ClientCtx, contact: { id: str
   });
   const sender = client.sender!;
   const r = await sendEmail(contact.email!, subject, mail.html, {
-    from: formatFrom(sender.from_name!, sender.from_address!), replyTo: sender.reply_to ?? undefined, text: mail.text, idempotencyKey: `naya-mkt-${run.id}`,
+    from: formatFrom(sender.from_name!, sender.from_address!), replyTo: sender.reply_to ?? undefined, text: mail.text, idempotencyKey: `naya-mkt-${run.id}`, testLabel: vars.nome,
     headers: { "List-Unsubscribe": `<${unsubscribeOneClickUrl(contact.id)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
   });
   if (!r.ok) return TRANSIENT.test(r.error) ? h.postpone(new Date(ctx.now.getTime() + 2 * 60000)) : h.fail(r.error.slice(0, 300));

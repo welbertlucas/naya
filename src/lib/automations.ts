@@ -1,5 +1,6 @@
 import "server-only";
 import { deliverToChannel, whyNotDelivered } from "@/lib/core";
+import { latestDeliverableConversation } from "@/lib/conversation-pick";
 import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from "@/lib/core-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureNpsLink } from "@/lib/automacoes-rules";
@@ -369,8 +370,7 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
   }
 
   // A conversa mais recente do contato diz por qual canal mandar (mesmo critério de createNpsInvite).
-  const { data: conv } = await db.from("conversations").select("id").eq("client_id", run.client_id).eq("contact_id", run.contact_id)
-    .order("last_message_at", { ascending: false }).limit(1).maybeSingle();
+  const conv = await latestDeliverableConversation(db, run.client_id, run.contact_id);
   if (!conv) return fail("Contato sem conversa em nenhum canal.");
 
   // Cliente já respondeu depois que a tarefa foi criada: a mensagem agendada ficou obsoleta.

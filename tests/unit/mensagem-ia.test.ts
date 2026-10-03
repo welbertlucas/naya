@@ -18,7 +18,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
     const readChain = (data: unknown) => {
       const c: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "order", "limit"]) c[m] = () => c;
+      for (const m of ["select", "eq", "in", "order", "limit"]) c[m] = () => c;
       c.maybeSingle = async () => ({ data, error: null });
       c.update = () => ({ eq: async () => ({ data: null, error: null }) }); // ex.: conversations.last_message_at
       return c;
