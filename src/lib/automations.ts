@@ -1,5 +1,5 @@
 import "server-only";
-import { deliverToChannel } from "@/lib/core";
+import { deliverToChannel, whyNotDelivered } from "@/lib/core";
 import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from "@/lib/core-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureNpsLink } from "@/lib/automacoes-rules";
@@ -53,7 +53,7 @@ export async function processDueAutomations(batch = 20): Promise<ProcessResult> 
 async function processOne(db: Db, run: Run): Promise<Outcome> {
   const { data: automation } = await db.from("automations").select("kind, active, steps, survey_id").eq("id", run.automation_id).maybeSingle();
   if (!automation) {
-    await db.from("automation_runs").update({ status: "falhou", reason: "Automação não encontrada." }).eq("id", run.id);
+    await db.from("automation_runs").update({ status: "falhou", reason: "Máquina não encontrada." }).eq("id", run.id);
     return "failed";
   }
   if (automation.kind === "falta_deteccao") return processFaltaDeteccao(db, run);
@@ -112,7 +112,7 @@ async function processEncerramento(db: Db, run: Run, automation: { active: boole
     return "failed";
   }
   if (!automation.active) {
-    await db.from("automation_runs").update({ status: "pulado", reason: "Automação desligada." }).eq("id", run.id);
+    await db.from("automation_runs").update({ status: "pulado", reason: "Máquina desligada." }).eq("id", run.id);
     return "skipped";
   }
   return run.step === 0 ? processEncerramentoAviso(db, run, automation.steps) : processEncerramentoFechar(db, run);
@@ -163,7 +163,7 @@ async function processEncerramentoAviso(db: Db, run: Run, steps: unknown): Promi
 
   const vars = (await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {};
   const sent = await deliverToChannel(run.client_id, conv.id, { text: renderTemplate(step.text, vars) }, { author: "sistema" });
-  if (!sent) return fail("Canal desconectado ou sem identidade do contato.");
+  if (!sent) return fail(await whyNotDelivered(run.client_id, conv.id));
   if (!sent.ok) return fail(sent.error);
 
   const sentAt = new Date().toISOString();
@@ -219,7 +219,7 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
   };
 
   if (!run.conversation_id) return fail("Tarefa de NPS sem conversa vinculada.");
-  if (!automation.active) return skip("Automação desligada.");
+  if (!automation.active) return skip("Máquina desligada.");
   const step = (automation.steps as Step[] | null)?.[0];
   if (!step?.text) return skip("Sem texto definido para a pesquisa.");
   // Defesa extra: texto salvo antes da regra (ou por importação) sem {link} nunca sai sem o link da pesquisa.
@@ -273,7 +273,7 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
     if (inviteError || !invite) return fail("Não foi possível criar o convite da pesquisa.");
     const surveyVars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}), link: `${site}/p/${invite.token}` };
     const surveySent = await deliverToChannel(run.client_id, run.conversation_id, { text: renderTemplate(messageText, surveyVars) }, { author: "sistema" });
-    if (!surveySent) return fail("Canal desconectado ou sem identidade do contato.");
+    if (!surveySent) return fail(await whyNotDelivered(run.client_id, run.conversation_id!));
     if (!surveySent.ok) return fail(surveySent.error);
     await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", run.conversation_id);
     await db.from("automation_runs").update({ status: "enviado", sent_at: new Date().toISOString() }).eq("id", run.id);
@@ -302,7 +302,7 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
 
   const vars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}), link: `${site}/pesquisa/${token}` };
   const sent = await deliverToChannel(run.client_id, run.conversation_id, { text: renderTemplate(messageText, vars) }, { author: "sistema" });
-  if (!sent) return fail("Canal desconectado ou sem identidade do contato.");
+  if (!sent) return fail(await whyNotDelivered(run.client_id, run.conversation_id!));
   if (!sent.ok) return fail(sent.error);
 
   await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", run.conversation_id);
@@ -320,7 +320,7 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
     return "failed";
   };
 
-  if (!automation.active) return skip("Automação desligada.");
+  if (!automation.active) return skip("Máquina desligada.");
   const step = (automation.steps as Step[] | null)?.[run.step];
   if (!step?.text) return skip("Sem texto definido para este passo.");
 
@@ -379,7 +379,7 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
   // lembrete não precisa de payload nenhum (não espera resposta), só precisa aparecer no histórico.
   const payload = automation.kind === "confirmacao" ? { confirmacao: { appointmentId: run.appointment_id } } : null;
   const sent = await deliverToChannel(run.client_id, conv.id, { text: renderTemplate(step.text, vars) }, { author: "sistema", payload });
-  if (!sent) return fail("Canal desconectado ou sem identidade do contato.");
+  if (!sent) return fail(await whyNotDelivered(run.client_id, conv.id));
   if (!sent.ok) return fail(sent.error);
 
   await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv.id);

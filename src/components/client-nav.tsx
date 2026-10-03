@@ -52,7 +52,7 @@ const LINKS: { href: string; label: string; icon: IconName; perm?: string | stri
   { href: "/cerebro", label: "Cérebro da IA", icon: "cerebro", perm: "cerebro" },
   { href: "/relatorios", label: "Relatórios", icon: "relatorios", perm: "relatorios" },
   { href: "/conectores", label: "Naya via MCP", icon: "conectores", perm: "conectores" },
-  { href: "/automacoes", label: "Automações", icon: "automacoes", perm: "automacoes" },
+  { href: "/maquinas", label: "Máquinas", icon: "automacoes", perm: "automacoes" },
   { href: "/configuracoes", label: "Configurações", icon: "config", perm: "configuracoes" },
 ];
 
@@ -77,7 +77,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/cerebro", label: "Cérebro da IA", parent: "Cérebro da IA", words: "base de conhecimento questionario faq perguntas ensinar maturidade" },
   { href: "/relatorios", label: "Gerar relatórios e histórico", parent: "Relatórios", words: "apresentacao slides powerpoint canva pdf reuniao dono historico planilha excel" },
   { href: "/conectores", label: "Naya via MCP", parent: "Naya via MCP", words: "mcp claude chatgpt gemini conector conectar assistente celular endereco", perm: "conectores" },
-  { href: "/automacoes", label: "Automações", parent: "Automações", words: "lembrete confirmacao encerramento nps pesquisa satisfacao falta deteccao mensagem automatica ligar desligar ativar desativar", perm: "automacoes" },
+  { href: "/maquinas", label: "Máquinas", parent: "Máquinas", words: "automacao automacoes lembrete confirmacao encerramento nps pesquisa satisfacao falta deteccao mensagem automatica ligar desligar ativar desativar", perm: "automacoes" },
   { href: "/primeiros-passos", label: "Primeiros passos", parent: "Primeiros passos", words: "configurar comecar checklist onboarding", perm: "configuracoes" },
   { href: "/configuracoes", label: "Empresa", parent: "Configurações", words: "nome cidade segmento fuso cnpj cep endereco telefone email inauguracao previsao do tempo clima" },
   { href: "/configuracoes/cadastros", label: "Serviços e profissionais", parent: "Configurações", words: "catalogo precos promocao duracao equipe profissionais" },

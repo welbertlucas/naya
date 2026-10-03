@@ -14,6 +14,7 @@ export type BoardLayer = (typeof BOARD_LAYERS)[number]["key"];
 export type AutomationInfo = {
   layer: BoardLayer; name: string; description: string; trigger: string; timing: string; variables: string[];
   editable: boolean; // tem texto de mensagem para editar
+  channel: string; // por qual canal a mensagem sai (a Naya é omnichannel: nunca assume só WhatsApp)
 };
 
 export const AUTOMATION_INFO: Record<string, AutomationInfo> = {
@@ -21,26 +22,31 @@ export const AUTOMATION_INFO: Record<string, AutomationInfo> = {
     layer: "antes", name: "Confirmação 24h antes",
     description: "Pergunta se o cliente confirma a presença 24h antes do horário. Agendamentos com menos de 24h de antecedência não recebem esta pergunta, só o lembrete.",
     trigger: "Quando um agendamento é criado ou remarcado", timing: "24h antes do horário", variables: ["primeiro_nome", "hora", "servico", "profissional"], editable: true,
+    channel: "Canal da conversa mais recente do cliente",
   },
   lembrete: {
     layer: "antes", name: "Lembrete 2h antes",
     description: "Manda uma mensagem 2h antes do horário marcado, lembrando o cliente — só se o agendamento continuar marcado/confirmado e dentro do horário permitido.",
     trigger: "Quando um agendamento é criado ou remarcado", timing: "2h antes do horário", variables: ["primeiro_nome", "hora", "servico", "profissional"], editable: true,
+    channel: "Canal da conversa mais recente do cliente",
   },
   encerramento: {
     layer: "durante", name: "Encerramento por inatividade",
     description: "Avisa o cliente 20 minutos depois da última mensagem sem resposta, e encerra a conversa 15 minutos depois se ele continuar sem responder.",
     trigger: "Quando o cliente para de responder", timing: "20 min depois da última mensagem", variables: ["primeiro_nome"], editable: true,
+    channel: "Canal da própria conversa parada",
   },
   falta_deteccao: {
     layer: "depois", name: "Detecção de falta",
     description: "Identifica automaticamente quando um cliente falta a um horário marcado e corrige o status. Roda sempre, para toda empresa — não é configurável.",
     trigger: "Quando o horário termina sem comparecimento", timing: "Automático", variables: [], editable: false,
+    channel: "Não envia mensagem",
   },
   nps: {
     layer: "depois", name: "Pesquisa de satisfação (NPS)",
     description: "Manda o link da pesquisa 15 minutos depois que a conversa é encerrada (ou depois que o agendamento pendente é resolvido). No máximo uma pesquisa por cliente a cada 30 dias. Cada cliente recebe o próprio link.",
     trigger: "Quando a conversa é encerrada ou o agendamento pendente é resolvido", timing: "15 min depois", variables: ["primeiro_nome", "link"], editable: true,
+    channel: "Canal da conversa que foi encerrada",
   },
 };
 
@@ -59,3 +65,14 @@ export function summarizeRuns(rows: { status: string; n: number | string }[]) {
   const n = (...s: string[]) => rows.filter((r) => s.includes(r.status)).reduce((a, r) => a + Number(r.n), 0);
   return { sent: n("enviado"), skipped: n("pulado"), failed: n("falhou"), queued: n("agendado", "processando"), done: n("concluido") };
 }
+
+// O que cada canal faz com uma mensagem mandada pelo sistema (sem o cliente ter escrito agora).
+export type ChannelDelivery = { level: "sim" | "parcial" | "nao"; note: string };
+export const CHANNEL_DELIVERY: Record<string, ChannelDelivery> = {
+  telegram: { level: "sim", note: "Envia pelo bot conectado. O cliente precisa ter iniciado a conversa com o bot." },
+  whatsapp: { level: "sim", note: "Envia pela API do WhatsApp. Fora de 24h depois da última mensagem do cliente, a Meta exige um modelo de mensagem aprovado." },
+  site: { level: "parcial", note: "A mensagem aparece no chat do site quando a pessoa estiver com ele aberto." },
+  instagram: { level: "nao", note: "Ainda não envia mensagens automáticas." },
+  messenger: { level: "nao", note: "Ainda não envia mensagens automáticas." },
+  simulado: { level: "nao", note: "Canal de teste: não envia de verdade." },
+};

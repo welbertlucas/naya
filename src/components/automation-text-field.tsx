@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { saveAutomationText } from "@/app/c/[slug]/automacoes/actions";
+import { saveAutomationText } from "@/app/c/[slug]/maquinas/actions";
 import { AUTOMATION_VARS } from "@/lib/automacoes-rules";
 import { buttonClass, inputClass } from "@/components/ui";
 

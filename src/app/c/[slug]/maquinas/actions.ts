@@ -26,12 +26,12 @@ async function context(form: FormData) {
   const { data: client } = await supabase.from("clients").select("id, slug").eq("slug", slug).maybeSingle();
   if (!client) throw new Error("Empresa não encontrada ou sem acesso");
   const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "automacoes" });
-  if (!allowed) done(slug, "O seu perfil não tem acesso às automações.");
+  if (!allowed) done(slug, "O seu perfil não tem acesso às máquinas.");
   return { supabase, client, back: backOf(form) };
 }
 function done(slug: string, message: string, back = ""): never {
-  revalidatePath(`/c/${slug}/automacoes`, "layout");
-  redirect(`/c/${slug}/automacoes${back}?aviso=${encodeURIComponent(message)}`);
+  revalidatePath(`/c/${slug}/maquinas`, "layout");
+  redirect(`/c/${slug}/maquinas${back}?aviso=${encodeURIComponent(message)}`);
 }
 
 export async function toggleAutomation(form: FormData) {
@@ -39,11 +39,11 @@ export async function toggleAutomation(form: FormData) {
   const id = str(form, "id", 40);
   const active = str(form, "active") === "true";
   const { data: automation } = await supabase.from("automations").select("kind").eq("id", id).eq("client_id", client.id).maybeSingle();
-  if (!automation) done(client.slug, "Automação não encontrada.", back);
+  if (!automation) done(client.slug, "Máquina não encontrada.", back);
   const toggleError = automationToggleError(automation.kind);
   if (toggleError) done(client.slug, toggleError, back);
   const { error } = await supabase.from("automations").update({ active }).eq("id", id).eq("client_id", client.id);
-  done(client.slug, error ? "Não foi possível atualizar a automação." : active ? "Automação ativada." : "Automação desativada.", back);
+  done(client.slug, error ? "Não foi possível atualizar a máquina." : active ? "Máquina ligada." : "Máquina desligada.", back);
 }
 
 export async function saveAutomationText(form: FormData) {
@@ -51,7 +51,7 @@ export async function saveAutomationText(form: FormData) {
   const id = str(form, "id", 40);
   const typed = str(form, "text", 2000);
   const { data: automation } = await supabase.from("automations").select("kind, steps").eq("id", id).eq("client_id", client.id).maybeSingle();
-  if (!automation) done(client.slug, "Automação não encontrada.", back);
+  if (!automation) done(client.slug, "Máquina não encontrada.", back);
   const textError = automationTextError(automation.kind, typed);
   if (textError) done(client.slug, textError, back);
   const { text, added } = ensureNpsLink(automation.kind, typed);
@@ -67,15 +67,15 @@ export async function saveAutomationSurvey(form: FormData) {
   const id = str(form, "id", 40);
   const surveyId = str(form, "survey_id", 40);
   const { data: automation } = await supabase.from("automations").select("kind").eq("id", id).eq("client_id", client.id).maybeSingle();
-  if (!automation) done(client.slug, "Automação não encontrada.", back);
-  if (automation.kind !== "nps") done(client.slug, "Só a pesquisa de satisfação escolhe qual pesquisa enviar.", back);
+  if (!automation) done(client.slug, "Máquina não encontrada.", back);
+  if (automation.kind !== "nps") done(client.slug, "Só a máquina de pesquisa de satisfação escolhe qual pesquisa enviar.", back);
   if (!surveyId) {
     const { error } = await supabase.from("automations").update({ survey_id: null }).eq("id", id).eq("client_id", client.id);
-    done(client.slug, error ? "Não foi possível salvar." : "Pronto: a automação envia o NPS Padrão.", back);
+    done(client.slug, error ? "Não foi possível salvar." : "Pronto: a máquina envia o NPS Padrão.", back);
   }
   const { data: survey } = await supabase.from("surveys").select("id, name, status").eq("id", surveyId).eq("client_id", client.id).maybeSingle();
   if (!survey) done(client.slug, "Pesquisa não encontrada.", back);
   if (!canDistribute(survey.status)) done(client.slug, "Escolha uma pesquisa ativa: publique-a em Satisfação → Pesquisas.", back);
   const { error } = await supabase.from("automations").update({ survey_id: survey.id }).eq("id", id).eq("client_id", client.id);
-  done(client.slug, error ? "Não foi possível salvar." : `Pronto: a automação envia a pesquisa “${survey.name}”. Cada cliente recebe o próprio link.`, back);
+  done(client.slug, error ? "Não foi possível salvar." : `Pronto: a máquina envia a pesquisa “${survey.name}”. Cada cliente recebe o próprio link.`, back);
 }

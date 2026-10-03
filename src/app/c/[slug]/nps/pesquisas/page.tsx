@@ -63,14 +63,14 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
           <h2 className="font-display text-lg font-bold">NPS Padrão</h2>
           <p className="max-w-2xl text-sm text-muted">
             A pesquisa padrão da Naya: nota de 0 a 10 mais os pontos de contato. Cada cliente recebe um link individual.
-            {npsAuto && <> Hoje a automação “Pesquisa de satisfação” {npsAuto.active ? "está ligada e envia" : "está desligada; quando ligar, envia"}{" "}
+            {npsAuto && <> Hoje a máquina “Pesquisa de satisfação” {npsAuto.active ? "está ligada e envia" : "está desligada; quando ligar, envia"}{" "}
               <b>{npsAutoSurvey?.name ? `a pesquisa “${npsAutoSurvey.name}”` : "o NPS Padrão"}</b>.</>}
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-sm">
           <Link href={`/c/${slug}/nps`} className={ghostButtonClass}>Ver resultados</Link>
           <Link href={`/c/${slug}/configuracoes/atendimento`} className={ghostButtonClass}>Pontos de contato</Link>
-          {npsAuto && <Link href={`/c/${slug}/automacoes/${npsAuto.id}`} className={ghostButtonClass}>Automação de envio</Link>}
+          {npsAuto && <Link href={`/c/${slug}/maquinas/${npsAuto.id}`} className={ghostButtonClass}>Máquina de envio</Link>}
         </div>
       </section>
       <nav className="flex flex-wrap gap-5 border-b border-line text-sm" aria-label="Status">

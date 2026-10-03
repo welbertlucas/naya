@@ -4,7 +4,8 @@ import { chat, transcribe } from "@/lib/ai";
 import { type AiProvider, buildInstructions, pickContext } from "@/lib/ai-prompt";
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
-import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns, wantsVoiceReply } from "@/lib/core-rules";
+import { CHANNEL_LABEL } from "@/lib/channels";
+import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, deliveryBlockReason, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns, wantsVoiceReply } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { bookingChat } from "@/lib/booking-chat";
 import { type BookingAsk, isConfirm, isDecline, readBookingAsk } from "@/lib/booking-chat-rules";
@@ -420,6 +421,24 @@ export async function deliverToChannel(
   const sent = await adapter.send(auth ?? { token: "", account: channel.external_id }, ident.external_id, msg);
   if (savedId !== null) await db.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", savedId);
   return sent;
+}
+
+// Quando deliverToChannel devolve null: descobre o motivo exato (canal sem adaptador, desconectado, cliente sem conta
+// nesse canal…) para o histórico da máquina dizer a verdade em vez de uma frase genérica.
+export async function whyNotDelivered(clientId: string, conversationId: string): Promise<string> {
+  const db = createAdminClient();
+  const { data: conv } = await db.from("conversations")
+    .select("contact_id, channels:channels!conversations_channel_id_fkey(id, kind, status, external_id)").eq("id", conversationId).eq("client_id", clientId).maybeSingle();
+  const channel = conv?.channels as unknown as { id: string; kind: string; status: string; external_id: string | null } | null;
+  if (!conv || !channel) return deliveryBlockReason({ channelLabel: null, hasConversation: false, hasAdapter: false, connected: false, hasIdentity: false, hasAuth: false });
+  const [{ data: ident }, auth] = await Promise.all([
+    db.from("contact_identities").select("external_id").eq("client_id", clientId).eq("contact_id", conv.contact_id).eq("channel_kind", channel.kind).limit(1).maybeSingle(),
+    channelAuth(channel),
+  ]);
+  return deliveryBlockReason({
+    channelLabel: CHANNEL_LABEL[channel.kind] ?? channel.kind, hasConversation: true, hasAdapter: !!ADAPTERS[channel.kind], connected: channel.status === "conectado",
+    hasIdentity: !!ident, hasAuth: !!auth || TOKENLESS.has(channel.kind),
+  });
 }
 
 // Aviso do canal sobre uma mensagem enviada (entregue, lida, falhou). Só anda para frente; o motivo da falha fica guardado.

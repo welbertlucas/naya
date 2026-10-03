@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
       { source: "/c/:slug/resumo", destination: "/c/:slug/configuracoes/resumo", permanent: false },
       { source: "/c/:slug/clientes/:path*", destination: "/c/:slug/contatos/:path*", permanent: false },
       { source: "/c/:slug/indicacoes/:path*", destination: "/c/:slug/campanhas/indicacoes/:path*", permanent: false },
+      { source: "/c/:slug/automacoes/:path*", destination: "/c/:slug/maquinas/:path*", permanent: false },
     ];
   },
   // As artes e o pôster leem as fontes de public/fonts em tempo de execução: o rastreio precisa incluí-las.
