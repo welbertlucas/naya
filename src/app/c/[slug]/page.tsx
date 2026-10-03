@@ -157,14 +157,14 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-left text-muted">
-                  <tr><th className="pb-2 font-normal">Anúncio</th><th className="pb-2 text-right font-normal">Contatos</th><th className="pb-2 text-right font-normal">Agendamentos</th></tr>
+                  <tr><th className="pb-2 font-normal">Anúncio</th><th className="whitespace-nowrap pb-2 pl-4 text-right font-normal">Contatos</th><th className="whitespace-nowrap pb-2 pl-4 text-right font-normal">Agendamentos</th></tr>
                 </thead>
                 <tbody className="divide-y divide-line">
                   {ads.map((a) => (
                     <tr key={a.ad_id}>
                       <td className="py-2">{a.name}</td>
-                      <td className="py-2 text-right">{formatInt(a.contacts)}</td>
-                      <td className="py-2 text-right font-medium">{formatInt(a.booked)}</td>
+                      <td className="py-2 pl-4 text-right">{formatInt(a.contacts)}</td>
+                      <td className="py-2 pl-4 text-right font-medium">{formatInt(a.booked)}</td>
                     </tr>
                   ))}
                 </tbody>
