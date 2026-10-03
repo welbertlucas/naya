@@ -404,11 +404,19 @@ export async function deliverToChannel(
   const channel = conv?.channels as unknown as { id: string; kind: string; status: string; external_id: string | null } | null;
   const adapter = channel ? ADAPTERS[channel.kind] : undefined;
   if (!conv || !channel || !adapter || channel.status !== "conectado") return null; // canal de exemplo ou ainda sem conexão
-  const [{ data: ident }, auth] = await Promise.all([
+  const testMode = testModeFromEnv();
+  const [{ data: ident }, ownAuth] = await Promise.all([
     db.from("contact_identities").select("external_id").eq("client_id", clientId).eq("contact_id", conv.contact_id).eq("channel_kind", channel.kind)
       .order("created_at", { ascending: false }).limit(1).maybeSingle(),
     channelAuth(channel),
   ]);
+  let auth = ownAuth;
+  // Modo teste: o canal "de exemplo" (dos contatos fictícios) não tem credencial; o envio de teste sai por outro canal
+  // conectado do mesmo tipo e da mesma empresa que tenha, sempre para o destino de teste (nunca para o contato).
+  if (!auth && testMode && !TOKENLESS.has(channel.kind)) {
+    const { data: others } = await db.from("channels").select("id, external_id").eq("client_id", clientId).eq("kind", channel.kind).eq("status", "conectado").neq("id", channel.id);
+    for (const o of others ?? []) { auth = await channelAuth(o); if (auth) break; }
+  }
   if (!ident || (!auth && !TOKENLESS.has(channel.kind))) return null;
 
   let savedId: number | null = null;
@@ -421,7 +429,6 @@ export async function deliverToChannel(
   }
   // Modo teste: o envio proativo vai para o destino de teste do canal (ou é bloqueado), nunca para o contato.
   let to = ident.external_id, out = msg;
-  const testMode = testModeFromEnv();
   const label = testMode ? ((await db.from("contacts").select("name").eq("id", conv.contact_id).maybeSingle()).data?.name as string | null | undefined) : null;
   const redirect = redirectFor(testMode, channel.kind, ident.external_id, label);
   if (redirect) {
