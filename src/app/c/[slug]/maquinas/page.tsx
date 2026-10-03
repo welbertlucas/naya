@@ -13,7 +13,7 @@ type Stat = { automation_id: string; status: string; n: number };
 type Custom = { id: string; name: string; active: boolean; layer: string; trigger_event: string; channels: string[]; steps: unknown[] | null; archived_at: string | null };
 type Email = { id: string; name: string; active: boolean; audience: unknown; schedule: unknown; archived_at: string | null };
 
-const COLS: Record<number, string> = { 1: "xl:grid-cols-1 xl:max-w-xl", 5: "xl:grid-cols-3", 6: "xl:grid-cols-3" };
+const COLS: Record<number, string> = { 1: "xl:grid-cols-1 xl:max-w-xl", 5: "xl:grid-cols-3 2xl:grid-cols-5", 6: "xl:grid-cols-3 2xl:grid-cols-6" };
 // Sem tela de gerenciamento própria (rodam sozinhas): o resto tem uma ação "Editar" que leva para o que dá para mudar.
 const EDITABLE_SYSTEM = new Set(["confirmacao", "lembrete", "encerramento", "nps"]);
 
