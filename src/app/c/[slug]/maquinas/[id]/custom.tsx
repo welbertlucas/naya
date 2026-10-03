@@ -28,6 +28,7 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
   if (!a) return null;
   const s = summarizeRuns(((stats ?? []) as { automation_id: string; status: string; n: number }[]).filter((x) => x.automation_id === id));
   const steps = (a.steps as MachineStep[] | null) ?? [];
+  const tplOff = new Set((templates ?? []).filter((t) => !t.active || t.archived_at).map((t) => t.id as string));
   const tplName = new Map((templates ?? []).map((t) => [t.id as string, `${t.name}${t.active && !t.archived_at ? "" : " (desativado)"}`]));
   const back = `/${id}`;
   const archived = !!a.archived_at;
@@ -54,16 +55,29 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
           <span>{archived ? `Arquivada${a.archived_by_name ? ` por ${a.archived_by_name}` : ""}: nada novo é enviado. O histórico fica guardado.` : a.active ? "Ligada" : "Desligada"}</span>
         </div>
         {a.description && <p className="text-sm text-muted">{a.description}</p>}
-        <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-          <div><dt className="text-xs text-muted">Quando começa</dt><dd>{trigger}</dd></div>
-          {steps.map((st, i) => (
-            <div key={i}><dt className="text-xs text-muted">Passo {i + 1} — {delayLabel(st.delay_minutes)}</dt>
-              <dd className="flex flex-wrap items-center gap-2"><span className="text-xs text-muted">Canais deste passo:</span>
-                {(st.channels ?? ((a.channels as string[] | null) ?? [])).map((k) => <ChannelBadge key={k} kind={k} />)}
-                {st.email_template_id && <span className="text-xs text-muted">· template: {tplName.get(st.email_template_id) ?? "não encontrado"}</span>}
-              </dd></div>
-          ))}
-        </dl>
+        <div className="text-sm"><span className="text-xs text-muted">Quando começa</span><div>{trigger}</div></div>
+        <ol className="flex flex-col divide-y divide-line rounded-xl border border-line text-sm">
+          {steps.map((st, i) => {
+            const offTemplate = st.email_template_id && tplOff.has(st.email_template_id);
+            return (
+              <li key={i} className="flex flex-col gap-1.5 p-3">
+                <span className="flex flex-wrap items-baseline gap-x-2"><b>Passo {i + 1}</b><span className="text-xs text-muted">{delayLabel(st.delay_minutes)}</span></span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-muted">Canais deste passo:</span>
+                  {(st.channels ?? ((a.channels as string[] | null) ?? [])).map((k) => <ChannelBadge key={k} kind={k} />)}
+                </span>
+                {st.email_template_id && (
+                  <span className="text-xs text-muted">Template do e-mail: {tplName.get(st.email_template_id) ?? "não encontrado"}</span>
+                )}
+                {offTemplate && (
+                  <span role="alert" className="rounded-lg bg-warn-soft px-3 py-1.5 text-xs text-warn">
+                    Template desativado: o e-mail deste passo fica pulado até você escolher outro ou reativar o template em Configurações → E-mail.
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
         <p className="text-xs text-muted">
           Últimos 30 dias: {s.sent} enviada(s), {s.skipped} pulada(s), {s.failed} com falha, {s.queued} na fila.
           {a.created_by_name ? ` Criada por ${a.created_by_name}.` : ""}{a.updated_by_name ? ` Última alteração: ${a.updated_by_name}, ${when(a.updated_at)}.` : ""}

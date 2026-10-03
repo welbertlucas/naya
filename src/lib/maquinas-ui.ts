@@ -11,7 +11,7 @@ export function machineChannelStates(channels: { kind: string; status: string }[
     return { kind, label: CHANNEL_LABEL[kind] ?? kind, ready, note: ready ? CHANNEL_DELIVERY[kind].note : "Conecte em Configurações → Canais para poder usar." };
   });
   return [...chat, {
-    kind: "email", label: "E-mail", ready: true, status: emailServiceOn ? "serviço ligado" : "serviço ainda não ligado",
+    kind: "email", label: "E-mail", ready: true, attention: !emailServiceOn, status: emailServiceOn ? "serviço ligado" : "serviço ainda não ligado",
     note: "Envia um template de e-mail da empresa (só para quem não se descadastrou). A máquina só liga com o serviço de e-mail ligado.",
   }];
 }

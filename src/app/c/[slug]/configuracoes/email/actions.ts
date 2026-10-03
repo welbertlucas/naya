@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { DEFAULT_TEMPLATE, validateSender, validateTemplate } from "@/lib/email-marketing-rules";
+import { DEFAULT_TEMPLATE, templateInStepsFilter, validateSender, validateTemplate } from "@/lib/email-marketing-rules";
 import { emailServiceProblem, senderPolicy } from "@/lib/email-marketing";
 import { createClient } from "@/lib/supabase/server";
 
@@ -87,7 +87,7 @@ export async function restoreDefaultTemplate(form: FormData) {
 async function machinesUsing(supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, templateId: string) {
   const [{ data: marketing }, { data: steps }] = await Promise.all([
     supabase.from("automations").select("name").eq("client_id", clientId).eq("kind", "email_marketing").eq("email_template_id", templateId).eq("active", true).is("archived_at", null),
-    supabase.from("automations").select("name").eq("client_id", clientId).eq("kind", "personalizada").contains("steps", [{ email_template_id: templateId }]).eq("active", true).is("archived_at", null),
+    supabase.from("automations").select("name").eq("client_id", clientId).eq("kind", "personalizada").contains("steps", templateInStepsFilter(templateId)).eq("active", true).is("archived_at", null),
   ]);
   return [...(marketing ?? []), ...(steps ?? [])].map((m) => String(m.name));
 }

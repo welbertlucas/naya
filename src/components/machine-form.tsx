@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { createMachine, saveMachine } from "@/app/c/[slug]/maquinas/actions";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { createMachine, saveMachine, type MachineFormState } from "@/app/c/[slug]/maquinas/actions";
 import { buttonClass, ChannelBadge, inputClass } from "@/components/ui";
 import {
   DELAY_UNITS, MACHINE_LAYERS, MACHINE_LIMITS, MACHINE_TRIGGERS, MACHINE_VARS, machineWarnings, splitDelay, type MachineTrigger,
@@ -17,13 +17,30 @@ export type MachineFormValue = {
   steps: { text?: string; delay_minutes: number; channels?: string[]; email_template_id?: string }[];
 };
 // "status" troca o texto padrão (conectado / não conectado), usado no E-mail (serviço ligado / ainda não ligado).
-export type ChannelState = { kind: string; label: string; ready: boolean; note: string; status?: string };
+// "attention" mostra o estado em laranja mesmo com o canal selecionável (E-mail com o serviço ainda desligado).
+export type ChannelState = { kind: string; label: string; ready: boolean; note: string; status?: string; attention?: boolean };
 export type TemplateOption = { id: string; name: string; active: boolean };
 
 // Criar/editar uma máquina: nome, camada, gatilho, canais (com o estado real de cada um) e até 3 passos, cada um com
 // atraso, texto, botões "Inserir" e prévia. Os valores sempre vão por <input name=...>; a validação de verdade é no servidor.
 export function MachineForm({ slug, value, channelStates, emailTemplates }: { slug: string; value: MachineFormValue; channelStates: ChannelState[]; emailTemplates: TemplateOption[] }) {
   const [trigger, setTrigger] = useState<string>(value.trigger);
+  // O envio é feito aqui (e não por <form action>): o React 19 limpa o formulário depois de uma action e deixaria selects e
+  // caixas de seleção fora de sincronia com o estado. Assim, se a validação falhar, tudo o que foi digitado continua na tela.
+  const [name, setName] = useState(value.name);
+  const [description, setDescription] = useState(value.description);
+  const [layer, setLayer] = useState(value.layer);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [error]);
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const run: (prev: MachineFormState, form: FormData) => Promise<MachineFormState> = value.id ? saveMachine : createMachine;
+    setError(null);
+    startTransition(async () => { const r = await run(null, data); setError(r?.error ?? null); }); // sucesso redireciona
+  }
   const firstReady = channelStates.find((c) => c.ready)?.kind;
   // Cada passo escolhe os seus canais. Passo antigo sem canal próprio herda os da máquina; passo novo começa no primeiro canal conectado.
   const defaultTemplate = emailTemplates.find((t) => t.active)?.id ?? "";
@@ -47,16 +64,16 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
     setSteps((all) => all.map((st, j) => (j === i ? { ...st, channels: on ? [...st.channels, kind] : st.channels.filter((k) => k !== kind) } : st)));
 
   return (
-    <form action={value.id ? saveMachine : createMachine} className="flex flex-col gap-5">
+    <form onSubmit={onSubmit} className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={slug} />
       {value.id && <><input type="hidden" name="id" value={value.id} /><input type="hidden" name="back" value={`/${value.id}`} /></>}
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <label className="flex flex-col gap-1 text-xs text-muted">Nome da máquina
-          <input name="name" required maxLength={MACHINE_LIMITS.maxName} defaultValue={value.name} className={inputClass} placeholder="Ex.: Pós-atendimento" />
+          <input name="name" required maxLength={MACHINE_LIMITS.maxName} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="Ex.: Pós-atendimento" />
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted">Camada no quadro
-          <select name="layer" defaultValue={value.layer} className={inputClass}>
+          <select name="layer" value={layer} onChange={(e) => setLayer(e.target.value)} className={inputClass}>
             {MACHINE_LAYERS.map((l) => <option key={l} value={l}>{LAYER_LABEL[l]}</option>)}
           </select>
         </label>
@@ -66,7 +83,7 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
           </select>
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted">Descrição (opcional)
-          <input name="description" maxLength={MACHINE_LIMITS.maxDescription} defaultValue={value.description} className={inputClass} />
+          <input name="description" maxLength={MACHINE_LIMITS.maxDescription} value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
         </label>
       </div>
 
@@ -96,7 +113,7 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
                     <label key={c.kind} title={c.note} className={`flex items-center gap-1.5 ${blocked ? "opacity-60" : ""}`}>
                       <input type="checkbox" name={`channels_${n}`} value={c.kind} checked={checked} disabled={blocked} onChange={(e) => toggleChannel(i, c.kind, e.target.checked)} />
                       <ChannelBadge kind={c.kind} />
-                      <span className={`text-xs ${c.ready ? "text-ok" : "text-warn"}`}>{c.status ?? (c.ready ? "conectado" : "não conectado")}</span>
+                      <span className={`text-xs ${c.ready && !c.attention ? "text-ok" : "text-warn"}`}>{c.status ?? (c.ready ? "conectado" : "não conectado")}</span>
                     </label>
                   );
                 })}
@@ -107,6 +124,11 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
                     <option value="" disabled>Escolha um template</option>
                     {emailTemplates.map((t) => <option key={t.id} value={t.id} disabled={!t.active && t.id !== s.email_template_id}>{t.name}{t.active ? "" : " (desativado)"}</option>)}
                   </select>
+                  {emailTemplates.find((t) => t.id === s.email_template_id && !t.active) && (
+                    <span role="alert" className="rounded-lg bg-warn-soft px-3 py-2 text-warn">
+                      Este template está desativado: o e-mail deste passo fica pulado até você escolher outro ou reativá-lo em Configurações → E-mail. Você pode continuar editando a máquina.
+                    </span>
+                  )}
                   <span>O assunto, o conteúdo e o botão vêm do template. Crie ou edite em <a href={`/c/${slug}/configuracoes/email`} target="_blank" rel="noreferrer" className="text-accent hover:underline">Configurações → E-mail</a>.</span>
                 </label>
               )}
@@ -138,7 +160,10 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
       <ul className="list-disc space-y-1 pl-5 text-xs text-muted">
         {machineWarnings(stepInfo).map((w) => <li key={w}>{w}</li>)}
       </ul>
-      <button className={`${buttonClass} self-start`}>{value.id ? "Salvar máquina" : "Criar máquina (nasce desligada)"}</button>
+      <div ref={errorRef} aria-live="polite">
+        {error && <p role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{error}</p>}
+      </div>
+      <button disabled={pending} className={`${buttonClass} self-start`}>{pending ? "Salvando…" : value.id ? "Salvar máquina" : "Criar máquina (nasce desligada)"}</button>
     </form>
   );
 }

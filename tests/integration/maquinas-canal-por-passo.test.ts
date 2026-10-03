@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDb, type TestDb } from "./db";
 import { company, type Company } from "./fixtures";
+import { templateInStepsFilter } from "../../src/lib/email-marketing-rules";
 
 let db: TestDb;
 let A: Company;
@@ -112,6 +113,22 @@ describe("E-mail num passo: template da própria empresa", () => {
     expect((await db.as({ user: managerA }, sql, [A.id, `S ${++seq}`, steps])).rows).toHaveLength(1);
     expect(await rejects(db.as({ user: A.reception }, sql, [A.id, `S ${++seq}`, steps]))).toMatch(/row-level security|violates/i);
     expect(await rejects(db.as({ user: B.owner }, sql, [B.id, `S ${++seq}`, steps]))).toMatch(/não encontrado/); // dono de B, template de A
+  });
+});
+
+describe("Uso do template pelos passos (filtro JSON)", () => {
+  it("o filtro cs do PostgREST acha as máquinas de chat com passo de e-mail que usam o template (e só elas, da própria empresa)", async () => {
+    const t = await tpl(A);
+    const tOther = String((await db.query("insert into email_templates (client_id, name, subject, body) values ($1, $2, 's', 'b') returning id", [A.id, `Outro ${++seq}`])).rows[0].id);
+    const mine = await machine(A, { steps: [step({ channels: ["whatsapp"] }), { delay_minutes: 60, channels: ["email"], email_template_id: t }] });
+    const other = await machine(A, { steps: [{ delay_minutes: 0, channels: ["email"], email_template_id: tOther }] });
+    const noEmail = await machine(A, { channels: ["whatsapp"], steps: [step()] });
+    const found = (id: string, client: Company) => db.query("select id from automations where client_id = $1 and kind = 'personalizada' and steps @> $2::jsonb", [client.id, templateInStepsFilter(id)]);
+    const ids = (await found(t, A)).rows.map((r) => String(r.id));
+    expect(ids).toContain(mine);
+    expect(ids).not.toContain(other);
+    expect(ids).not.toContain(noEmail);
+    expect((await found(t, B)).rows).toHaveLength(0); // outra empresa não vê
   });
 });
 

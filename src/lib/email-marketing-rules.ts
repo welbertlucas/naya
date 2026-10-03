@@ -302,3 +302,7 @@ export function buildMarketingEmail(i: EmailLayoutInput): { html: string; text: 
 
 // Token do descadastro: HMAC do contato. A parte que depende do segredo fica em email-unsubscribe.ts (server-only).
 export const UNSUBSCRIBE_PATH = "/sair-email";
+
+// Filtro "o passo desta máquina usa este template" para o PostgREST (cs = contém, em JSON). Passar a lista de objetos direto
+// para .contains() vira "cs.{[object Object]}"; tem de ser o texto JSON.
+export const templateInStepsFilter = (templateId: string) => JSON.stringify([{ email_template_id: templateId }]);

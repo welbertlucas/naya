@@ -3,6 +3,7 @@ import { duplicateTemplate, restoreDefaultTemplate, setTemplateState } from "../
 import { EmailTemplateForm } from "@/components/email-template-form";
 import { Card, NoAccess, Notice, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
 import { getBrand } from "@/lib/brand-kit-data";
+import { templateInStepsFilter } from "@/lib/email-marketing-rules";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -15,7 +16,7 @@ export default async function EmailTemplatePage({ params, searchParams }: PagePr
   const [{ data: t }, { data: usingMk }, { data: usingSteps }, brand] = await Promise.all([
     supabase.from("email_templates").select("id, name, subject, body, button_label, button_url, active, is_default, archived_at").eq("id", id).eq("client_id", client.id).maybeSingle(),
     supabase.from("automations").select("id, name, active").eq("client_id", client.id).eq("kind", "email_marketing").eq("email_template_id", id).is("archived_at", null),
-    supabase.from("automations").select("id, name, active").eq("client_id", client.id).eq("kind", "personalizada").contains("steps", [{ email_template_id: id }]).is("archived_at", null),
+    supabase.from("automations").select("id, name, active").eq("client_id", client.id).eq("kind", "personalizada").contains("steps", templateInStepsFilter(id)).is("archived_at", null),
     getBrand(client.id),
   ]);
   const using = [...(usingMk ?? []), ...(usingSteps ?? [])];

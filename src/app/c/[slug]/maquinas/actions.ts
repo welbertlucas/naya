@@ -138,47 +138,52 @@ async function emailStepsProblem(supabase: Awaited<ReturnType<typeof createClien
   return null;
 }
 
-export async function createMachine(form: FormData) {
+// Criar e salvar devolvem o erro de validação em vez de redirecionar: o formulário (useActionState) continua na tela com
+// tudo o que foi digitado e mostra só o erro. Sucesso e falta de permissão seguem redirecionando.
+export type MachineFormState = { error: string } | null;
+
+export async function createMachine(_prev: MachineFormState, form: FormData): Promise<MachineFormState> {
   const { supabase, client } = await context(form);
   const parsed = readMachine(form);
-  if (!parsed.ok) done(client.slug, parsed.error, "/nova");
+  if (!parsed.ok) return { error: parsed.error };
   const v = parsed.value;
   const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id);
   const notReady = v.channels.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
-  if (notReady.length) done(client.slug, `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações → Canais ou desmarque.`, "/nova");
+  if (notReady.length) return { error: `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações → Canais ou desmarque.` };
   const emailProblem = await emailStepsProblem(supabase, client.id, v.steps, v.trigger);
-  if (emailProblem) done(client.slug, emailProblem, "/nova");
+  if (emailProblem) return { error: emailProblem };
   const me = await myName(supabase, client.id);
   const { data, error } = await supabase.from("automations").insert({
     client_id: client.id, kind: "personalizada", name: v.name, description: v.description, layer: v.layer, trigger_event: v.trigger,
     channels: v.channels, steps: v.steps, active: false, managed: false, created_by_name: me, updated_by_name: me,
   }).select("id").single();
   if (error || !data) {
-    done(client.slug, error?.code === "23505" ? "Já existe uma máquina com esse nome." : dbMessage(error ?? { message: "" }, "Não foi possível criar a máquina."), "/nova");
+    return { error: error?.code === "23505" ? "Já existe uma máquina com esse nome." : dbMessage(error ?? { message: "" }, "Não foi possível criar a máquina.") };
   }
   done(client.slug, "Máquina criada, desligada. Revise e ligue quando quiser.", `/${data.id}`);
 }
 
-export async function saveMachine(form: FormData) {
+export async function saveMachine(_prev: MachineFormState, form: FormData): Promise<MachineFormState> {
   const { supabase, client, back } = await context(form);
   const id = str(form, "id", 40);
   const { data: current } = await supabase.from("automations").select("kind, channels, archived_at").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!current || current.kind !== "personalizada") done(client.slug, "Máquina não encontrada.", back);
   if (current.archived_at) done(client.slug, "Restaure a máquina para editar.", back);
   const parsed = readMachine(form);
-  if (!parsed.ok) done(client.slug, parsed.error, back);
+  if (!parsed.ok) return { error: parsed.error };
   const v = parsed.value;
   // Canal novo precisa estar conectado (os que já estavam marcados ficam como estão).
   const added = v.channels.filter((k) => !((current.channels as string[] | null) ?? []).includes(k));
   const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id);
   const notReady = added.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
-  if (notReady.length) done(client.slug, `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações → Canais ou desmarque.`, back);
+  if (notReady.length) return { error: `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações → Canais ou desmarque.` };
   const emailProblem = await emailStepsProblem(supabase, client.id, v.steps, v.trigger);
-  if (emailProblem) done(client.slug, emailProblem, back);
+  if (emailProblem) return { error: emailProblem };
   const { error } = await supabase.from("automations").update({
     name: v.name, description: v.description, layer: v.layer, trigger_event: v.trigger, channels: v.channels, steps: v.steps, updated_by_name: await myName(supabase, client.id),
   }).eq("id", id).eq("client_id", client.id).eq("kind", "personalizada");
-  done(client.slug, error ? (error.code === "23505" ? "Já existe uma máquina com esse nome." : dbMessage(error, "Não foi possível salvar a máquina.")) : "Máquina salva. Atraso, gatilho e canais valem para os próximos eventos; o texto vale também para a fila.", back);
+  if (error) return { error: error.code === "23505" ? "Já existe uma máquina com esse nome." : dbMessage(error, "Não foi possível salvar a máquina.") };
+  done(client.slug, "Máquina salva. Atraso, gatilho e canais valem para os próximos eventos; o texto vale também para a fila.", back);
 }
 
 // Arquivar: desliga, cancela só o que ainda está na fila (trigger do banco) e preserva todo o histórico.

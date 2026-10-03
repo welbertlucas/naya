@@ -48,7 +48,7 @@ export default async function EmailSettings({ params, searchParams }: PageProps<
         </form>
       </Card>
 
-      <Card title="Templates de e-mail" note="usados pelo E-mail Marketing e, no futuro, pelas Máquinas de relacionamento"
+      <Card title="Templates de e-mail" note="usados pelo E-mail Marketing e pelos passos de e-mail das Máquinas"
         actions={<Link href={`/c/${slug}/configuracoes/email/modelo/novo`} className={buttonClass}>Novo template</Link>}>
         {live.length === 0 ? <Empty>Nenhum template.</Empty> : (
           <ul className="divide-y divide-line text-sm">
