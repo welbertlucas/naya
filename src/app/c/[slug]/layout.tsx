@@ -18,12 +18,13 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   const { slug } = await params;
   const [user, client] = await Promise.all([getUser(), getClientBySlug(slug)]);
   const supabase = await createClient();
-  const [perms, staff, waiting, { data: member }, { data: settings }, { data: unread }, real, viewing] = await Promise.all([
+  const [perms, staff, waiting, { data: member }, { data: settings }, { data: unread }, real, viewing, { count: contactCount }] = await Promise.all([
     myPerms(client.id), isStaff(), waitingReply(client.id),
     supabase.from("members").select("name").eq("client_id", client.id).eq("user_id", user.id).maybeSingle(),
     supabase.from("client_settings").select("weather_enabled").eq("client_id", client.id).maybeSingle(),
     supabase.rpc("team_unread", { target: client.id }),
     realPerms(client.id), viewAs(client.id),
+    supabase.from("contacts").select("id", { count: "exact", head: true }).eq("client_id", client.id), // número ao lado de "Contatos" no menu
   ]);
   // "Ver como": só para o dono (ou equipe Naya), com os perfis da empresa.
   const { data: roles } = real.includes("*") ? await supabase.from("roles").select("id, name").eq("client_id", client.id).order("name") : { data: null };
@@ -52,6 +53,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   const onboarding = hasPerm(perms, "configuracoes") ? <Suspense fallback={null}><OnboardingSlot client={client} /></Suspense> : null;
   const teamUnread = ((unread ?? []) as { unread: number }[]).reduce((sum, r) => sum + Number(r.unread), 0);
   const badges: Record<string, number> = { ...(waiting.length ? { "/conversas": waiting.length } : {}), ...(teamUnread ? { "/equipe": teamUnread } : {}) };
+  const counts: Record<string, number> = { "/contatos": contactCount ?? 0 };
   const clientBox = staff ? (
     <Link href="/painel" className="flex flex-col gap-0.5 rounded-xl border border-line bg-side-hover px-3 py-2.5 text-ink">
       <span className="font-medium">{client.name}</span>
@@ -80,7 +82,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
             <div className="flex flex-col gap-4">
               {clientBox}
               {onboarding}
-              <ClientNav slug={slug} perms={perms} badges={badges} />
+              <ClientNav slug={slug} perms={perms} badges={badges} counts={counts} />
             </div>
           </MobileMenu>
           <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -97,7 +99,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
       </header>
 
       {/* Computador: menu lateral (recolhível); o perfil mora no canto de baixo dela agora. */}
-      <DesktopSidebar slug={slug} perms={perms} badges={badges} logo={<Logo />} clientBox={clientBox} onboarding={onboarding} profile={profile} />
+      <DesktopSidebar slug={slug} perms={perms} badges={badges} counts={counts} logo={<Logo />} clientBox={clientBox} onboarding={onboarding} profile={profile} />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="sticky top-0 z-20 hidden border-b border-line bg-ground/90 px-10 py-3 backdrop-blur lg:block">
           <div className="flex items-center justify-end gap-3">

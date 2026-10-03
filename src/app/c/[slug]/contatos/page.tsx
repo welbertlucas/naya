@@ -1,6 +1,7 @@
 import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
 import { createContact, importContacts } from "../actions";
+import { ContactSelectionProvider, RowCheckbox, SelectAllCheckbox, SelectionBar } from "@/components/contact-selection";
 import { ChannelBadge, Empty, Field, Notice, PageHeader, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { CONTACT_IMPORT_COLUMNS } from "@/lib/export-columns";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
@@ -88,17 +89,21 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
         </details>
       )}
       {rows.length === 0 ? <Empty>Ninguém encontrado.</Empty> : (
+        <ContactSelectionProvider ids={rows.map((r) => r.id)}>
+        <SelectionBar />
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full min-w-[760px] text-sm">
             <thead className="border-b border-line text-left text-muted">
               <tr>
+                <th className="w-10 py-3 pl-4 pr-0 font-normal"><SelectAllCheckbox /></th>
                 <th className="px-4 py-3 font-normal">Nome</th><th className="px-4 py-3 font-normal">Telefone</th><th className="px-4 py-3 font-normal">E-mail</th>
                 <th className="px-4 py-3 font-normal">Canais</th><th className="px-4 py-3 font-normal">Origem</th><th className="px-4 py-3 font-normal">Última conversa</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {rows.map((r) => (
-                <tr key={r.id} className="hover:bg-accent-soft/40">
+                <tr key={r.id} className="hover:bg-accent-soft/40 has-[input:checked]:bg-accent-soft/60">
+                  <td className="w-10 py-3 pl-4 pr-0"><RowCheckbox id={r.id} name={r.name ?? "contato sem nome"} /></td>
                   <td className="px-4 py-3">
                     <Link href={`/c/${slug}/contatos/${r.id}`} className="font-medium hover:text-accent">{r.name ?? "Sem nome"}</Link>
                     {r.tags.includes("interessado") && <span className="ml-2"><Pill tone="warn">Interessado</Pill></span>}
@@ -114,6 +119,7 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
             </tbody>
           </table>
         </div>
+        </ContactSelectionProvider>
       )}
     </>
   );
