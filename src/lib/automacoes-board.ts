@@ -5,16 +5,14 @@
 export const BOARD_LAYERS = [
   { key: "antes", title: "Antes do atendimento", text: "Confirma e lembra para o cliente não faltar." },
   { key: "durante", title: "Durante a conversa", text: "Cuida da conversa quando o cliente some." },
-  { key: "depois", title: "Depois do atendimento", text: "Detecta faltas e mede a satisfação." },
-  { key: "relacionamento", title: "Relacionamento", text: "Mantém o cliente por perto ao longo do tempo." },
+  { key: "depois", title: "Relacionamento", text: "Detecta faltas, mede a satisfação e mantém o cliente por perto." },
   // Camada própria das máquinas "para um público" (kind email_marketing): só existe no quadro, não no banco.
   { key: "email_marketing", title: "E-mail Marketing", text: "Envia e-mail para um público que você escolhe por filtros." },
-  { key: "integracoes", title: "Integrações", text: "Reage ao que acontece em outros sistemas." },
 ] as const;
 export type BoardLayer = (typeof BOARD_LAYERS)[number]["key"];
 
 export type AutomationInfo = {
-  layer: Exclude<BoardLayer, "email_marketing" | "integracoes" | "relacionamento">; name: string; description: string; trigger: string; timing: string; variables: string[];
+  layer: Exclude<BoardLayer, "email_marketing">; name: string; description: string; trigger: string; timing: string; variables: string[];
   editable: boolean; // tem texto de mensagem para editar
   channel: string; // por qual canal a mensagem sai (a Naya é omnichannel: nunca assume só WhatsApp)
 };
@@ -56,12 +54,6 @@ export const AUTOMATION_INFO: Record<string, AutomationInfo> = {
 export const BOARD_ORDER = ["confirmacao", "lembrete", "encerramento", "falta_deteccao", "nps"] as const;
 
 // Ainda não existem: aparecem como "em breve" para a pessoa saber o que vem (sem botão de ligar).
-export const COMING_SOON: { layer: BoardLayer; name: string; text: string }[] = [
-  { layer: "relacionamento", name: "Aniversário", text: "Uma mensagem no dia do aniversário, com um presente para usar no mês." },
-  { layer: "relacionamento", name: "Reativação de quem sumiu", text: "Convida para voltar quem não aparece há muito tempo." },
-  { layer: "integracoes", name: "Eventos de outros sistemas", text: "Cobrança em atraso, contrato vencendo… quando a Naya Connect estiver ligada ao seu sistema." },
-];
-
 // Situações de automation_runs agrupadas para o resumo dos últimos 30 dias.
 export function summarizeRuns(rows: { status: string; n: number | string }[]) {
   const n = (...s: string[]) => rows.filter((r) => s.includes(r.status)).reduce((a, r) => a + Number(r.n), 0);

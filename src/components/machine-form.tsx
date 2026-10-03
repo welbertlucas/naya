@@ -8,7 +8,7 @@ import {
 } from "@/lib/maquinas-rules";
 
 const LAYER_LABEL: Record<string, string> = {
-  antes: "Antes do atendimento", durante: "Durante a conversa", depois: "Depois do atendimento", relacionamento: "Relacionamento", integracoes: "Integrações",
+  antes: "Antes do atendimento", durante: "Durante a conversa", depois: "Relacionamento",
 };
 
 export type MachineFormValue = {
@@ -29,7 +29,8 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
   // caixas de seleção fora de sincronia com o estado. Assim, se a validação falhar, tudo o que foi digitado continua na tela.
   const [name, setName] = useState(value.name);
   const [description, setDescription] = useState(value.description);
-  const [layer, setLayer] = useState(value.layer);
+  // "relacionamento" e "integracoes" (antigas) não têm mais coluna no quadro: valem como "depois" (Relacionamento).
+  const [layer, setLayer] = useState(LAYER_LABEL[value.layer] ? value.layer : "depois");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const errorRef = useRef<HTMLDivElement>(null);
@@ -74,7 +75,7 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted">Camada no quadro
           <select name="layer" value={layer} onChange={(e) => setLayer(e.target.value)} className={inputClass}>
-            {MACHINE_LAYERS.map((l) => <option key={l} value={l}>{LAYER_LABEL[l]}</option>)}
+            {MACHINE_LAYERS.filter((l) => LAYER_LABEL[l]).map((l) => <option key={l} value={l}>{LAYER_LABEL[l]}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted">Quando começa

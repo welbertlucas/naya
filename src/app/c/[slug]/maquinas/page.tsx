@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_ORDER, COMING_SOON, summarizeRuns } from "@/lib/automacoes-board";
+import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_ORDER, summarizeRuns } from "@/lib/automacoes-board";
 import { Card, ChannelBadge, NoAccess, Notice, PageHeader, ghostButtonClass } from "@/components/ui";
-import { EMAIL_MACHINE_MODELS, describeFilters, isMarketingFilters, isSchedule, scheduleLabel } from "@/lib/email-marketing-rules";
+import { describeFilters, isMarketingFilters, isSchedule, scheduleLabel } from "@/lib/email-marketing-rules";
 import { MACHINE_TRIGGERS, isMachineTrigger } from "@/lib/maquinas-rules";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { daysAgoIso } from "@/lib/period";
@@ -13,8 +13,10 @@ type Stat = { automation_id: string; status: string; n: number };
 type Custom = { id: string; name: string; active: boolean; layer: string; trigger_event: string; channels: string[]; steps: unknown[] | null; archived_at: string | null };
 type Email = { id: string; name: string; active: boolean; audience: unknown; schedule: unknown; archived_at: string | null };
 
-const COLS: Record<number, string> = { 1: "xl:grid-cols-1 xl:max-w-xl", 5: "xl:grid-cols-3 2xl:grid-cols-5", 6: "xl:grid-cols-3 2xl:grid-cols-6" };
+const COLS: Record<number, string> = { 1: "xl:grid-cols-1 xl:max-w-xl", 3: "xl:grid-cols-3", 4: "xl:grid-cols-4" };
 // Sem tela de gerenciamento própria (rodam sozinhas): o resto tem uma ação "Editar" que leva para o que dá para mudar.
+// Camadas antigas, sem coluna própria: as máquinas que as usam aparecem em "Relacionamento" (chave depois).
+const LEGACY_LAYERS = new Set(["relacionamento", "integracoes"]);
 const EDITABLE_SYSTEM = new Set(["confirmacao", "lembrete", "encerramento", "nps"]);
 
 // Máquinas, no mesmo desenho do Motriz: as camadas lado a lado, cada máquina num cartão (estado, nome, quando começa, como
@@ -150,23 +152,8 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                       : statsLine(a.id),
                   });
                 })}
-                {liveCustoms.filter((c) => c.layer === layer.key).map(customCard)}
+                {liveCustoms.filter((c) => (LEGACY_LAYERS.has(c.layer) ? "depois" : c.layer) === layer.key).map(customCard)}
                 {isEmail && liveEmails.map(emailCard)}
-                {COMING_SOON.filter((c) => c.layer === layer.key).map((c) => (
-                  <div key={c.name} className="flex flex-col gap-1 rounded-xl border border-dashed border-line px-3 py-2.5 text-sm">
-                    <span className="text-xs text-muted">em breve</span>
-                    <span className="font-medium">{c.name}</span>
-                    <span className="line-clamp-2 text-xs text-muted">{c.text}</span>
-                  </div>
-                ))}
-                {isEmail && EMAIL_MACHINE_MODELS.map((m) => (
-                  <div key={m.key} className="flex flex-col gap-1.5 rounded-xl border border-dashed border-line px-3 py-2.5 text-sm">
-                    <span className="text-xs text-muted">modelo pronto</span>
-                    <span className="font-medium">{m.name}</span>
-                    <span className="text-xs text-muted">{m.text}</span>
-                    <Link href={`${base}/email-marketing/nova?modelo=${m.key}`} className="mt-1 self-start rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-ink">Usar este modelo</Link>
-                  </div>
-                ))}
               </section>
             );
           })}
