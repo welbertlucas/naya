@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TEMPLATE, EMAIL_LIMITS, buildMarketingEmail, dailyCapReached, emailIneligibleReason, estimateAudience, filtersFromForm, firstRunAt, formatFrom,
-  frequencyBlock, hasUnfilledVariable, isSchedule, localToUtc, matchesCreated, nextRunAfter, parseAllowedDomains, renderEmailText, scheduleFromForm,
+  frequencyBlock, hasUnfilledVariable, isSchedule, marketingVarsProblem, localToUtc, matchesCreated, nextRunAfter, parseAllowedDomains, renderEmailText, scheduleFromForm,
   senderAddressProblem, senderDomainAllowed, sharedDomains, unknownEmailVariables, validateSender, validateTemplate,
 } from "@/lib/email-marketing-rules";
 
@@ -19,9 +19,10 @@ describe("Template", () => {
     expect(r).toMatchObject({ ok: true, value: { name: "Promo", button_label: null, button_url: null } });
   });
   it("recusa variável que não existe (nunca sai {variável} crua)", () => {
-    const r = validateTemplate({ ...T, body: "Seu horário é {hora}" });
+    const r = validateTemplate({ ...T, body: "Seu horário é {xyz}" });
     expect(r.ok).toBe(false);
-    expect(unknownEmailVariables("{hora} e {nome} e {primeiro_nome}")).toEqual(["hora"]);
+    expect(unknownEmailVariables("{xyz} e {nome} e {primeiro_nome} e {hora}")).toEqual(["xyz"]); // {hora} existe em máquinas de atendimento
+    expect(marketingVarsProblem("{hora} {nome} {servico}")).toEqual(["hora", "servico"]); // mas não no E-mail Marketing
   });
   it("botão exige texto e endereço https juntos", () => {
     expect(validateTemplate({ ...T, button_label: "Agendar" }).ok).toBe(false);

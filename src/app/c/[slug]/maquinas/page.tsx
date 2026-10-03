@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_ORDER, COMING_SOON, summarizeRuns } from "@/lib/automacoes-board";
-import { ChannelDelivery } from "@/components/channel-delivery";
-import { buttonClass } from "@/components/ui";
-import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
+import { buttonClass, ChannelBadge } from "@/components/ui";
 import { MACHINE_TRIGGERS, isMachineTrigger } from "@/lib/maquinas-rules";
 import { NoAccess, Notice, PageHeader } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
@@ -23,10 +21,9 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" />;
   const supabase = await createClient();
   const since = daysAgoIso(30);
-  const [{ data: rows }, { data: stats }, { data: channels }, { data: customRows }] = await Promise.all([
+  const [{ data: rows }, { data: stats }, { data: customRows }] = await Promise.all([
     supabase.from("automations").select("id, kind, active, steps, survey_id").eq("client_id", client.id).eq("managed", true),
     supabase.rpc("automation_stats", { target: client.id, since }),
-    supabase.from("channels").select("kind, name, status").eq("client_id", client.id),
     supabase.from("automations").select("id, name, active, layer, trigger_event, channels, archived_at").eq("client_id", client.id).eq("kind", "personalizada").order("created_at"),
   ]);
   const customs = (customRows ?? []) as Custom[];
@@ -62,14 +59,6 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
             <span className="text-xs text-muted">{note}</span>
           </div>
         ))}
-      </section>
-
-      <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-        <div>
-          <h2 className="font-display text-lg font-bold">Por onde as máquinas enviam</h2>
-          <p className="text-sm text-muted">Cada mensagem sai pelo canal da conversa do cliente (Telegram, WhatsApp, chat do site…), nunca por um canal fixo. O canal de cada máquina aparece no cartão dela.</p>
-        </div>
-        <ChannelDelivery channels={channels ?? []} />
       </section>
 
       {(archivedCount > 0 || showArchived) && (
@@ -136,7 +125,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                   <span className="font-medium">{c.name}</span>
                   <span className="text-xs text-muted">{isMachineTrigger(c.trigger_event) ? MACHINE_TRIGGERS[c.trigger_event].label : c.trigger_event}</span>
                   <span className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                    {c.channels.map((k) => <span key={k} className="flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: CHANNEL_COLOR[k] }} />{CHANNEL_LABEL[k] ?? k}</span>)}
+                    {c.channels.map((k) => <ChannelBadge key={k} kind={k} />)}
                   </span>
                   <span className="mt-1 grid grid-cols-3 gap-1 border-t border-line pt-1.5 text-center text-[11px]">
                     <span><b className="block text-sm">{cs.sent}</b>enviadas</span>

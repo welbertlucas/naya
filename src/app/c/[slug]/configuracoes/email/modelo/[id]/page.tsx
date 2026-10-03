@@ -12,11 +12,13 @@ export default async function EmailTemplatePage({ params, searchParams }: PagePr
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail" />;
   const supabase = await createClient();
-  const [{ data: t }, { data: using }, brand] = await Promise.all([
+  const [{ data: t }, { data: usingMk }, { data: usingSteps }, brand] = await Promise.all([
     supabase.from("email_templates").select("id, name, subject, body, button_label, button_url, active, is_default, archived_at").eq("id", id).eq("client_id", client.id).maybeSingle(),
     supabase.from("automations").select("id, name, active").eq("client_id", client.id).eq("kind", "email_marketing").eq("email_template_id", id).is("archived_at", null),
+    supabase.from("automations").select("id, name, active").eq("client_id", client.id).eq("kind", "personalizada").contains("steps", [{ email_template_id: id }]).is("archived_at", null),
     getBrand(client.id),
   ]);
+  const using = [...(usingMk ?? []), ...(usingSteps ?? [])];
   if (!t) notFound();
   const hidden = <><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={id} /></>;
   const action = confirmar === "arquivar" ? "arquivar" : confirmar === "desativar" ? "desativar" : null;
@@ -38,8 +40,8 @@ export default async function EmailTemplatePage({ params, searchParams }: PagePr
       {action && (
         <Card title={`Confirmar: ${action === "arquivar" ? "arquivar" : "desativar"} este template`}>
           <p className="text-sm">
-            {(using ?? []).filter((m) => m.active).length
-              ? <>Estas máquinas ligadas usam este template: <strong>{(using ?? []).filter((m) => m.active).map((m) => m.name).join(", ")}</strong>. Elas deixam de enviar e-mail (cada contato fica como “pulado — Template desativado”) até você escolher outro template. Os outros canais não são afetados.</>
+            {using.filter((m) => m.active).length
+              ? <>Estas máquinas ligadas usam este template: <strong>{using.filter((m) => m.active).map((m) => m.name).join(", ")}</strong>. Elas deixam de enviar e-mail (cada contato fica como “pulado — Template desativado”) até você escolher outro template. Os outros canais não são afetados.</>
               : <>Nenhuma máquina ligada usa este template.</>}
           </p>
           <form action={setTemplateState} className="flex gap-2">{hidden}<input type="hidden" name="action" value={action} /><input type="hidden" name="confirm" value="1" />
@@ -47,7 +49,7 @@ export default async function EmailTemplatePage({ params, searchParams }: PagePr
           </form>
         </Card>
       )}
-      {(using ?? []).length > 0 && <p className="text-xs text-muted">Usado por: {(using ?? []).map((m) => m.name).join(", ")}.</p>}
+      {using.length > 0 && <p className="text-xs text-muted">Usado por: {using.map((m) => m.name).join(", ")}.</p>}
       <Card>
         <EmailTemplateForm slug={slug} companyName={client.name} primary={brand.colors.primary} logoUrl={brand.logoUrl} disabled={!!t.archived_at}
           value={{ id: t.id, name: t.name, subject: t.subject, body: t.body, button_label: t.button_label ?? "", button_url: t.button_url ?? "" }} />

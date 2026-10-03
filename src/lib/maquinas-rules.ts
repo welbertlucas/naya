@@ -13,10 +13,15 @@ export const MACHINE_LIMITS = {
   whatsappWindowMs: 24 * 60 * 60 * 1000,
 } as const;
 
-// Canais da C.1. O e-mail entra na C.2.
+// Canais das máquinas de chat. O e-mail NÃO é canal de passo aqui: ele é das máquinas de E-mail Marketing (kind próprio).
 export const MACHINE_CHANNELS = ["whatsapp", "telegram"] as const;
 export type MachineChannel = (typeof MACHINE_CHANNELS)[number];
 export const isMachineChannel = (v: string): v is MachineChannel => (MACHINE_CHANNELS as readonly string[]).includes(v);
+// Canais que um PASSO pode usar: os de chat mais o e-mail (que usa um template da empresa, em vez do texto do chat).
+export const STEP_CHANNELS = ["whatsapp", "telegram", "email"] as const;
+export type StepChannel = (typeof STEP_CHANNELS)[number];
+export const isStepChannel = (v: string): v is StepChannel => (STEP_CHANNELS as readonly string[]).includes(v);
+export const isChatChannel = (v: string): v is MachineChannel => isMachineChannel(v);
 
 export const MACHINE_LAYERS = ["antes", "durante", "depois", "relacionamento", "integracoes"] as const;
 export type MachineLayer = (typeof MACHINE_LAYERS)[number];
@@ -45,7 +50,9 @@ export const MACHINE_TRIGGERS = {
 export type MachineTrigger = keyof typeof MACHINE_TRIGGERS;
 export const isMachineTrigger = (v: string): v is MachineTrigger => v in MACHINE_TRIGGERS;
 
-export type MachineStep = { delay_minutes: number; text: string };
+// "channels" ausente (máquinas da C.1) = o passo sai por todos os canais da máquina.
+// "text" é do chat (WhatsApp/Telegram); passo só de e-mail usa o template (email_template_id), sem texto.
+export type MachineStep = { delay_minutes: number; text?: string; channels?: StepChannel[]; email_template_id?: string };
 
 const UNIT_MINUTES: Record<string, number> = { minutos: 1, horas: 60, dias: 1440 };
 export const DELAY_UNITS = Object.keys(UNIT_MINUTES);
@@ -72,11 +79,12 @@ export function unknownVariables(text: string, trigger: MachineTrigger): string[
 export const hasUnfilledVariable = (rendered: string) => /\{[a-z_]+\}/.test(rendered);
 
 export type MachineInput = {
-  name: string; description: string; layer: string; trigger: string; channels: string[];
-  steps: { text: string; delay: number; unit: string }[];
+  name: string; description: string; layer: string; trigger: string;
+  channels?: string[]; // canais padrão: valem para o passo que não escolheu os seus
+  steps: { text: string; delay: number; unit: string; channels?: string[]; email_template_id?: string }[];
 };
 export type MachineParsed = {
-  name: string; description: string | null; layer: MachineLayer; trigger: MachineTrigger; channels: MachineChannel[]; steps: MachineStep[];
+  name: string; description: string | null; layer: MachineLayer; trigger: MachineTrigger; channels: StepChannel[]; steps: (MachineStep & { channels: StepChannel[] })[];
 };
 
 // null em "error" = pode salvar. Devolve o dado já normalizado (canais sem repetição, atraso em minutos).
@@ -88,23 +96,35 @@ export function validateMachine(input: MachineInput): { ok: true; value: Machine
   if (description.length > MACHINE_LIMITS.maxDescription) return { ok: false, error: `A descrição pode ter até ${MACHINE_LIMITS.maxDescription} caracteres.` };
   if (!(MACHINE_LAYERS as readonly string[]).includes(input.layer)) return { ok: false, error: "Escolha a camada da máquina." };
   if (!isMachineTrigger(input.trigger)) return { ok: false, error: "Escolha quando a máquina começa." };
-  const channels = [...new Set(input.channels)].filter(isMachineChannel);
-  if (channels.length !== new Set(input.channels).size || !channels.length) return { ok: false, error: "Marque pelo menos um canal de envio (WhatsApp ou Telegram)." };
-  const filled = input.steps.filter((s) => s.text.trim());
-  if (!filled.length) return { ok: false, error: "Escreva a mensagem do primeiro passo." };
+  const fallback = [...new Set(input.channels ?? [])];
+  if (fallback.some((c) => !isStepChannel(c))) return { ok: false, error: "Canal de envio inválido. Use WhatsApp, Telegram ou E-mail." };
+  // Passo "preenchido" = tem texto de chat ou é de e-mail com template. Os em branco (passos 2 e 3 não usados) são ignorados.
+  const picks = input.steps.map((s) => [...new Set(s.channels ?? fallback)]);
+  const filled = input.steps.map((s, i) => ({ s, picked: picks[i] })).filter(({ s, picked }) => s.text.trim() || (picked.includes("email") && s.email_template_id));
+  if (!filled.length) return { ok: false, error: "Preencha o primeiro passo: a mensagem do chat ou o template do e-mail." };
   if (filled.length > MACHINE_LIMITS.maxSteps) return { ok: false, error: `Uma máquina tem no máximo ${MACHINE_LIMITS.maxSteps} passos.` };
-  const steps: MachineStep[] = [];
-  for (const [i, s] of filled.entries()) {
+  const steps: (MachineStep & { channels: StepChannel[] })[] = [];
+  for (const [i, { s, picked }] of filled.entries()) {
+    if (picked.some((c) => !isStepChannel(c))) return { ok: false, error: `Passo ${i + 1}: canal de envio inválido. Use WhatsApp, Telegram ou E-mail.` };
+    if (!picked.length) return { ok: false, error: `Passo ${i + 1}: marque por onde a mensagem sai (WhatsApp, Telegram ou E-mail).` };
+    const chat = picked.some(isChatChannel), email = picked.includes("email");
     const text = s.text.trim();
-    if (text.length > MACHINE_LIMITS.maxText) return { ok: false, error: `A mensagem do passo ${i + 1} pode ter até ${MACHINE_LIMITS.maxText} caracteres.` };
-    const unknown = unknownVariables(text, input.trigger);
-    if (unknown.length) return { ok: false, error: `Passo ${i + 1}: ${unknown.map((k) => `{${k}}`).join(", ")} não existe para este gatilho. Use os botões “Inserir”.` };
+    if (chat) {
+      if (!text) return { ok: false, error: `Passo ${i + 1}: escreva a mensagem do chat (WhatsApp/Telegram).` };
+      if (text.length > MACHINE_LIMITS.maxText) return { ok: false, error: `A mensagem do passo ${i + 1} pode ter até ${MACHINE_LIMITS.maxText} caracteres.` };
+      const unknown = unknownVariables(text, input.trigger);
+      if (unknown.length) return { ok: false, error: `Passo ${i + 1}: ${unknown.map((k) => `{${k}}`).join(", ")} não existe para este gatilho. Use os botões “Inserir”.` };
+    }
+    const templateId = (s.email_template_id ?? "").trim();
+    if (email && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(templateId)) return { ok: false, error: `Passo ${i + 1}: escolha o template do e-mail.` };
     const factor = UNIT_MINUTES[s.unit];
     if (!factor || !Number.isInteger(s.delay) || s.delay < 0) return { ok: false, error: `Passo ${i + 1}: o atraso deve ser um número inteiro (0 ou mais).` };
     const delay_minutes = s.delay * factor;
     if (delay_minutes > MACHINE_LIMITS.maxDelayMinutes) return { ok: false, error: `Passo ${i + 1}: o atraso máximo é de 30 dias.` };
-    steps.push({ delay_minutes, text });
+    steps.push({ delay_minutes, ...(chat ? { text } : {}), channels: STEP_CHANNELS.filter((c) => picked.includes(c)), ...(email ? { email_template_id: templateId } : {}) });
   }
+  // Canais da máquina = união dos canais dos passos (o motor confere "este canal ainda é da máquina" antes de enviar).
+  const channels = STEP_CHANNELS.filter((c) => steps.some((st) => st.channels.includes(c)));
   return { ok: true, value: { name, description: description || null, layer: input.layer as MachineLayer, trigger: input.trigger, channels, steps } };
 }
 
@@ -128,12 +148,13 @@ export function whatsappWindowOpen(lastInboundIso: string | null, now: Date): bo
 }
 
 // Avisos na criação, sem bloquear (a tela mostra; o envio ainda confere na hora).
-export function machineWarnings(channels: string[], steps: { delay_minutes: number }[]): string[] {
+export function machineWarnings(steps: { delay_minutes: number; channels: string[] }[]): string[] {
   const out: string[] = [];
-  if (channels.length > 1) out.push("Quem estiver em todos os canais marcados recebe a mensagem em cada um.");
-  if (channels.includes("whatsapp") && steps.some((s) => s.delay_minutes > 24 * 60)) {
+  if (steps.some((st) => st.channels.length > 1)) out.push("Num passo com mais de um canal, quem estiver em todos eles recebe a mensagem em cada um.");
+  if (steps.some((st) => st.channels.includes("whatsapp") && st.delay_minutes > 24 * 60)) {
     out.push("No WhatsApp, a mensagem só sai até 24h depois da última mensagem do cliente (regra da Meta). Com atraso maior que 24h, ela pode falhar com esse motivo.");
   }
+  if (steps.some((st) => st.channels.includes("email"))) out.push("O e-mail sai com o remetente e o template escolhidos em Configurações → E-mail, só para quem não se descadastrou, e só quando o serviço de e-mail estiver ligado.");
   out.push("Alterar atraso, gatilho ou canais vale só para os próximos eventos; o que já está na fila não muda. O texto vale também para a fila.");
   return out;
 }

@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { automationTextError, automationToggleError, ensureNpsLink } from "@/lib/automacoes-rules";
-import { channelReady, validateMachine } from "@/lib/maquinas-rules";
+import { emailServiceProblem, getSender, senderPolicy, senderProblem } from "@/lib/email-marketing";
+import { channelReady, isChatChannel, unknownVariables, validateMachine, type MachineTrigger } from "@/lib/maquinas-rules";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { canDistribute } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
@@ -55,8 +56,14 @@ export async function toggleAutomation(form: FormData) {
     if (active) {
       if (automation.archived_at) done(client.slug, "Restaure a máquina antes de ligar.", back);
       const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id);
-      const notReady = ((automation.channels as string[] | null) ?? []).filter((k) => !channelReady(channels ?? [], k));
+      const machineChannels = (automation.channels as string[] | null) ?? [];
+      const notReady = machineChannels.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
       if (notReady.length) done(client.slug, `Conecte o canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} em Configurações → Canais, ou retire-o da máquina, antes de ligar.`, back);
+      // E-mail num passo: só liga com o serviço de e-mail ligado e o remetente da empresa configurado.
+      if (machineChannels.includes("email")) {
+        const problem = emailServiceProblem() ?? senderProblem(await getSender(supabase, client.id), senderPolicy(), client.slug);
+        if (problem) done(client.slug, problem, back);
+      }
     }
     patch.updated_by_name = await myName(supabase, client.id);
   }
@@ -103,11 +110,32 @@ export async function saveAutomationSurvey(form: FormData) {
 // (o banco confere de novo). Canais e passos passam por validateMachine (maquinas-rules.ts, testada à parte).
 
 function readMachine(form: FormData) {
-  const steps = [1, 2, 3].map((i) => ({ text: String(form.get(`text_${i}`) ?? ""), delay: Number(String(form.get(`delay_${i}`) || "0")), unit: str(form, `unit_${i}`, 10) || "minutos" }));
+  const steps = [1, 2, 3].map((i) => ({
+    text: String(form.get(`text_${i}`) ?? ""), delay: Number(String(form.get(`delay_${i}`) || "0")), unit: str(form, `unit_${i}`, 10) || "minutos",
+    channels: form.getAll(`channels_${i}`).map(String), // cada passo escolhe os seus canais
+    email_template_id: str(form, `email_template_${i}`, 40),
+  }));
   return validateMachine({
     name: str(form, "name", 200), description: str(form, "description", 1000), layer: str(form, "layer", 30), trigger: str(form, "trigger", 40),
-    channels: form.getAll("channels").map(String), steps,
+    steps,
   });
+}
+
+// Templates dos passos de e-mail: precisam existir na empresa, estar ativos e só usar variáveis que o gatilho oferece
+// (o template é compartilhado com o E-mail Marketing, que tem outras variáveis; a conferência é por uso).
+async function emailStepsProblem(supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, steps: { email_template_id?: string }[], trigger: MachineTrigger): Promise<string | null> {
+  const ids = [...new Set(steps.map((st) => st.email_template_id).filter((x): x is string => !!x))];
+  if (!ids.length) return null;
+  const { data } = await supabase.from("email_templates").select("id, name, subject, body, button_label, active, archived_at").eq("client_id", clientId).in("id", ids);
+  const byId = new Map((data ?? []).map((t) => [t.id as string, t]));
+  for (const id of ids) {
+    const t = byId.get(id);
+    if (!t) return "Template de e-mail não encontrado.";
+    if (!t.active || t.archived_at) return `O template “${t.name}” está desativado. Escolha outro ou reative-o em Configurações → E-mail.`;
+    const unknown = unknownVariables(`${t.subject}\n${t.body}\n${t.button_label ?? ""}`, trigger);
+    if (unknown.length) return `O template “${t.name}” usa ${unknown.map((k) => `{${k}}`).join(", ")}, que não existe para este gatilho. Escolha outro template ou ajuste o gatilho.`;
+  }
+  return null;
 }
 
 export async function createMachine(form: FormData) {
@@ -116,8 +144,10 @@ export async function createMachine(form: FormData) {
   if (!parsed.ok) done(client.slug, parsed.error, "/nova");
   const v = parsed.value;
   const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id);
-  const notReady = v.channels.filter((k) => !channelReady(channels ?? [], k));
+  const notReady = v.channels.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
   if (notReady.length) done(client.slug, `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações → Canais ou desmarque.`, "/nova");
+  const emailProblem = await emailStepsProblem(supabase, client.id, v.steps, v.trigger);
+  if (emailProblem) done(client.slug, emailProblem, "/nova");
   const me = await myName(supabase, client.id);
   const { data, error } = await supabase.from("automations").insert({
     client_id: client.id, kind: "personalizada", name: v.name, description: v.description, layer: v.layer, trigger_event: v.trigger,
@@ -141,8 +171,10 @@ export async function saveMachine(form: FormData) {
   // Canal novo precisa estar conectado (os que já estavam marcados ficam como estão).
   const added = v.channels.filter((k) => !((current.channels as string[] | null) ?? []).includes(k));
   const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id);
-  const notReady = added.filter((k) => !channelReady(channels ?? [], k));
+  const notReady = added.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
   if (notReady.length) done(client.slug, `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações → Canais ou desmarque.`, back);
+  const emailProblem = await emailStepsProblem(supabase, client.id, v.steps, v.trigger);
+  if (emailProblem) done(client.slug, emailProblem, back);
   const { error } = await supabase.from("automations").update({
     name: v.name, description: v.description, layer: v.layer, trigger_event: v.trigger, channels: v.channels, steps: v.steps, updated_by_name: await myName(supabase, client.id),
   }).eq("id", id).eq("client_id", client.id).eq("kind", "personalizada");

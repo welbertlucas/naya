@@ -248,15 +248,21 @@ function ChannelIcon({ kind, className }: { kind: string; className: string }) {
   if (kind === "telegram") {
     return <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>;
   }
+  if (kind === "email") {
+    return <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>;
+  }
   // Chat do site, Messenger e outros: balão de conversa genérico.
   return <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" /></svg>;
 }
 
+// E-mail não é canal de conversa (não entra em CHANNEL_LABEL/COLOR, que alimentam filtros de contato): só aparece nos passos das máquinas.
+const EMAIL_CHANNEL = { label: "E-mail", color: "#e0912f" };
 export function ChannelBadge({ kind, short = false }: { kind: string; short?: boolean }) {
-  const color = CHANNEL_COLOR[kind] ?? "#999";
+  const color = kind === "email" ? EMAIL_CHANNEL.color : CHANNEL_COLOR[kind] ?? "#999";
+  const label = kind === "email" ? EMAIL_CHANNEL.label : CHANNEL_LABEL[kind] ?? kind;
   if (short) {
     return (
-      <span className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full text-white" style={{ background: color }} title={CHANNEL_LABEL[kind] ?? kind}>
+      <span className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full text-white" style={{ background: color }} title={label}>
         <ChannelIcon kind={kind} className="size-[11px]" />
       </span>
     );
@@ -266,7 +272,7 @@ export function ChannelBadge({ kind, short = false }: { kind: string; short?: bo
       <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-full text-white" style={{ background: color }}>
         <ChannelIcon kind={kind} className="size-2.5" />
       </span>
-      {CHANNEL_LABEL[kind] ?? kind}
+      {label}
     </span>
   );
 }

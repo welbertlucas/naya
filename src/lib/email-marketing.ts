@@ -8,6 +8,7 @@ import {
   isMarketingFilters, isSchedule, matchesCreated, nextRunAfter, parseAllowedDomains, renderEmailText, senderAddressProblem, sharedDomains, type SenderPolicy,
 } from "@/lib/email-marketing-rules";
 import { unsubscribeOneClickUrl, unsubscribeUrl } from "@/lib/email-unsubscribe";
+import { dailyCapReached as machineDailyCapReached, isMachineTrigger, triggerStillHolds } from "@/lib/maquinas-rules";
 import { dayStart } from "@/lib/period";
 import { applyConditions, listRows, countList } from "@/lib/radar";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -154,7 +155,7 @@ export async function startDueExecutions(only?: string, now = new Date()) {
 // ---------------------------------------------------------------------------------------------------------------
 // Envio da fila
 // ---------------------------------------------------------------------------------------------------------------
-type Run = { id: string; client_id: string; automation_id: string; contact_id: string; event_key: string | null; created_at: string };
+type Run = { id: string; client_id: string; automation_id: string; contact_id: string; event_key: string | null; created_at: string; step: number; appointment_id: string | null; conversation_id: string | null };
 type Outcome = "sent" | "skipped" | "failed" | "postponed";
 type ClientCtx = {
   slug: string; timezone: string; name: string; city: string; quiet: { start: string; end: string } | null; sender: SenderRow | null;
@@ -162,7 +163,7 @@ type ClientCtx = {
 };
 type Ctx = {
   db: AdminDb; now: Date; policy: SenderPolicy;
-  machines: Map<string, Promise<{ kind: string; active: boolean; archived_at: string | null; email_template_id: string | null; audience: unknown; min_interval_days: number | null } | null>>;
+  machines: Map<string, Promise<unknown>>;
   templates: Map<string, Promise<{ subject: string; body: string; button_label: string | null; button_url: string | null; active: boolean; archived_at: string | null } | null>>;
   clients: Map<string, Promise<ClientCtx>>;
 };
@@ -186,24 +187,51 @@ async function loadClient(db: AdminDb, clientId: string, now: Date): Promise<Cli
 
 const TRANSIENT = /rate.?limit|too many requests|429|timeout|ETIMEDOUT|ECONNRESET|fetch failed/i;
 
+type Helpers = { set: (patch: Record<string, unknown>) => PromiseLike<unknown>; skip: (r: string) => Promise<Outcome>; fail: (r: string) => Promise<Outcome>; postpone: (d: Date) => Promise<Outcome> };
+type TemplateRow = { subject: string; body: string; button_label: string | null; button_url: string | null; active: boolean; archived_at: string | null };
+type MachineRow = {
+  kind: string; active: boolean; archived_at: string | null; email_template_id: string | null; audience: unknown; min_interval_days: number | null;
+  steps: unknown; trigger_event: string | null; channels: string[] | null;
+};
+
+// Monta e envia o e-mail (mesmo caminho para o E-mail Marketing e para o passo de e-mail de uma Máquina): variáveis sem valor
+// nunca saem cruas, o remetente é o da empresa, o rodapé leva o link de descadastro e o cabeçalho de clique único.
+async function deliver(ctx: Ctx, run: Run, client: ClientCtx, contact: { id: string; email: string | null }, template: TemplateRow, vars: Record<string, string>, h: Helpers): Promise<Outcome> {
+  const subject = renderEmailText(template.subject, vars), body = renderEmailText(template.body, vars);
+  const label = template.button_label ? renderEmailText(template.button_label, vars) : null;
+  if (hasUnfilledVariable(subject) || hasUnfilledVariable(body) || (label && hasUnfilledVariable(label))) return h.skip("O template usa uma informação que não existe para este contato.");
+  const mail = buildMarketingEmail({
+    companyName: client.name, primary: client.brand.primary, logoUrl: client.brand.logoUrl, body, buttonLabel: label, buttonUrl: template.button_url,
+    footerLines: [client.name + (client.city ? ` · ${client.city}` : "")], unsubscribeUrl: unsubscribeUrl(contact.id),
+  });
+  const sender = client.sender!;
+  const r = await sendEmail(contact.email!, subject, mail.html, {
+    from: formatFrom(sender.from_name!, sender.from_address!), replyTo: sender.reply_to ?? undefined, text: mail.text, idempotencyKey: `naya-mkt-${run.id}`,
+    headers: { "List-Unsubscribe": `<${unsubscribeOneClickUrl(contact.id)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+  });
+  if (!r.ok) return TRANSIENT.test(r.error) ? h.postpone(new Date(ctx.now.getTime() + 2 * 60000)) : h.fail(r.error.slice(0, 300));
+  client.sentToday++;
+  await h.set({ status: "enviado", sent_at: new Date().toISOString(), provider_id: r.id });
+  return "sent";
+}
+
 async function processRun(ctx: Ctx, run: Run): Promise<Outcome> {
   const { db, now } = ctx;
   const set = (patch: Record<string, unknown>) => db.from("automation_runs").update(patch).eq("id", run.id);
   const skip = async (reason: string): Promise<Outcome> => { await set({ status: "pulado", reason }); return "skipped"; };
   const fail = async (reason: string): Promise<Outcome> => { await set({ status: "falhou", reason }); return "failed"; };
   const postpone = async (due: Date): Promise<Outcome> => { await set({ status: "agendado", claimed_at: null, due_at: due.toISOString() }); return "postponed"; };
+  const h: Helpers = { set, skip, fail, postpone };
 
-  const machine = await memo(ctx.machines, run.automation_id, async () =>
-    (await db.from("automations").select("kind, active, archived_at, email_template_id, audience, min_interval_days").eq("id", run.automation_id).maybeSingle()).data);
-  if (!machine || machine.kind !== "email_marketing") return fail("Máquina de e-mail não encontrada.");
+  const machine = (await memo(ctx.machines, run.automation_id, async () =>
+    (await db.from("automations").select("kind, active, archived_at, email_template_id, audience, min_interval_days, steps, trigger_event, channels").eq("id", run.automation_id).maybeSingle()).data)) as MachineRow | null;
+  if (!machine || (machine.kind !== "email_marketing" && machine.kind !== "personalizada")) return fail("Máquina de e-mail não encontrada.");
   if (machine.archived_at) return skip("Máquina arquivada.");
   if (!machine.active) return skip("Máquina desligada.");
+  if (machine.kind === "personalizada") return processEventEmail(ctx, run, machine, h);
 
   // Template reconferido na hora: desativado depois de ligar = esta rodada pula (os outros canais não são afetados).
-  const template = machine.email_template_id
-    ? await memo(ctx.templates, machine.email_template_id, async () =>
-      (await db.from("email_templates").select("subject, body, button_label, button_url, active, archived_at").eq("id", machine.email_template_id!).eq("client_id", run.client_id).maybeSingle()).data)
-    : null;
+  const template = machine.email_template_id ? await loadTemplate(ctx, run.client_id, machine.email_template_id) : null;
   if (!template || !template.active || template.archived_at) return skip("Template desativado.");
 
   const client = await memo(ctx.clients, run.client_id, () => loadClient(db, run.client_id, now));
@@ -237,24 +265,69 @@ async function processRun(ctx: Ctx, run: Run): Promise<Outcome> {
   if (tooSoon) return skip(tooSoon);
 
   const vars = (await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {};
-  const subject = renderEmailText(template.subject, vars), body = renderEmailText(template.body, vars);
-  const label = template.button_label ? renderEmailText(template.button_label, vars) : null;
-  if (hasUnfilledVariable(subject) || hasUnfilledVariable(body) || (label && hasUnfilledVariable(label))) return skip("O template usa uma informação que não existe para este contato.");
+  return deliver(ctx, run, client, contact, template, vars, h);
+}
 
-  const mail = buildMarketingEmail({
-    companyName: client.name, primary: client.brand.primary, logoUrl: client.brand.logoUrl, body, buttonLabel: label, buttonUrl: template.button_url,
-    footerLines: [client.name + (client.city ? ` · ${client.city}` : "")], unsubscribeUrl: unsubscribeUrl(contact.id),
-  });
-  const sender = client.sender!;
-  const r = await sendEmail(contact.email!, subject, mail.html, {
-    from: formatFrom(sender.from_name!, sender.from_address!), replyTo: sender.reply_to ?? undefined, text: mail.text, idempotencyKey: `naya-mkt-${run.id}`,
-    headers: { "List-Unsubscribe": `<${unsubscribeOneClickUrl(contact.id)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
-  });
-  if (!r.ok) return TRANSIENT.test(r.error) ? postpone(new Date(now.getTime() + 2 * 60000)) : fail(r.error.slice(0, 300));
+const loadTemplate = (ctx: Ctx, clientId: string, templateId: string) =>
+  memo(ctx.templates, templateId, async () =>
+    (await ctx.db.from("email_templates").select("subject, body, button_label, button_url, active, archived_at").eq("id", templateId).eq("client_id", clientId).maybeSingle()).data);
 
-  client.sentToday++;
-  await set({ status: "enviado", sent_at: new Date().toISOString(), provider_id: r.id });
-  return "sent";
+// Passo de e-mail de uma Máquina (kind 'personalizada'): nasce de um evento (agendamento, conversa), então vale a mesma
+// reconferência do chat (o gatilho ainda vale?) e NÃO valem os filtros de público nem as regras de frequência do marketing.
+// Valem: descadastro, silêncio, teto por contato/dia da C.1 e as variáveis do atendimento. O teto diário da empresa não
+// adia estes (um e-mail de pós-atendimento atrasado um dia fica fora de contexto), mas eles contam nele.
+async function processEventEmail(ctx: Ctx, run: Run, machine: MachineRow, h: Helpers): Promise<Outcome> {
+  const { db, now } = ctx;
+  const steps = (machine.steps as { channels?: string[]; email_template_id?: string }[] | null) ?? [];
+  const step = steps[run.step];
+  if (!step) return h.skip("Passo não encontrado.");
+  if (!(Array.isArray(step.channels) ? step.channels : machine.channels ?? []).includes("email")) return h.skip("Este canal foi retirado deste passo.");
+  if (!step.email_template_id) return h.skip("Passo sem template de e-mail.");
+  if (emailServiceProblem()) return h.skip("Serviço de e-mail ainda não ligado.");
+  if (!machine.trigger_event || !isMachineTrigger(machine.trigger_event)) return h.fail("Gatilho desconhecido.");
+  const trigger = machine.trigger_event;
+
+  const template = await loadTemplate(ctx, run.client_id, step.email_template_id);
+  if (!template || !template.active || template.archived_at) return h.skip("Template desativado.");
+  const client = await memo(ctx.clients, run.client_id, () => loadClient(db, run.client_id, now));
+  const problem = senderProblem(client.sender, ctx.policy, client.slug);
+  if (problem) return h.fail(problem);
+
+  const { data: contact } = await db.from("contacts").select("id, name, email, opted_out_at, email_opted_out_at").eq("id", run.contact_id).eq("client_id", run.client_id).maybeSingle();
+  if (!contact) return h.skip("Contato não encontrado.");
+  const ineligible = emailIneligibleReason(contact);
+  if (ineligible) return h.skip(ineligible);
+
+  // Gatilho ainda vale? (agendamento mudou de situação, conversa reaberta...)
+  let appt: { starts_at: string; status: string; offerings: unknown; professionals: unknown } | null = null;
+  let convStatus: string | null = null;
+  if (run.appointment_id) {
+    appt = (await db.from("appointments")
+      .select("starts_at, status, offerings:offerings!appointments_offering_id_fkey(name), professionals:professionals!appointments_professional_id_fkey(name)")
+      .eq("id", run.appointment_id).eq("client_id", run.client_id).maybeSingle()).data;
+  }
+  if (run.conversation_id) {
+    convStatus = (await db.from("conversations").select("status").eq("id", run.conversation_id).eq("client_id", run.client_id).maybeSingle()).data?.status ?? null;
+  }
+  const stale = triggerStillHolds(trigger, { appointmentStatus: appt?.status, appointmentStartsAt: appt?.starts_at, conversationStatus: convStatus }, now);
+  if (stale) return h.skip(stale);
+
+  if (client.quiet && isQuietNow(now, client.timezone, client.quiet.start, client.quiet.end)) {
+    return h.postpone(nextAllowedSend(now, client.timezone, client.quiet, null));
+  }
+  const { count: sentToday } = await db.from("automation_runs").select("id", { count: "exact", head: true })
+    .eq("client_id", run.client_id).eq("contact_id", run.contact_id).eq("channel", "email").eq("status", "enviado").gte("sent_at", dayStart(now, 0, client.timezone).toISOString());
+  if (machineDailyCapReached(sentToday ?? 0)) return h.skip("Limite diário de mensagens para este cliente no E-mail atingido.");
+
+  const vars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}) };
+  if (appt) {
+    const when = new Date(appt.starts_at);
+    vars.servico = (appt.offerings as { name: string } | null)?.name ?? "seu atendimento";
+    vars.profissional = (appt.professionals as { name: string } | null)?.name ?? "nossa equipe";
+    vars.data = when.toLocaleDateString("pt-BR", { timeZone: client.timezone, day: "2-digit", month: "2-digit" });
+    vars.hora = when.toLocaleTimeString("pt-BR", { timeZone: client.timezone, hour: "2-digit", minute: "2-digit" });
+  }
+  return deliver(ctx, run, client, contact, template, vars, h);
 }
 
 export type EmailProcessResult = { processed: number; sent: number; skipped: number; failed: number; postponed: number };
@@ -264,16 +337,30 @@ const wait = (ms: number) => new Promise((res) => setTimeout(res, ms));
 // segundo, então os envios saem em sequência com um respiro; o que sobrar fica para o próximo ciclo.
 export async function processEmailMarketing(budgetMs = 40000, now = new Date()): Promise<EmailProcessResult> {
   const result: EmailProcessResult = { processed: 0, sent: 0, skipped: 0, failed: 0, postponed: 0 };
-  if (emailServiceProblem()) return result; // serviço desligado: não reivindica nada, a fila fica intacta
+  const off = emailServiceProblem() !== null;
   const db = createAdminClient();
   const ctx: Ctx = { db, now, policy: senderPolicy(), machines: new Map(), templates: new Map(), clients: new Map() };
   const stop = Date.now() + budgetMs;
   while (Date.now() < stop) {
     const { data: runs } = await db.rpc("claim_email_marketing_runs", { batch: EMAIL_LIMITS.claimBatch });
     if (!runs?.length) break;
+    let handledEvent = false;
     for (const run of runs as Run[]) {
       if (Date.now() >= stop) {
         await db.from("automation_runs").update({ status: "agendado", claimed_at: null }).eq("id", run.id); // devolve o que não deu tempo
+        continue;
+      }
+      if (off) {
+        // Serviço desligado: a fila de MARKETING fica intacta (devolvida); o e-mail disparado por evento, que ficaria velho,
+        // é pulado com o motivo. Os eventos vêm primeiro na fila: quando o lote não tem mais nenhum, acabou.
+        const m = (await memo(ctx.machines, run.automation_id, async () =>
+          (await db.from("automations").select("kind").eq("id", run.automation_id).maybeSingle()).data)) as { kind: string } | null;
+        if (m?.kind === "personalizada") {
+          await db.from("automation_runs").update({ status: "pulado", reason: "Serviço de e-mail ainda não ligado." }).eq("id", run.id);
+          result.processed++; result.skipped++; handledEvent = true;
+        } else {
+          await db.from("automation_runs").update({ status: "agendado", claimed_at: null }).eq("id", run.id);
+        }
         continue;
       }
       const outcome = await processRun(ctx, run).catch(async (e) => {
@@ -284,6 +371,7 @@ export async function processEmailMarketing(budgetMs = 40000, now = new Date()):
       result[outcome === "sent" ? "sent" : outcome === "skipped" ? "skipped" : outcome === "failed" ? "failed" : "postponed"]++;
       if (outcome === "sent") await wait(300);
     }
+    if (off && !handledEvent) break;
   }
   return result;
 }

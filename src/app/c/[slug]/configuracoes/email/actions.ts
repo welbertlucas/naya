@@ -85,8 +85,11 @@ export async function restoreDefaultTemplate(form: FormData) {
 
 // Máquinas de e-mail LIGADAS que usam o template (para avisar antes de desativar ou arquivar).
 async function machinesUsing(supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, templateId: string) {
-  const { data } = await supabase.from("automations").select("name").eq("client_id", clientId).eq("kind", "email_marketing").eq("email_template_id", templateId).eq("active", true).is("archived_at", null);
-  return (data ?? []).map((m) => String(m.name));
+  const [{ data: marketing }, { data: steps }] = await Promise.all([
+    supabase.from("automations").select("name").eq("client_id", clientId).eq("kind", "email_marketing").eq("email_template_id", templateId).eq("active", true).is("archived_at", null),
+    supabase.from("automations").select("name").eq("client_id", clientId).eq("kind", "personalizada").contains("steps", [{ email_template_id: templateId }]).eq("active", true).is("archived_at", null),
+  ]);
+  return [...(marketing ?? []), ...(steps ?? [])].map((m) => String(m.name));
 }
 
 // Desativar / reativar / arquivar. Se há máquina ligada usando o template, pede confirmação listando quais

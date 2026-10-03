@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { saveAutomationSurvey, toggleAutomation } from "../actions";
 import { CustomMachine } from "./custom";
 import { AutomationTextField } from "@/components/automation-text-field";
-import { ChannelDelivery } from "@/components/channel-delivery";
 import { buttonClass, Card, inputClass, NoAccess, Notice, PageHeader, Pill } from "@/components/ui";
 import { AUTOMATION_INFO, summarizeRuns } from "@/lib/automacoes-board";
 import { CHANNEL_LABEL } from "@/lib/channels";
@@ -30,11 +29,10 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
   const info = a ? AUTOMATION_INFO[a.kind] : undefined;
   if (!a || !info) notFound();
   const since = daysAgoIso(30);
-  const [{ data: stats }, { data: runs }, { data: surveys }, { data: channels }] = await Promise.all([
+  const [{ data: stats }, { data: runs }, { data: surveys }] = await Promise.all([
     supabase.rpc("automation_stats", { target: client.id, since }),
     supabase.from("automation_runs").select("id, status, due_at, sent_at, reason, contacts:contacts!automation_runs_contact_id_fkey(name), conversations:conversations!automation_runs_conversation_id_fkey(channels:channels!conversations_channel_id_fkey(kind))").eq("automation_id", id).order("created_at", { ascending: false }).limit(12),
     a.kind === "nps" ? supabase.from("surveys").select("id, name, mode").eq("client_id", client.id).eq("status", "ativa").order("name") : Promise.resolve({ data: [] as { id: string; name: string; mode: string }[] }),
-    supabase.from("channels").select("kind, name, status").eq("client_id", client.id),
   ]);
   const s = summarizeRuns(((stats ?? []) as { automation_id: string; status: string; n: number }[]).filter((x) => x.automation_id === id));
   const text = (a.steps as { text?: string }[] | null)?.[0]?.text ?? "";
@@ -62,6 +60,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
         <p className="text-sm text-muted">{info.description}</p>
         <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
           <div><dt className="text-xs text-muted">Quando começa</dt><dd>{info.trigger}</dd></div>
+          <div><dt className="text-xs text-muted">Por onde sai</dt><dd>{info.channel}</dd></div>
           <div><dt className="text-xs text-muted">Quando manda</dt><dd>{info.timing}</dd></div>
         </dl>
         <p className="text-xs text-muted">
@@ -69,11 +68,6 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
         </p>
       </Card>
 
-      {info.editable && (
-        <Card title="Por onde sai" note={info.channel}>
-          <ChannelDelivery channels={channels ?? []} />
-        </Card>
-      )}
 
       {info.editable && (
         <Card title="Mensagem" note="vale para os próximos envios, inclusive os que já estão na fila">

@@ -15,12 +15,15 @@ export default async function EmailSettings({ params, searchParams }: PageProps<
   const policy = senderPolicy();
   const allowed = policy.allowed;
   const sharedDomain = policy.shared[0];
-  const [sender, { data: templates }, { data: machines }] = await Promise.all([
+  const [sender, { data: templates }, { data: machines }, { data: stepMachines }] = await Promise.all([
     getSender(supabase, client.id),
     supabase.from("email_templates").select("id, name, subject, active, is_default, archived_at").eq("client_id", client.id).order("is_default", { ascending: false }).order("name"),
     supabase.from("automations").select("email_template_id, active").eq("client_id", client.id).eq("kind", "email_marketing").is("archived_at", null),
+    supabase.from("automations").select("steps").eq("client_id", client.id).eq("kind", "personalizada").is("archived_at", null), // passos de e-mail das Máquinas
   ]);
-  const usedBy = (id: string) => (machines ?? []).filter((m) => m.email_template_id === id).length;
+  const usedBy = (id: string) =>
+    (machines ?? []).filter((m) => m.email_template_id === id).length
+    + (stepMachines ?? []).filter((m) => ((m.steps as { email_template_id?: string }[] | null) ?? []).some((st) => st.email_template_id === id)).length;
   const problem = senderProblem(sender, policy, slug);
   const live = (templates ?? []).filter((t) => !t.archived_at), archived = (templates ?? []).filter((t) => t.archived_at);
 

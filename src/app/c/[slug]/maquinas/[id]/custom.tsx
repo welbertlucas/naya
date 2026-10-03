@@ -1,7 +1,7 @@
 import { archiveMachine, restoreMachine, toggleAutomation } from "../actions";
 import { MachineForm } from "@/components/machine-form";
-import { Card, Notice, PageHeader, Pill } from "@/components/ui";
-import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
+import { Card, ChannelBadge, Notice, PageHeader, Pill } from "@/components/ui";
+import { emailServiceProblem } from "@/lib/email-marketing";
 import { MACHINE_TRIGGERS, delayLabel, isMachineTrigger, type MachineStep } from "@/lib/maquinas-rules";
 import { machineChannelStates } from "@/lib/maquinas-ui";
 import { summarizeRuns } from "@/lib/automacoes-board";
@@ -18,15 +18,17 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR"
 // tentativa (cada canal tem a sua).
 export async function CustomMachine({ slug, clientId, id, aviso }: { slug: string; clientId: string; id: string; aviso?: string }) {
   const supabase = await createClient();
-  const [{ data: a }, { data: channels }, { data: stats }, { data: runs }] = await Promise.all([
+  const [{ data: a }, { data: channels }, { data: templates }, { data: stats }, { data: runs }] = await Promise.all([
     supabase.from("automations").select("id, name, description, layer, trigger_event, channels, steps, active, archived_at, archived_by_name, created_by_name, updated_by_name, updated_at").eq("id", id).eq("client_id", clientId).eq("kind", "personalizada").maybeSingle(),
     supabase.from("channels").select("kind, status").eq("client_id", clientId),
+    supabase.from("email_templates").select("id, name, active, archived_at").eq("client_id", clientId).order("is_default", { ascending: false }).order("name"),
     supabase.rpc("automation_stats", { target: clientId, since: daysAgoIso(30) }),
     supabase.from("automation_runs").select("id, status, due_at, sent_at, reason, channel, step, contacts:contacts!automation_runs_contact_id_fkey(name)").eq("automation_id", id).eq("client_id", clientId).order("created_at", { ascending: false }).limit(40),
   ]);
   if (!a) return null;
   const s = summarizeRuns(((stats ?? []) as { automation_id: string; status: string; n: number }[]).filter((x) => x.automation_id === id));
   const steps = (a.steps as MachineStep[] | null) ?? [];
+  const tplName = new Map((templates ?? []).map((t) => [t.id as string, `${t.name}${t.active && !t.archived_at ? "" : " (desativado)"}`]));
   const back = `/${id}`;
   const archived = !!a.archived_at;
   const trigger = a.trigger_event && isMachineTrigger(a.trigger_event) ? MACHINE_TRIGGERS[a.trigger_event].label : a.trigger_event;
@@ -54,9 +56,13 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
         {a.description && <p className="text-sm text-muted">{a.description}</p>}
         <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
           <div><dt className="text-xs text-muted">Quando começa</dt><dd>{trigger}</dd></div>
-          <div><dt className="text-xs text-muted">Canais</dt><dd className="flex flex-wrap gap-3">{((a.channels as string[] | null) ?? []).map((k) => (
-            <span key={k} className="flex items-center gap-1"><span className="size-2 rounded-full" style={{ background: CHANNEL_COLOR[k] }} />{CHANNEL_LABEL[k] ?? k}</span>))}</dd></div>
-          {steps.map((st, i) => <div key={i}><dt className="text-xs text-muted">Passo {i + 1}</dt><dd>{delayLabel(st.delay_minutes)}</dd></div>)}
+          {steps.map((st, i) => (
+            <div key={i}><dt className="text-xs text-muted">Passo {i + 1} — {delayLabel(st.delay_minutes)}</dt>
+              <dd className="flex flex-wrap items-center gap-2"><span className="text-xs text-muted">Canais deste passo:</span>
+                {(st.channels ?? ((a.channels as string[] | null) ?? [])).map((k) => <ChannelBadge key={k} kind={k} />)}
+                {st.email_template_id && <span className="text-xs text-muted">· template: {tplName.get(st.email_template_id) ?? "não encontrado"}</span>}
+              </dd></div>
+          ))}
         </dl>
         <p className="text-xs text-muted">
           Últimos 30 dias: {s.sent} enviada(s), {s.skipped} pulada(s), {s.failed} com falha, {s.queued} na fila.
@@ -65,8 +71,9 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
       </Card>
 
       {!archived && (
-        <Card title="Editar" note="o texto vale também para a fila; atraso, gatilho e canais valem para os próximos eventos">
-          <MachineForm slug={slug} channelStates={machineChannelStates(channels ?? [])} value={{
+        <Card title="Editar" note="o texto vale também para a fila; atraso, gatilho e canais de cada passo valem para os próximos eventos">
+          <MachineForm slug={slug} channelStates={machineChannelStates(channels ?? [], !emailServiceProblem())}
+            emailTemplates={(templates ?? []).filter((t) => !t.archived_at).map((t) => ({ id: t.id as string, name: t.name as string, active: !!t.active }))} value={{
             id: a.id, name: a.name, description: a.description ?? "", layer: a.layer ?? "depois", trigger: a.trigger_event ?? "compareceu",
             channels: (a.channels as string[] | null) ?? [], steps,
           }} />
@@ -83,7 +90,7 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
                 <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                   <Pill tone={st.tone}>{st.label}</Pill>
                   <span className="font-medium">{contact}</span>
-                  {r.channel && <span className="flex items-center gap-1 text-xs text-muted"><span className="size-2 rounded-full" style={{ background: CHANNEL_COLOR[r.channel] }} />{CHANNEL_LABEL[r.channel] ?? r.channel}</span>}
+                  {r.channel && <ChannelBadge kind={r.channel} />}
                   <span className="text-xs text-muted">passo {r.step + 1} · {r.sent_at ? `enviada ${when(r.sent_at)}` : `prevista ${when(r.due_at)}`}</span>
                   {r.reason && <span className="text-xs text-muted">— {r.reason}</span>}
                 </li>

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { EMAIL_LIMITS, filtersFromForm, firstRunAt, isSchedule, scheduleFromForm } from "@/lib/email-marketing-rules";
+import { EMAIL_LIMITS, filtersFromForm, firstRunAt, isSchedule, marketingVarsProblem, scheduleFromForm } from "@/lib/email-marketing-rules";
 import { getSender, senderPolicy, senderProblem, startDueExecutions } from "@/lib/email-marketing";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -35,9 +35,12 @@ async function readMachine(form: FormData, supabase: Awaited<ReturnType<typeof c
   if (name.length > EMAIL_LIMITS.maxName) done(slug, back, `O nome pode ter até ${EMAIL_LIMITS.maxName} caracteres.`);
   const schedule = scheduleFromForm(form, timezone);
   if (!schedule.ok) done(slug, back, schedule.error);
-  const { data: template } = await supabase.from("email_templates").select("id, active, archived_at").eq("id", str(form, "template_id", 40)).eq("client_id", clientId).maybeSingle();
+  const { data: template } = await supabase.from("email_templates").select("id, name, subject, body, button_label, active, archived_at").eq("id", str(form, "template_id", 40)).eq("client_id", clientId).maybeSingle();
   if (!template) done(slug, back, "Escolha o template do e-mail.");
   if (!template.active || template.archived_at) done(slug, back, "O template escolhido está desativado. Escolha outro ou reative-o em Configurações → E-mail.");
+  // O template é compartilhado com as Máquinas de atendimento; no E-mail Marketing só valem as variáveis de contato.
+  const bad = marketingVarsProblem(`${template.subject}\n${template.body}\n${template.button_label ?? ""}`);
+  if (bad.length) done(slug, back, `O template “${template.name}” usa ${bad.map((k) => `{${k}}`).join(", ")}, que só existe em máquinas de atendimento. Escolha outro template.`);
   return {
     name, email_template_id: template.id as string, audience: filtersFromForm(form), schedule: schedule.value,
     min_interval_days: schedule.minInterval ?? EMAIL_LIMITS.defaultMinIntervalDays, channels: ["email"],

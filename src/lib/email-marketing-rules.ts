@@ -27,7 +27,16 @@ export const EMAIL_VARS: Record<string, { label: string; example: string }> = {
   empresa: { label: "Nome da empresa", example: "Studio Exemplo" },
   cidade: { label: "Cidade da empresa", example: "São Paulo" },
   assistente: { label: "Nome da atendente virtual", example: "Naya" },
+  // Só existem em Máquinas disparadas por um atendimento (não no E-mail Marketing); cada uso confere as que tem.
+  servico: { label: "Serviço (só em máquinas de atendimento)", example: "Limpeza de pele" },
+  profissional: { label: "Profissional (só em máquinas de atendimento)", example: "Ana" },
+  data: { label: "Data do atendimento (só em máquinas de atendimento)", example: "03/11" },
+  hora: { label: "Hora do atendimento (só em máquinas de atendimento)", example: "10:00" },
 };
+// Variáveis que o E-mail Marketing tem para qualquer contato (as de atendimento ficam de fora).
+export const MARKETING_VARS = ["primeiro_nome", "nome", "empresa", "cidade", "assistente"] as const;
+export const marketingVarsProblem = (text: string): string[] =>
+  [...new Set([...text.matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1]).filter((k) => !(MARKETING_VARS as readonly string[]).includes(k)))];
 export const EMAIL_EXAMPLE_VARS = Object.fromEntries(Object.entries(EMAIL_VARS).map(([k, v]) => [k, v.example])) as Record<string, string>;
 
 // Texto original do template padrão (o mesmo da migration): "Restaurar original" volta a isto.

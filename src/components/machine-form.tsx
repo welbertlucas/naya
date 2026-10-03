@@ -2,8 +2,7 @@
 
 import { useRef, useState } from "react";
 import { createMachine, saveMachine } from "@/app/c/[slug]/maquinas/actions";
-import { buttonClass, inputClass } from "@/components/ui";
-import { CHANNEL_COLOR } from "@/lib/channels";
+import { buttonClass, ChannelBadge, inputClass } from "@/components/ui";
 import {
   DELAY_UNITS, MACHINE_LAYERS, MACHINE_LIMITS, MACHINE_TRIGGERS, MACHINE_VARS, machineWarnings, splitDelay, type MachineTrigger,
 } from "@/lib/maquinas-rules";
@@ -13,17 +12,23 @@ const LAYER_LABEL: Record<string, string> = {
 };
 
 export type MachineFormValue = {
-  id?: string; name: string; description: string; layer: string; trigger: string; channels: string[];
-  steps: { text: string; delay_minutes: number }[];
+  id?: string; name: string; description: string; layer: string; trigger: string;
+  channels: string[]; // canais padrão: valem para o passo antigo (C.1) que não tem canal próprio
+  steps: { text?: string; delay_minutes: number; channels?: string[]; email_template_id?: string }[];
 };
-export type ChannelState = { kind: string; label: string; ready: boolean; note: string };
+// "status" troca o texto padrão (conectado / não conectado), usado no E-mail (serviço ligado / ainda não ligado).
+export type ChannelState = { kind: string; label: string; ready: boolean; note: string; status?: string };
+export type TemplateOption = { id: string; name: string; active: boolean };
 
 // Criar/editar uma máquina: nome, camada, gatilho, canais (com o estado real de cada um) e até 3 passos, cada um com
 // atraso, texto, botões "Inserir" e prévia. Os valores sempre vão por <input name=...>; a validação de verdade é no servidor.
-export function MachineForm({ slug, value, channelStates }: { slug: string; value: MachineFormValue; channelStates: ChannelState[] }) {
+export function MachineForm({ slug, value, channelStates, emailTemplates }: { slug: string; value: MachineFormValue; channelStates: ChannelState[]; emailTemplates: TemplateOption[] }) {
   const [trigger, setTrigger] = useState<string>(value.trigger);
-  const [channels, setChannels] = useState<string[]>(value.channels);
-  const [steps, setSteps] = useState(() => (value.steps.length ? value.steps : [{ text: "", delay_minutes: 0 }]).map((s) => ({ text: s.text, ...splitDelay(s.delay_minutes) })));
+  const firstReady = channelStates.find((c) => c.ready)?.kind;
+  // Cada passo escolhe os seus canais. Passo antigo sem canal próprio herda os da máquina; passo novo começa no primeiro canal conectado.
+  const defaultTemplate = emailTemplates.find((t) => t.active)?.id ?? "";
+  const [steps, setSteps] = useState(() => (value.steps.length ? value.steps : [{ text: "", delay_minutes: 0 }])
+    .map((s) => ({ text: s.text ?? "", email_template_id: s.email_template_id ?? defaultTemplate, channels: s.channels ?? (value.channels.length ? value.channels : firstReady ? [firstReady] : []), ...splitDelay(s.delay_minutes) })));
   const refs = useRef<(HTMLTextAreaElement | null)[]>([]);
   const vars = MACHINE_TRIGGERS[trigger as MachineTrigger]?.vars ?? [];
 
@@ -37,7 +42,9 @@ export function MachineForm({ slug, value, channelStates }: { slug: string; valu
   }
   const set = (i: number, patch: Partial<(typeof steps)[number]>) => setSteps((all) => all.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const preview = (t: string) => t.replace(/\{([a-z_]+)\}/g, (whole, k: string) => (vars.includes(k) ? MACHINE_VARS[k]?.example : undefined) ?? whole);
-  const delayMinutes = steps.map((s) => ({ delay_minutes: s.value * (s.unit === "dias" ? 1440 : s.unit === "horas" ? 60 : 1) }));
+  const stepInfo = steps.map((s) => ({ delay_minutes: s.value * (s.unit === "dias" ? 1440 : s.unit === "horas" ? 60 : 1), channels: s.channels }));
+  const toggleChannel = (i: number, kind: string, on: boolean) =>
+    setSteps((all) => all.map((st, j) => (j === i ? { ...st, channels: on ? [...st.channels, kind] : st.channels.filter((k) => k !== kind) } : st)));
 
   return (
     <form action={value.id ? saveMachine : createMachine} className="flex flex-col gap-5">
@@ -63,28 +70,6 @@ export function MachineForm({ slug, value, channelStates }: { slug: string; valu
         </label>
       </div>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="text-sm font-medium">Canais de envio</legend>
-        <p className="text-xs text-muted">Cada canal marcado envia por conta própria, no mesmo horário, com histórico separado.</p>
-        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-          {channelStates.map((c) => {
-            const checked = channels.includes(c.kind);
-            const blocked = !c.ready && !checked; // quem já estava marcado pode ser desmarcado; um canal fora do ar não pode ser marcado
-            return (
-              <label key={c.kind} className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${checked ? "border-accent/50" : "border-line"} ${blocked ? "opacity-60" : ""}`}>
-                <input type="checkbox" name="channels" value={c.kind} checked={checked} disabled={blocked}
-                  onChange={(e) => setChannels((all) => (e.target.checked ? [...all, c.kind] : all.filter((k) => k !== c.kind)))} className="mt-1" />
-                <span className="flex flex-col gap-0.5">
-                  <span className="flex items-center gap-2"><span className="size-2.5 rounded-full" style={{ background: CHANNEL_COLOR[c.kind] }} /><b>{c.label}</b>
-                    <span className={`text-xs ${c.ready ? "text-ok" : "text-warn"}`}>{c.ready ? "conectado" : "não conectado"}</span></span>
-                  <span className="text-xs text-muted">{c.note}</span>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
-
       <div className="flex flex-col gap-3">
         <h3 className="text-sm font-medium">Passos ({steps.length} de {MACHINE_LIMITS.maxSteps})</h3>
         {steps.map((s, i) => {
@@ -102,29 +87,56 @@ export function MachineForm({ slug, value, channelStates }: { slug: string; valu
                   <button type="button" onClick={() => setSteps((all) => all.slice(0, -1))} className="ml-auto text-xs text-muted hover:text-bad">Remover passo</button>
                 )}
               </div>
-              <textarea ref={(el) => { refs.current[i] = el; }} name={`text_${n}`} rows={3} maxLength={MACHINE_LIMITS.maxText} required={i === 0} value={s.text}
-                onChange={(e) => set(i, { text: e.target.value })} className={inputClass} placeholder="Escreva a mensagem do cliente" />
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="text-muted">Inserir:</span>
-                {vars.map((k) => (
-                  <button key={k} type="button" onClick={() => insert(i, k)} className="rounded-full border border-line px-2.5 py-1 hover:border-accent hover:text-accent">{MACHINE_VARS[k].label}</button>
-                ))}
-                <span className="ml-auto text-muted">{s.text.length}/{MACHINE_LIMITS.maxText}</span>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+                <span className="text-xs text-muted">Canais deste passo:</span>
+                {channelStates.map((c) => {
+                  const checked = s.channels.includes(c.kind);
+                  const blocked = !c.ready && !checked; // quem já estava marcado pode ser desmarcado; um canal fora do ar não pode ser marcado
+                  return (
+                    <label key={c.kind} title={c.note} className={`flex items-center gap-1.5 ${blocked ? "opacity-60" : ""}`}>
+                      <input type="checkbox" name={`channels_${n}`} value={c.kind} checked={checked} disabled={blocked} onChange={(e) => toggleChannel(i, c.kind, e.target.checked)} />
+                      <ChannelBadge kind={c.kind} />
+                      <span className={`text-xs ${c.ready ? "text-ok" : "text-warn"}`}>{c.status ?? (c.ready ? "conectado" : "não conectado")}</span>
+                    </label>
+                  );
+                })}
               </div>
-              <div className="rounded-lg border border-dashed border-line bg-ground p-3 text-sm">
-                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted">Como o cliente vai ver (exemplo)</span>
-                <p className="whitespace-pre-wrap">{preview(s.text) || "…"}</p>
-              </div>
+              {s.channels.includes("email") && (
+                <label className="flex flex-col gap-1 text-xs text-muted">Template do e-mail deste passo
+                  <select name={`email_template_${n}`} required value={s.email_template_id} onChange={(e) => set(i, { email_template_id: e.target.value })} className={`${inputClass} md:max-w-sm`}>
+                    <option value="" disabled>Escolha um template</option>
+                    {emailTemplates.map((t) => <option key={t.id} value={t.id} disabled={!t.active && t.id !== s.email_template_id}>{t.name}{t.active ? "" : " (desativado)"}</option>)}
+                  </select>
+                  <span>O assunto, o conteúdo e o botão vêm do template. Crie ou edite em <a href={`/c/${slug}/configuracoes/email`} target="_blank" rel="noreferrer" className="text-accent hover:underline">Configurações → E-mail</a>.</span>
+                </label>
+              )}
+              {s.channels.some((k) => k === "whatsapp" || k === "telegram") ? (
+                <>
+                <textarea ref={(el) => { refs.current[i] = el; }} name={`text_${n}`} rows={3} maxLength={MACHINE_LIMITS.maxText} required value={s.text}
+                  onChange={(e) => set(i, { text: e.target.value })} className={inputClass} placeholder="Escreva a mensagem do cliente" />
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="text-muted">Inserir:</span>
+                  {vars.map((k) => (
+                    <button key={k} type="button" onClick={() => insert(i, k)} className="rounded-full border border-line px-2.5 py-1 hover:border-accent hover:text-accent">{MACHINE_VARS[k].label}</button>
+                  ))}
+                  <span className="ml-auto text-muted">{s.text.length}/{MACHINE_LIMITS.maxText}</span>
+                </div>
+                <div className="rounded-lg border border-dashed border-line bg-ground p-3 text-sm">
+                  <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted">Como o cliente vai ver (exemplo)</span>
+                  <p className="whitespace-pre-wrap">{preview(s.text) || "…"}</p>
+                </div>
+                </>
+              ) : s.channels.includes("email") ? <p className="text-xs text-muted">Passo só de e-mail: o conteúdo vem do template escolhido.</p> : null}
             </div>
           );
         })}
         {steps.length < MACHINE_LIMITS.maxSteps && (
-          <button type="button" onClick={() => setSteps((all) => [...all, { text: "", value: 1, unit: "dias" }])} className="self-start rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">+ Adicionar passo</button>
+          <button type="button" onClick={() => setSteps((all) => [...all, { text: "", email_template_id: defaultTemplate, value: 1, unit: "dias", channels: all[all.length - 1]?.channels ?? [] }])} className="self-start rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">+ Adicionar passo</button>
         )}
       </div>
 
       <ul className="list-disc space-y-1 pl-5 text-xs text-muted">
-        {machineWarnings(channels, delayMinutes).map((w) => <li key={w}>{w}</li>)}
+        {machineWarnings(stepInfo).map((w) => <li key={w}>{w}</li>)}
       </ul>
       <button className={`${buttonClass} self-start`}>{value.id ? "Salvar máquina" : "Criar máquina (nasce desligada)"}</button>
     </form>

@@ -415,8 +415,10 @@ async function processCustom(
   const channel = run.channel;
   if (!channel || !automation.channels?.includes(channel)) return skip("Este canal foi retirado da máquina.");
   const label = CHANNEL_LABEL[channel] ?? channel;
-  const step = (automation.steps as { text?: string }[] | null)?.[run.step];
+  const step = (automation.steps as { text?: string; channels?: string[] }[] | null)?.[run.step];
   if (!step?.text) return skip("Sem texto definido para este passo.");
+  // Passo com canais próprios (UX de Máquinas): só sai pelos que ele escolheu. Passo sem "channels" = todos os da máquina.
+  if (Array.isArray(step.channels) && !step.channels.includes(channel)) return skip("Este canal foi retirado deste passo.");
   if (!automation.trigger_event || !isMachineTrigger(automation.trigger_event)) return fail("Gatilho desconhecido.");
   const trigger = automation.trigger_event;
 

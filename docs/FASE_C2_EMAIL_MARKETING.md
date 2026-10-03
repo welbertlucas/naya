@@ -38,3 +38,11 @@ O envio só liga com **tudo** configurado: `RESEND_API_KEY`, `EMAIL_ALLOWED_FROM
 2. Vercel (Produção): `RESEND_API_KEY` (hoje só em Preview/Dev), `EMAIL_ALLOWED_FROM_DOMAINS=mail.nayaia.ai` (lista separada por vírgula) e `EMAIL_SHARED_DOMAIN=mail.nayaia.ai`, `NAYA_SECRET` (já existe), `NEXT_PUBLIC_SITE_URL` (já existe). `RESEND_FROM` continua só para o resumo diário.
 3. Cada empresa define o remetente em Configurações → E-mail (o From precisa ser desse domínio).
 4. Depois do `db push`, nenhum cron novo: a rota `/api/cron/automations` (a cada 5 min) já abre as rodadas e envia a fila de e-mail.
+
+## UX de Máquinas: canal por passo e e-mail em passo (migration 20261128000001)
+- **Abas:** Quadro (5 camadas, sem o bloco genérico de canais) e E-mail Marketing. Relacionamento e Integrações só viram aba quando houver funcionalidade própria.
+- **Canal por passo:** cada passo escolhe WhatsApp, Telegram e/ou E-mail (`steps[i].channels`). Passo sem `channels` (máquinas antigas) continua saindo por todos os canais da máquina; máquinas de sistema não mudam. A máquina guarda a união dos canais dos passos.
+- **E-mail num passo:** usa um template da empresa (`steps[i].email_template_id`), sem editor dentro da Máquina. O template é o mesmo do E-mail Marketing; as variáveis de atendimento ({servico}, {profissional}, {data}, {hora}) só valem em máquinas de atendimento e são conferidas por uso. Passo só de e-mail não tem texto de chat.
+- **Template desativado:** não se escolhe nem liga; com a máquina ligada, o passo de e-mail fica “pulado — Template desativado” e os outros canais seguem. A tela do template lista as máquinas que o usam (marketing e passos).
+- **Motor:** o e-mail de passo vai pela fila de e-mail, **antes** das rodadas de marketing. Vale a reconferência do gatilho, descadastro (`email_opted_out_at`, com link no rodapé), silêncio, teto de 3 por contato/dia e variáveis; não valem os filtros de público nem a frequência do marketing, e o teto diário da empresa não adia estes. Serviço de e-mail desligado: o passo de e-mail é pulado com o motivo; a fila de marketing fica intacta.
+- **Categoria futura:** e-mail operacional/transacional terá regras próprias (hoje todo e-mail de Máquina respeita o descadastro).

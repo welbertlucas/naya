@@ -18,6 +18,8 @@ type Cfg = {
   stillInAudience: boolean;
   quiet: boolean;
   sentToday: number;
+  contactSentToday: number;
+  appointment: Record<string, unknown> | null;
   lastSameMachine: string | null;
   lastAnyMarketing: string | null;
   vars: Record<string, string>;
@@ -41,6 +43,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         case "clients": return { slug: "studio-exemplo", name: "Studio Exemplo", city: "São Paulo, SP", timezone: "America/Sao_Paulo" };
         case "client_settings": return { quiet_start: cfg.quiet ? "00:00" : "03:00", quiet_end: cfg.quiet ? "23:59" : "03:01" };
         case "brand_kits": return null;
+        case "appointments": return cfg.appointment;
         case "automation_runs": return f.automation_id
           ? (cfg.lastSameMachine ? { sent_at: cfg.lastSameMachine } : null)
           : (cfg.lastAnyMarketing ? { sent_at: cfg.lastAnyMarketing } : null);
@@ -53,7 +56,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       for (const m of ["select", "order", "limit", "gt", "gte", "neq", "in", "is"]) c[m] = () => c;
       c.eq = (k: string, v: unknown) => { f[k] = v; return c; };
       c.maybeSingle = async () => ({ data: resolve(table, f), error: null });
-      c.then = (ok: (v: unknown) => unknown) => ok(head ? { count: cfg.sentToday, data: null, error: null } : { data: null, error: null });
+      c.then = (ok: (v: unknown) => unknown) => ok(head ? { count: f.contact_id ? cfg.contactSentToday : cfg.sentToday, data: null, error: null } : { data: null, error: null });
       return c;
     };
     return {
@@ -81,7 +84,7 @@ const base = (over: Partial<Cfg> = {}): Cfg => ({
   template: { subject: "Oi {primeiro_nome}!", body: "Novidade na {empresa}, {primeiro_nome}.", button_label: "Agendar", button_url: "https://naya.test/agendar", active: true, archived_at: null },
   sender: { from_name: "Studio Exemplo", from_address: "studio-exemplo@naya.com.br", reply_to: "dona@studio.com.br" },
   contact: { id: "c1", name: "Carla", email: "carla@exemplo.com", opted_out_at: null, email_opted_out_at: null, created_at: "2026-01-01T00:00:00Z" },
-  stillInAudience: true, quiet: false, sentToday: 0, lastSameMachine: null, lastAnyMarketing: null,
+  stillInAudience: true, quiet: false, sentToday: 0, contactSentToday: 0, appointment: null, lastSameMachine: null, lastAnyMarketing: null,
   vars: { primeiro_nome: "Carla", empresa: "Studio Exemplo" }, runs: [run()], sendResult: { ok: true, id: "re_123" }, ...over,
 });
 const go = async (over: Partial<Cfg> = {}) => { cfg = base(over); return processEmailMarketing(5000); };
@@ -128,7 +131,7 @@ describe("Nunca envia quando a regra barra (pulado, com motivo)", () => {
     expect(String(patch()?.reason)).toMatch(reason);
   });
   it("máquina que não é de e-mail marketing falha sem enviar", async () => {
-    const r = await go({ machine: { kind: "personalizada", active: true, archived_at: null, email_template_id: null, audience: {}, min_interval_days: null } });
+    const r = await go({ machine: { kind: "lembrete", active: true, archived_at: null, email_template_id: null, audience: {}, min_interval_days: null } });
     expect(r.failed).toBe(1);
     expect(sent).toHaveLength(0);
   });
@@ -192,16 +195,23 @@ describe("Serviço de e-mail desligado (falta configuração)", () => {
   const restore = () => { for (const v of VARS) { if (saved[v] === undefined) delete process.env[v]; else process.env[v] = saved[v]; } };
   beforeEach(restore);
 
-  it.each(VARS)("sem %s: nada é reivindicado nem enviado, e não dá erro", async (v) => {
+  it.each(VARS)("sem %s: nada de marketing é enviado (a fila volta intacta) e não dá erro", async (v) => {
     delete process.env[v];
     expect(emailServiceProblem()).toMatch(/Serviço de e-mail ainda não ligado/);
     expect(senderProblem(base().sender as never, senderPolicy(), "studio-exemplo")).toMatch(/Serviço de e-mail ainda não ligado/);
     const r = await go();
     expect(r).toEqual({ processed: 0, sent: 0, skipped: 0, failed: 0, postponed: 0 });
-    expect(claimed.n).toBe(0); // a fila nem foi tocada
+    expect(patch()).toMatchObject({ status: "agendado", claimed_at: null }); // devolvida, não consumida
     expect(sent).toHaveLength(0);
     expect(await startDueExecutions()).toBe(0);
     restore();
+  });
+  it("sem a configuração, o e-mail disparado por evento é pulado com o motivo (não fica velho na fila)", async () => {
+    delete process.env.EMAIL_SHARED_DOMAIN;
+    const r = await go({ machine: EVENT_MACHINE, runs: [eventRun()] });
+    expect(r).toMatchObject({ processed: 1, skipped: 1, sent: 0 });
+    expect(patch()).toMatchObject({ status: "pulado", reason: "Serviço de e-mail ainda não ligado." });
+    expect(sent).toHaveLength(0);
   });
   it("EMAIL_SHARED_DOMAIN fora da lista autorizada também mantém desligado", async () => {
     process.env.EMAIL_SHARED_DOMAIN = "outro.com";
@@ -210,5 +220,55 @@ describe("Serviço de e-mail desligado (falta configuração)", () => {
   });
   it("com tudo configurado, o serviço está ligado", () => {
     expect(emailServiceProblem()).toBeNull();
+  });
+});
+
+const EVENT_MACHINE = {
+  kind: "personalizada", active: true, archived_at: null, email_template_id: null, audience: null, min_interval_days: null, trigger_event: "compareceu",
+  channels: ["whatsapp", "email"], steps: [{ delay_minutes: 0, text: "Oi", channels: ["whatsapp", "email"], email_template_id: "t1" }],
+};
+const eventRun = (id = "r1") => ({ ...run(id), step: 0, appointment_id: "ag1", conversation_id: null });
+const APPT = { starts_at: "2026-10-01T10:00:00-03:00", status: "compareceu", offerings: { name: "Limpeza de pele" }, professionals: { name: "Ana" } };
+const TEMPLATE_EVENT = { subject: "Como foi {servico}?", body: "Oi {primeiro_nome}, como foi {servico} com {profissional} às {hora}?", button_label: null, button_url: null, active: true, archived_at: null };
+const goEvent = (over: Partial<Cfg> = {}) => go({ machine: EVENT_MACHINE, runs: [eventRun()], appointment: APPT, template: TEMPLATE_EVENT, ...over });
+
+describe("Passo de e-mail de uma Máquina (evento)", () => {
+  it("envia o template com as variáveis do atendimento, descadastro e remetente da empresa", async () => {
+    const r = await goEvent({ vars: { primeiro_nome: "Carla", empresa: "Studio Exemplo" } });
+    expect(r).toMatchObject({ processed: 1, sent: 1 });
+    expect(patch()).toMatchObject({ status: "enviado" });
+    expect(sent[0].subject).toBe("Como foi Limpeza de pele?");
+    expect(sent[0].html).toContain("Oi Carla, como foi Limpeza de pele com Ana às 10:00?");
+    expect(sent[0].html).not.toMatch(/\{[a-z_]+\}/);
+    expect(sent[0].html).toMatch(/\/sair-email\/c1\?t=/);
+    expect(sent[0].opts).toMatchObject({ from: "Studio Exemplo <studio-exemplo@naya.com.br>" });
+  });
+  it("não aplica filtros de público nem a frequência do marketing, nem é adiado pelo teto diário da empresa", async () => {
+    const r = await goEvent({ stillInAudience: false, lastAnyMarketing: new Date(Date.now() - 3600000).toISOString(), lastSameMachine: new Date().toISOString(), sentToday: 500 });
+    expect(r.sent).toBe(1);
+  });
+  it.each([
+    ["contato descadastrado do e-mail", { contact: { id: "c1", name: "C", email: "c@x.com", opted_out_at: null, email_opted_out_at: "2026-10-01", created_at: "2026-01-01" } }, /descadastrado/i],
+    ["'sair' do chat", { contact: { id: "c1", name: "C", email: "c@x.com", opted_out_at: "2026-10-01", email_opted_out_at: null, created_at: "2026-01-01" } }, /sair/],
+    ["gatilho que não vale mais (agendamento mudou)", { appointment: { ...APPT, status: "marcado" } }, /mudou de situação/],
+    ["template desativado", { template: { ...TEMPLATE_EVENT, active: false } }, /Template desativado/],
+    ["variável sem valor", { template: { ...TEMPLATE_EVENT, body: "Oi {primeiro_nome} {cidade}" } }, /informação que não existe/],
+    ["limite diário do contato no e-mail", { contactSentToday: 3 }, /Limite diário/],
+    ["máquina desligada", { machine: { ...EVENT_MACHINE, active: false } }, /desligada/],
+    ["passo sem e-mail (canal retirado)", { machine: { ...EVENT_MACHINE, steps: [{ delay_minutes: 0, text: "Oi", channels: ["whatsapp"] }] } }, /canal foi retirado/],
+    ["passo sem template", { machine: { ...EVENT_MACHINE, steps: [{ delay_minutes: 0, channels: ["email"] }] } }, /sem template/],
+  ] as [string, Partial<Cfg>, RegExp][])("pula: %s", async (_n, over, reason) => {
+    const r = await goEvent(over);
+    expect(r.skipped).toBe(1);
+    expect(sent).toHaveLength(0);
+    expect(patch()).toMatchObject({ status: "pulado" });
+    expect(String(patch()?.reason)).toMatch(reason);
+  });
+  it("silêncio global adia; remetente fora da regra falha", async () => {
+    expect((await goEvent({ quiet: true })).postponed).toBe(1);
+    claimed.n = 0; updates.length = 0;
+    const r = await goEvent({ sender: { from_name: "X", from_address: "outra@naya.com.br", reply_to: null } });
+    expect(r.failed).toBe(1);
+    expect(sent).toHaveLength(0);
   });
 });

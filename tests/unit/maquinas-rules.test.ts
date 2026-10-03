@@ -14,7 +14,7 @@ const base = (over: Partial<MachineInput> = {}): MachineInput => ({
 describe("validateMachine", () => {
   it("aceita uma máquina válida e converte o atraso para minutos", () => {
     const r = validateMachine(base());
-    expect(r.ok && r.value.steps).toEqual([{ delay_minutes: 120, text: "Oi, {primeiro_nome}! Como foi {servico}?" }]);
+    expect(r.ok && r.value.steps).toEqual([{ delay_minutes: 120, text: "Oi, {primeiro_nome}! Como foi {servico}?", channels: ["whatsapp"] }]);
   });
   it("canais: pelo menos um, só WhatsApp/Telegram, sem repetição; e-mail ainda não existe (C.2)", () => {
     expect(validateMachine(base({ channels: [] })).ok).toBe(false);
@@ -22,6 +22,24 @@ describe("validateMachine", () => {
     expect(validateMachine(base({ channels: ["whatsapp", "telegram", "email"] })).ok).toBe(false);
     const both = validateMachine(base({ channels: ["whatsapp", "telegram", "whatsapp"] }));
     expect(both.ok && both.value.channels).toEqual(["whatsapp", "telegram"]);
+  });
+  it("canal por passo: cada passo escolhe o seu; a máquina fica com a união; passo sem canal usa o padrão", () => {
+    const r = validateMachine(base({ channels: undefined, steps: [
+      { text: "a", delay: 0, unit: "minutos", channels: ["whatsapp"] },
+      { text: "b", delay: 1, unit: "dias", channels: ["telegram", "whatsapp", "telegram"] },
+    ] }));
+    expect(r.ok && r.value.steps.map((st) => st.channels)).toEqual([["whatsapp"], ["whatsapp", "telegram"]]);
+    expect(r.ok && r.value.channels).toEqual(["whatsapp", "telegram"]);
+    const mixed = validateMachine(base({ channels: ["telegram"], steps: [{ text: "a", delay: 0, unit: "minutos" }, { text: "b", delay: 1, unit: "dias", channels: ["whatsapp"] }] }));
+    expect(mixed.ok && mixed.value.steps.map((st) => st.channels)).toEqual([["telegram"], ["whatsapp"]]);
+  });
+  it("canal por passo: obrigatório em cada passo; e-mail e canais desconhecidos são recusados", () => {
+    const none = validateMachine(base({ channels: undefined, steps: [{ text: "a", delay: 0, unit: "minutos" }] }));
+    expect(!none.ok && none.error).toMatch(/Passo 1: marque por onde/);
+    const second = validateMachine(base({ channels: undefined, steps: [{ text: "a", delay: 0, unit: "minutos", channels: ["whatsapp"] }, { text: "b", delay: 1, unit: "dias", channels: [] }] }));
+    expect(!second.ok && second.error).toMatch(/Passo 2/);
+    expect(validateMachine(base({ channels: undefined, steps: [{ text: "a", delay: 0, unit: "minutos", channels: ["email"] }] })).ok).toBe(false);
+    expect(validateMachine(base({ channels: undefined, steps: [{ text: "a", delay: 0, unit: "minutos", channels: ["instagram"] }] })).ok).toBe(false);
   });
   it("até 3 passos; passos em branco são ignorados", () => {
     const s = (n: number) => Array.from({ length: n }, (_, i) => ({ text: `msg ${i}`, delay: i, unit: "dias" }));
@@ -95,9 +113,10 @@ describe("teto diário, janela do WhatsApp, avisos", () => {
     expect(whatsappWindowOpen(null, now)).toBe(false);
   });
   it("aviso de mais de um canal e de atraso > 24h no WhatsApp", () => {
-    expect(machineWarnings(["whatsapp", "telegram"], [{ delay_minutes: 0 }]).join(" ")).toMatch(/em cada um/);
-    expect(machineWarnings(["whatsapp"], [{ delay_minutes: 1500 }]).join(" ")).toMatch(/24h/);
-    expect(machineWarnings(["telegram"], [{ delay_minutes: 1500 }]).join(" ")).not.toMatch(/Meta/);
+    expect(machineWarnings([{ delay_minutes: 0, channels: ["whatsapp", "telegram"] }]).join(" ")).toMatch(/em cada um/);
+    expect(machineWarnings([{ delay_minutes: 0, channels: ["whatsapp"] }]).join(" ")).not.toMatch(/em cada um/);
+    expect(machineWarnings([{ delay_minutes: 1500, channels: ["whatsapp"] }]).join(" ")).toMatch(/24h/);
+    expect(machineWarnings([{ delay_minutes: 1500, channels: ["telegram"] }]).join(" ")).not.toMatch(/Meta/);
   });
   it("delayLabel / splitDelay / channelReady", () => {
     expect(delayLabel(0)).toMatch(/assim que/);
@@ -108,5 +127,34 @@ describe("teto diário, janela do WhatsApp, avisos", () => {
     expect(channelReady([{ kind: "telegram", status: "conectado" }], "telegram")).toBe(true);
     expect(channelReady([{ kind: "telegram", status: "erro" }], "telegram")).toBe(false);
     expect(channelReady([], "whatsapp")).toBe(false);
+  });
+});
+
+describe("E-mail como canal de passo", () => {
+  const TPL = "11111111-1111-4111-8111-111111111111";
+  const email = (over = {}) => ({ text: "", delay: 0, unit: "minutos", channels: ["email"], email_template_id: TPL, ...over });
+  it("passo só de e-mail não precisa de texto e guarda o template; a máquina fica com o canal e-mail", () => {
+    const r = validateMachine(base({ channels: undefined, steps: [{ text: "Oi", delay: 0, unit: "minutos", channels: ["whatsapp"] }, email({ delay: 1, unit: "dias" })] }));
+    expect(r.ok && r.value.steps).toEqual([
+      { delay_minutes: 0, text: "Oi", channels: ["whatsapp"] },
+      { delay_minutes: 1440, channels: ["email"], email_template_id: TPL },
+    ]);
+    expect(r.ok && r.value.channels).toEqual(["whatsapp", "email"]);
+  });
+  it("passo com chat + e-mail exige o texto E o template; e-mail exige template válido", () => {
+    const both = validateMachine(base({ channels: undefined, steps: [email({ channels: ["whatsapp", "email"], text: "" })] }));
+    expect(!both.ok && both.error).toMatch(/Passo 1: escreva a mensagem do chat/);
+    expect(validateMachine(base({ channels: undefined, steps: [email({ channels: ["whatsapp", "email"], text: "Oi" })] })).ok).toBe(true);
+    const noTpl = validateMachine(base({ channels: undefined, steps: [{ text: "Oi", delay: 0, unit: "minutos", channels: ["email"] }] }));
+    expect(!noTpl.ok && noTpl.error).toMatch(/escolha o template/);
+    expect(validateMachine(base({ channels: undefined, steps: [email({ email_template_id: "x" })] })).ok).toBe(false);
+  });
+  it("só o passo de chat valida as variáveis do texto (o template é conferido pela action)", () => {
+    expect(validateMachine(base({ trigger: "conversa_encerrada", channels: undefined, steps: [email()] })).ok).toBe(true);
+    expect(validateMachine(base({ trigger: "conversa_encerrada", channels: undefined, steps: [{ text: "às {hora}", delay: 0, unit: "minutos", channels: ["whatsapp"] }] })).ok).toBe(false);
+  });
+  it("passo em branco (sem texto e sem e-mail) é ignorado", () => {
+    const r = validateMachine(base({ channels: undefined, steps: [email(), { text: "", delay: 0, unit: "minutos", channels: [] }] }));
+    expect(r.ok && r.value.steps).toHaveLength(1);
   });
 });
