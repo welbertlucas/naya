@@ -8,11 +8,12 @@ import { ProfileMenu, type ProfileLinks, type ViewAsOptions } from "@/components
 import { BrainMenuIcon, ClaudeMarkIcon, DigitalMarketingIcon, MachineIcon } from "@/components/brand-icons";
 
 const NAV_KEY = "naya_nav_collapsed";
+const ICON = 20; // todos os ícones do menu têm o mesmo tamanho
 
 // Ícone de cada item do menu: traço simples (não emoji), no mesmo estilo dos outros ícones do painel.
 type IconName = "dashboard" | "conversas" | "equipe" | "radar" | "agenda" | "contatos" | "campanhas" | "nps" | "cerebro" | "relatorios" | "conectores" | "automacoes" | "config";
 function NavIcon({ name }: { name: IconName }) {
-  const p = { width: 18, height: 18, viewBox: "0 0 20 20", fill: "none" as const, stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const, className: "shrink-0" };
+  const p = { width: ICON, height: ICON, viewBox: "0 0 20 20", fill: "none" as const, stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const, className: "shrink-0" };
   switch (name) {
     case "dashboard": return <svg {...p}><rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1.3" /><rect x="11" y="2.5" width="6.5" height="6.5" rx="1.3" /><rect x="2.5" y="11" width="6.5" height="6.5" rx="1.3" /><rect x="11" y="11" width="6.5" height="6.5" rx="1.3" /></svg>;
     case "conversas": return <svg {...p}><path d="M17.5 10a7.5 7.5 0 0 1-11.15 6.54L3 17.5l1.1-3.3A7.5 7.5 0 1 1 17.5 10Z" /></svg>;
@@ -20,14 +21,14 @@ function NavIcon({ name }: { name: IconName }) {
     case "radar": return <svg {...p}><circle cx="10" cy="10" r="7.5" /><circle cx="10" cy="10" r="3.8" /><circle cx="10" cy="10" r=".8" fill="currentColor" /></svg>;
     case "agenda": return <svg {...p}><rect x="2.5" y="3.5" width="15" height="14" rx="2" /><path d="M2.5 8h15M6.5 2v3M13.5 2v3" /></svg>;
     case "contatos": return <svg {...p}><circle cx="10" cy="6.5" r="3.5" /><path d="M3 17c0-3.5 3-6 7-6s7 2.5 7 6" /></svg>;
-    case "campanhas": return <DigitalMarketingIcon />; // celular + globo + megafone
+    case "campanhas": return <DigitalMarketingIcon size={ICON} />; // celular + globo + megafone
     case "nps": return <svg {...p} strokeLinejoin="round"><path d="M10 2.5l2.35 4.76 5.25.76-3.8 3.7.9 5.23L10 14.5l-4.7 2.45.9-5.23-3.8-3.7 5.25-.76L10 2.5Z" /></svg>;
-    case "cerebro": return <BrainMenuIcon />;
+    case "cerebro": return <BrainMenuIcon size={ICON} />;
     case "relatorios": return <svg {...p}><rect x="2.5" y="2.5" width="15" height="15" rx="2" /><path d="M6 13.5V9M10 13.5V6M14 13.5v-3" /></svg>;
-    case "conectores": return <ClaudeMarkIcon />;
-    case "automacoes": return <MachineIcon />; // foguete: máquina ligada, em ação
+    case "conectores": return <ClaudeMarkIcon size={ICON} />;
+    case "automacoes": return <MachineIcon size={ICON} />; // foguete: máquina ligada, em ação
     case "config": return (
-      <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+      <svg width={ICON} height={ICON} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
         <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
       </svg>
@@ -179,7 +180,7 @@ function NavGroup({ link, base, pathname, childActive }: { link: { label: string
         aria-expanded={open}
         className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left ${childActive ? "bg-accent-soft font-semibold text-accent-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}
       >
-        <span className="flex min-w-0 items-center gap-2.5"><NavIcon name={link.icon} />{link.label}</span>
+        <span className="flex min-w-0 items-center gap-2.5"><span className="text-icon"><NavIcon name={link.icon} /></span>{link.label}</span>
         <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`transition-transform ${open ? "rotate-90" : ""}`}>
           <path d="m7.5 4.5 5.5 5.5-5.5 5.5" />
         </svg>
