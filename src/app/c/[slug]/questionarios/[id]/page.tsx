@@ -102,8 +102,8 @@ export default async function QuestionnairePage({ params, searchParams }: PagePr
 
       <form action={setQuestionnaireStatus} className="flex items-center gap-3 text-sm">
         {hidden}<input type="hidden" name="status" value={q.status === "ativo" ? "arquivado" : "ativo"} />
-        <button className={ghostButtonClass}>{q.status === "ativo" ? "Arquivar (os links enviados deixam de receber respostas)" : "Reativar"}</button>
-        <span className="text-xs text-muted">Arquivar não apaga nada: respostas, versões e aceites continuam guardados.</span>
+        <button className={ghostButtonClass}>{q.status === "ativo" ? "Arquivar questionário" : "Reativar"}</button>
+        <span className="text-xs text-muted">{q.status === "ativo" ? "Os links já enviados deixam de receber respostas. " : ""}Arquivar não apaga nada: respostas, versões e aceites continuam guardados.</span>
       </form>
     </div>
   );
