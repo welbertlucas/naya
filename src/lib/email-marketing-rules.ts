@@ -306,3 +306,11 @@ export const UNSUBSCRIBE_PATH = "/sair-email";
 // Filtro "o passo desta máquina usa este template" para o PostgREST (cs = contém, em JSON). Passar a lista de objetos direto
 // para .contains() vira "cs.{[object Object]}"; tem de ser o texto JSON.
 export const templateInStepsFilter = (templateId: string) => JSON.stringify([{ email_template_id: templateId }]);
+
+// Modelos para começar uma máquina "para um público" (só preenchem o formulário: nada é criado nem enviado até o usuário salvar e ligar).
+export type EmailMachineModel = { key: string; name: string; text: string; filters: MarketingFilters; schedule: Schedule; min_interval_days: number };
+export const EMAIL_MACHINE_MODELS: EmailMachineModel[] = [
+  { key: "sumidos", name: "Quem sumiu", text: "Convida para voltar quem não vem há 60 dias ou mais.", filters: { days_since_attendance_gte: 60 }, schedule: { mode: "recorrente", every_days: 30, time: "09:00" }, min_interval_days: 30 },
+  { key: "aniversariantes", name: "Aniversariantes da semana", text: "Uma mensagem para quem faz aniversário nos próximos 7 dias.", filters: { days_to_birthday_lte: 7 }, schedule: { mode: "recorrente", every_days: 7, time: "09:00" }, min_interval_days: 330 },
+  { key: "novos", name: "Boas-vindas a novos clientes", text: "Dá as boas-vindas a quem se cadastrou nos últimos 7 dias.", filters: { created_within_days: 7 }, schedule: { mode: "recorrente", every_days: 7, time: "09:00" }, min_interval_days: 30 },
+];

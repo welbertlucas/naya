@@ -45,11 +45,10 @@ export default async function EmailMachinePage({ params, searchParams }: PagePro
   const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: client.timezone, dateStyle: "short", timeStyle: "short" }) : "—");
   const at = schedule.mode === "agendado" ? localParts(schedule.at, client.timezone) : { date: "", time: "09:00" };
   const hidden = <><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={id} /></>;
-  const base = `/c/${slug}/maquinas/email-marketing`;
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: "E-mail Marketing", href: base }, { label: m.name }]} title={m.name}
+      <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: "Para um público", href: `/c/${slug}/maquinas?filtro=email` }, { label: m.name }]} title={m.name}
         pill={m.archived_at ? <Pill tone="muted">Arquivada</Pill> : m.active ? <Pill tone="ok">Ligada</Pill> : <Pill tone="muted">Desligada</Pill>}
         subtitle={`${scheduleLabel(schedule, client.timezone)} · Template: ${tpl?.name ?? "—"}`}
         actions={

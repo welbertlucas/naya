@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ProfileMenu, type ProfileLinks, type ViewAsOptions } from "@/components/profile-menu";
-import { ClaudeMarkIcon, DigitalMarketingIcon, MachineIcon } from "@/components/brand-icons";
+import { ClaudeMarkIcon, MachineIcon } from "@/components/brand-icons";
 
 const NAV_KEY = "naya_nav_collapsed";
 const ICON = 20; // todos os ícones do menu têm o mesmo tamanho
@@ -21,7 +21,12 @@ function NavIcon({ name }: { name: IconName }) {
     case "radar": return <svg {...p}><circle cx="10" cy="10" r="7.5" /><circle cx="10" cy="10" r="3.8" /><circle cx="10" cy="10" r=".8" fill="currentColor" /></svg>;
     case "agenda": return <svg {...p}><rect x="2.5" y="3.5" width="15" height="14" rx="2" /><path d="M2.5 8h15M6.5 2v3M13.5 2v3" /></svg>;
     case "contatos": return <svg {...p}><circle cx="10" cy="6.5" r="3.5" /><path d="M3 17c0-3.5 3-6 7-6s7 2.5 7 6" /></svg>;
-    case "campanhas": return <DigitalMarketingIcon size={ICON} />; // celular + globo + megafone
+    case "campanhas": return ( // megafone: divulgação para os clientes
+      <svg width={ICON} height={ICON} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+        <path d="m3 11 18-5v12L3 14v-3z" />
+        <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+      </svg>
+    );
     case "nps": return <svg {...p} strokeLinejoin="round"><path d="M10 2.5l2.35 4.76 5.25.76-3.8 3.7.9 5.23L10 14.5l-4.7 2.45.9-5.23-3.8-3.7 5.25-.76L10 2.5Z" /></svg>;
     case "cerebro": return (
       <svg width={ICON} height={ICON} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
@@ -59,10 +64,7 @@ const LINKS: { href: string; label: string; icon: IconName; perm?: string | stri
   { href: "/cerebro", label: "Cérebro da IA", icon: "cerebro", perm: "cerebro" },
   { href: "/relatorios", label: "Relatórios", icon: "relatorios", perm: "relatorios" },
   { href: "/conectores", label: "Naya via MCP", icon: "conectores", perm: "conectores" },
-  {
-    href: "/maquinas", label: "Máquinas", icon: "automacoes", perm: "automacoes",
-    children: [{ href: "/maquinas", label: "Quadro" }, { href: "/maquinas/email-marketing", label: "E-mail Marketing" }],
-  },
+  { href: "/maquinas", label: "Máquinas", icon: "automacoes", perm: "automacoes" }, // um módulo só: tipos e filtros ficam dentro da página
   { href: "/configuracoes", label: "Configurações", icon: "config", perm: "configuracoes" },
 ];
 
@@ -87,7 +89,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/cerebro", label: "Cérebro da IA", parent: "Cérebro da IA", words: "base de conhecimento questionario faq perguntas ensinar maturidade" },
   { href: "/relatorios", label: "Gerar relatórios e histórico", parent: "Relatórios", words: "apresentacao slides powerpoint canva pdf reuniao dono historico planilha excel" },
   { href: "/conectores", label: "Naya via MCP", parent: "Naya via MCP", words: "mcp claude chatgpt gemini conector conectar assistente celular endereco", perm: "conectores" },
-  { href: "/maquinas/email-marketing", label: "E-mail Marketing", parent: "Máquinas", words: "email e-mail marketing newsletter promocao publico filtros descadastro unsubscribe nao vem ha dias aniversario recorrente agendar envio", perm: "automacoes" },
+  { href: "/maquinas?filtro=email", label: "E-mail Marketing", parent: "Máquinas", words: "email e-mail marketing newsletter promocao publico filtros descadastro unsubscribe nao vem ha dias aniversario recorrente agendar envio", perm: "automacoes" },
   { href: "/configuracoes/email", label: "E-mail: remetente e templates", parent: "Configurações", words: "email e-mail remetente from reply-to resend template modelo de e-mail assunto botao prévia previa" },
   { href: "/maquinas", label: "Máquinas", parent: "Máquinas", words: "automacao automacoes lembrete confirmacao encerramento nps pesquisa satisfacao falta deteccao mensagem automatica ligar desligar ativar desativar", perm: "automacoes" },
   { href: "/primeiros-passos", label: "Primeiros passos", parent: "Primeiros passos", words: "configurar comecar checklist onboarding", perm: "configuracoes" },

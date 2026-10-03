@@ -1,29 +1,30 @@
-import { MachineForm } from "@/components/machine-form";
-import { Card, NoAccess, Notice, PageHeader } from "@/components/ui";
+import Link from "next/link";
+import { NoAccess, PageHeader } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { emailServiceProblem } from "@/lib/email-marketing";
-import { machineChannelStates } from "@/lib/maquinas-ui";
-import { createClient } from "@/lib/supabase/server";
 
-// Nova máquina: nasce desligada; só quem tem a permissão "automacoes" (Gerente e dono) chega aqui.
-export default async function NovaMaquinaPage({ params, searchParams }: PageProps<"/c/[slug]/maquinas/nova">) {
+// Nova máquina: primeiro o tipo. Cada tipo tem o seu formulário, mas as duas vivem no mesmo módulo de Máquinas.
+export default async function NovaMaquinaPage({ params }: PageProps<"/c/[slug]/maquinas/nova">) {
   const { slug } = await params;
-  const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" />;
-  const supabase = await createClient();
-  const [{ data: channels }, { data: templates }] = await Promise.all([
-    supabase.from("channels").select("kind, status").eq("client_id", client.id),
-    supabase.from("email_templates").select("id, name, active").eq("client_id", client.id).is("archived_at", null).order("is_default", { ascending: false }).order("name"),
-  ]);
+  const base = `/c/${slug}/maquinas`;
+  const options = [
+    { href: `${base}/nova/evento`, title: "Por evento", text: "Algo acontece e a sequência de mensagens é disparada.", hint: "Ex.: o cliente compareceu, faltou ou cancelou; a conversa foi encerrada." },
+    { href: `${base}/email-marketing/nova`, title: "Para um público", text: "Comunicação direcionada para um público selecionado.", hint: "Ex.: quem não vem há 60 dias, aniversariantes, clientes novos." },
+  ];
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: "Nova máquina" }]} title="Nova máquina" subtitle="Uma rotina sua: escolha quando começa, por onde envia e o que dizer." />
-      <Notice message={aviso} />
-      <Card>
-        <MachineForm slug={slug} channelStates={machineChannelStates(channels ?? [], !emailServiceProblem())} emailTemplates={templates ?? []}
-          value={{ name: "", description: "", layer: "depois", trigger: "compareceu", channels: [], steps: [{ text: "", delay_minutes: 0 }] }} />
-      </Card>
+      <PageHeader crumbs={[{ label: "Máquinas", href: base }, { label: "Nova máquina" }]} title="Nova máquina" subtitle="Que tipo de máquina você quer criar?" />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {options.map((o) => (
+          <Link key={o.href} href={o.href} className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-6 shadow-sm hover:border-accent">
+            <span className="font-display text-xl font-bold">{o.title}</span>
+            <span className="text-sm">{o.text}</span>
+            <span className="text-xs text-muted">{o.hint}</span>
+            <span className="mt-2 text-sm font-medium text-accent">Escolher →</span>
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }

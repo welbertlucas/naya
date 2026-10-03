@@ -26,7 +26,8 @@ async function context(form: FormData) {
 }
 function done(slug: string, path: string, message: string): never {
   revalidatePath(`/c/${slug}/maquinas`, "layout");
-  redirect(`/c/${slug}${BASE}${path}?aviso=${encodeURIComponent(message)}`);
+  // Sem caminho = a lista, que agora é o filtro "E-mail Marketing" da página única de Máquinas.
+  redirect(path === "" ? `/c/${slug}/maquinas?filtro=email&aviso=${encodeURIComponent(message)}` : `/c/${slug}${BASE}${path}?aviso=${encodeURIComponent(message)}`);
 }
 
 async function readMachine(form: FormData, supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, timezone: string, back: string, slug: string) {

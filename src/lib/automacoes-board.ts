@@ -7,12 +7,14 @@ export const BOARD_LAYERS = [
   { key: "durante", n: "02", title: "Durante a conversa", text: "Cuida da conversa quando o cliente some." },
   { key: "depois", n: "03", title: "Depois do atendimento", text: "Detecta faltas e mede a satisfação." },
   { key: "relacionamento", n: "04", title: "Relacionamento", text: "Mantém o cliente por perto ao longo do tempo." },
-  { key: "integracoes", n: "05", title: "Integrações", text: "Reage ao que acontece em outros sistemas." },
+  // Camada própria das máquinas "para um público" (kind email_marketing): só existe no quadro, não no banco.
+  { key: "email_marketing", n: "05", title: "E-mail Marketing", text: "Envia e-mail para um público que você escolhe por filtros." },
+  { key: "integracoes", n: "06", title: "Integrações", text: "Reage ao que acontece em outros sistemas." },
 ] as const;
 export type BoardLayer = (typeof BOARD_LAYERS)[number]["key"];
 
 export type AutomationInfo = {
-  layer: BoardLayer; name: string; description: string; trigger: string; timing: string; variables: string[];
+  layer: Exclude<BoardLayer, "email_marketing" | "integracoes" | "relacionamento">; name: string; description: string; trigger: string; timing: string; variables: string[];
   editable: boolean; // tem texto de mensagem para editar
   channel: string; // por qual canal a mensagem sai (a Naya é omnichannel: nunca assume só WhatsApp)
 };
