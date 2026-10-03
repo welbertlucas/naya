@@ -6,6 +6,8 @@ import { MACHINE_TRIGGERS, isMachineTrigger } from "@/lib/maquinas-rules";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { daysAgoIso } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
+import { toggleAutomation } from "./actions";
+import { toggleEmailMachine } from "./email-marketing/actions";
 import type { ReactNode } from "react";
 
 type Row = { id: string; kind: string; active: boolean; steps: { text?: string }[] | null; survey_id: string | null };
@@ -64,7 +66,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
     );
   };
   // Cartão: o corpo todo abre a máquina; "Editar" é um segundo link, à direita, que leva direto ao formulário.
-  const card = (o: { key: string; href: string; edit?: string; active: boolean; status?: string; name: string; desc: string; meta?: ReactNode; stats: ReactNode }) => (
+  const card = (o: { key: string; href: string; edit?: string; toggle?: "system" | "email"; id?: string; active: boolean; status?: string; name: string; desc: string; meta?: ReactNode; stats: ReactNode }) => (
     <div key={o.key} className={`relative rounded-xl border bg-surface shadow-sm hover:border-accent ${o.active ? "border-accent/40" : "border-line"}`}>
       <Link href={o.href} className="flex flex-col gap-1 px-3 py-2.5 text-sm">
         <span className="flex items-center justify-between">{state(o.active, o.status)}</span>
@@ -73,20 +75,32 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
         {o.meta}
         <span className="mt-0.5">{o.stats}</span>
       </Link>
-      {o.edit && <Link href={o.edit} className="absolute right-3 top-2.5 text-xs font-medium text-accent hover:underline">Editar</Link>}
+      <div className="absolute right-3 top-2 flex items-center gap-2.5">
+        {o.edit && <Link href={o.edit} className="text-xs font-medium text-accent hover:underline">Editar</Link>}
+        {o.toggle && o.id && (
+          <form action={o.toggle === "email" ? toggleEmailMachine : toggleAutomation}>
+            <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={o.id} />
+            <input type="hidden" name="active" value={String(!o.active)} />{o.toggle === "email" && <input type="hidden" name="from" value="quadro" />}
+            <button type="submit" role="switch" aria-checked={o.active} aria-label={`${o.active ? "Desligar" : "Ligar"} ${o.name}`} title={o.active ? "Desligar" : "Ligar"}
+              className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${o.active ? "bg-ok" : "bg-muted/40"}`}>
+              <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${o.active ? "left-[18px]" : "left-0.5"}`} />
+            </button>
+          </form>
+        )}
+      </div>
     </div>
   );
   const customCard = (c: Custom) => {
     const steps = c.steps?.length ?? 0;
     return card({
-      key: c.id, href: `${base}/${c.id}`, edit: c.archived_at ? undefined : `${base}/${c.id}#editar`, active: c.active, status: c.archived_at ? "arquivada" : undefined, name: c.name,
+      key: c.id, id: c.id, toggle: c.archived_at ? undefined : "system", href: `${base}/${c.id}`, edit: c.archived_at ? undefined : `${base}/${c.id}#editar`, active: c.active, status: c.archived_at ? "arquivada" : undefined, name: c.name,
       desc: `Quando: ${isMachineTrigger(c.trigger_event) ? MACHINE_TRIGGERS[c.trigger_event].label : c.trigger_event} · ${steps} passo(s)`,
       meta: <span className="flex flex-wrap items-center gap-1.5">{c.channels.map((k) => <ChannelBadge key={k} kind={k} />)}</span>,
       stats: statsLine(c.id),
     });
   };
   const emailCard = (m: Email) => card({
-    key: m.id, href: `${base}/email-marketing/${m.id}`, edit: m.archived_at ? undefined : `${base}/email-marketing/${m.id}#editar`, active: m.active, status: m.archived_at ? "arquivada" : undefined, name: m.name,
+    key: m.id, id: m.id, toggle: m.archived_at ? undefined : "email", href: `${base}/email-marketing/${m.id}`, edit: m.archived_at ? undefined : `${base}/email-marketing/${m.id}#editar`, active: m.active, status: m.archived_at ? "arquivada" : undefined, name: m.name,
     desc: `Público: ${isMarketingFilters(m.audience) ? describeFilters(m.audience) : "—"} · ${isSchedule(m.schedule) ? scheduleLabel(m.schedule, client.timezone) : "—"}`,
     meta: <span className="flex flex-wrap items-center gap-1.5"><ChannelBadge kind="email" /></span>,
     stats: statsLine(m.id),
@@ -145,7 +159,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                   const s = statsOf(a.id);
                   const always = kind === "falta_deteccao";
                   return card({
-                    key: kind, href: `${base}/${a.id}`, edit: EDITABLE_SYSTEM.has(kind) ? `${base}/${a.id}#mensagem` : undefined, active: a.active, status: always ? "sempre ligada" : undefined, name: info.name,
+                    key: kind, id: a.id, toggle: always ? undefined : "system", href: `${base}/${a.id}`, edit: EDITABLE_SYSTEM.has(kind) ? `${base}/${a.id}#mensagem` : undefined, active: a.active, status: always ? "sempre ligada" : undefined, name: info.name,
                     desc: always ? `${info.trigger} · ${info.channel}` : `${info.trigger} · ${info.timing}${kind === "nps" ? ` · envia ${a.survey_id ? "pesquisa escolhida" : "NPS Padrão"}` : ""}`,
                     stats: always
                       ? <span className="text-[11px] text-muted"><b className="text-ink">{s.done}</b> faltas corrigidas (30 dias)</span>

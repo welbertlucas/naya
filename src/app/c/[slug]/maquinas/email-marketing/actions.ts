@@ -27,6 +27,7 @@ async function context(form: FormData) {
 function done(slug: string, path: string, message: string): never {
   revalidatePath(`/c/${slug}/maquinas`, "layout");
   // Sem caminho = a lista, que agora é o filtro "E-mail Marketing" da página única de Máquinas.
+  if (path === "__quadro") redirect(`/c/${slug}/maquinas?aviso=${encodeURIComponent(message)}`); // ligar/desligar direto no quadro
   redirect(path === "" ? `/c/${slug}/maquinas?filtro=email&aviso=${encodeURIComponent(message)}` : `/c/${slug}${BASE}${path}?aviso=${encodeURIComponent(message)}`);
 }
 
@@ -76,7 +77,7 @@ export async function saveEmailMachine(form: FormData) {
 export async function toggleEmailMachine(form: FormData) {
   const { supabase, client, me } = await context(form);
   const id = str(form, "id", 40);
-  const back = `/${id}`;
+  const back = str(form, "from", 10) === "quadro" ? "__quadro" : `/${id}`;
   const turnOn = str(form, "active", 5) === "true";
   const { data: m } = await supabase.from("automations").select("kind, active, archived_at, schedule").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!m || m.kind !== "email_marketing") done(client.slug, "", "Máquina não encontrada.");
