@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ProfileMenu, type ProfileLinks, type ViewAsOptions } from "@/components/profile-menu";
-import { BrainMenuIcon, ClaudeMarkIcon, DigitalMarketingIcon, MachineIcon } from "@/components/brand-icons";
+import { ClaudeMarkIcon, DigitalMarketingIcon, MachineIcon } from "@/components/brand-icons";
 
 const NAV_KEY = "naya_nav_collapsed";
 const ICON = 20; // todos os ícones do menu têm o mesmo tamanho
@@ -23,7 +23,13 @@ function NavIcon({ name }: { name: IconName }) {
     case "contatos": return <svg {...p}><circle cx="10" cy="6.5" r="3.5" /><path d="M3 17c0-3.5 3-6 7-6s7 2.5 7 6" /></svg>;
     case "campanhas": return <DigitalMarketingIcon size={ICON} />; // celular + globo + megafone
     case "nps": return <svg {...p} strokeLinejoin="round"><path d="M10 2.5l2.35 4.76 5.25.76-3.8 3.7.9 5.23L10 14.5l-4.7 2.45.9-5.23-3.8-3.7 5.25-.76L10 2.5Z" /></svg>;
-    case "cerebro": return <BrainMenuIcon size={ICON} />;
+    case "cerebro": return (
+      <svg width={ICON} height={ICON} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0">
+        <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
+        <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
+        <path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4M17.6 6.5a3 3 0 0 0 .4-1.375M6 5.125a3 3 0 0 0 .4 1.375M3.5 10.9a4 4 0 0 1 .6-.4M19.9 10.5a4 4 0 0 1 .6.4M6 18a4 4 0 0 1-2-.5M20 17.5a4 4 0 0 1-2 .5" />
+      </svg>
+    );
     case "relatorios": return <svg {...p}><rect x="2.5" y="2.5" width="15" height="15" rx="2" /><path d="M6 13.5V9M10 13.5V6M14 13.5v-3" /></svg>;
     case "conectores": return <ClaudeMarkIcon size={ICON} />;
     case "automacoes": return <MachineIcon size={ICON} />; // foguete: máquina ligada, em ação
