@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
 import { createContact, importContacts } from "../actions";
@@ -14,6 +15,7 @@ type Row = {
   id: string; name: string | null; phone: string | null; email: string | null; source: string; tags: string[]; last_message_at: string | null; created_at: string;
   contact_identities: { channel_kind: string }[]; ads: { name: string | null } | null;
 };
+const PAGE_SIZE = 50;
 const phoneBR = (p: string) => (p.length === 13 ? `(${p.slice(2, 4)}) ${p.slice(4, 9)}-${p.slice(9)}` : `(${p.slice(2, 4)}) ${p.slice(4, 8)}-${p.slice(8)}`);
 
 export default async function Contatos({ params, searchParams }: PageProps<"/c/[slug]/contatos">) {
@@ -21,19 +23,32 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
   const sp = await searchParams;
   const busca = typeof sp.busca === "string" ? sp.busca.trim().slice(0, 60) : "";
   const incompletos = sp.filtro === "incompletos";
+  const pagina = typeof sp.pagina === "string" && /^\d{1,6}$/.test(sp.pagina) ? Math.max(1, Number(sp.pagina)) : 1;
   const aviso = typeof sp.aviso === "string" ? sp.aviso : undefined;
   const client = await getClientBySlug(slug);
   const canEdit = hasPerm(await myPerms(client.id), "clientes");
-  let q = (await createClient()).from("contacts").select("id, name, phone, email, source, tags, last_message_at, created_at, contact_identities:contact_identities!contact_identities_contact_id_fkey(channel_kind), ads:ads!contacts_ad_id_fkey(name)")
-    .eq("client_id", client.id).order("last_message_at", { ascending: false, nullsFirst: false }).limit(200);
+  let q = (await createClient()).from("contacts").select("id, name, phone, email, source, tags, last_message_at, created_at, contact_identities:contact_identities!contact_identities_contact_id_fkey(channel_kind), ads:ads!contacts_ad_id_fkey(name)", { count: "exact" })
+    .eq("client_id", client.id).order("last_message_at", { ascending: false, nullsFirst: false }).order("id") // "id" desempata: sem ele, a mesma pessoa pode cair em duas páginas
+    .range((pagina - 1) * PAGE_SIZE, pagina * PAGE_SIZE - 1);
   if (busca) q = q.or(`name.ilike.%${busca.replace(/[%,()]/g, "")}%,phone.ilike.%${busca.replace(/\D/g, "") || "~"}%`);
   if (incompletos) q = q.or(INCOMPLETE_FILTER);
-  const { data } = await q;
+  const { data, count } = await q;
   const rows = (data ?? []) as unknown as Row[];
+  const total = count ?? rows.length;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const hrefFor = (p: number) => {
+    const u = new URLSearchParams();
+    if (busca) u.set("busca", busca);
+    if (incompletos) u.set("filtro", "incompletos");
+    if (p > 1) u.set("pagina", String(p));
+    const qs = u.toString();
+    return `/c/${slug}/contatos${qs ? `?${qs}` : ""}`;
+  };
+  if (pagina > pages) redirect(hrefFor(pages)); // página que não existe mais (apagaram contatos, ou link antigo)
 
   return (
     <>
-      <PageHeader eyebrow={client.name} title="Contatos" subtitle={`${rows.length} ${rows.length === 1 ? "pessoa" : "pessoas"}${incompletos ? " com cadastro incompleto" : ""}${busca ? ` com “${busca}”` : ""}`} actions={<ExportButton href={`/c/${slug}/exportar?tipo=contatos`} />} />
+      <PageHeader eyebrow={client.name} title="Contatos" subtitle={`${total.toLocaleString("pt-BR")} ${total === 1 ? "pessoa" : "pessoas"}${incompletos ? " com cadastro incompleto" : ""}${busca ? ` com “${busca}”` : ""}`} actions={<ExportButton href={`/c/${slug}/exportar?tipo=contatos`} />} />
       <Notice message={aviso} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <form className="w-full max-w-md">
@@ -89,7 +104,7 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
         </details>
       )}
       {rows.length === 0 ? <Empty>Ninguém encontrado.</Empty> : (
-        <ContactSelectionProvider ids={rows.map((r) => r.id)}>
+        <ContactSelectionProvider key={`${busca}|${incompletos}`} pageIds={rows.map((r) => r.id)} total={total} filter={{ ...(busca ? { busca } : {}), ...(incompletos ? { filtro: "incompletos" } : {}) }}>
         <SelectionBar />
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full min-w-[760px] text-sm">
@@ -119,6 +134,15 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
             </tbody>
           </table>
         </div>
+        {pages > 1 && (
+          <nav className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted" aria-label="Paginação">
+            <span>{((pagina - 1) * PAGE_SIZE + 1).toLocaleString("pt-BR")}–{((pagina - 1) * PAGE_SIZE + rows.length).toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")} · página {pagina} de {pages.toLocaleString("pt-BR")}</span>
+            <span className="flex gap-2">
+              {pagina > 1 && <Link href={hrefFor(pagina - 1)} className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-ground">← Anterior</Link>}
+              {pagina < pages && <Link href={hrefFor(pagina + 1)} className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-ground">Próxima →</Link>}
+            </span>
+          </nav>
+        )}
         </ContactSelectionProvider>
       )}
     </>
