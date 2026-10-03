@@ -2,8 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { deliverToChannel } from "@/lib/core";
-import { getUser } from "@/lib/data";
+import { sendReplyViaConversation } from "@/lib/nps-reply-data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -35,28 +34,21 @@ export async function replySurveyResponse(form: FormData) {
   const responseId = str(form, "response_id", 40);
   const message = str(form, "message", 2000);
   if (!message) back(client.slug, "Escreva a mensagem.");
-  const { data: resp } = await supabase.from("survey_responses").select("conversation_id").eq("id", responseId).eq("client_id", client.id).maybeSingle();
+  if (!["fila", "whatsapp_manual", "email"].includes(mode)) back(client.slug, "Escolha como responder.");
+  const { data: resp } = await supabase.from("survey_responses")
+    .select("conversation_id, survey_invites:survey_invites!survey_responses_invite_id_fkey(contact_id)").eq("id", responseId).eq("client_id", client.id).maybeSingle();
+  const contactId = (resp?.survey_invites as unknown as { contact_id: string | null } | null)?.contact_id ?? null; // nunca do formulário
   const newEmail = str(form, "new_email", 120).toLowerCase();
-  const contactId = str(form, "contact_id", 40);
   if (contactId && newEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
     await createAdminClient().from("contacts").update({ email: newEmail }).eq("id", contactId).eq("client_id", client.id);
   }
   if (mode === "fila") {
-    if (!resp?.conversation_id) back(client.slug, "Não consegui enviar pelo canal da conversa (desconectado ou sem histórico). Tente por e-mail.");
-    const user = await getUser();
-    const { data: conv } = await supabase.from("conversations").select("channel_id").eq("id", resp.conversation_id).maybeSingle();
-    const now = new Date().toISOString();
-    const { data: saved } = await supabase.from("messages").insert({
-      client_id: client.id, conversation_id: resp.conversation_id, channel_id: conv?.channel_id, direction: "out", author: "equipe", author_user: user.id, body: message, created_at: now,
-    }).select("id").single();
-    const sent = await deliverToChannel(client.id, resp.conversation_id, { text: message });
-    if (!sent) back(client.slug, "Não consegui enviar pelo canal da conversa (desconectado ou sem histórico). Tente por e-mail.");
-    if (saved) await supabase.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", saved.id);
-    await supabase.from("conversations").update({ last_message_at: now, status: "humano", assignee: user.id }).eq("id", resp.conversation_id);
+    // Só registra como respondida se o canal aceitou o envio.
+    const sent = await sendReplyViaConversation(supabase, { clientId: client.id, conversationId: resp?.conversation_id ?? null, contactId, message });
+    if (!sent.ok) back(client.slug, sent.error);
   }
   const { error } = await supabase.from("survey_responses").update({
-    reply_text: message, reply_channel: mode === "email" ? "email" : "fila",
-    replied_at: new Date().toISOString(), replied_by_name: who,
+    reply_text: message, reply_channel: mode, replied_at: new Date().toISOString(), replied_by_name: who,
   }).eq("id", responseId).eq("client_id", client.id);
   revalidatePath(`/c/${client.slug}/conversas`, "layout");
   back(client.slug, error ? "Não foi possível registrar a resposta." : mode === "fila" ? "Resposta enviada pelo canal da conversa." : "Resposta registrada.");

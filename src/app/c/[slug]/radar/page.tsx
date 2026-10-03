@@ -2,6 +2,7 @@ import Link from "next/link";
 import { NpsBadge } from "@/components/nps-badge";
 import { PipelineBoard } from "@/components/pipeline-board";
 import { NpsReply } from "@/components/nps-reply";
+import { loadReplyOptions } from "@/lib/nps-reply-data";
 import { suggestedReply } from "@/lib/nps";
 import { ImageField } from "@/components/image-field";
 import { TemplateEditor, TemplatePicker } from "@/components/template-editor";
@@ -135,10 +136,9 @@ async function Lists({
               surveyId={replying.response_id}
               back={back}
               suggestion={suggestedReply({ score: replying.score, name: replying.name, company, attendant: replying.me })}
-              hasConversation={replying.hasConversation}
+              options={replying.options}
               email={replying.email}
               company={company}
-              optOut={replying.opt_out}
             />
           )}
         </Card>
@@ -454,6 +454,7 @@ async function replyTarget(clientId: string, contactId: string) {
   return {
     name: data.name as string | null, email: data.email as string | null, opt_out: data.opt_out as boolean,
     score: data.nps_score as number, comment: data.nps_comment as string | null, response_id: data.nps_response_id as string,
-    replied_at: data.nps_replied_at as string | null, me: (me as string | null) ?? null, hasConversation: !!resp?.conversation_id,
+    replied_at: data.nps_replied_at as string | null, me: (me as string | null) ?? null,
+    options: (await loadReplyOptions(clientId, [{ key: "r", conversationId: resp?.conversation_id ?? null, phone: data.phone as string | null, optOut: data.opt_out as boolean }])).get("r")!,
   };
 }

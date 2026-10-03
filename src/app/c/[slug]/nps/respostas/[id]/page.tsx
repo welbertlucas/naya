@@ -5,7 +5,8 @@ import { SurveyReply } from "@/components/survey-reply";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatTime } from "@/lib/format";
-import { npsCategory, suggestedReply } from "@/lib/nps";
+import { npsCategory, REPLY_CHANNEL_LABEL, suggestedReply } from "@/lib/nps";
+import { loadReplyOptions } from "@/lib/nps-reply-data";
 import { createClient } from "@/lib/supabase/server";
 
 type Answer = { question_id: string; value: { score?: number; option?: string; options?: string[]; text?: string; bool?: boolean }; survey_questions: { text: string; type: string; sort: number } };
@@ -24,7 +25,7 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
     .select(`
       id, created_at, conversation_id, reply_text, reply_channel, replied_at, replied_by_name,
       surveys:surveys!survey_responses_survey_id_fkey(name, mode),
-      survey_invites:survey_invites!survey_responses_invite_id_fkey(created_at, contact_id, channel, contacts:contacts!survey_invites_contact_id_fkey(name, phone, email, opted_out_at, created_at))
+      survey_invites:survey_invites!survey_responses_invite_id_fkey(created_at, created_by_name, contact_id, channel, contacts:contacts!survey_invites_contact_id_fkey(name, phone, email, opted_out_at, created_at))
     `)
     .eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!response) notFound();
@@ -58,8 +59,9 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
     })(),
   ]) : [null, null];
   const daysAgo = (iso: string) => Math.max(0, Math.round((Date.parse(response.created_at) - Date.parse(iso)) / 86_400_000));
-  const invite = response.survey_invites as unknown as { created_at: string; contact_id: string | null; channel: string | null; contacts: { name: string | null; phone: string | null; email: string | null; opted_out_at: string | null; created_at: string } | null } | null;
+  const invite = response.survey_invites as unknown as { created_at: string; created_by_name: string | null; contact_id: string | null; channel: string | null; contacts: { name: string | null; phone: string | null; email: string | null; opted_out_at: string | null; created_at: string } | null } | null;
   const contact = invite?.contacts ?? null;
+  const replyOpts = (await loadReplyOptions(client.id, [{ key: "r", conversationId: response.conversation_id, phone: contact?.phone ?? null, optOut: !!contact?.opted_out_at }])).get("r")!;
   const rows = (answers ?? []) as unknown as Answer[];
   const scoreRow = rows.find((a) => a.survey_questions.type === "nps" || a.survey_questions.type === "escala_1_5") ?? null;
   const score = scoreRow?.value.score ?? null;
@@ -120,7 +122,7 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
           <Card id="responder" title="Responder">
             {response.replied_at ? (
               <p className="flex flex-col gap-0.5 rounded-lg bg-ok-soft px-3 py-2 text-xs text-ok">
-                <span>Respondido por {response.replied_by_name ?? "equipe"} {response.reply_channel === "email" ? "por e-mail" : "pelo canal da conversa"} em {formatDay(response.replied_at)}</span>
+                <span>Respondido por {response.replied_by_name ?? "equipe"} {REPLY_CHANNEL_LABEL[response.reply_channel ?? ""] ?? "pelo canal da conversa"} em {formatDay(response.replied_at)}</span>
                 {response.reply_text && <span className="text-muted">“{response.reply_text}”</span>}
               </p>
             ) : (
@@ -129,9 +131,8 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
                 responseId={response.id}
                 contactId={invite?.contact_id ?? null}
                 suggestion={suggestion}
-                hasConversation={!!response.conversation_id}
+                options={replyOpts}
                 email={contact?.email ?? null}
-                optOut={!!contact?.opted_out_at}
               />
             )}
           </Card>
@@ -158,7 +159,7 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
             <ol className="flex flex-col">
               <TimelineItem first label="Resposta recebida" detail={`${formatDay(response.created_at)} · ${formatTime(response.created_at)}`} />
               {response.replied_at && <TimelineItem label={`Retorno enviado por ${response.replied_by_name ?? "equipe"}`} detail={`${formatDay(response.replied_at)} · ${formatTime(response.replied_at)}`} />}
-              {invite && <TimelineItem label="Pesquisa enviada" detail={`${formatDay(invite.created_at)} · ${formatTime(invite.created_at)}${invite.channel ? ` · ${CHANNEL_LABEL[invite.channel] ?? invite.channel}` : ""}`} last />}
+              {invite && <TimelineItem label={`Pesquisa enviada${invite.created_by_name ? ` por ${invite.created_by_name}` : ""}`} detail={`${formatDay(invite.created_at)} · ${formatTime(invite.created_at)}${invite.channel ? ` · ${CHANNEL_LABEL[invite.channel] ?? invite.channel}` : ""}`} last />}
               {!invite && <TimelineItem label="Respondida pelo link público" detail={survey.mode === "anonima" ? "Pesquisa anônima" : "Sem convite individual"} last />}
             </ol>
           </Card>

@@ -3,7 +3,8 @@ import { NpsReply } from "@/components/nps-reply";
 import { CheckIcon, Empty } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { formatDay } from "@/lib/format";
-import { npsCategory, suggestedReply } from "@/lib/nps";
+import { npsCategory, REPLY_CHANNEL_LABEL, suggestedReply } from "@/lib/nps";
+import { loadReplyOptions } from "@/lib/nps-reply-data";
 import { createClient } from "@/lib/supabase/server";
 
 const CAT = {
@@ -35,6 +36,10 @@ export async function NpsTradicional({ slug, clientId, clientName, retorno, pagi
     q.order("created_at", { ascending: false }).range((pagina - 1) * NPS_PAGE_SIZE, pagina * NPS_PAGE_SIZE - 1),
     supabase.rpc("my_name", { target: clientId }),
   ]);
+  const options = await loadReplyOptions(clientId, (rows ?? []).filter((r) => !r.replied_at).map((r) => {
+    const c = r.contacts as unknown as { phone: string | null; opted_out_at: string | null } | null;
+    return { key: r.id, conversationId: r.conversation_id, phone: c?.phone ?? null, optOut: !!c?.opted_out_at };
+  }));
   const total = count ?? 0;
   const pages = Math.max(1, Math.ceil(total / NPS_PAGE_SIZE));
   const back = `nps/respostas?${new URLSearchParams({ status: "nps", ...(retorno !== "todas" && { retorno }), ...(pagina > 1 && { pagina: String(pagina) }) })}`;
@@ -56,15 +61,15 @@ export async function NpsTradicional({ slug, clientId, clientName, retorno, pagi
             return (
               <li key={row.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
-                  <Link href={`/c/${slug}/contatos/${row.contact_id}`} className="font-medium hover:underline">{contact?.name ?? "Cliente"}</Link>
-                  <span className="text-xs text-muted"> · {CHANNEL_LABEL[row.channel ?? ""] ?? "outro canal"}{pro ? ` · ${pro}` : ""} · {formatDay(row.created_at)}</span>
+                  <Link href={`/c/${slug}/nps/respostas/avaliacao/${row.id}`} className="font-medium hover:underline">{contact?.name ?? "Cliente"}</Link>
+                  <span className="text-xs text-muted"> · {CHANNEL_LABEL[row.channel ?? ""] ?? "outro canal"}{pro ? ` · ${pro}` : ""} · {formatDay(row.created_at)} · <Link href={`/c/${slug}/nps/respostas/avaliacao/${row.id}`} className="text-accent hover:underline">ver detalhes</Link></span>
                   {row.comment && <p className="text-sm text-muted">“{row.comment}”</p>}
                   <div className="mt-2">
                     {row.replied_at ? (
                       <p className="flex items-start gap-1.5 rounded-lg bg-ok-soft px-3 py-2 text-xs text-ok">
                         <span className="mt-0.5 shrink-0"><CheckIcon size={12} /></span>
                         <span>
-                          Respondido por {row.replied_by_name ?? "equipe"} {row.reply_channel === "email" ? "por e-mail" : row.reply_channel === "whatsapp_manual" ? "pelo WhatsApp" : "pelo canal da conversa"} em {formatDay(row.replied_at)}
+                          Respondido por {row.replied_by_name ?? "equipe"} {REPLY_CHANNEL_LABEL[row.reply_channel ?? ""] ?? "pelo canal da conversa"} em {formatDay(row.replied_at)}
                           {row.reply_text && <span className="mt-0.5 block text-muted">“{row.reply_text}”</span>}
                         </span>
                       </p>
@@ -74,10 +79,9 @@ export async function NpsTradicional({ slug, clientId, clientName, retorno, pagi
                         surveyId={row.id}
                         back={back}
                         suggestion={suggestedReply({ score: row.score, name: contact?.name ?? null, company: clientName, attendant: (me as string | null) ?? null })}
-                        hasConversation={!!row.conversation_id}
+                        options={options.get(row.id)!}
                         email={contact?.email ?? null}
                         company={clientName}
-                        optOut={!!contact?.opted_out_at}
                       />
                     )}
                   </div>

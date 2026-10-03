@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ProfileMenu, type ProfileLinks, type ViewAsOptions } from "@/components/profile-menu";
 import { ClaudeMarkIcon, MachineIcon } from "@/components/brand-icons";
+import { MailIcon } from "@/components/ui";
 
 const NAV_KEY = "naya_nav_collapsed";
 
@@ -20,7 +21,7 @@ function NavIcon({ name }: { name: IconName }) {
     case "radar": return <svg {...p}><circle cx="10" cy="10" r="7.5" /><circle cx="10" cy="10" r="3.8" /><circle cx="10" cy="10" r=".8" fill="currentColor" /></svg>;
     case "agenda": return <svg {...p}><rect x="2.5" y="3.5" width="15" height="14" rx="2" /><path d="M2.5 8h15M6.5 2v3M13.5 2v3" /></svg>;
     case "contatos": return <svg {...p}><circle cx="10" cy="6.5" r="3.5" /><path d="M3 17c0-3.5 3-6 7-6s7 2.5 7 6" /></svg>;
-    case "campanhas": return <svg {...p}><path d="M2.5 15.5 7.5 10l3 3 6-7" /><path d="M14.5 6h3v3" /></svg>;
+    case "campanhas": return <MailIcon size={18} />; // envelope: mensagens e campanhas (o ícone de tendência lembrava Relatórios)
     case "nps": return <svg {...p} strokeLinejoin="round"><path d="M10 2.5l2.35 4.76 5.25.76-3.8 3.7.9 5.23L10 14.5l-4.7 2.45.9-5.23-3.8-3.7 5.25-.76L10 2.5Z" /></svg>;
     case "cerebro": return <svg {...p}><path d="M7 3.8c-1.8.3-3 1.8-2.8 3.5-1 .6-1.6 1.8-1.3 3 .2 1 1 1.8 1.9 2-.3 1.5.6 3 2.1 3.4.6.2 1.3.2 1.9 0M13 3.8c1.8.3 3 1.8 2.8 3.5 1 .6 1.6 1.8 1.3 3-.2 1-1 1.8-1.9 2 .3 1.5-.6 3-2.1 3.4-.6.2-1.3.2-1.9 0M10 3.5v13" /></svg>;
     case "relatorios": return <svg {...p}><rect x="2.5" y="2.5" width="15" height="15" rx="2" /><path d="M6 13.5V9M10 13.5V6M14 13.5v-3" /></svg>;
