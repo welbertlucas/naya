@@ -22,9 +22,9 @@ export function TeamChatMenu({ slug, rooms, unread, unreadByRoom }: {
         </span>
       </button>
       {open && rooms.map((r) => (
-        <Link key={r.id} href={`/c/${slug}/equipe?g=${r.id}`} className="ml-5 flex items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs text-muted hover:bg-ground hover:text-ink">
+        <Link key={r.id} href={`/c/${slug}/equipe?g=${r.id}`} className="ml-5 flex items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm text-muted hover:bg-ground hover:text-ink">
           <span className="truncate"># {r.name}</span>
-          {unreadByRoom[r.id] ? <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white">{unreadByRoom[r.id]}</span> : null}
+          {unreadByRoom[r.id] ? <span className="rounded-full bg-accent px-1.5 text-xs font-semibold text-white">{unreadByRoom[r.id]}</span> : null}
         </Link>
       ))}
     </div>
