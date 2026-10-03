@@ -219,9 +219,11 @@ export function Kpi({ label, value, delta, hint, invert }: { label: string; valu
 
 const AVATAR_TONES = ["bg-accent-soft text-accent-ink", "bg-ok-soft text-ok", "bg-warn-soft text-warn", "bg-bad-soft text-bad", "bg-line text-ink"];
 // Iniciais num círculo colorido (sem foto): a cor é sempre a mesma para o mesmo nome.
-export function Avatar({ name, size = "size-9 text-xs" }: { name: string; size?: string }) {
+export function Avatar({ name, size = "size-9 text-xs", src }: { name: string; size?: string; src?: string | null }) {
   const initials = name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? "").join("") || "?";
   const hash = [...name].reduce((h, ch) => h + ch.charCodeAt(0), 0);
+  // eslint-disable-next-line @next/next/no-img-element
+  if (src) return <img src={src} alt="" className={`inline-block shrink-0 rounded-full object-cover ${size}`} />;
   return <span className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${size} ${AVATAR_TONES[hash % AVATAR_TONES.length]}`}>{initials}</span>;
 }
 

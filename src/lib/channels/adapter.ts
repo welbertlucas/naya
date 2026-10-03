@@ -22,6 +22,7 @@ export type ChannelAdapter = {
   send(auth: ChannelAuth, chatId: string, msg: Outbound): Promise<SendResult>;
   typing(auth: ChannelAuth, chatId: string): Promise<void>;
   download?(auth: ChannelAuth, fileId: string): Promise<{ data: Uint8Array; mime: string } | null>;
+  profilePhoto?(auth: ChannelAuth, userId: string): Promise<{ data: Uint8Array; mime: string } | null>; // foto de perfil do cliente, quando o canal entrega
 };
 
 // Parte um texto longo em pedaços que o canal aceita, quebrando de preferência em parágrafo, linha ou espaço.

@@ -7,6 +7,7 @@ import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, deliveryBlockReason, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns, wantsVoiceReply } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
+import { refreshContactPhoto } from "@/lib/contact-photo";
 import { bookingChat } from "@/lib/booking-chat";
 import { type BookingAsk, isConfirm, isDecline, readBookingAsk } from "@/lib/booking-chat-rules";
 import { type ConfirmacaoAsk, readConfirmacaoAsk } from "@/lib/confirmacao-chat-rules";
@@ -74,6 +75,8 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   const { data: client } = await db.from("clients").select("id, slug, name").eq("id", channel.client_id).single();
   if (!client) return "empresa não encontrada";
   const contact = await findContact(db, client.id, adapter.kind, msg);
+  // Foto de perfil do cliente (só quando o canal entrega e já passou o prazo): no máximo 3 s, nunca atrasa nem derruba a resposta.
+  if (adapter.profilePhoto) await Promise.race([refreshContactPhoto(db, client.id, contact.id, adapter, auth, msg.from.id).catch(() => undefined), new Promise((r) => setTimeout(r, 3000))]);
 
   let { data: conv } = await db.from("conversations").select("id, status").eq("client_id", client.id).eq("contact_id", contact.id).eq("channel_id", channel.id)
     .neq("status", "encerrada").order("last_message_at", { ascending: false }).limit(1).maybeSingle();

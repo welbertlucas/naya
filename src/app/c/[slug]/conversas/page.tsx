@@ -25,7 +25,7 @@ const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgâni
 
 type Row = {
   id: string; status: string; assignee: string | null; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string;
-  contacts: { name: string | null; tags: string[]; source: string | null; temperature: string | null; ads: { name: string } | null } | null;
+  contacts: { name: string | null; photo_path: string | null; tags: string[]; source: string | null; temperature: string | null; ads: { name: string } | null } | null;
   channels: { kind: string } | null;
 };
 type Msg = { id: number; direction: string; author: string; author_user: string | null; body: string; created_at: string; delivery_status: string; kind: string; media_path: string | null; transcript: string | null; translation: string | null; payload: { lang_code?: string; language?: string; delivery_error?: string } | null };
@@ -56,7 +56,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   // Números da barra de filtros (contagem geral, sem levar em conta busca/etiqueta em uso agora).
   const counts: Record<string, number> = { todas: cTodas, minhas: cMinhas, espera: waiting.length, humano: cHumano, ia: cIa, encerrada: cEncerrada };
 
-  let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey!inner(name, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
+  let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey!inner(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(80);
   if (canal) q = q.eq("channels.kind", canal);
   // Busca única por protocolo, nome, telefone ou CPF (os dois últimos comparados só pelos números). O PostgREST não
   // filtra uma tabela relacionada (contacts.name) dentro de um "or"; por isso acha os contatos antes, à parte.
@@ -86,7 +86,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const selectedId = typeof sp.c === "string" ? sp.c : null;
   const selected = selectedId ? rows.find((r) => r.id === selectedId) ?? null : null;
   const { data: sel } = selectedId && !selected
-    ? await supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
+    ? await supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
     : { data: null };
   const conv = (selected ?? (sel as unknown as Row | null));
   const [{ data: msgs }, { data: notes }, { data: quick }, { data: reasons }, { data: me }, contactInfo, { data: journeyData }] = conv
@@ -114,6 +114,11 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const audioPaths = ((msgs ?? []) as Msg[]).filter((m) => m.kind === "audio" && m.media_path).map((m) => m.media_path!);
   const { data: signed } = audioPaths.length ? await supabase.storage.from("conversas").createSignedUrls(audioPaths, 3600) : { data: [] };
   const audioUrl = new Map((signed ?? []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl]));
+  // Fotos de perfil dos clientes: link temporário (1 hora), com as regras de acesso de quem está vendo.
+  const photoPaths = [...new Set([...rows.map((r) => r.contacts?.photo_path), conv?.contacts?.photo_path].filter((x): x is string => !!x))];
+  const { data: photoSigned } = photoPaths.length ? await supabase.storage.from("fotos-contatos").createSignedUrls(photoPaths, 3600) : { data: [] };
+  const photoUrl = new Map((photoSigned ?? []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl]));
+  const photoOf = (c: { photo_path: string | null } | null | undefined) => (c?.photo_path ? photoUrl.get(c.photo_path) ?? null : null);
   const myName = (me as string | null) ?? "";
 
   // Na lista, só o primeiro nome (cabe sempre, sem cortar); o nome completo (se houver) fica pra quando abre a conversa.
@@ -201,7 +206,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 <li key={r.id} className="border-b border-line last:border-0">
                   {/* Como no WhatsApp Web: nome + hora em cima, canal + prévia da última mensagem + status embaixo. */}
                   <Link href={link({ c: r.id })} className={`flex items-start gap-3 px-3 py-2.5 ${r.id === conv?.id ? "bg-[#f0f2f5]" : "hover:bg-[#f5f6f6]"}`}>
-                    <Avatar name={r.contacts?.name ?? "?"} />
+                    <Avatar name={r.contacts?.name ?? "?"} src={photoOf(r.contacts)} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex items-start justify-between gap-2">
                         {/* Sem "truncate": o nome do contato nunca é cortado, mesmo que quebre em duas linhas. */}
@@ -232,7 +237,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
             <header className="flex flex-col gap-1 border-b border-line bg-[#f0f2f5] px-4 py-2">
               <div className="flex items-start gap-3">
                 <Link href={link({ c: null })} className="text-sm text-accent lg:hidden">←</Link>
-                <Avatar name={conv.contacts?.name ?? "?"} size="size-9 text-xs" />
+                <Avatar name={conv.contacts?.name ?? "?"} size="size-9 text-xs" src={photoOf(conv.contacts)} />
                 {/* Nome completo aqui (sem "truncate"): na lista mostra só o primeiro nome, mas aberto o chat pode mostrar tudo. */}
                 <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="min-w-0 flex-1 break-words font-display text-base font-semibold leading-tight hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
                 {canReply && (
@@ -325,7 +330,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
             <div>
               <p className="text-xs font-medium uppercase tracking-wide text-muted">Contato</p>
               <div className="mt-2 flex items-center gap-2.5">
-                <Avatar name={conv.contacts?.name ?? "?"} size="size-10 text-sm" />
+                <Avatar name={conv.contacts?.name ?? "?"} size="size-10 text-sm" src={photoOf(conv.contacts)} />
                 <span className="min-w-0 flex-1 break-words font-display text-base font-semibold">{conv.contacts?.name ?? "Sem nome"}</span>
               </div>
               <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="mt-1.5 inline-block text-xs text-accent hover:underline">Ver perfil completo →</Link>

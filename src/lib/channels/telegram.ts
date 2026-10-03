@@ -74,6 +74,17 @@ export const telegram: ChannelAdapter = {
     const mime = ext === "oga" || ext === "ogg" ? "audio/ogg" : ext === "mp3" ? "audio/mpeg" : ext === "m4a" ? "audio/mp4" : res.headers.get("content-type") ?? "audio/ogg";
     return { data: new Uint8Array(await res.arrayBuffer()), mime };
   },
+  // Foto de perfil atual (JPEG). O Telegram devolve vários tamanhos: pega o primeiro com pelo menos 160 px (avatar pequeno, arquivo leve).
+  async profilePhoto({ token }, userId) {
+    const p = await call<{ total_count: number; photos: { file_id: string; width: number; file_size?: number }[][] }>(token, "getUserProfilePhotos", { user_id: Number(userId), limit: 1 });
+    const sizes = p.ok ? p.result?.photos?.[0] : undefined;
+    const pick = sizes?.find((s) => s.width >= 160) ?? sizes?.[sizes.length - 1];
+    if (!pick) return null;
+    const f = await call<{ file_path?: string }>(token, "getFile", { file_id: pick.file_id });
+    if (!f.ok || !f.result?.file_path) return null;
+    const res = await fetch(`${API}/file/bot${token}/${f.result.file_path}`, { signal: AbortSignal.timeout(10000) });
+    return res.ok ? { data: new Uint8Array(await res.arrayBuffer()), mime: "image/jpeg" } : null;
+  },
   async typing({ token }, chatId) {
     await call(token, "sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => undefined);
   },
