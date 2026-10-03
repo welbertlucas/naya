@@ -421,7 +421,9 @@ export async function deliverToChannel(
   }
   // Modo teste: o envio proativo vai para o destino de teste do canal (ou é bloqueado), nunca para o contato.
   let to = ident.external_id, out = msg;
-  const redirect = redirectFor(testModeFromEnv(), channel.kind, ident.external_id, (await db.from("contacts").select("name").eq("id", conv.contact_id).maybeSingle()).data?.name as string | null | undefined);
+  const testMode = testModeFromEnv();
+  const label = testMode ? ((await db.from("contacts").select("name").eq("id", conv.contact_id).maybeSingle()).data?.name as string | null | undefined) : null;
+  const redirect = redirectFor(testMode, channel.kind, ident.external_id, label);
   if (redirect) {
     if (!redirect.ok) { if (savedId !== null) await db.from("messages").update({ delivery_status: "falhou" }).eq("id", savedId); return { ok: false, error: redirect.error }; }
     to = redirect.to; out = { ...msg, text: `${redirect.tag} ${msg.text}`.trim() };
