@@ -39,7 +39,7 @@ export function ProfileMenu({ name, hasName, role, avatar, links, viewAs, openUp
   return (
     <div ref={box} className={`relative shrink-0 ${openUp ? "w-full" : ""}`}>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Minha conta"
-        className={`flex items-center gap-2 rounded-full p-0.5 pr-2 hover:bg-ground ${openUp && !collapsed ? "w-full" : ""}`}>
+        className={`flex items-center gap-2 rounded-full p-0.5 pr-2 hover:bg-side-hover ${openUp && !collapsed ? "w-full" : ""}`}>
         <Avatar src={avatar} initials={initials} size="size-9" />
         {!collapsed && <span className={`truncate text-sm ${openUp ? "inline" : "hidden xl:inline max-w-32"}`}>{hasName ? name.split(" ")[0] : "Minha conta"}</span>}
         {!collapsed && <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className={openUp ? "ml-auto shrink-0" : "hidden xl:inline"}><path d="M5 8l5 5 5-5" /></svg>}

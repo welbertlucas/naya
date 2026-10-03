@@ -131,7 +131,7 @@ async function emailStepsProblem(supabase: Awaited<ReturnType<typeof createClien
   for (const id of ids) {
     const t = byId.get(id);
     if (!t) return "Template de e-mail não encontrado.";
-    if (!t.active || t.archived_at) return `O template “${t.name}” está desativado. Escolha outro ou reative-o em Configurações → E-mail.`;
+    if (!t.active || t.archived_at) return `O template “${t.name}” está desativado. Escolha outro ou reative-o em Marketing Digital → E-mail Marketing.`;
     const unknown = unknownVariables(`${t.subject}\n${t.body}\n${t.button_label ?? ""}`, trigger);
     if (unknown.length) return `O template “${t.name}” usa ${unknown.map((k) => `{${k}}`).join(", ")}, que não existe para este gatilho. Escolha outro template ou ajuste o gatilho.`;
   }

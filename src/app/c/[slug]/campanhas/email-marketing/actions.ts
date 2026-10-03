@@ -6,10 +6,10 @@ import { DEFAULT_TEMPLATE, templateInStepsFilter, validateSender, validateTempla
 import { emailServiceProblem, senderPolicy } from "@/lib/email-marketing";
 import { createClient } from "@/lib/supabase/server";
 
-// Configurações → E-mail: remetente da empresa e templates. Permissão "automacoes" (o banco também confere, por RLS).
+// Marketing Digital → E-mail Marketing: remetente da empresa e templates. Permissão "automacoes" (o banco também confere, por RLS).
 // Nunca repassa client_id/is_default/active do formulário: os updates são montados campo a campo.
 const str = (form: FormData, key: string, max = 6000) => String(form.get(key) ?? "").trim().slice(0, max);
-const BASE = "/configuracoes/email";
+const BASE = "/campanhas/email-marketing";
 
 async function context(form: FormData) {
   const supabase = await createClient();
@@ -22,7 +22,7 @@ async function context(form: FormData) {
   return { supabase, client, me: (name as string | null) ?? "Equipe" };
 }
 function done(slug: string, path: string, message: string): never {
-  revalidatePath(`/c/${slug}/configuracoes/email`, "layout");
+  revalidatePath(`/c/${slug}/campanhas/email-marketing`, "layout");
   revalidatePath(`/c/${slug}/maquinas`, "layout");
   redirect(`/c/${slug}${path}${path.includes("?") ? "&" : "?"}aviso=${encodeURIComponent(message)}`);
 }

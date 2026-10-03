@@ -127,10 +127,10 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
                   </select>
                   {emailTemplates.find((t) => t.id === s.email_template_id && !t.active) && (
                     <span role="alert" className="rounded-lg bg-warn-soft px-3 py-2 text-warn">
-                      Este template está desativado: o e-mail deste passo fica pulado até você escolher outro ou reativá-lo em Configurações → E-mail. Você pode continuar editando a máquina.
+                      Este template está desativado: o e-mail deste passo fica pulado até você escolher outro ou reativá-lo em Marketing Digital → E-mail Marketing. Você pode continuar editando a máquina.
                     </span>
                   )}
-                  <span>O assunto, o conteúdo e o botão vêm do template. Crie ou edite em <a href={`/c/${slug}/configuracoes/email`} target="_blank" rel="noreferrer" className="text-accent hover:underline">Configurações → E-mail</a>.</span>
+                  <span>O assunto, o conteúdo e o botão vêm do template. Crie ou edite em <a href={`/c/${slug}/campanhas/email-marketing`} target="_blank" rel="noreferrer" className="text-accent hover:underline">Marketing Digital → E-mail Marketing</a>.</span>
                 </label>
               )}
               {s.channels.some((k) => k === "whatsapp" || k === "telegram") ? (

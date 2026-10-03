@@ -7,11 +7,11 @@ import { templateInStepsFilter } from "@/lib/email-marketing-rules";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function EmailTemplatePage({ params, searchParams }: PageProps<"/c/[slug]/configuracoes/email/modelo/[id]">) {
+export default async function EmailTemplatePage({ params, searchParams }: PageProps<"/c/[slug]/campanhas/email-marketing/modelo/[id]">) {
   const { slug, id } = await params;
   const { aviso, confirmar } = await searchParams;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail" />;
+  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail Marketing" />;
   const supabase = await createClient();
   const [{ data: t }, { data: usingMk }, { data: usingSteps }, brand] = await Promise.all([
     supabase.from("email_templates").select("id, name, subject, body, button_label, button_url, active, is_default, archived_at").eq("id", id).eq("client_id", client.id).maybeSingle(),
@@ -26,7 +26,7 @@ export default async function EmailTemplatePage({ params, searchParams }: PagePr
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader crumbs={[{ label: "E-mail", href: `/c/${slug}/configuracoes/email` }, { label: t.name }]} title={t.name}
+      <PageHeader crumbs={[{ label: "E-mail Marketing", href: `/c/${slug}/campanhas/email-marketing` }, { label: t.name }]} title={t.name}
         pill={<>{t.is_default && <Pill tone="brand">Padrão da Naya</Pill>}{t.archived_at ? <Pill tone="muted">Arquivado</Pill> : !t.active && <Pill tone="warn">Desativado</Pill>}</>}
         actions={
           <div className="flex flex-wrap gap-2">

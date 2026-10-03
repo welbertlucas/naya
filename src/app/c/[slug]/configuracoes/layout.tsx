@@ -19,7 +19,6 @@ export default async function SettingsLayout({ children, params }: LayoutProps<"
           { href: "/atendimento", label: "Atendimento e agenda" },
           { href: "/conversas", label: "Conversas" },
           { href: "/resumo", label: "Resumo diário" },
-          { href: "/email", label: "E-mail" },
           { href: "/canais", label: "Canais" },
           { href: "/marca", label: "Kit da marca" },
           { href: "/ia", label: "Inteligência artificial" },

@@ -65,7 +65,7 @@ export default async function EmailMachinePage({ params, searchParams }: PagePro
           </div>
         } />
       <Notice message={aviso} />
-      {problem && <Notice tone="warn">{problem} <Link href={`/c/${slug}/configuracoes/email`} className="underline">Abrir Configurações → E-mail</Link></Notice>}
+      {problem && <Notice tone="warn">{problem} <Link href={`/c/${slug}/campanhas/email-marketing`} className="underline">Abrir Marketing Digital → E-mail Marketing</Link></Notice>}
       {tpl && !tpl.active && <Notice tone="warn">O template desta máquina está desativado: os envios ficam “pulados — Template desativado” até você escolher outro.</Notice>}
 
       <Card title="Quem vai receber" note="estimativa agora; cada rodada confere tudo de novo na hora de enviar">

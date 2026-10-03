@@ -49,10 +49,11 @@ function NavIcon({ name }: { name: IconName }) {
 
 // Menu lateral do Naya (mesmo desenho do Motriz). "perm" pode ser uma lista; "match" = outros caminhos que acendem o item.
 // "children": submenu que abre/fecha sob o item pai (hoje o NPS/Pesquisas e as Máquinas usam — telas demais pra caber numa linha só).
-const LINKS: { href: string; label: string; icon: IconName; perm?: string | string[]; match?: string[]; children?: { href: string; label: string }[] }[] = [
+const LINKS: { href: string; label: string; icon: IconName; perm?: string | string[]; unless?: string; match?: string[]; children?: { href: string; label: string }[] }[] = [
   { href: "", label: "Dashboard", icon: "dashboard", match: ["/atendimento"] },
-  { href: "/conversas", label: "Conversas", icon: "conversas", perm: "conversas" },
-  { href: "/equipe", label: "Chat da equipe", icon: "equipe" },
+  { href: "/conversas", label: "Conversas", icon: "conversas", perm: "conversas", match: ["/equipe"] },
+  // O Chat da equipe mora dentro de Conversas (painel de canais). Só quem NÃO tem a permissão de conversas ainda o vê aqui, para não perder o acesso.
+  { href: "/equipe", label: "Chat da equipe", icon: "equipe", unless: "conversas" },
   { href: "/radar", label: "Radar (CRM)", icon: "radar", perm: "radar" },
   { href: "/agenda", label: "Agenda", icon: "agenda", perm: "agenda" },
   { href: "/contatos", label: "Contatos", icon: "contatos", perm: "clientes" },
@@ -71,7 +72,7 @@ const LINKS: { href: string; label: string; icon: IconName; perm?: string | stri
 // Telas internas e palavras que também levam a cada menu na busca.
 const PAGES: { href: string; label: string; parent: string; words?: string; perm?: string }[] = [
   { href: "", label: "Dashboard", parent: "Dashboard", words: "inicio visao geral painel de atendimento resumo numeros tempo de resposta espera atendente setor departamento ia equipe mapa de calor horario madrugada respondidas anuncios nps" },
-  { href: "/equipe", label: "Chat da equipe", parent: "Chat da equipe", words: "chat interno equipe colaboradores funcionarios grupo setor departamento recado mensagem interna" },
+  { href: "/equipe", label: "Chat da equipe", parent: "Chat da equipe", words: "dentro de conversas chat interno equipe colaboradores funcionarios grupo setor departamento recado mensagem interna" },
   { href: "/conversas", label: "Conversas", parent: "Conversas", words: "whatsapp instagram telegram site chat mensagens atendimento caixa de entrada transferir humano" },
   { href: "/radar", label: "Recomendações da IA", parent: "Radar (CRM)", words: "com quem falar crm listas aniversariantes sumiram faltaram detratores promotores mais frequentes leads quentes filtro cerebro" },
   { href: "/radar?aba=funil", label: "Kanban", parent: "Radar (CRM)", words: "funil pipeline etapas novos qualificados agendados" },
@@ -89,8 +90,8 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/cerebro", label: "Cérebro da IA", parent: "Cérebro da IA", words: "base de conhecimento questionario faq perguntas ensinar maturidade" },
   { href: "/relatorios", label: "Gerar relatórios e histórico", parent: "Relatórios", words: "apresentacao slides powerpoint canva pdf reuniao dono historico planilha excel" },
   { href: "/conectores", label: "Naya via MCP", parent: "Naya via MCP", words: "mcp claude chatgpt gemini conector conectar assistente celular endereco", perm: "conectores" },
-  { href: "/maquinas?filtro=email", label: "E-mail Marketing", parent: "Máquinas", words: "email e-mail marketing newsletter promocao publico filtros descadastro unsubscribe nao vem ha dias aniversario recorrente agendar envio", perm: "automacoes" },
-  { href: "/configuracoes/email", label: "E-mail: remetente e templates", parent: "Configurações", words: "email e-mail remetente from reply-to resend template modelo de e-mail assunto botao prévia previa" },
+  { href: "/maquinas?filtro=email", label: "Máquinas de e-mail", parent: "Máquinas", words: "email e-mail marketing newsletter promocao publico filtros descadastro unsubscribe nao vem ha dias aniversario recorrente agendar envio", perm: "automacoes" },
+  { href: "/campanhas/email-marketing", label: "E-mail Marketing: remetente e templates", parent: "Marketing Digital", words: "email e-mail remetente from reply-to resend template modelo de e-mail assunto botao prévia previa" },
   { href: "/maquinas", label: "Máquinas", parent: "Máquinas", words: "automacao automacoes lembrete confirmacao encerramento nps pesquisa satisfacao falta deteccao mensagem automatica ligar desligar ativar desativar", perm: "automacoes" },
   { href: "/primeiros-passos", label: "Primeiros passos", parent: "Primeiros passos", words: "configurar comecar checklist onboarding", perm: "configuracoes" },
   { href: "/configuracoes", label: "Empresa", parent: "Configurações", words: "nome cidade segmento fuso cnpj cep endereco telefone email inauguracao previsao do tempo clima" },
@@ -147,7 +148,7 @@ function MenuSearch({ base, perms }: { base: string; perms: string[] }) {
 
   return (
     <div className="flex flex-col gap-1">
-      <label className="flex items-center gap-2 rounded-lg border border-line bg-side-hover px-2.5 py-2 text-side-muted focus-within:border-accent focus-within:text-ink">
+      <label className="flex items-center gap-2 rounded-lg border border-side-line bg-side-hover px-2.5 py-2 text-side-muted focus-within:border-side-icon focus-within:text-side-ink">
         <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
           <circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 3.8 3.8" />
         </svg>
@@ -158,7 +159,7 @@ function MenuSearch({ base, perms }: { base: string; perms: string[] }) {
           onKeyDown={onKeyDown}
           placeholder="Buscar"
           aria-label="Buscar nos menus"
-          className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-side-muted"
+          className="min-w-0 flex-1 bg-transparent text-sm text-side-ink outline-none placeholder:text-side-muted"
         />
       </label>
       {terms.length > 0 && (
@@ -169,7 +170,7 @@ function MenuSearch({ base, perms }: { base: string; perms: string[] }) {
                 type="button"
                 onMouseEnter={() => setSel(i)}
                 onClick={() => go(r.href)}
-                className={`flex w-full flex-col rounded-lg px-2.5 py-1.5 text-left ${i === sel ? "bg-side-active text-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}
+                className={`flex w-full flex-col rounded-lg px-2.5 py-1.5 text-left ${i === sel ? "bg-side-active text-side-ink" : "text-side-text hover:bg-side-hover hover:text-side-ink"}`}
               >
                 <span>{r.label}</span>
                 {r.parent !== r.label && <span className="text-[11px] text-side-muted">{r.parent}</span>}
@@ -194,20 +195,20 @@ function NavGroup({ link, base, pathname, childActive }: { link: { label: string
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left ${childActive ? "bg-accent-soft font-semibold text-accent-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}
+        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left ${childActive ? "bg-side-active font-semibold text-side-ink" : "text-side-text hover:bg-side-hover hover:text-side-ink"}`}
       >
-        <span className="flex min-w-0 items-center gap-2.5"><span className="text-icon"><NavIcon name={link.icon} /></span>{link.label}</span>
+        <span className="flex min-w-0 items-center gap-2.5"><span className="text-side-icon"><NavIcon name={link.icon} /></span>{link.label}</span>
         <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`transition-transform ${open ? "rotate-90" : ""}`}>
           <path d="m7.5 4.5 5.5 5.5-5.5 5.5" />
         </svg>
       </button>
       {open && (
-        <div className="ml-[13px] flex flex-col gap-0.5 border-l border-line pl-[22px]">
+        <div className="ml-[13px] flex flex-col gap-0.5 border-l border-side-line pl-[22px]">
           {link.children!.map((c) => {
             const cHref = base + c.href;
             const cActive = childIsActive(link.children!, c, pathname, base);
             return (
-              <Link key={c.href} href={cHref} aria-current={cActive ? "page" : undefined} className={`rounded-lg px-2.5 py-1.5 ${cActive ? "bg-accent-soft font-semibold text-accent-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}>
+              <Link key={c.href} href={cHref} aria-current={cActive ? "page" : undefined} className={`rounded-lg px-2.5 py-1.5 ${cActive ? "bg-side-active font-semibold text-side-ink" : "text-side-text hover:bg-side-hover hover:text-side-ink"}`}>
                 {c.label}
               </Link>
             );
@@ -228,7 +229,7 @@ export function ClientNav({ slug, perms, badges = {}, counts = {}, collapsed = f
     <div className="flex flex-col gap-3">
       {!collapsed && <MenuSearch base={base} perms={perms} />}
       <div className={`flex flex-col gap-0.5 text-sm ${collapsed ? "w-full items-center" : ""}`}>
-        {LINKS.filter((link) => !link.perm || perms.includes("*") || [link.perm].flat().some((x) => perms.includes(x))).map((link) => {
+        {LINKS.filter((link) => !(link.unless && (perms.includes("*") || perms.includes(link.unless)))).filter((link) => !link.perm || perms.includes("*") || [link.perm].flat().some((x) => perms.includes(x))).map((link) => {
           const href = base + link.href;
           const childActive = (link.children ?? []).some((c) => childIsActive(link.children!, c, pathname, base));
           const active = link.href === "" ? pathname === base : [link.href, ...(link.match ?? [])].some((h) => pathname.startsWith(base + h));
@@ -246,13 +247,13 @@ export function ClientNav({ slug, perms, badges = {}, counts = {}, collapsed = f
               href={href}
               title={collapsed ? (total !== undefined ? `${link.label} (${total.toLocaleString("pt-BR")})` : link.label) : undefined}
               aria-current={active || childActive ? "page" : undefined}
-              className={`relative flex items-center rounded-lg py-2 ${collapsed ? "size-10 justify-center" : "justify-between px-2.5"} ${active || childActive ? "bg-accent-soft font-semibold text-accent-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}
+              className={`relative flex items-center rounded-lg py-2 ${collapsed ? "size-10 justify-center" : "justify-between px-2.5"} ${active || childActive ? "bg-side-active font-semibold text-side-ink" : "text-side-text hover:bg-side-hover hover:text-side-ink"}`}
             >
-              <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}><span className="text-icon"><NavIcon name={link.icon} /></span>{!collapsed && link.label}{!collapsed && total !== undefined && <span className="ml-1.5 font-normal text-side-muted tabular-nums">({total.toLocaleString("pt-BR")})</span>}</span>
+              <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}><span className="text-side-icon"><NavIcon name={link.icon} /></span>{!collapsed && link.label}{!collapsed && total !== undefined && <span className="ml-1.5 font-normal text-side-muted tabular-nums">({total.toLocaleString("pt-BR")})</span>}</span>
               {badge ? (
                 collapsed
-                  ? <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-accent px-1 text-[10px] font-semibold text-white">{badge}</span>
-                  : <span className="rounded-full bg-accent px-1.5 text-xs font-semibold text-white">{badge}</span>
+                  ? <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-icon px-1 text-[10px] font-semibold text-white">{badge}</span>
+                  : <span className="rounded-full bg-icon px-1.5 text-xs font-semibold text-white">{badge}</span>
               ) : null}
             </Link>
           );
@@ -284,11 +285,11 @@ export function DesktopSidebar({ slug, perms, badges, counts, logo, clientBox, o
   const toggle = () => setCollapsed((c) => { localStorage.setItem(NAV_KEY, c ? "0" : "1"); return !c; });
 
   return (
-    <nav className={`hidden shrink-0 flex-col border-r border-line bg-side py-6 text-side-text transition-[width] lg:sticky lg:top-0 lg:flex lg:h-screen ${collapsed ? "w-[72px] items-center px-3" : "w-60 px-3"}`}>
+    <nav className={`hidden shrink-0 flex-col side-scope border-r border-side-line bg-side py-6 text-side-text transition-[width] lg:sticky lg:top-0 lg:flex lg:h-screen ${collapsed ? "w-[72px] items-center px-3" : "w-60 px-3"}`}>
       <div className={`flex items-center ${collapsed ? "flex-col gap-2" : "justify-between px-1.5"}`}>
         {!collapsed && logo}
         <button type="button" onClick={toggle} title={collapsed ? "Expandir menu" : "Recolher menu"} aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-side-muted hover:bg-side-hover hover:text-ink">
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-side-muted hover:bg-side-hover hover:text-side-ink">
           <ChevronIcon open={!collapsed} />
         </button>
       </div>
@@ -298,7 +299,7 @@ export function DesktopSidebar({ slug, perms, badges, counts, logo, clientBox, o
         <ClientNav slug={slug} perms={perms} badges={badges} counts={counts} collapsed={collapsed} />
       </div>
       {/* Perfil no canto de baixo, em vez do topo da tela. */}
-      <div className={`mt-3 w-full border-t border-line pt-3 ${collapsed ? "flex justify-center" : ""}`}>
+      <div className={`mt-3 w-full border-t border-side-line pt-3 ${collapsed ? "flex justify-center" : ""}`}>
         <ProfileMenu {...profile} openUp collapsed={collapsed} />
       </div>
     </nav>
@@ -310,13 +311,13 @@ export function MobileMenu({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   return (
     <details key={pathname} className="group lg:hidden">
-      <summary aria-label="Abrir o menu" className="flex shrink-0 cursor-pointer list-none items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-sm text-side-text [&::-webkit-details-marker]:hidden">
+      <summary aria-label="Abrir o menu" className="flex shrink-0 cursor-pointer list-none items-center gap-2 rounded-lg border border-side-line px-2.5 py-2 text-sm text-side-text [&::-webkit-details-marker]:hidden">
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
           <path d="M3 6h14M3 10h14M3 14h14" />
         </svg>
         <span className="hidden sm:inline">Menu</span>
       </summary>
-      <div className="absolute inset-x-0 top-full z-20 max-h-[80vh] overflow-y-auto border-t border-line bg-side px-4 py-4 shadow-xl">
+      <div className="absolute inset-x-0 top-full z-20 max-h-[80vh] overflow-y-auto border-t border-side-line bg-side px-4 py-4 shadow-xl">
         {children}
       </div>
     </details>

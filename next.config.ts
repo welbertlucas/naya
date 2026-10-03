@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
       { source: "/c/:slug/resumo", destination: "/c/:slug/configuracoes/resumo", permanent: false },
       { source: "/c/:slug/clientes/:path*", destination: "/c/:slug/contatos/:path*", permanent: false },
       { source: "/c/:slug/indicacoes/:path*", destination: "/c/:slug/campanhas/indicacoes/:path*", permanent: false },
+      { source: "/c/:slug/configuracoes/email/:path*", destination: "/c/:slug/campanhas/email-marketing/:path*", permanent: false }, // E-mail saiu de Configurações para Marketing Digital
       { source: "/c/:slug/automacoes/:path*", destination: "/c/:slug/maquinas/:path*", permanent: false },
     ];
   },

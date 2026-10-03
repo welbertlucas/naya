@@ -7,6 +7,10 @@ import { TemperatureSelect } from "@/components/temperature-select";
 import { tagsInUse } from "@/lib/campaigns";
 import { CopyButton } from "@/components/copy-button";
 import { Avatar, ChannelBadge, Empty, GlobeIcon, LockIcon, Pill } from "@/components/ui";
+// Ícone do Chat da equipe (o mesmo do antigo item do menu).
+function TeamIcon() {
+  return <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="shrink-0"><circle cx="7" cy="6.5" r="2.5" /><circle cx="14" cy="7.5" r="2" /><path d="M2.5 17c0-2.76 2-5 4.5-5s4.5 2.24 4.5 5M12.5 12.7c1.9.3 3.3 2.1 3.3 4.3" /></svg>;
+}
 import { RefreshButton } from "@/components/refresh-button";
 import { ScrollToBottom } from "@/components/scroll-to-bottom";
 import { CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
@@ -51,6 +55,14 @@ export default async function Conversations({ params, searchParams }: PageProps<
     supabase.from("members").select("user_id, name").eq("client_id", client.id).then((r) => r.data ?? []),
   ]);
   const waitingIds = new Set(waiting.map((w) => w.conversation_id));
+  // Chat da equipe (item do painel de canais): grupos e mensagens novas de cada um. Mesma consulta da própria tela do Chat da equipe.
+  const [{ data: teamRoomRows }, { data: teamUnreadRows }] = await Promise.all([
+    supabase.from("team_rooms").select("id, name, is_general").eq("client_id", client.id).order("is_general", { ascending: false }).order("name"),
+    supabase.rpc("team_unread", { target: client.id }),
+  ]);
+  const teamRooms = (teamRoomRows ?? []) as { id: string; name: string; is_general: boolean }[];
+  const teamUnreadBy = new Map(((teamUnreadRows ?? []) as { room_id: string; unread: number }[]).map((r) => [r.room_id, Number(r.unread)]));
+  const teamUnreadTotal = [...teamUnreadBy.values()].reduce((a, b) => a + b, 0);
   // Nome de quem assumiu (não "Com a equipe" genérico) e de quem mandou cada mensagem da equipe.
   const nameByUser = new Map(members.map((m) => [m.user_id, m.name]));
   const whoStatus = (r: { status: string; assignee: string | null }) => (r.status === "humano" ? (nameByUser.get(r.assignee ?? "") ?? "Equipe") : CONVERSATION_STATUS[r.status]);
@@ -170,6 +182,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
             <ChannelBadge kind={k} />
           </Link>
         ))}
+        <Link href={`/c/${slug}/equipe`} className="rounded-full border border-line bg-surface px-3 py-1 text-sm">Chat da equipe{teamUnreadTotal ? ` (${teamUnreadTotal})` : ""}</Link>
       </div>
 
       <div className={`grid gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[max-content_300px_1fr] ${conv ? "2xl:grid-cols-[max-content_300px_1fr_260px]" : ""}`}>
@@ -186,6 +199,17 @@ export default async function Conversations({ params, searchParams }: PageProps<
           {CHANNELS.map((k) => (
             <Link key={k} href={link({ canal: k, c: null })} className={`flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm ${canal === k ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>
               <ChannelBadge kind={k} short /> {CHANNEL_LABEL[k]}
+            </Link>
+          ))}
+          {/* Chat da equipe: logo abaixo do Telegram. Abre a tela do Chat da equipe; os grupos dela aparecem logo abaixo. */}
+          <Link href={`/c/${slug}/equipe`} className="flex items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm text-muted hover:bg-ground hover:text-ink">
+            <span className="flex items-center gap-2"><TeamIcon /> Chat da equipe</span>
+            {teamUnreadTotal ? <span className="rounded-full bg-accent px-1.5 text-xs font-semibold text-white">{teamUnreadTotal}</span> : null}
+          </Link>
+          {teamRooms.map((r) => (
+            <Link key={r.id} href={`/c/${slug}/equipe?g=${r.id}`} className="ml-5 flex items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs text-muted hover:bg-ground hover:text-ink">
+              <span className="truncate"># {r.name}</span>
+              {teamUnreadBy.get(r.id) ? <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white">{teamUnreadBy.get(r.id)}</span> : null}
             </Link>
           ))}
         </aside>

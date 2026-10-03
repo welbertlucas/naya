@@ -9,6 +9,7 @@ const TABS = [
   { href: "/campanhas/indicacoes", label: "Indicações" },
   { href: "/campanhas/artes", label: "Criador de artes" },
   { href: "/campanhas/legendas", label: "Textos e copys" },
+  { href: "/campanhas/email-marketing", label: "E-mail Marketing" },
 ];
 
 export function CampaignTabs({ slug }: { slug: string }) {

@@ -4,7 +4,7 @@ import { ClientNav, DesktopSidebar, MobileMenu } from "@/components/client-nav";
 import { NewMessageSound } from "@/components/new-message-sound";
 import { ProfileMenu } from "@/components/profile-menu";
 import { setViewAs } from "./view-as-actions";
-import { EyeIcon, Logo } from "@/components/ui";
+import { EyeIcon, LogoDark } from "@/components/ui";
 import { WeatherSlot } from "@/components/weather-slot";
 import { OnboardingSlot } from "@/components/onboarding-slot";
 import { AlertsSlot } from "@/components/alerts-slot";
@@ -52,15 +52,19 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   };
   const onboarding = hasPerm(perms, "configuracoes") ? <Suspense fallback={null}><OnboardingSlot client={client} /></Suspense> : null;
   const teamUnread = ((unread ?? []) as { unread: number }[]).reduce((sum, r) => sum + Number(r.unread), 0);
-  const badges: Record<string, number> = { ...(waiting.length ? { "/conversas": waiting.length } : {}), ...(teamUnread ? { "/equipe": teamUnread } : {}) };
+  // Chat da equipe agora mora em Conversas: as mensagens novas dele somam no selo de Conversas (quem não tem acesso a Conversas ainda vê o selo no item próprio).
+  const badges: Record<string, number> = {
+    ...(waiting.length + teamUnread ? { "/conversas": waiting.length + (hasPerm(perms, "conversas") ? teamUnread : 0) } : {}),
+    ...(teamUnread && !hasPerm(perms, "conversas") ? { "/equipe": teamUnread } : {}),
+  };
   const counts: Record<string, number> = { "/contatos": contactCount ?? 0 };
   const clientBox = staff ? (
-    <Link href="/painel" className="flex flex-col gap-0.5 rounded-xl border border-line bg-side-hover px-3 py-2.5 text-ink">
+    <Link href="/painel" className="flex flex-col gap-0.5 rounded-xl border border-side-line bg-side-hover px-3 py-2.5 text-side-ink">
       <span className="font-medium">{client.name}</span>
       <span className="text-xs text-side-muted">Trocar de empresa</span>
     </Link>
   ) : (
-    <div className="px-2.5 font-medium text-ink">{client.name}</div>
+    <div className="px-2.5 font-medium text-side-ink">{client.name}</div>
   );
 
   const viewBar = viewing ? (
@@ -76,7 +80,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
     {hasPerm(perms, "conversas") && <NewMessageSound slug={slug} />}
     <div className="flex min-h-screen flex-col lg:flex-row">
       {/* Celular e tablet: barra no topo com menu recolhido */}
-      <header className="sticky top-0 z-30 flex flex-col gap-3 border-b border-line bg-side px-4 py-3 text-side-text lg:hidden">
+      <header className="side-scope sticky top-0 z-30 flex flex-col gap-3 border-b border-side-line bg-side px-4 py-3 text-side-text lg:hidden">
         <div className="flex items-center gap-3">
           <MobileMenu>
             <div className="flex flex-col gap-4">
@@ -86,7 +90,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
             </div>
           </MobileMenu>
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <Logo />
+            <LogoDark />
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {bell()}
@@ -99,7 +103,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
       </header>
 
       {/* Computador: menu lateral (recolhível); o perfil mora no canto de baixo dela agora. */}
-      <DesktopSidebar slug={slug} perms={perms} badges={badges} counts={counts} logo={<Logo />} clientBox={clientBox} onboarding={onboarding} profile={profile} />
+      <DesktopSidebar slug={slug} perms={perms} badges={badges} counts={counts} logo={<LogoDark />} clientBox={clientBox} onboarding={onboarding} profile={profile} />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="sticky top-0 z-20 hidden border-b border-line bg-ground/90 px-10 py-3 backdrop-blur lg:block">
           <div className="flex items-center justify-end gap-3">

@@ -39,7 +39,7 @@ async function readMachine(form: FormData, supabase: Awaited<ReturnType<typeof c
   if (!schedule.ok) done(slug, back, schedule.error);
   const { data: template } = await supabase.from("email_templates").select("id, name, subject, body, button_label, active, archived_at").eq("id", str(form, "template_id", 40)).eq("client_id", clientId).maybeSingle();
   if (!template) done(slug, back, "Escolha o template do e-mail.");
-  if (!template.active || template.archived_at) done(slug, back, "O template escolhido está desativado. Escolha outro ou reative-o em Configurações → E-mail.");
+  if (!template.active || template.archived_at) done(slug, back, "O template escolhido está desativado. Escolha outro ou reative-o em Marketing Digital → E-mail Marketing.");
   // O template é compartilhado com as Máquinas de atendimento; no E-mail Marketing só valem as variáveis de contato.
   const bad = marketingVarsProblem(`${template.subject}\n${template.body}\n${template.button_label ?? ""}`);
   if (bad.length) done(slug, back, `O template “${template.name}” usa ${bad.map((k) => `{${k}}`).join(", ")}, que só existe em máquinas de atendimento. Escolha outro template.`);

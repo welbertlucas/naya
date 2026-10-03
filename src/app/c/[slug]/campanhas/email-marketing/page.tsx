@@ -5,12 +5,12 @@ import { getSender, senderPolicy, senderProblem } from "@/lib/email-marketing";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
-// Configurações → E-mail: remetente da empresa (vale para todas as máquinas de e-mail) e templates.
-export default async function EmailSettings({ params, searchParams }: PageProps<"/c/[slug]/configuracoes/email">) {
+// Marketing Digital → E-mail Marketing: remetente da empresa (vale para todas as máquinas de e-mail) e templates.
+export default async function EmailSettings({ params, searchParams }: PageProps<"/c/[slug]/campanhas/email-marketing">) {
   const { slug } = await params;
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail" />;
+  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail Marketing" />;
   const supabase = await createClient();
   const policy = senderPolicy();
   const allowed = policy.allowed;
@@ -49,7 +49,7 @@ export default async function EmailSettings({ params, searchParams }: PageProps<
       </Card>
 
       <Card title="Templates de e-mail" note="usados pelo E-mail Marketing e pelos passos de e-mail das Máquinas"
-        actions={<Link href={`/c/${slug}/configuracoes/email/modelo/novo`} className={buttonClass}>Novo template</Link>}>
+        actions={<Link href={`/c/${slug}/campanhas/email-marketing/modelo/novo`} className={buttonClass}>Novo template</Link>}>
         {live.length === 0 ? <Empty>Nenhum template.</Empty> : (
           <ul className="divide-y divide-line text-sm">
             {live.map((t) => (
@@ -58,7 +58,7 @@ export default async function EmailSettings({ params, searchParams }: PageProps<
                   <span className="flex flex-wrap items-center gap-2 font-medium">{t.name}{t.is_default && <Pill tone="brand">Padrão da Naya</Pill>}{!t.active && <Pill tone="warn">Desativado</Pill>}</span>
                   <span className="truncate text-xs text-muted">Assunto: {t.subject} · usado em {usedBy(t.id)} máquina(s)</span>
                 </div>
-                <Link href={`/c/${slug}/configuracoes/email/modelo/${t.id}`} className={ghostButtonClass}>Abrir</Link>
+                <Link href={`/c/${slug}/campanhas/email-marketing/modelo/${t.id}`} className={ghostButtonClass}>Abrir</Link>
               </li>
             ))}
           </ul>
@@ -67,7 +67,7 @@ export default async function EmailSettings({ params, searchParams }: PageProps<
           <details className="text-sm text-muted">
             <summary className="cursor-pointer">Arquivados ({archived.length})</summary>
             <ul className="mt-2 flex flex-col gap-1">
-              {archived.map((t) => <li key={t.id}><Link href={`/c/${slug}/configuracoes/email/modelo/${t.id}`} className="hover:underline">{t.name}</Link></li>)}
+              {archived.map((t) => <li key={t.id}><Link href={`/c/${slug}/campanhas/email-marketing/modelo/${t.id}`} className="hover:underline">{t.name}</Link></li>)}
             </ul>
           </details>
         )}

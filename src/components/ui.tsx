@@ -130,6 +130,14 @@ export function DragHandleIcon({ size = 15 }: { size?: number }) {
   );
 }
 
+// Logo para o menu lateral escuro: a versão oficial da Naya com o texto claro (fundo transparente, sem caixa branca ao redor).
+export function LogoDark() {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src="/naya-logo-dark.png" alt="Naya.ia" width={720} height={190} className="h-8 w-auto" />
+  );
+}
+
 export function Logo() {
   return (
     // eslint-disable-next-line @next/next/no-img-element

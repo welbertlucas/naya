@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { createTemplate, saveTemplate } from "@/app/c/[slug]/configuracoes/email/actions";
+import { createTemplate, saveTemplate } from "@/app/c/[slug]/campanhas/email-marketing/actions";
 import { buttonClass, inputClass } from "@/components/ui";
 import { EMAIL_EXAMPLE_VARS, EMAIL_LIMITS, EMAIL_VARS, buildMarketingEmail, renderEmailText } from "@/lib/email-marketing-rules";
 

@@ -154,7 +154,7 @@ export function machineWarnings(steps: { delay_minutes: number; channels: string
   if (steps.some((st) => st.channels.includes("whatsapp") && st.delay_minutes > 24 * 60)) {
     out.push("No WhatsApp, a mensagem só sai até 24h depois da última mensagem do cliente (regra da Meta). Com atraso maior que 24h, ela pode falhar com esse motivo.");
   }
-  if (steps.some((st) => st.channels.includes("email"))) out.push("O e-mail sai com o remetente e o template escolhidos em Configurações → E-mail, só para quem não se descadastrou, e só quando o serviço de e-mail estiver ligado.");
+  if (steps.some((st) => st.channels.includes("email"))) out.push("O e-mail sai com o remetente e o template escolhidos em Marketing Digital → E-mail Marketing, só para quem não se descadastrou, e só quando o serviço de e-mail estiver ligado.");
   out.push("Alterar atraso, gatilho ou canais vale só para os próximos eventos; o que já está na fila não muda. O texto vale também para a fila.");
   return out;
 }

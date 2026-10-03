@@ -72,7 +72,7 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
                 )}
                 {offTemplate && (
                   <span role="alert" className="rounded-lg bg-warn-soft px-3 py-1.5 text-xs text-warn">
-                    Template desativado: o e-mail deste passo fica pulado até você escolher outro ou reativar o template em Configurações → E-mail.
+                    Template desativado: o e-mail deste passo fica pulado até você escolher outro ou reativar o template em Marketing Digital → E-mail Marketing.
                   </span>
                 )}
               </li>

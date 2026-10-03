@@ -109,7 +109,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   return (
     <div className="flex flex-col gap-5">
       <PageHeader eyebrow={client.name} title="Máquinas" subtitle="Rotinas que a Naya executa sozinha: quando algo acontece ou para um público que você escolhe."
-        actions={<Link href={`/c/${slug}/configuracoes/email`} className={ghostButtonClass}>Templates e remetente</Link>} />
+        actions={<Link href={`/c/${slug}/campanhas/email-marketing`} className={ghostButtonClass}>Templates e remetente</Link>} />
       <Notice message={typeof aviso === "string" ? aviso : undefined} />
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">

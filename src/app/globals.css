@@ -1,18 +1,22 @@
 @import "tailwindcss";
 
-/* Visual neutro (tipo WhatsApp Web/Octadesk): cinza e branco no sistema todo, sem roxo. Menu lateral claro, igual ao resto.
-   Só os ícones do menu lateral são azuis (--color-icon); os destaques seguem cinza. */
+/* Visual neutro (tipo WhatsApp Web/Octadesk): cinza e branco no sistema todo, sem roxo. O menu lateral é escuro (tokens --color-side-*,
+   derivados do --color-ink e das linhas do sistema); o resto do painel segue claro. Os ícones do menu são azuis (--color-side-icon, o
+   --color-icon clareado para ter contraste no fundo escuro); os destaques seguem cinza. */
 @theme {
   --color-ground: #f6f6f7;
   --color-surface: #ffffff;
   --color-ink: #191a1f;
   --color-muted: #6b7280;
   --color-line: #e3e4e7;
-  --color-side: #ffffff;
-  --color-side-hover: #f1f2f4;
-  --color-side-active: #e9ecf0;
-  --color-side-text: #20222a;
-  --color-side-muted: #6b7280;
+  --color-side: #191a1f;
+  --color-side-hover: #24262d;
+  --color-side-active: #2e3039;
+  --color-side-line: #33353d;
+  --color-side-text: #e3e4e7;
+  --color-side-muted: #9aa0ab;
+  --color-side-ink: #ffffff;
+  --color-side-icon: #8ea2f2;
   --color-accent: #52525b;
   --color-accent-soft: #f0f0f2;
   --color-accent-ink: #3f3f46;
@@ -38,6 +42,11 @@ body {
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--color-icon);
   outline-offset: 2px;
+}
+
+/* Foco do teclado dentro do menu escuro: o azul do painel não tem contraste suficiente sobre o fundo escuro. */
+.side-scope :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline-color: var(--color-side-icon);
 }
 
 /* Ícones de tempo (previsão) coloridos e com leve movimento, tipo widget do iPhone. */
