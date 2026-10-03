@@ -229,7 +229,7 @@ export function ClientNav({ slug, perms, badges = {}, collapsed = false }: { slu
               aria-current={active || childActive ? "page" : undefined}
               className={`relative flex items-center rounded-lg py-2 ${collapsed ? "size-10 justify-center" : "justify-between px-2.5"} ${active || childActive ? "bg-accent-soft font-semibold text-accent-ink" : "text-side-text hover:bg-side-hover hover:text-ink"}`}
             >
-              <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}><span className="text-accent"><NavIcon name={link.icon} /></span>{!collapsed && link.label}</span>
+              <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}><span className="text-icon"><NavIcon name={link.icon} /></span>{!collapsed && link.label}</span>
               {badge ? (
                 collapsed
                   ? <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-accent px-1 text-[10px] font-semibold text-white">{badge}</span>

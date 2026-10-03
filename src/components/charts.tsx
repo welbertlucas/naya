@@ -1,6 +1,6 @@
 // Gráficos do painel, em SVG puro (sem biblioteca). Os números chegam prontos do banco.
 
-export const CHART_COLORS = ["#3b5bdb", "#9db0f2", "#1D7A45", "#D98E1F", "#B42323", "#2f49b8", "#0E7490", "#94A3B8"];
+export const CHART_COLORS = ["#6B46E5", "#B9A4FF", "#1D7A45", "#D98E1F", "#B42323", "#7C3AED", "#0E7490", "#94A3B8"];
 
 type Slice = { label: string; value: number; color?: string };
 
@@ -175,7 +175,7 @@ export function GoalChart({ done, goal, pace, format }: { done: number; goal: nu
   const shown = Math.min(pct, 1);
   const r = 60, c = 2 * Math.PI * r;
   const ahead = pct >= pace;
-  const color = pct >= 1 ? "#1D7A45" : ahead ? "#3b5bdb" : "#D98E1F";
+  const color = pct >= 1 ? "#1D7A45" : ahead ? "#6B46E5" : "#D98E1F";
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col items-center gap-4 sm:flex-row">

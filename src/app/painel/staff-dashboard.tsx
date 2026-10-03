@@ -50,7 +50,7 @@ export function StaffDashboard({ data, period, nowMs, aviso }: { data: StaffOver
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <Card title="Mensagens por dia (todas as empresas)" note={period.label}>
           {data.daily.length ? (
-            <ColumnChart labels={data.daily.map((d) => d.day.split("-").reverse().slice(0, 2).join("/"))} series={[{ label: "Mensagens", values: data.daily.map((d) => d.messages), color: "#3b5bdb" }]} />
+            <ColumnChart labels={data.daily.map((d) => d.day.split("-").reverse().slice(0, 2).join("/"))} series={[{ label: "Mensagens", values: data.daily.map((d) => d.messages), color: "#6B46E5" }]} />
           ) : <p className="text-sm text-muted">Sem mensagens no período.</p>}
         </Card>
         <Card title="Precisa de atenção" note={`${alerts.length} empresa(s)`}>

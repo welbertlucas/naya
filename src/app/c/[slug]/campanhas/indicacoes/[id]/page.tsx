@@ -86,7 +86,7 @@ export default async function ReferrerPage({ params, searchParams }: PageProps<"
 
       {months.some((m) => m.referrals) && (
         <Card title="Indicações mês a mês" note="últimos 12 meses">
-          <ColumnChart unit="mês" labels={months.map((m) => monthLabel(m.month))} series={[{ label: "Indicações", values: months.map((m) => m.referrals), color: "#9db0f2" }, { label: "Foram atendidos", values: months.map((m) => m.attended), color: "#3b5bdb" }]} />
+          <ColumnChart unit="mês" labels={months.map((m) => monthLabel(m.month))} series={[{ label: "Indicações", values: months.map((m) => m.referrals), color: "#B9A4FF" }, { label: "Foram atendidos", values: months.map((m) => m.attended), color: "#6B46E5" }]} />
         </Card>
       )}
 

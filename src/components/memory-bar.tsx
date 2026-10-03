@@ -40,7 +40,7 @@ export function MemoryBar({ score, dark = false, label = "memória aprendendo" }
         <b className={`tabular-nums ${dark ? "text-white" : "text-ink"}`}>{value}%</b>
       </span>
       <span className={`relative h-1.5 overflow-hidden rounded-full ${dark ? "bg-white/10" : "bg-ground"}`}>
-        <span className="relative block h-1.5 overflow-hidden rounded-full bg-gradient-to-r from-[#9db0f2] to-[#3b5bdb]" style={{ width: `${value}%` }}>
+        <span className="relative block h-1.5 overflow-hidden rounded-full bg-gradient-to-r from-[#B9A4FF] to-[#6B46E5]" style={{ width: `${value}%` }}>
           <span className="mz-shine absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/70 to-transparent" aria-hidden />
         </span>
       </span>
