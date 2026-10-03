@@ -21,33 +21,27 @@ export function whatsappNumber(raw: string | null | undefined) {
 }
 
 // Como a equipe pode responder a quem avaliou, canal por canal. Os canais NÃO funcionam igual:
-// - Canal da conversa (WhatsApp, Telegram, chat do site): sai direto pela API, mas só se já existe conversa conectada.
-//   No WhatsApp, texto livre só vale até 24h depois da última mensagem do cliente (regra da Meta); depois disso a API
-//   recusaria, e a Naya ainda não envia modelo aprovado.
-// - WhatsApp "manual": abre o WhatsApp da própria pessoa (wa.me) com a mensagem pronta e registra o retorno. Não depende
-//   de conversa nem de janela, só do telefone do cliente. Quem aperta "enviar" é a pessoa, não a Naya.
-// - E-mail: abre o programa de e-mail da pessoa (a Naya ainda não envia e-mail; chega na C.2 das Máquinas).
+// - WhatsApp: a resposta é escrita DENTRO da Naya (a conversa com o cliente abre em Conversas, com o texto pronto).
+//   Se o cliente nunca falou pelo WhatsApp, a Naya cria a conversa a partir do telefone do cadastro. A Meta só entrega
+//   texto livre até 24h depois da última mensagem do cliente (a Naya ainda não envia modelo aprovado): fora desse
+//   prazo a mensagem pode falhar, e a tela avisa antes.
+// - Telegram / chat do site: envio direto pela conversa existente, sem sair da tela.
+// - E-mail: abre o programa de e-mail da pessoa. A Naya ainda não envia e-mail (chega na C.2 das Máquinas).
 export type ReplyOptions = {
-  direct: { kind: string; viaWhatsapp: boolean } | null; // envio direto pela conversa existente
-  whatsappManual: { number: string } | null; // abrir o WhatsApp do atendente
+  direct: { kind: string } | null; // envio direto pela conversa existente (Telegram, chat do site)
+  whatsapp: { windowOpen: boolean } | null; // abrir/criar a conversa de WhatsApp em Conversas
   email: boolean;
-  note: string | null; // por que o envio direto pelo WhatsApp não está disponível, quando for o caso
 };
 export function replyOptions(f: {
-  convKind: string | null; convConnected: boolean; lastInboundAt: string | null; phone: string | null; optOut: boolean; now: Date;
+  convKind: string | null; convConnected: boolean; lastInboundAt: string | null; phone: string | null; optOut: boolean;
+  whatsappChannelReady: boolean; now: Date;
 }): ReplyOptions {
-  const number = whatsappNumber(f.phone);
   const windowOpen = !!f.lastInboundAt && f.now.getTime() - new Date(f.lastInboundAt).getTime() < 24 * 60 * 60 * 1000;
-  let direct: ReplyOptions["direct"] = null;
-  let note: string | null = null;
-  if (!f.optOut && f.convKind && f.convConnected) {
-    if (f.convKind !== "whatsapp") direct = { kind: f.convKind, viaWhatsapp: false };
-    else if (windowOpen) direct = { kind: "whatsapp", viaWhatsapp: true };
-    else note = "Já passaram 24h desde a última mensagem do cliente: o WhatsApp só deixa a Naya enviar texto livre dentro desse prazo. Use “WhatsApp pelo seu aparelho” ou o e-mail.";
-  }
-  return { direct, whatsappManual: !f.optOut && number && !(direct?.viaWhatsapp) ? { number } : null, email: true, note };
+  const direct = !f.optOut && f.convKind && f.convKind !== "whatsapp" && f.convConnected ? { kind: f.convKind } : null;
+  const hasWhatsappPath = f.convKind === "whatsapp" || !!whatsappNumber(f.phone);
+  return { direct, whatsapp: !f.optOut && f.whatsappChannelReady && hasWhatsappPath ? { windowOpen } : null, email: true };
 }
 
 export const REPLY_CHANNEL_LABEL: Record<string, string> = {
-  email: "por e-mail", whatsapp_manual: "pelo WhatsApp (aparelho da equipe)", fila: "pelo canal da conversa", painel: "pelo canal da conversa", whatsapp: "pelo WhatsApp",
+  email: "por e-mail", whatsapp_manual: "pelo WhatsApp", fila: "pelo canal da conversa", painel: "pelo canal da conversa", whatsapp: "pelo WhatsApp",
 };

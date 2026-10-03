@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { sendReplyViaConversation } from "@/lib/nps-reply-data";
+import { getUser } from "@/lib/data";
+import { openWhatsappConversation, sendReplyViaConversation } from "@/lib/nps-reply-data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -34,7 +35,7 @@ export async function replySurveyResponse(form: FormData) {
   const responseId = str(form, "response_id", 40);
   const message = str(form, "message", 2000);
   if (!message) back(client.slug, "Escreva a mensagem.");
-  if (!["fila", "whatsapp_manual", "email"].includes(mode)) back(client.slug, "Escolha como responder.");
+  if (!["fila", "whatsapp", "email"].includes(mode)) back(client.slug, "Escolha como responder.");
   const { data: resp } = await supabase.from("survey_responses")
     .select("conversation_id, survey_invites:survey_invites!survey_responses_invite_id_fkey(contact_id)").eq("id", responseId).eq("client_id", client.id).maybeSingle();
   const contactId = (resp?.survey_invites as unknown as { contact_id: string | null } | null)?.contact_id ?? null; // nunca do formulário
@@ -42,13 +43,21 @@ export async function replySurveyResponse(form: FormData) {
   if (contactId && newEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
     await createAdminClient().from("contacts").update({ email: newEmail }).eq("id", contactId).eq("client_id", client.id);
   }
+  if (mode === "whatsapp") {
+    // O retorno só é registrado quando a mensagem sair de verdade, em Conversas (replyAsStaff, pelo "ref").
+    const [{ data: allowed }, user] = await Promise.all([supabase.rpc("has_perm", { target: client.id, perm: "conversas" }), getUser()]);
+    if (allowed !== true) back(client.slug, "O seu perfil não tem acesso a Conversas, onde a mensagem é enviada.");
+    const opened = await openWhatsappConversation(client.id, contactId, user.id);
+    if (!opened.ok) back(client.slug, opened.error);
+    redirect(`/c/${client.slug}/conversas?${new URLSearchParams({ c: opened.conversationId, texto: message, ref: `survey:${responseId}` })}`);
+  }
   if (mode === "fila") {
     // Só registra como respondida se o canal aceitou o envio.
     const sent = await sendReplyViaConversation(supabase, { clientId: client.id, conversationId: resp?.conversation_id ?? null, contactId, message });
     if (!sent.ok) back(client.slug, sent.error);
   }
   const { error } = await supabase.from("survey_responses").update({
-    reply_text: message, reply_channel: mode, replied_at: new Date().toISOString(), replied_by_name: who,
+    reply_text: message, reply_channel: mode === "email" ? "email" : "fila", replied_at: new Date().toISOString(), replied_by_name: who,
   }).eq("id", responseId).eq("client_id", client.id);
   revalidatePath(`/c/${client.slug}/conversas`, "layout");
   back(client.slug, error ? "Não foi possível registrar a resposta." : mode === "fila" ? "Resposta enviada pelo canal da conversa." : "Resposta registrada.");

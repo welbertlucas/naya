@@ -14,16 +14,18 @@ export type QuickReply = { shortcut: string; title: string; body: string; image_
 
 // Caixa de resposta da equipe: "Responder" (vai para o cliente, com assinatura) ou "Nota interna" (só a equipe vê).
 // Digite "/" para usar uma resposta rápida; {primeiro_nome}, {nome}, {atendente} e {empresa} são preenchidos sozinhos.
-export function ConversationComposer({ reply, note, audio, clientId, conversationId, quick, vars, humanMode, translateTo }: {
+export function ConversationComposer({ reply, note, audio, clientId, conversationId, quick, vars, humanMode, translateTo, initialText, npsRef }: {
   reply: (form: FormData) => void; note: (form: FormData) => void; quick: QuickReply[];
   audio: (path: string, seconds: number) => Promise<{ ok: boolean; error?: string }>; clientId: string; conversationId: string;
   vars: Record<string, string>; humanMode: boolean;
   // Tradução automática ligada: a equipe escreve em português e escolhe o idioma em que o cliente recebe.
   translateTo?: { default: string | null; defaultName: string | null } | null;
+  // Vindo de uma avaliação (botão "WhatsApp" em Satisfação): texto já no campo e a referência para registrar o retorno ao enviar.
+  initialText?: string; npsRef?: string;
 }) {
   const [lang, setLang] = useState(translateTo?.default ?? "");
   const [mode, setMode] = useState<"reply" | "note">("reply");
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText ?? "");
   const [pick, setPick] = useState(0);
   const [image, setImage] = useState<string | null>(null); // imagem da resposta rápida, vai junto com o texto
   const area = useRef<HTMLTextAreaElement>(null);
@@ -58,6 +60,7 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   return (
     <form ref={formRef} action={(f) => { (isNote ? note : reply)(f); setText(""); setImage(null); if (area.current) area.current.style.height = "auto"; }}
       className={`flex flex-col gap-1.5 border-t px-3 py-2 ${isNote ? "border-warn/40 bg-warn-soft/40" : "border-line bg-[#f0f2f5]"}`}>
+      {npsRef && <input type="hidden" name="nps_ref" value={npsRef} />}
       {!isNote && image && (
         <div className="flex items-center gap-3 rounded-lg border border-line bg-white p-2">
           <input type="hidden" name="image_url" value={image} />

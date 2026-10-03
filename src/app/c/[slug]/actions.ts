@@ -11,7 +11,7 @@ import { normKey } from "@/lib/export-columns";
 import { learnFromStaff } from "@/lib/learning";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { ownMediaUrl } from "@/lib/media";
-import { sendReplyViaConversation } from "@/lib/nps-reply-data";
+import { openWhatsappConversation, sendReplyViaConversation } from "@/lib/nps-reply-data";
 import { decidePendingAction } from "@/lib/pending-actions";
 import { translate } from "@/lib/translate";
 import { normalizeBrPhone } from "@/lib/phone";
@@ -101,7 +101,25 @@ export async function replyAsStaff(slug: string, id: string, form: FormData) {
   if (!image) after(() => learnFromStaff({ clientId: client.id, conversationId: id, answer: text }).catch(() => undefined));
   if (sent && saved) await supabase.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", saved.id);
   await supabase.from("conversations").update({ last_message_at: now, status: "humano", assignee: user.id }).eq("id", id);
+  // Resposta que veio do botão "WhatsApp" de uma avaliação: o retorno só conta quando o canal aceitou a mensagem.
+  if (sent?.ok) await registerSatisfactionReturn(supabase, client.id, conv, str(form, "nps_ref"), text, (me as string | null) ?? "Equipe");
   revalidatePath(`/c/${slug}`, "layout");
+}
+
+// "nps:<id>" (avaliação do NPS) ou "survey:<id>" (pesquisa personalizada). Só vale se a avaliação for do mesmo contato da
+// conversa e ainda não tiver retorno (nunca sobrescreve um retorno anterior).
+async function registerSatisfactionReturn(supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, conv: { id: string }, ref: string, text: string, who: string) {
+  const m = ref.match(/^(nps|survey):([0-9a-f-]{36})$/);
+  if (!m) return;
+  const { data: c } = await supabase.from("conversations").select("contact_id").eq("id", conv.id).eq("client_id", clientId).maybeSingle();
+  if (!c) return;
+  const patch = { reply_text: text, replied_at: new Date().toISOString(), replied_by_name: who };
+  if (m[1] === "nps") {
+    await supabase.from("nps_responses").update({ ...patch, reply_channel: "whatsapp" }).eq("id", m[2]).eq("client_id", clientId).eq("contact_id", c.contact_id).is("replied_at", null);
+  } else {
+    const { data: invites } = await supabase.from("survey_invites").select("response_id").eq("client_id", clientId).eq("contact_id", c.contact_id).eq("response_id", m[2]).limit(1);
+    if (invites?.length) await supabase.from("survey_responses").update({ ...patch, reply_channel: "fila" }).eq("id", m[2]).eq("client_id", clientId).is("replied_at", null);
+  }
 }
 
 // Áudio gravado pela equipe (o arquivo já está na pasta privada da empresa; aqui só registra a mensagem).
@@ -268,7 +286,7 @@ export async function replyNps(form: FormData) {
   const surveyId = val(form, "survey_id") ?? "";
   const message = val(form, "message", 2000);
   if (!message) back(client.slug, to, "Escreva a mensagem.");
-  if (!["fila", "whatsapp_manual", "email"].includes(mode ?? "")) back(client.slug, to, "Escolha como responder.");
+  if (!["fila", "whatsapp", "email"].includes(mode ?? "")) back(client.slug, to, "Escolha como responder.");
   const { data: me } = await supabase.rpc("my_name", { target: client.id });
   const { data: resp } = await supabase.from("nps_responses").select("contact_id, conversation_id").eq("id", surveyId).eq("client_id", client.id).maybeSingle();
   // E-mail digitado na hora fica salvo no contato de quem avaliou.
@@ -276,13 +294,21 @@ export async function replyNps(form: FormData) {
   if (resp?.contact_id && newEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
     await createAdminClient().from("contacts").update({ email: newEmail }).eq("id", resp.contact_id).eq("client_id", client.id);
   }
+  if (mode === "whatsapp") {
+    // O retorno só é registrado quando a mensagem sair de verdade, em Conversas (replyAsStaff, pelo "ref").
+    const [{ data: allowed }, user] = await Promise.all([supabase.rpc("has_perm", { target: client.id, perm: "conversas" }), getUser()]);
+    if (allowed !== true) back(client.slug, to, "O seu perfil não tem acesso a Conversas, onde a mensagem é enviada.");
+    const opened = await openWhatsappConversation(client.id, resp?.contact_id ?? null, user.id);
+    if (!opened.ok) back(client.slug, to, opened.error);
+    redirect(`/c/${client.slug}/conversas?${new URLSearchParams({ c: opened.conversationId, texto: message, ref: `nps:${surveyId}` })}`);
+  }
   if (mode === "fila") {
     // Canal da conversa: só registra como respondida se o canal aceitou o envio (o WhatsApp recusa texto livre depois de 24h).
     const sent = await sendReplyViaConversation(supabase, { clientId: client.id, conversationId: resp?.conversation_id ?? null, contactId: resp?.contact_id ?? null, message });
     if (!sent.ok) back(client.slug, to, sent.error);
   }
   const { error } = await supabase.from("nps_responses").update({
-    reply_text: message, reply_channel: mode === "email" ? "email" : mode === "whatsapp_manual" ? "whatsapp_manual" : "painel",
+    reply_text: message, reply_channel: mode === "email" ? "email" : "painel",
     replied_at: new Date().toISOString(), replied_by_name: (me as string | null) ?? "Equipe",
   }).eq("id", surveyId).eq("client_id", client.id);
   if (mode === "fila") revalidatePath(`/c/${client.slug}/conversas`, "layout");

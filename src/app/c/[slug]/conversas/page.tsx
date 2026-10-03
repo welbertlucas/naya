@@ -308,6 +308,8 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 quick={(quick ?? []) as { shortcut: string; title: string; body: string }[]}
                 vars={{ primeiro_nome: (conv.contacts?.name ?? "").split(" ")[0] ?? "", nome: conv.contacts?.name ?? "", atendente: myName, empresa: client.name }}
                 humanMode={conv.status === "humano"}
+                initialText={selectedId === conv.id && typeof sp.texto === "string" ? sp.texto.slice(0, 2000) : undefined}
+                npsRef={selectedId === conv.id && typeof sp.ref === "string" && /^(nps|survey):[0-9a-f-]{36}$/.test(sp.ref) ? sp.ref : undefined}
                 translateTo={translatorConfigured() ? { default: lang && lang !== "auto" ? lang : null, defaultName: lang && lang !== "auto" ? languageName(lang) : null } : null}
               />
             )}
