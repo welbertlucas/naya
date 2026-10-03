@@ -8,7 +8,7 @@ import type { ReplyOptions } from "@/lib/nps";
 type Mode = "fila" | "whatsapp" | "email";
 
 // Responder quem avaliou, canal por canal (as opções vêm de replyOptions, em lib/nps.ts, que explica a regra de cada um):
-// - WhatsApp: abre a conversa do cliente em Conversas, aqui dentro, com o texto pronto no campo de resposta;
+// - Conversas: abre a conversa do cliente (WhatsApp) em Conversas, aqui dentro, com o texto pronto no campo de resposta;
 // - Telegram / chat do site: a Naya envia na hora, sem sair desta tela;
 // - e-mail: abre o programa de e-mail com o texto pronto e registra o retorno (envio pela Naya só na C.2).
 export function ReplyChannels({ action, hidden, options, email, suggestion, emailSubject, open }: {
@@ -30,7 +30,7 @@ export function ReplyChannels({ action, hidden, options, email, suggestion, emai
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-muted">Responder por:</span>
-        {options.whatsapp && tab("whatsapp", <ChatIcon />, "WhatsApp")}
+        {options.whatsapp && tab("whatsapp", <ChatIcon />, "Conversas")}
         {options.direct && tab("fila", <ChatIcon />, directLabel)}
         {tab("email", <MailIcon />, "E-mail")}
       </div>
@@ -55,11 +55,11 @@ export function ReplyChannels({ action, hidden, options, email, suggestion, emai
                 Abrir o e-mail e registrar
               </button>
             )}
-            {mode === "whatsapp" && <button className={buttonClass}>Abrir a conversa no WhatsApp</button>}
+            {mode === "whatsapp" && <button className={buttonClass}>Abrir em Conversas</button>}
             {mode === "fila" && <button className={buttonClass}>Enviar pelo {directLabel}</button>}
             <span className="text-xs text-muted">
               {mode === "email" ? "Abre o seu programa de e-mail com o texto pronto."
-                : mode === "whatsapp" ? "Abre a conversa com o cliente aqui na Naya, com a mensagem pronta no campo de resposta. Você revisa e envia; o retorno é registrado quando sair."
+                : mode === "whatsapp" ? "Leva você para Conversas, na conversa deste cliente (pelo WhatsApp), com a mensagem pronta no campo de resposta. Você revisa e envia; o retorno é registrado quando sair."
                 : "Sai pelo mesmo canal em que o cliente conversou."}
             </span>
           </div>

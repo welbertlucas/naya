@@ -124,7 +124,7 @@ export default async function ReferralsPage({ params, searchParams }: PageProps<
             <Card title="Quem mais trouxe clientes"><BarList items={rows.filter((r) => r.attended > 0).slice(0, 8).map((r) => ({ label: r.name, value: r.attended }))} /></Card>
             {months.length > 1 && (
               <Card title="Indicações por mês">
-                <ColumnChart unit="mês" labels={months.map((m) => monthLabel(m.month))} series={[{ label: "Indicações", values: months.map((m) => m.referrals), color: "#B9A4FF" }, { label: "Foram atendidos", values: months.map((m) => m.attended), color: "#6B46E5" }]} />
+                <ColumnChart unit="mês" labels={months.map((m) => monthLabel(m.month))} series={[{ label: "Indicações", values: months.map((m) => m.referrals), color: "#9db0f2" }, { label: "Foram atendidos", values: months.map((m) => m.attended), color: "#3b5bdb" }]} />
               </Card>
             )}
           </div>

@@ -15,7 +15,7 @@ export default async function OnboardingPage({ params }: PageProps<"/c/[slug]/pr
       <PageHeader eyebrow={client.name} title="Primeiros passos" />
       <section className="flex flex-wrap items-center gap-5 rounded-xl border border-line bg-surface p-5">
         <div className="relative grid size-20 place-items-center">
-          <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90"><circle cx="18" cy="18" r="15.5" fill="none" stroke="currentColor" strokeOpacity="0.1" strokeWidth="3" /><circle cx="18" cy="18" r="15.5" fill="none" stroke="#6B46E5" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${(o.done / o.total) * 97.4} 97.4`} /></svg>
+          <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90"><circle cx="18" cy="18" r="15.5" fill="none" stroke="currentColor" strokeOpacity="0.1" strokeWidth="3" /><circle cx="18" cy="18" r="15.5" fill="none" stroke="#3b5bdb" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${(o.done / o.total) * 97.4} 97.4`} /></svg>
           <b className="font-display text-xl">{o.done}/{o.total}</b>
         </div>
         <div className="flex flex-col gap-1">

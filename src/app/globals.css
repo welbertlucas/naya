@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-/* Visual neutro (tipo WhatsApp Web/Octadesk): cinza e branco no sistema todo, sem roxo. Menu lateral claro, igual ao resto. */
+/* Visual neutro (tipo WhatsApp Web/Octadesk): cinza e branco no sistema todo, sem roxo. Menu lateral claro, igual ao resto.
+   Destaques e ícones do menu: o azul da Naya (um só lugar: estes três valores). */
 @theme {
   --color-ground: #f6f6f7;
   --color-surface: #ffffff;
@@ -12,9 +13,9 @@
   --color-side-active: #e9ecf0;
   --color-side-text: #20222a;
   --color-side-muted: #6b7280;
-  --color-accent: #52525b;
-  --color-accent-soft: #f0f0f2;
-  --color-accent-ink: #3f3f46;
+  --color-accent: #3b5bdb;
+  --color-accent-soft: #eaeefc;
+  --color-accent-ink: #2f49b8;
   --color-ok: #15803d;
   --color-ok-soft: #e9f8ee;
   --color-warn: #b45309;

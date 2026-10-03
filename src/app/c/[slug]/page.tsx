@@ -86,7 +86,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
             { label: "Conversas atendidas", values: [d.by_ai, d.by_team] },
             { label: "Agendamentos feitos", values: [d.booked_ai, d.booked_team] },
           ]}
-          parts={[{ label: "Naya (IA)", color: "#6B46E5" }, { label: "Equipe", color: "#15181e" }]}
+          parts={[{ label: "Naya (IA)", color: "#3b5bdb" }, { label: "Equipe", color: "#15181e" }]}
           format={formatInt}
         />
         <div className="mt-4 grid grid-cols-1 gap-x-6 gap-y-1.5 border-t border-line pt-3 text-sm sm:grid-cols-2">
@@ -108,8 +108,8 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
               <PieChart items={[
                 { label: "Cérebro direto (sem IA)", value: layers.cerebro, color: "#1D7A45" },
                 { label: "Dados da empresa: preços e agenda (sem IA)", value: layers.dados, color: "#4CA36F" },
-                { label: "Menu com números (sem IA)", value: layers.menu, color: "#B9A4FF" },
-                { label: "IA", value: layers.ia, color: "#6B46E5" },
+                { label: "Menu com números (sem IA)", value: layers.menu, color: "#9db0f2" },
+                { label: "IA", value: layers.ia, color: "#3b5bdb" },
               ]} format={formatInt} center={formatInt(layers.total)} />
               <p className="mt-3 text-xs text-muted">Quanto mais perguntas e respostas no Cérebro, mais a Naya responde sem IA (e sem custo). Configure a ordem em Configurações → Inteligência artificial.</p>
             </>
