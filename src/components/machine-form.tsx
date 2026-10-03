@@ -88,7 +88,7 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
       </div>
 
       <div className="flex flex-col gap-3">
-        <h3 className="text-sm font-medium">Passos ({steps.length} de {MACHINE_LIMITS.maxSteps})</h3>
+        <h3 className="text-sm font-semibold">Passos ({steps.length} de {MACHINE_LIMITS.maxSteps})</h3>
         {steps.map((s, i) => {
           const n = i + 1;
           return (
@@ -153,7 +153,7 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
           );
         })}
         {steps.length < MACHINE_LIMITS.maxSteps && (
-          <button type="button" onClick={() => setSteps((all) => [...all, { text: "", email_template_id: defaultTemplate, value: 1, unit: "dias", channels: all[all.length - 1]?.channels ?? [] }])} className="self-start rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">+ Adicionar passo</button>
+          <button type="button" onClick={() => setSteps((all) => [...all, { text: "", email_template_id: defaultTemplate, value: 1, unit: "dias", channels: all[all.length - 1]?.channels ?? [] }])} className="self-start rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">+ Adicionar passo</button>
         )}
       </div>
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_ORDER, COMING_SOON, summarizeRuns } from "@/lib/automacoes-board";
-import { Card, ChannelBadge, MailIcon, NoAccess, Notice, PageHeader, Pill, buttonClass, ghostButtonClass } from "@/components/ui";
+import { Card, ChannelBadge, NoAccess, Notice, PageHeader, Pill, buttonClass, ghostButtonClass } from "@/components/ui";
 import { EMAIL_MACHINE_MODELS, describeFilters, isMarketingFilters, isSchedule, scheduleLabel } from "@/lib/email-marketing-rules";
 import { MACHINE_TRIGGERS, isMachineTrigger } from "@/lib/maquinas-rules";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
@@ -91,9 +91,9 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
     </Link>
   );
   const emailCard = (m: Email) => (
-    <Link key={m.id} href={`${base}/email-marketing/${m.id}`} className={`flex flex-col gap-1.5 rounded-xl border bg-surface p-3 text-sm shadow-sm hover:border-[#e0912f] ${m.active ? "border-[#e0912f]/50" : "border-line"}`}>
+    <Link key={m.id} href={`${base}/email-marketing/${m.id}`} className={`flex flex-col gap-1.5 rounded-xl border bg-surface p-3 text-sm shadow-sm hover:border-accent ${m.active ? "border-accent/40" : "border-line"}`}>
       <span className="flex items-center justify-between">
-        <span className="rounded-full bg-[#e0912f]/15 px-2 py-0.5 text-[11px] font-medium text-[#9a5b0f]">para um público</span>
+        <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent">para um público</span>
         {state(m.active, m.archived_at)}
       </span>
       <span className="font-medium">{m.name}</span>
@@ -151,10 +151,9 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
           {layers.map((layer) => {
             const isEmail = layer.key === "email_marketing";
             return (
-              <section key={layer.key} className={`flex flex-col gap-2 rounded-2xl p-3 ${isEmail ? "bg-[#e0912f]/10" : "bg-ground/70"}`}>
-                <header className="px-1">
-                  <span className={`flex items-center gap-1.5 font-mono text-xs ${isEmail ? "text-[#9a5b0f]" : "text-accent"}`}>{layer.n}{isEmail && <MailIcon size={13} />}</span>
-                  <h2 className="font-display text-lg font-bold">{layer.title}</h2>
+              <section key={layer.key} className="flex flex-col gap-2 rounded-2xl bg-ground/70 p-3">
+                <header className="flex min-h-[4.25rem] flex-col gap-0.5 px-1">
+                  <h2 className="font-display text-lg font-semibold">{layer.title}</h2>
                   <p className="text-xs text-muted">{layer.text}</p>
                 </header>
                 {BOARD_ORDER.filter((k) => AUTOMATION_INFO[k].layer === layer.key).map((kind) => {
@@ -203,11 +202,11 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                   </div>
                 ))}
                 {isEmail && EMAIL_MACHINE_MODELS.map((m) => (
-                  <Link key={m.key} href={`${base}/email-marketing/nova?modelo=${m.key}`} className="flex flex-col gap-1 rounded-xl border border-dashed border-[#e0912f]/60 p-3 text-sm hover:bg-surface">
+                  <Link key={m.key} href={`${base}/email-marketing/nova?modelo=${m.key}`} className="flex flex-col gap-1 rounded-xl border border-dashed border-line p-3 text-sm hover:border-accent hover:bg-surface">
                     <span className="text-xs text-muted">modelo</span>
                     <span className="font-medium">{m.name}</span>
                     <span className="text-xs text-muted">{m.text}</span>
-                    <span className="mt-1 text-xs font-medium text-[#9a5b0f]">Começar por este modelo →</span>
+                    <span className="mt-1 text-xs font-medium text-accent">Começar por este modelo →</span>
                   </Link>
                 ))}
               </section>

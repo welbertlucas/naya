@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PieChart, StackedBars } from "@/components/charts";
+import { CHART_PRIMARY, PieChart, StackedBars } from "@/components/charts";
 import { Card, Empty, Kpi, PageHeader } from "@/components/ui";
 import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug } from "@/lib/data";
@@ -86,7 +86,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
             { label: "Conversas atendidas", values: [d.by_ai, d.by_team] },
             { label: "Agendamentos feitos", values: [d.booked_ai, d.booked_team] },
           ]}
-          parts={[{ label: "Naya (IA)", color: "#6B46E5" }, { label: "Equipe", color: "#15181e" }]}
+          parts={[{ label: "Naya (IA)", color: CHART_PRIMARY }, { label: "Equipe", color: "var(--color-accent)" }]}
           format={formatInt}
         />
         <div className="mt-4 grid grid-cols-1 gap-x-6 gap-y-1.5 border-t border-line pt-3 text-sm sm:grid-cols-2">
@@ -106,10 +106,10 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
           {layers.total ? (
             <>
               <PieChart items={[
-                { label: "Cérebro direto (sem IA)", value: layers.cerebro, color: "#1D7A45" },
-                { label: "Dados da empresa: preços e agenda (sem IA)", value: layers.dados, color: "#4CA36F" },
-                { label: "Menu com números (sem IA)", value: layers.menu, color: "#B9A4FF" },
-                { label: "IA", value: layers.ia, color: "#6B46E5" },
+                { label: "Cérebro direto (sem IA)", value: layers.cerebro, color: "var(--color-ok)" },
+                { label: "Dados da empresa: preços e agenda (sem IA)", value: layers.dados, color: "color-mix(in srgb, var(--color-ok) 50%, white)" },
+                { label: "Menu com números (sem IA)", value: layers.menu, color: "var(--color-accent)" },
+                { label: "IA", value: layers.ia, color: CHART_PRIMARY },
               ]} format={formatInt} center={formatInt(layers.total)} />
               <p className="mt-3 text-xs text-muted">Quanto mais perguntas e respostas no Cérebro, mais a Naya responde sem IA (e sem custo). Configure a ordem em Configurações → Inteligência artificial.</p>
             </>
@@ -129,7 +129,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
                   const c = cell(dow, hour);
                   const alpha = c ? 0.12 + 0.88 * (c.inbound / max) : 0;
                   return (
-                    <span key={hour} className="aspect-square rounded-sm border border-line/60" style={{ background: c ? `rgba(107,70,229,${alpha.toFixed(2)})` : undefined }}
+                    <span key={hour} className="aspect-square rounded-sm border border-line/60" style={{ background: c ? `color-mix(in srgb, var(--color-icon) ${Math.round(alpha * 100)}%, transparent)` : undefined }}
                       title={c ? `${label} ${hour}h: ${c.inbound} mensagem(ns) · IA respondeu ${c.answered_ai} · equipe ${c.answered_team}` : `${label} ${hour}h: nenhuma`} />
                   );
                 })}

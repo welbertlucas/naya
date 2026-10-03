@@ -1,38 +1,58 @@
 // Gráficos do painel, em SVG puro (sem biblioteca). Os números chegam prontos do banco.
 
-export const CHART_COLORS = ["#6B46E5", "#B9A4FF", "#1D7A45", "#D98E1F", "#B42323", "#7C3AED", "#0E7490", "#94A3B8"];
+// Paleta dos gráficos: só cores que já existem nos tokens do sistema (azul dos ícones, verde, âmbar, vermelho e cinza do
+// destaque) e versões mais claras delas para passar de 5 categorias. Nada de cor nova.
+export const CHART_PRIMARY = "var(--color-icon)";
+export const CHART_COLORS = [
+  "var(--color-icon)", "var(--color-ok)", "var(--color-warn)", "var(--color-bad)", "var(--color-accent)",
+  "color-mix(in srgb, var(--color-icon) 50%, white)", "color-mix(in srgb, var(--color-ok) 50%, white)", "color-mix(in srgb, var(--color-warn) 50%, white)",
+];
 
 type Slice = { label: string; value: number; color?: string };
 
-// Pizza (rosca): as maiores fatias e o resto em "Outras".
+// Pizza (rosca): as maiores fatias e o resto em "Outras". Cada fatia é um arco desenhado direto (nada de tracejado),
+// então as bordas ficam retas e certinhas em qualquer proporção: 1 categoria, 2, muitas ou fatias minúsculas.
+const PIE_R = 60, PIE_W = 30, PIE_C = 80;
+export function pieArcs(values: number[]): { path: string | null; full: boolean; fraction: number }[] {
+  const total = values.reduce((s, v) => s + v, 0);
+  let acc = 0;
+  return values.map((v) => {
+    const f = total ? v / total : 0;
+    const start = acc;
+    acc += f;
+    if (f >= 0.9999) return { path: null, full: true, fraction: f };
+    const a0 = 2 * Math.PI * start - Math.PI / 2, a1 = 2 * Math.PI * (start + f) - Math.PI / 2;
+    const p = (a: number) => `${(PIE_C + PIE_R * Math.cos(a)).toFixed(3)} ${(PIE_C + PIE_R * Math.sin(a)).toFixed(3)}`;
+    return { path: `M ${p(a0)} A ${PIE_R} ${PIE_R} 0 ${f > 0.5 ? 1 : 0} 1 ${p(a1)}`, full: false, fraction: f };
+  });
+}
+
 export function PieChart({ items, max = 7, format = (v: number) => String(v), center }: { items: Slice[]; max?: number; format?: (v: number) => string; center?: string }) {
   const sorted = items.filter((i) => i.value > 0).sort((a, b) => b.value - a.value);
   const slices = sorted.length > max ? [...sorted.slice(0, max), { label: "Outras", value: sorted.slice(max).reduce((s, i) => s + i.value, 0) }] : sorted;
   const total = slices.reduce((s, i) => s + i.value, 0);
   if (!total) return <p className="text-sm text-muted">Sem dados no período.</p>;
-  const r = 60, c = 2 * Math.PI * r;
-  const lengths = slices.map((sl) => (sl.value / total) * c);
-  const starts = lengths.map((_, i) => lengths.slice(0, i).reduce((x, y) => x + y, 0));
+  const arcs = pieArcs(slices.map((sl) => sl.value));
   const color = (i: number) => (slices[i] as Slice).color ?? CHART_COLORS[i % CHART_COLORS.length];
+  const pct = (v: number) => (v / total >= 0.995 ? 100 : Math.max(v > 0 && v / total < 0.01 ? 1 : 0, Math.round((v / total) * 100)));
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-      <svg viewBox="0 0 160 160" className="size-40 shrink-0" role="img" aria-label="Gráfico de pizza">
-        <g transform="rotate(-90 80 80)">
-          {slices.map((sl, i) => (
-            <circle key={sl.label} cx="80" cy="80" r={r} fill="none" stroke={color(i)} strokeWidth="30" strokeDasharray={`${lengths[i]} ${c - lengths[i]}`} strokeDashoffset={-starts[i]}>
-              <title>{`${sl.label}: ${format(sl.value)} (${Math.round((sl.value / total) * 100)}%)`}</title>
-            </circle>
-          ))}
-        </g>
-        <text x="80" y="80" className="fill-current text-[12px] font-semibold" textAnchor="middle" dominantBaseline="middle">{center ?? format(total)}</text>
+    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+      <svg viewBox="0 0 160 160" className="size-36 shrink-0 sm:size-40" role="img" aria-label="Gráfico de pizza">
+        {slices.map((sl, i) => {
+          const title = <title>{`${sl.label}: ${format(sl.value)} (${pct(sl.value)}%)`}</title>;
+          return arcs[i].full
+            ? <circle key={sl.label} cx={PIE_C} cy={PIE_C} r={PIE_R} fill="none" strokeWidth={PIE_W} style={{ stroke: color(i) }}>{title}</circle>
+            : <path key={sl.label} d={arcs[i].path!} fill="none" strokeWidth={PIE_W} style={{ stroke: color(i) }}>{title}</path>;
+        })}
+        <text x={PIE_C} y={PIE_C} className="fill-current text-[16px] font-semibold" textAnchor="middle" dominantBaseline="central">{center ?? format(total)}</text>
       </svg>
       <ul className="flex w-full min-w-0 flex-col gap-1.5 text-sm">
         {slices.map((sl, i) => (
-          <li key={sl.label} className="flex items-center gap-2">
-            <span className="size-2.5 shrink-0 rounded-sm" style={{ background: color(i) }} aria-hidden />
-            <span className="min-w-0 flex-1 truncate">{sl.label}</span>
-            <span className="text-xs text-muted tabular-nums">{Math.round((sl.value / total) * 100)}%</span>
-            <span className="tabular-nums">{format(sl.value)}</span>
+          <li key={sl.label} className="flex items-start gap-2">
+            <span className="mt-1.5 size-2.5 shrink-0 rounded-sm" style={{ background: color(i) }} aria-hidden />
+            <span className="min-w-0 flex-1 break-words leading-snug" title={sl.label}>{sl.label}</span>
+            <span className="shrink-0 text-xs leading-snug text-muted tabular-nums">{pct(sl.value)}%</span>
+            <span className="w-10 shrink-0 text-right leading-snug tabular-nums">{format(sl.value)}</span>
           </li>
         ))}
       </ul>
@@ -175,13 +195,13 @@ export function GoalChart({ done, goal, pace, format }: { done: number; goal: nu
   const shown = Math.min(pct, 1);
   const r = 60, c = 2 * Math.PI * r;
   const ahead = pct >= pace;
-  const color = pct >= 1 ? "#1D7A45" : ahead ? "#6B46E5" : "#D98E1F";
+  const color = pct >= 1 ? "var(--color-ok)" : ahead ? CHART_PRIMARY : "var(--color-warn)";
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col items-center gap-4 sm:flex-row">
         <svg viewBox="0 0 160 160" className="size-40 shrink-0" role="img" aria-label={`Meta atingida: ${Math.round(pct * 100)}%`}>
           <circle cx="80" cy="80" r={r} fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth="26" />
-          <circle cx="80" cy="80" r={r} fill="none" stroke={color} strokeWidth="26" strokeDasharray={`${shown * c} ${c}`} strokeLinecap="round" transform="rotate(-90 80 80)" />
+          <circle cx="80" cy="80" r={r} fill="none" style={{ stroke: color }} strokeWidth="26" strokeDasharray={`${shown * c} ${c}`} strokeLinecap="round" transform="rotate(-90 80 80)" />
           <text x="80" y="74" className="fill-current text-[26px] font-bold" textAnchor="middle" dominantBaseline="middle">{Math.round(pct * 100)}%</text>
           <text x="80" y="100" className="fill-current text-[10px] opacity-60" textAnchor="middle">da meta</text>
         </svg>

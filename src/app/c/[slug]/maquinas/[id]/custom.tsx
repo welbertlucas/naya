@@ -39,12 +39,12 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
     <div className="flex flex-col gap-5">
       <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: a.name }]} title={a.name} pill={archived ? <Pill tone="muted">Arquivada</Pill> : undefined}
         actions={archived ? (
-          <form action={restoreMachine}>{hidden}<button className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">Restaurar</button></form>
+          <form action={restoreMachine}>{hidden}<button className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">Restaurar</button></form>
         ) : (
           <div className="flex gap-2">
             <form action={toggleAutomation}>{hidden}<input type="hidden" name="active" value={String(!a.active)} />
-              <button className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">{a.active ? "Desligar" : "Ligar"}</button></form>
-            <form action={archiveMachine}>{hidden}<button className="rounded-lg border border-line px-3 py-1.5 text-sm text-bad hover:bg-ground">Arquivar</button></form>
+              <button className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">{a.active ? "Desligar" : "Ligar"}</button></form>
+            <form action={archiveMachine}>{hidden}<button className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-bad hover:bg-ground">Arquivar</button></form>
           </div>
         )} />
       <Notice message={aviso} />

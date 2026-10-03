@@ -5,11 +5,12 @@ import { EMAIL_MACHINE_MODELS, describeFilters, isSchedule, validateTemplate } f
 import { MACHINE_LAYERS } from "@/lib/maquinas-rules";
 
 describe("Camadas do quadro", () => {
-  it("são 6, numeradas e na ordem: antes, durante, depois, relacionamento, e-mail marketing, integrações", () => {
-    expect(BOARD_LAYERS.map((l) => `${l.n} ${l.key}`)).toEqual([
-      "01 antes", "02 durante", "03 depois", "04 relacionamento", "05 email_marketing", "06 integracoes",
+  it("são 6, sem numeração e na ordem: antes, durante, depois, relacionamento, e-mail marketing, integrações", () => {
+    expect(BOARD_LAYERS.map((l) => l.key)).toEqual(["antes", "durante", "depois", "relacionamento", "email_marketing", "integracoes"]);
+    expect(BOARD_LAYERS.map((l) => l.title)).toEqual([
+      "Antes do atendimento", "Durante a conversa", "Depois do atendimento", "Relacionamento", "E-mail Marketing", "Integrações",
     ]);
-    expect(BOARD_LAYERS[4].title).toBe("E-mail Marketing");
+    for (const l of BOARD_LAYERS) expect(l).not.toHaveProperty("n"); // sem numeração 01, 02...
   });
   it("as máquinas de sistema ficam nas camadas 01 a 03; a camada 05 não vira camada do banco", () => {
     for (const k of BOARD_ORDER) expect(["antes", "durante", "depois"]).toContain(AUTOMATION_INFO[k].layer);

@@ -107,7 +107,7 @@ export default async function ReferralsPage({ params, searchParams }: PageProps<
             <span className="text-muted">Quem indica ganha <b className="text-ink">{rewardText(program.reward_type, program.reward_value, offerName(program.reward_offering_id), program.reward_description)}</b> {TRIGGERS[program.trigger as keyof typeof TRIGGERS].toLowerCase().replace("quando", "quando")}{program.friend_reward_type ? <> · quem é indicado ganha <b className="text-ink">{rewardText(program.friend_reward_type, program.friend_reward_value, offerName(program.friend_reward_offering_id), program.friend_reward_description)}</b></> : null}</span>
             {manager && (
               <form action={toggleProgram} className="ml-auto"><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={program.id} /><input type="hidden" name="active" value={String(!program.active)} />
-                <button className="rounded-lg border border-line px-3 py-1.5 hover:bg-ground">{program.active ? "Pausar" : "Ligar"}</button>
+                <button className="rounded-lg border border-line bg-surface px-3 py-1.5 hover:bg-ground">{program.active ? "Pausar" : "Ligar"}</button>
               </form>
             )}
           </section>
@@ -174,13 +174,13 @@ export default async function ReferralsPage({ params, searchParams }: PageProps<
             <Card title="Adicionar indicadores e convidar">
               <form action={addReferrers} className="flex flex-wrap gap-2">
                 <input type="hidden" name="slug" value={slug} /><input type="hidden" name="program" value={program.id} />
-                <button name="group" value="promotores" className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">+ Quem deu nota 9 ou 10 no NPS</button>
-                <button name="group" value="clientes" className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">+ Todos que já foram atendidos</button>
+                <button name="group" value="promotores" className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">+ Quem deu nota 9 ou 10 no NPS</button>
+                <button name="group" value="clientes" className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">+ Todos que já foram atendidos</button>
               </form>
               <form action={addReferrers} className="flex flex-wrap gap-2">
                 <input type="hidden" name="slug" value={slug} /><input type="hidden" name="program" value={program.id} />
                 <select name="contact" required className={`${input} min-w-0 flex-1`} defaultValue=""><option value="" disabled>Escolha um cliente</option>{(contacts ?? []).map((c) => <option key={c.id} value={c.id}>{c.name ?? c.phone}</option>)}</select>
-                <button className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">Adicionar</button>
+                <button className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">Adicionar</button>
               </form>
               <form action={inviteReferrers} className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
                 <input type="hidden" name="slug" value={slug} /><input type="hidden" name="program" value={program.id} />
@@ -194,7 +194,7 @@ export default async function ReferralsPage({ params, searchParams }: PageProps<
                 <input type="hidden" name="slug" value={slug} />
                 <label className="flex flex-col gap-1 text-xs text-muted">Quem indicou<select name="referrer" required className={input} defaultValue=""><option value="" disabled>Escolha</option>{rows.map((r) => <option key={r.referrer_id} value={r.referrer_id}>{r.name} ({r.code})</option>)}</select></label>
                 <label className="flex flex-col gap-1 text-xs text-muted">Quem foi indicado<select name="contact" required className={input} defaultValue=""><option value="" disabled>Escolha</option>{(contacts ?? []).map((c) => <option key={c.id} value={c.id}>{c.name ?? c.phone}</option>)}</select></label>
-                <button className="self-start rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">Registrar</button>
+                <button className="self-start rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">Registrar</button>
               </form>
             </Card>
           </div>

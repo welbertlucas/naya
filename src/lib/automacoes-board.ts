@@ -3,13 +3,13 @@
 // (cada uma com gatilho próprio no banco e processador próprio no código); aqui só ficam os textos e a organização.
 
 export const BOARD_LAYERS = [
-  { key: "antes", n: "01", title: "Antes do atendimento", text: "Confirma e lembra para o cliente não faltar." },
-  { key: "durante", n: "02", title: "Durante a conversa", text: "Cuida da conversa quando o cliente some." },
-  { key: "depois", n: "03", title: "Depois do atendimento", text: "Detecta faltas e mede a satisfação." },
-  { key: "relacionamento", n: "04", title: "Relacionamento", text: "Mantém o cliente por perto ao longo do tempo." },
+  { key: "antes", title: "Antes do atendimento", text: "Confirma e lembra para o cliente não faltar." },
+  { key: "durante", title: "Durante a conversa", text: "Cuida da conversa quando o cliente some." },
+  { key: "depois", title: "Depois do atendimento", text: "Detecta faltas e mede a satisfação." },
+  { key: "relacionamento", title: "Relacionamento", text: "Mantém o cliente por perto ao longo do tempo." },
   // Camada própria das máquinas "para um público" (kind email_marketing): só existe no quadro, não no banco.
-  { key: "email_marketing", n: "05", title: "E-mail Marketing", text: "Envia e-mail para um público que você escolhe por filtros." },
-  { key: "integracoes", n: "06", title: "Integrações", text: "Reage ao que acontece em outros sistemas." },
+  { key: "email_marketing", title: "E-mail Marketing", text: "Envia e-mail para um público que você escolhe por filtros." },
+  { key: "integracoes", title: "Integrações", text: "Reage ao que acontece em outros sistemas." },
 ] as const;
 export type BoardLayer = (typeof BOARD_LAYERS)[number]["key"];
 

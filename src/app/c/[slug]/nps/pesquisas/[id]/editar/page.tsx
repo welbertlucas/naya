@@ -138,7 +138,7 @@ export default async function EditSurveyPage({ params, searchParams }: PageProps
                         </div>
                         <input name="text" defaultValue={q.text} maxLength={300} required className={inputClass} />
                         <textarea name="options" rows={3} defaultValue={(q.options as string[] | null)?.join("\n") ?? ""} placeholder="Opções (uma por linha) — só usadas em escolha única ou múltiplas respostas" className={inputClass} />
-                        <button className="self-start rounded-lg border border-line px-3 py-1.5 text-xs hover:bg-ground">Salvar pergunta</button>
+                        <button className="self-start rounded-lg border border-line bg-surface px-3 py-1.5 text-xs hover:bg-ground">Salvar pergunta</button>
                       </form>
                     }
                   />

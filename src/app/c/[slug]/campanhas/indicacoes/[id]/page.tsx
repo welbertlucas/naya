@@ -70,14 +70,14 @@ export default async function ReferrerPage({ params, searchParams }: PageProps<"
             <label className="flex flex-col gap-1 text-xs text-muted">Personalizar o código (ex.: {(person.name ?? "CARLA").split(" ")[0].toUpperCase()}-{client.name.split(" ").pop()?.toUpperCase()})
               <input name="code" defaultValue={ref.code} maxLength={30} className="rounded-lg border border-line bg-ground px-3 py-2 font-mono text-sm uppercase" />
             </label>
-            <button className="rounded-lg border border-line px-3 py-2 text-sm hover:bg-ground">Salvar código</button>
+            <button className="rounded-lg border border-line bg-surface px-3 py-2 text-sm hover:bg-ground">Salvar código</button>
           </form>
         </Card>
         <Card title="Painel pessoal do indicador" note="link secreto, sem senha">
           <p className="text-sm text-muted">Com este link a pessoa acompanha quem chegou pelo link dela, quem foi atendido e os prêmios que já tem.</p>
           <div className="flex flex-wrap gap-3 text-sm">
-            <CopyButton text={portal} label="Copiar link do painel" className="rounded-lg border border-line px-3 py-1.5 hover:bg-ground" />
-            <a href={portal} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-line px-3 py-1.5 hover:bg-ground">Ver como a pessoa vê</a>
+            <CopyButton text={portal} label="Copiar link do painel" className="rounded-lg border border-line bg-surface px-3 py-1.5 hover:bg-ground" />
+            <a href={portal} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-line bg-surface px-3 py-1.5 hover:bg-ground">Ver como a pessoa vê</a>
             {phone && <a href={`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-accent px-3 py-1.5 font-medium text-white hover:bg-accent-ink">Mandar pelo WhatsApp</a>}
           </div>
           <p className="text-xs text-muted">O convite automático também leva esse painel, com a variável {"{painel_indicacao}"}.</p>

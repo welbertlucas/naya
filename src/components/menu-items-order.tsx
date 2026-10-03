@@ -40,7 +40,7 @@ export function MenuItemsOrder({ slug, items }: { slug: string; items: Item[] })
           <input form={`menu-${m.id}`} name="label" defaultValue={m.label} maxLength={60} required autoComplete="off" className={`${inputClass} sm:w-48`} />
           <textarea form={`menu-${m.id}`} name="answer" defaultValue={m.answer} maxLength={2000} required rows={2} className={`${inputClass} flex-1`} />
           <span className="flex gap-2">
-            <button form={`menu-${m.id}`} className="rounded-lg border border-line px-3 py-2 text-xs hover:bg-ground">Salvar</button>
+            <button form={`menu-${m.id}`} className="rounded-lg border border-line bg-surface px-3 py-2 text-xs hover:bg-ground">Salvar</button>
             <button form={`menu-del-${m.id}`} className="rounded-lg px-2 py-2 text-xs text-muted hover:text-bad">Remover</button>
           </span>
         </div>

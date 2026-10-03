@@ -47,7 +47,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
           <form action={toggleAutomation}>
             <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={a.id} /><input type="hidden" name="back" value={back} />
             <input type="hidden" name="active" value={String(!a.active)} />
-            <button className="rounded-lg border border-line px-3 py-1.5 text-sm hover:bg-ground">{a.active ? "Desligar" : "Ligar"}</button>
+            <button className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">{a.active ? "Desligar" : "Ligar"}</button>
           </form>
         )} />
       <Notice message={aviso} />

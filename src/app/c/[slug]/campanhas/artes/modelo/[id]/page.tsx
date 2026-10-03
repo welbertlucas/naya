@@ -26,7 +26,7 @@ export default async function TemplatePage({ params }: PageProps<"/c/[slug]/camp
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
         <Link href={`/c/${slug}/campanhas/artes/modelos`} className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">← Meus modelos</Link>
-        <h2 className="font-display text-xl font-bold">{name}</h2>
+        <h2 className="font-display text-xl font-semibold">{name}</h2>
       </div>
       <ArtModelForm
         slug={slug} clientId={client.id} id={id} content={content} template={template} photos={photos}

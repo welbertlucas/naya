@@ -34,6 +34,12 @@ body {
   color: var(--color-ink);
 }
 
+/* Foco do teclado igual em todo o painel (antes dependia do navegador e variava entre botão, campo e link). */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-icon);
+  outline-offset: 2px;
+}
+
 /* Ícones de tempo (previsão) coloridos e com leve movimento, tipo widget do iPhone. */
 @keyframes weather-spin {
   from { transform: rotate(0deg); }

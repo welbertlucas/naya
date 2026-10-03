@@ -60,7 +60,7 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
       <Notice message={aviso} />
       <section className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col gap-1">
-          <h2 className="font-display text-lg font-bold">NPS Padrão</h2>
+          <h2 className="font-display text-lg font-semibold">NPS Padrão</h2>
           <p className="max-w-2xl text-sm text-muted">
             A pesquisa padrão da Naya: nota de 0 a 10 mais os pontos de contato. Cada cliente recebe um link individual.
             {npsAuto && <> Hoje a máquina “Pesquisa de satisfação” {npsAuto.active ? "está ligada e envia" : "está desligada; quando ligar, envia"}{" "}
