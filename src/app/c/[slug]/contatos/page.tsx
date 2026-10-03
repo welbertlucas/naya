@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { ExportButton } from "@/components/export-button";
+import { RadarNav } from "@/components/radar-nav";
 import Link from "next/link";
 import { createContact, importContacts } from "../actions";
 import { ContactSelectionProvider, RowCheckbox, SelectAllCheckbox, SelectionBar } from "@/components/contact-selection";
@@ -27,7 +28,8 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
   const pagina = typeof sp.pagina === "string" && /^\d{1,6}$/.test(sp.pagina) ? Math.max(1, Number(sp.pagina)) : 1;
   const aviso = typeof sp.aviso === "string" ? sp.aviso : undefined;
   const client = await getClientBySlug(slug);
-  const canEdit = hasPerm(await myPerms(client.id), "clientes");
+  const perms = await myPerms(client.id);
+  const canEdit = hasPerm(perms, "clientes");
   let q = (await createClient()).from("contacts").select("id, name, phone, email, source, tags, last_message_at, created_at, contact_identities:contact_identities!contact_identities_contact_id_fkey(channel_kind), ads:ads!contacts_ad_id_fkey(name)", { count: "exact" })
     .eq("client_id", client.id).order("last_message_at", { ascending: false, nullsFirst: false }).order("id") // "id" desempata: sem ele, a mesma pessoa pode cair em duas páginas
     .range((pagina - 1) * PAGE_SIZE, pagina * PAGE_SIZE - 1);
@@ -51,7 +53,8 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
 
   return (
     <>
-      <PageHeader eyebrow={client.name} title="Contatos" subtitle={`${total.toLocaleString("pt-BR")} ${total === 1 ? "pessoa" : "pessoas"}${incompletos ? " com cadastro incompleto" : ""}${busca ? ` com “${busca}”` : ""}${etiqueta ? ` com a etiqueta #${etiqueta}` : ""}`} actions={<ExportButton href={`/c/${slug}/exportar?tipo=contatos`} />} />
+      <PageHeader eyebrow={`${client.name} · Radar`} title="Contatos" subtitle={`${total.toLocaleString("pt-BR")} ${total === 1 ? "pessoa" : "pessoas"}${incompletos ? " com cadastro incompleto" : ""}${busca ? ` com “${busca}”` : ""}${etiqueta ? ` com a etiqueta #${etiqueta}` : ""}`} actions={<ExportButton href={`/c/${slug}/exportar?tipo=contatos`} />} />
+      <div className="mb-4"><RadarNav slug={slug} perms={perms} active="contatos" /></div>
       <Notice message={aviso} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <form className="w-full max-w-md">

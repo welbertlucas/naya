@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { deleteTag, renameTag } from "./actions";
+import { RadarNav } from "@/components/radar-nav";
 import { Card, Empty, NoAccess, Notice, PageHeader, Pill, ghostButtonClass, inputClass } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { TAG_MAX } from "@/lib/tag-rules";
@@ -22,7 +23,8 @@ export default async function Etiquetas({ params, searchParams }: PageProps<"/c/
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader eyebrow={client.name} title="Etiquetas" subtitle="Marcas que você coloca nos contatos para agrupá-los. Servem de filtro e de público para campanhas e máquinas." />
+      <PageHeader eyebrow={`${client.name} · Radar`} title="Etiquetas" subtitle="Marcas que você coloca nos contatos para agrupá-los. Servem de filtro e de público para campanhas e máquinas." />
+      <RadarNav slug={slug} perms={perms} active="etiquetas" />
       <Notice message={typeof aviso === "string" ? aviso : undefined} />
       <Card title="Etiquetas em uso" note={`${tags.length} ${tags.length === 1 ? "etiqueta" : "etiquetas"}`}>
         {tags.length === 0 ? <Empty>Nenhuma etiqueta ainda. Para criar uma, abra um contato (ou uma conversa) e escreva a etiqueta no campo de etiquetas.</Empty> : (

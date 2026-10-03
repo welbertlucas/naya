@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ProfileMenu, type ProfileLinks, type ViewAsOptions } from "@/components/profile-menu";
@@ -49,17 +49,26 @@ function NavIcon({ name }: { name: IconName }) {
 
 // Menu lateral do Naya (mesmo desenho do Motriz). "perm" pode ser uma lista; "match" = outros caminhos que acendem o item.
 // "children": submenu que abre/fecha sob o item pai (hoje NPS/Pesquisas e Contatos usam — telas demais pra caber numa linha só).
-const LINKS: { href: string; label: string; icon: IconName; perm?: string | string[]; unless?: string; match?: string[]; children?: { href: string; label: string }[] }[] = [
+type Child = { href: string; label: string; perm?: string | string[] };
+type NavLink = { href: string; label: string; icon: IconName; perm?: string | string[]; unless?: string; match?: string[]; hint?: string; children?: Child[] };
+export const LINKS: NavLink[] = [
   { href: "", label: "Dashboard", icon: "dashboard", match: ["/atendimento"] },
   { href: "/conversas", label: "Conversas", icon: "conversas", perm: "conversas", match: ["/equipe"] },
   // O Chat da equipe mora dentro de Conversas (painel de canais). Só quem NÃO tem a permissão de conversas ainda o vê aqui, para não perder o acesso.
   { href: "/equipe", label: "Chat da equipe", icon: "equipe", unless: "conversas" },
-  { href: "/radar", label: "Radar (CRM)", icon: "radar", perm: "radar" },
-  { href: "/agenda", label: "Agenda", icon: "agenda", perm: "agenda" },
+  // Radar: módulo de relacionamento (CRM). Contatos e Etiquetas são seções dele; cada seção aparece só para quem tem a permissão dela.
   {
-    href: "/contatos", label: "Contatos", icon: "contatos", perm: "clientes",
-    children: [{ href: "/contatos", label: "Todos os contatos" }, { href: "/contatos/etiquetas", label: "Etiquetas" }],
+    href: "/radar", label: "Radar", icon: "radar", perm: ["radar", "clientes"], match: ["/contatos"],
+    children: [
+      { href: "/radar", label: "Visão geral", perm: "radar" },
+      { href: "/contatos", label: "Contatos", perm: "clientes" },
+      { href: "/contatos/etiquetas", label: "Etiquetas", perm: "clientes" },
+      { href: "/radar?aba=funil", label: "Funil", perm: "radar" },
+      { href: "/radar?aba=fila", label: "Fila de mensagens", perm: "radar" },
+      { href: "/radar?aba=modelos", label: "Modelos de mensagem", perm: "radar" },
+    ],
   },
+  { href: "/agenda", label: "Agenda", icon: "agenda", perm: "agenda" },
   { href: "/campanhas", label: "Marketing Digital", icon: "campanhas", perm: "campanhas" },
   {
     href: "/nps", label: "Satisfação (NPS)", icon: "nps", perm: "nps",
@@ -67,7 +76,7 @@ const LINKS: { href: string; label: string; icon: IconName; perm?: string | stri
   },
   { href: "/cerebro", label: "Cérebro da IA", icon: "cerebro", perm: "cerebro" },
   { href: "/relatorios", label: "Relatórios", icon: "relatorios", perm: "relatorios" },
-  { href: "/conectores", label: "Naya via MCP", icon: "conectores", perm: "conectores" },
+  { href: "/conectores", label: "Naya via MCP", icon: "conectores", perm: "conectores", hint: "Conecte Claude e ChatGPT" }, // diferencial: fica no menu principal, com uma linha explicando
   { href: "/maquinas", label: "Máquinas", icon: "automacoes", perm: "automacoes" }, // um módulo só: tipos e filtros ficam dentro da página
   { href: "/configuracoes", label: "Configurações", icon: "config", perm: "configuracoes" },
 ];
@@ -77,13 +86,13 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "", label: "Dashboard", parent: "Dashboard", words: "inicio visao geral painel de atendimento resumo numeros tempo de resposta espera atendente setor departamento ia equipe mapa de calor horario madrugada respondidas anuncios nps" },
   { href: "/equipe", label: "Chat da equipe", parent: "Chat da equipe", words: "dentro de conversas chat interno equipe colaboradores funcionarios grupo setor departamento recado mensagem interna" },
   { href: "/conversas", label: "Conversas", parent: "Conversas", words: "whatsapp instagram telegram site chat mensagens atendimento caixa de entrada transferir humano" },
-  { href: "/radar", label: "Recomendações da IA", parent: "Radar (CRM)", words: "com quem falar crm listas aniversariantes sumiram faltaram detratores promotores mais frequentes leads quentes filtro cerebro" },
-  { href: "/radar?aba=funil", label: "Kanban", parent: "Radar (CRM)", words: "funil pipeline etapas novos qualificados agendados" },
-  { href: "/radar?aba=fila", label: "Fila de mensagens", parent: "Radar (CRM)", words: "tarefas lembretes enviar" },
-  { href: "/radar?aba=modelos", label: "Modelos de mensagem", parent: "Radar (CRM)", words: "templates textos prontos meta whatsapp aprovado" },
+  { href: "/radar", label: "Visão geral do Radar", parent: "Radar", perm: "radar", words: "com quem falar crm listas aniversariantes sumiram faltaram detratores promotores mais frequentes leads quentes filtro cerebro" },
+  { href: "/radar?aba=funil", label: "Funil (Kanban)", parent: "Radar", perm: "radar", words: "funil pipeline etapas novos qualificados agendados" },
+  { href: "/radar?aba=fila", label: "Fila de mensagens", parent: "Radar", perm: "radar", words: "tarefas lembretes enviar" },
+  { href: "/radar?aba=modelos", label: "Modelos de mensagem", parent: "Radar", perm: "radar", words: "templates textos prontos meta whatsapp aprovado" },
   { href: "/agenda", label: "Agenda", parent: "Agenda", words: "horarios agendamentos marcar remarcar desmarcar confirmar faltas profissionais calendario semana mes grade quem esta livre" },
-  { href: "/contatos", label: "Contatos", parent: "Contatos", words: "clientes leads pacientes alunos memoria perfil" },
-  { href: "/contatos/etiquetas", label: "Etiquetas", parent: "Contatos", words: "tag marcar segmentar segmentacao grupo filtro renomear juntar apagar organizar vip interessado" },
+  { href: "/contatos", label: "Contatos", parent: "Radar", perm: "clientes", words: "clientes leads pacientes alunos memoria perfil" },
+  { href: "/contatos/etiquetas", label: "Etiquetas", parent: "Radar", perm: "clientes", words: "tag marcar segmentar segmentacao grupo filtro renomear juntar apagar organizar vip interessado" },
   { href: "/campanhas/criador", label: "Criador de campanhas", parent: "Marketing Digital", words: "campanha disparo envio em massa mensagem lista público etiqueta agendar envio" },
   { href: "/campanhas/indicacoes", label: "Indicações", parent: "Marketing Digital", words: "indique e ganhe link de afiliado indicador recompensa presente convite amigo" },
   { href: "/campanhas/artes", label: "Criador de artes", parent: "Marketing Digital", words: "arte post stories feed imagem canva design foto" },
@@ -93,7 +102,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/nps/respostas", label: "Respostas", parent: "Satisfação (NPS)", words: "resposta comentario detrator anonima identificada sem retorno" },
   { href: "/cerebro", label: "Cérebro da IA", parent: "Cérebro da IA", words: "base de conhecimento questionario faq perguntas ensinar maturidade" },
   { href: "/relatorios", label: "Gerar relatórios e histórico", parent: "Relatórios", words: "apresentacao slides powerpoint canva pdf reuniao dono historico planilha excel" },
-  { href: "/conectores", label: "Naya via MCP", parent: "Naya via MCP", words: "mcp claude chatgpt gemini conector conectar assistente celular endereco", perm: "conectores" },
+  { href: "/conectores", label: "Naya via MCP", parent: "Naya via MCP", words: "integracao integrar mcp claude chatgpt gemini conector conectar assistente celular endereco", perm: "conectores" },
   { href: "/maquinas?filtro=email", label: "Máquinas de e-mail", parent: "Máquinas", words: "email e-mail marketing newsletter promocao publico filtros descadastro unsubscribe nao vem ha dias aniversario recorrente agendar envio", perm: "automacoes" },
   { href: "/campanhas/email-marketing", label: "E-mail Marketing: remetente e templates", parent: "Marketing Digital", words: "email e-mail remetente from reply-to resend template modelo de e-mail assunto botao prévia previa" },
   { href: "/maquinas", label: "Máquinas", parent: "Máquinas", words: "automacao automacoes lembrete confirmacao encerramento nps pesquisa satisfacao falta deteccao mensagem automatica ligar desligar ativar desativar", perm: "automacoes" },
@@ -109,8 +118,19 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/configuracoes/usuarios", label: "Usuários e permissões", parent: "Configurações", words: "acesso equipe convite perfil permissao senha login usuario" },
 ];
 // O filho cujo caminho é prefixo do caminho de outro filho (ex.: /nps e /nps/pesquisas) só acende na página exata.
-const childIsActive = (siblings: { href: string }[], c: { href: string }, pathname: string, base: string) =>
-  siblings.some((o) => o !== c && o.href.startsWith(`${c.href}/`)) ? pathname === base + c.href : pathname.startsWith(base + c.href);
+// Uma seção do submenu acende pelo caminho e, quando o endereço dela tem ?aba=, também pela aba (Radar). Entre seções com caminhos
+// que começam igual (/contatos e /contatos/etiquetas), vale a mais específica; /radar sem aba é a Visão geral.
+const splitHref = (h: string) => { const [path, q = ""] = h.split("?"); return { path, aba: new URLSearchParams(q).get("aba") }; };
+export const childIsActive = (siblings: { href: string }[], c: { href: string }, pathname: string, base: string, aba: string | null) => {
+  const me = splitHref(c.href);
+  const under = (path: string) => pathname === base + path || pathname.startsWith(`${base}${path}/`);
+  if (!under(me.path)) return false;
+  if (siblings.some((o) => { const x = splitHref(o.href); return x.path.length > me.path.length && x.path.startsWith(`${me.path}/`) && under(x.path); })) return false;
+  const tabs = siblings.filter((o) => splitHref(o.href).path === me.path && splitHref(o.href).aba);
+  if (tabs.length) return me.aba ? aba === me.aba : !tabs.some((o) => splitHref(o.href).aba === aba);
+  return true;
+};
+export const hasAny = (perms: string[], perm?: string | string[]) => !perm || perms.includes("*") || [perm].flat().some((x) => perms.includes(x));
 const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 // Busca dos menus: filtra as telas pelo nome e por palavras parecidas; Enter abre a primeira.
@@ -188,7 +208,7 @@ function MenuSearch({ base, perms }: { base: string; perms: string[] }) {
   );
 }
 
-function NavGroup({ link, base, pathname, childActive }: { link: { label: string; icon: IconName; children?: { href: string; label: string }[] }; base: string; pathname: string; childActive: boolean }) {
+function NavGroup({ link, base, pathname, childActive, aba, perms }: { link: NavLink; base: string; pathname: string; childActive: boolean; aba: string | null; perms: string[] }) {
   const [open, setOpen] = useState(childActive);
   // Chegar numa das telas filhas (link direto, busca do menu) abre a seção; fechar manualmente continua possível.
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -208,9 +228,9 @@ function NavGroup({ link, base, pathname, childActive }: { link: { label: string
       </button>
       {open && (
         <div className="ml-[13px] flex flex-col gap-0.5 border-l border-side-line pl-[22px]">
-          {link.children!.map((c) => {
+          {link.children!.filter((c) => hasAny(perms, c.perm)).map((c) => {
             const cHref = base + c.href;
-            const cActive = childIsActive(link.children!, c, pathname, base);
+            const cActive = childIsActive(link.children!, c, pathname, base, aba);
             return (
               <Link key={c.href} href={cHref} aria-current={cActive ? "page" : undefined} className={`rounded-lg px-2.5 py-1.5 ${cActive ? "bg-side-active font-semibold text-side-ink" : "text-side-text hover:bg-side-hover hover:text-side-ink"}`}>
                 {c.label}
@@ -227,22 +247,24 @@ function NavGroup({ link, base, pathname, childActive }: { link: { label: string
 // "collapsed" (só faz sentido no computador) troca o nome pelo ícone sozinho, com o nome na dica ao passar o mouse.
 export function ClientNav({ slug, perms, badges = {}, collapsed = false }: { slug: string; perms: string[]; badges?: Record<string, number>; collapsed?: boolean }) {
   const pathname = usePathname();
+  const aba = useSearchParams().get("aba");
   const base = `/c/${slug}`;
 
   return (
     <div className="flex flex-col gap-3">
       {!collapsed && <MenuSearch base={base} perms={perms} />}
       <div className={`flex flex-col gap-0.5 text-sm ${collapsed ? "w-full items-center" : ""}`}>
-        {LINKS.filter((link) => !(link.unless && (perms.includes("*") || perms.includes(link.unless)))).filter((link) => !link.perm || perms.includes("*") || [link.perm].flat().some((x) => perms.includes(x))).map((link) => {
-          const href = base + link.href;
-          const childActive = (link.children ?? []).some((c) => childIsActive(link.children!, c, pathname, base));
+        {LINKS.filter((link) => !(link.unless && (perms.includes("*") || perms.includes(link.unless)))).filter((link) => hasAny(perms, link.perm)).map((link) => {
+          const visibleKids = (link.children ?? []).filter((c) => hasAny(perms, c.perm));
+          const href = base + (visibleKids[0]?.href ?? link.href); // menu recolhido: o grupo vira um ícone que abre a primeira seção que a pessoa pode ver
+          const childActive = visibleKids.some((c) => childIsActive(link.children!, c, pathname, base, aba));
           const active = link.href === "" ? pathname === base : [link.href, ...(link.match ?? [])].some((h) => pathname.startsWith(base + h));
           const groupActive = childActive || (!!link.children && active); // o pai de um submenu acende em qualquer tela da seção
           const badge = badges[link.href];
           // Com submenu (hoje só o NPS): o item pai é uma seção que abre/fecha ao clicar (não navega) e mostra só
           // os filhos; com um filho aberto na tela, pai e filho ficam destacados e a seção abre sozinha.
           if (link.children && !collapsed) {
-            return <NavGroup key={link.label} link={link} base={base} pathname={pathname} childActive={groupActive} />;
+            return <NavGroup key={link.label} link={link} base={base} pathname={pathname} childActive={groupActive} aba={aba} perms={perms} />;
           }
           return (
             <Link
@@ -252,7 +274,7 @@ export function ClientNav({ slug, perms, badges = {}, collapsed = false }: { slu
               aria-current={active || childActive ? "page" : undefined}
               className={`relative flex items-center rounded-lg py-2 ${collapsed ? "size-10 justify-center" : "justify-between px-2.5"} ${active || childActive ? "bg-side-active font-semibold text-side-ink" : "text-side-text hover:bg-side-hover hover:text-side-ink"}`}
             >
-              <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}><span className="text-side-icon"><NavIcon name={link.icon} /></span>{!collapsed && link.label}</span>
+              <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}><span className="text-side-icon"><NavIcon name={link.icon} /></span>{!collapsed && (link.hint ? <span className="flex min-w-0 flex-col leading-tight"><span>{link.label}</span><span className="text-[11px] font-normal text-side-muted">{link.hint}</span></span> : link.label)}</span>
               {badge ? (
                 collapsed
                   ? <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-icon px-1 text-[10px] font-semibold text-white">{badge}</span>

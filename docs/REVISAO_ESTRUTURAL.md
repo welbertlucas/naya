@@ -30,19 +30,20 @@ Dados relevantes: `contacts` (tags `text[]` livres, temperatura, etapa do funil)
 
 ## 3. Arquitetura proposta
 
-### 3.1 Menu (alvo)
+### 3.1 Menu (alvo; revisado na Etapa 2 com as correções do dono)
 1. **Dashboard**
-2. **Conversas** (WhatsApp, Instagram, site, Telegram, Chat da equipe) — feito
-3. **Agenda**
-4. **Contatos** (grupo): Todos os contatos · **Etiquetas** (feito nesta etapa) · Funil · Recomendações da IA · Pendências · *(Radar passa a ser seções de Contatos; as rotas `/radar` continuam)*
-5. **Questionários** (novo) e **Pesquisas** (hoje "Satisfação (NPS)"): dois itens distintos, lado a lado
-6. **Marketing Digital**: Campanhas · Artes · Textos · Indicações · E-mail Marketing — feito
-7. **Máquinas**
-8. **Cérebro da IA** (+ aba Aprendizado)
-9. **Relatórios**
-10. **Configurações**: **Empresa** (Empresa, Serviços e profissionais, Atendimento e agenda, Kit da marca) · **Sistema** (Conversas, Resumo diário, Inteligência artificial, Usuários) · **Integrações** (Canais, Naya via MCP)
+2. **Conversas** (WhatsApp, Instagram, site, Telegram, Chat da equipe)
+3. **Radar** (módulo principal de relacionamento/CRM operacional): Visão geral · **Contatos** · **Etiquetas** · Funil · Fila de mensagens · Modelos de mensagem.
+   O Radar **não** é absorvido por Contatos: Contatos e Etiquetas é que são seções dele. Pode crescer com atenção, leads sem retorno, inativos, pendências e indicadores.
+4. **Agenda**
+5. **Marketing Digital**: Campanhas · Artes · Textos · Indicações · E-mail Marketing
+6. **Satisfação (NPS)** e, nas próximas etapas, **Questionários** ao lado dele
+7. **Cérebro da IA** · 8. **Relatórios**
+9. **Naya via MCP** — fica no menu principal, com uma linha de descrição (diferencial da Naya); não vai para Configurações
+10. **Máquinas**
+11. **Configurações** em grupos: **Empresa** (Empresa, Serviços e profissionais, Atendimento e agenda, Kit da marca) · **Atendimento e IA** (Conversas, Canais, Inteligência artificial, Resumo diário) · **Acesso** (Usuários e permissões)
 
-Regra para itens novos: um item de primeiro nível só se for área de trabalho diária; o resto vai em Configurações.
+Regra: um item de primeiro nível só se for área de trabalho diária ou diferencial; o resto vai em Configurações.
 
 ### 3.2 Contatos e Etiquetas (feito nesta etapa)
 - Etiquetas continuam sendo `contacts.tags` (as mesmas do Radar, das Campanhas, das conversas e dos filtros das Máquinas): **nenhuma
@@ -110,5 +111,5 @@ Ordem sugerida: 2 → 3 → 4 → 7 → 5 → 6 (Questionários e aprendizado d�
 ## 5. Decisões que dependem de você
 1. **Aprovar o desenho de Questionários** (§3.3), em especial: permissão própria `questionarios`, respostas fora do alcance da IA e prazo de retenção.
 2. **Texto de aceite**: a Naya oferece um texto padrão editável; vale revisão de um advogado antes de usar com dado de saúde (LGPD, art. 11).
-3. **Menu final** (§3.1): mover Radar para dentro de Contatos e MCP para Configurações. As URLs não mudam.
+3. ~~Menu final~~ — decidido: Radar é módulo principal com Contatos dentro; MCP continua no menu principal.
 4. **Variáveis de e-mail** `{{nome}}`: manter também `{nome}` (recomendado) ou migrar tudo.

@@ -15,6 +15,7 @@ import {
   applyConditions, type Conditions, countList, type CrmRow, describeConditions, listRows, PIPELINE, SMART_LISTS,
 } from "@/lib/radar";
 const CHANNELS = Object.fromEntries(["whatsapp", "instagram", "site", "telegram"].map((k) => [k, { label: CHANNEL_LABEL[k] }]));
+import { RadarNav } from "@/components/radar-nav";
 import { createClient } from "@/lib/supabase/server";
 import { deleteFilter, deleteTemplate, queueTasks, saveFilter, saveTemplate, updateTask } from "../actions";
 
@@ -40,31 +41,12 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
   ]);
   const vars = VARIABLES.map(({ key, label }) => ({ key, label }));
   const example = { ...exampleVars, empresa: client.name };
-  const base = `/c/${slug}/radar`;
-
-  const tabs = [
-    { key: "listas", label: "Recomendações da IA" },
-    { key: "funil", label: "Kanban" },
-    { key: "fila", label: "Fila de mensagens" },
-    { key: "modelos", label: "Modelos de mensagem" },
-  ];
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader eyebrow={`${client.name} · CRM`} title="Radar" />
+      <PageHeader eyebrow={`${client.name} · Relacionamento`} title="Radar" subtitle="Quem precisa de atenção, o funil, as mensagens e a sua base de contatos num lugar só." />
       <Notice message={sp.aviso} />
-      <nav aria-label="Seções do Radar" className="flex gap-1 overflow-x-auto border-b border-line">
-        {tabs.map((t) => (
-          <Link
-            key={t.key}
-            href={`${base}?aba=${t.key}`}
-            aria-current={tab === t.key ? "page" : undefined}
-            className={`whitespace-nowrap px-3 py-2 text-sm ${tab === t.key ? "border-b-2 border-accent font-semibold" : "text-muted hover:text-ink"}`}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
+      <RadarNav slug={slug} perms={perms} active={(["listas", "funil", "fila", "modelos"] as const).find((k) => k === tab) ?? "listas"} />
 
       {tab === "listas" && (
         <Lists
