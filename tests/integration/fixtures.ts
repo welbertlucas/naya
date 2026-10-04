@@ -11,6 +11,10 @@ export type Company = {
 
 const one = async (db: TestDb, sql: string, params: unknown[]) => String((await db.query(sql, params)).rows[0].id);
 
+// Dia fixo da linha de resumo diário de cada empresa. Antes era current_date - 1: com o relógio andando, esse "ontem"
+// caía nos dias que resumo-diario.test.ts reivindica e quebrava o teste (ver o teste anticolisão lá).
+export const FIXTURE_SUMMARY_DAY = "2000-01-01";
+
 async function user(db: TestDb, email: string) {
   const id = randomUUID();
   await db.query("insert into auth.users (id, email) values ($1, $2)", [id, email]);
@@ -61,7 +65,7 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into client_email_settings (client_id, from_name, from_address) values ($1, 'Studio', 'contato@naya.com.br')", [c]);
   await add("email_machine", "insert into automations (client_id, kind, name, channels, email_template_id, audience, schedule) values ($1, 'email_marketing', 'E-mail de teste', '{email}', (select id from email_templates where client_id = $1 and is_default), '{}', '{\"mode\":\"agora\"}') returning id");
   await db.query("insert into email_marketing_executions (client_id, automation_id, scheduled_for) values ($1, $2, now())", [c, ids.email_machine]);
-  await db.query("insert into daily_summary_log (client_id, day, status, recipients) values ($1, current_date - 1, 'enviado', 1)", [c]);
+  await db.query("insert into daily_summary_log (client_id, day, status, recipients) values ($1, $2, 'enviado', 1)", [c, FIXTURE_SUMMARY_DAY]);
   await add("pendingAction", `insert into pending_actions (client_id, kind, label, payload, requested_by, requested_by_name)
     values ($1, 'agendar', 'Agendar Carla', $2, 'mcp', 'Claude') returning id`,
     [JSON.stringify({ kind: "agendar", label: "Agendar Carla", contactId: ids.contact, startsAt: "2026-12-01T13:00:00-03:00", durationMin: 60, professionalId: ids.professional, offeringId: ids.offering })]);
