@@ -3,7 +3,8 @@ import { ExportContactsButton } from "@/components/export-contacts-dialog";
 import { ContactBulkActions } from "@/components/contact-bulk-actions";
 import { RadarNav } from "@/components/radar-nav";
 import Link from "next/link";
-import { createContact, importContacts } from "../actions";
+import { createContact } from "../actions";
+import { ImportContactsForm } from "@/components/import-contacts-form";
 import { ContactSelectionProvider, RowCheckbox, SelectAllCheckbox, SelectionBar } from "@/components/contact-selection";
 import { ChannelBadge, Empty, Field, Notice, PageHeader, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { CONTACT_IMPORT_COLUMNS } from "@/lib/export-columns";
@@ -117,13 +118,9 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
                 ))}
               </ul>
             </div>
-            <form action={importContacts} className="flex flex-wrap items-center gap-3">
-              <input type="hidden" name="slug" value={slug} />
-              <input type="file" name="arquivo" accept=".csv,text/csv" required className="text-sm" />
-              <button className={buttonClass}>Importar</button>
-            </form>
+            <ImportContactsForm slug={slug} />
             <p className="text-xs text-muted">
-              Até 500 linhas por vez. Quem já existe (mesmo telefone, e-mail ou CPF) não é alterado — a linha é só ignorada, para não sobrescrever um cadastro que a equipe já vem cuidando.
+              Até 500 linhas por vez. Antes de gravar, você vê a prévia de cada linha. Quem já existe (mesmo telefone, e-mail ou CPF) não é alterado — a linha é só ignorada, para não sobrescrever um cadastro que a equipe já vem cuidando.
             </p>
           </div>
         </details>

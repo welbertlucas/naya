@@ -451,57 +451,85 @@ function parseBirthday(v: string | undefined): string | null {
 }
 const IMPORT_LIMIT = 500;
 
-// Importa contatos de uma planilha (CSV baixado no modelo de "+ Importar contatos", preenchido no Excel ou no
-// Google Planilhas). Nunca atualiza quem já existe: telefone, e-mail ou CPF repetido é só ignorado (evita
-// sobrescrever um cadastro que a equipe já vem cuidando).
-export async function importContacts(form: FormData) {
-  const { supabase, client } = await formContext(form, "clientes");
-  const file = form.get("arquivo");
-  if (!(file instanceof File) || !file.size) back(client.slug, "contatos", "Escolha o arquivo da planilha (CSV) preenchida.");
-  if (file.size > 2_000_000) back(client.slug, "contatos", "Arquivo grande demais (máximo 2 MB).");
-  const rows = fromCsv(await file.text());
-  if (rows.length < 2) back(client.slug, "contatos", "A planilha está vazia ou só tem o título das colunas.");
+// Importação de contatos por planilha (CSV baixado no modelo de "Importar contatos", preenchido no Excel ou no Google Planilhas), em dois passos:
+// 1) PRÉVIA: lê o arquivo e mostra, linha a linha, o que vai acontecer — sem gravar nada; 2) IMPORTAR: grava, com as mesmas regras.
+// Nunca atualiza quem já existe: telefone, e-mail ou CPF repetido (inclusive entre linhas da própria planilha) é só ignorado; nome parecido
+// sem outro dado igual entra marcado "Conferir cadastro". Tudo passa por resolveContact (identidade única).
+type ImportStatus = "novo" | "revisar" | "repetido" | "erro";
+export type ImportPreviewRow = { line: number; name: string; phone: string | null; email: string | null; status: ImportStatus; reason: string };
+export type ImportPreview =
+  | { ok: true; total: number; novos: number; revisar: number; repetidos: number; erros: number; truncated: boolean; rows: ImportPreviewRow[] }
+  | { ok: false; message: string };
 
+async function runImport(form: FormData, dryRun: boolean): Promise<{ client: { id: string; slug: string }; result: ImportPreview }> {
+  const { supabase, client } = await formContext(form, "clientes");
+  const fail = (message: string) => ({ client, result: { ok: false as const, message } });
+  const file = form.get("arquivo");
+  if (!(file instanceof File) || !file.size) return fail("Escolha o arquivo da planilha (CSV) preenchida.");
+  if (file.size > 2_000_000) return fail("Arquivo grande demais (máximo 2 MB).");
+  const rows = fromCsv(await file.text());
+  if (rows.length < 2) return fail("A planilha está vazia ou só tem o título das colunas.");
   const header = rows[0].map(normKey);
   const idx = (label: string) => header.indexOf(normKey(label));
   const iName = idx("Nome");
-  if (iName === -1) back(client.slug, "contatos", "A planilha precisa de uma coluna “Nome”. Baixe o modelo e não mude os títulos das colunas.");
+  if (iName === -1) return fail("A planilha precisa de uma coluna “Nome”. Baixe o modelo e não mude os títulos das colunas.");
   const iPhone = idx("Telefone"), iEmail = idx("E-mail"), iCpf = idx("CPF"), iBirthday = idx("Aniversário"), iCity = idx("Cidade"), iNeighborhood = idx("Bairro"), iTags = idx("Etiquetas");
   const cell = (r: string[], i: number) => (i === -1 ? "" : (r[i] ?? "").trim());
 
   const dataRows = rows.slice(1, 1 + IMPORT_LIMIT);
-  let created = 0, duplicated = 0, invalid = 0, review = 0;
+  const out: ImportPreviewRow[] = [];
   const admin = createAdminClient();
   const pool = await loadContactPool(admin, client.id); // enxerga também as repetições dentro da própria planilha
   const actorName = await myName(supabase, client.id);
-  for (const r of dataRows) {
+  for (const [k, r] of dataRows.entries()) {
+    const line = k + 2; // linha 1 = títulos
     const name = cell(r, iName).slice(0, 80);
-    if (!name) { invalid++; continue; }
-    const phoneRaw = cell(r, iPhone);
+    const phoneRaw = cell(r, iPhone), emailRaw = cell(r, iEmail).toLowerCase(), cpfRaw = cell(r, iCpf);
     const phone = phoneRaw ? normalizeBrPhone(phoneRaw) : null;
-    if (phoneRaw && !phone) { invalid++; continue; }
-    const emailRaw = cell(r, iEmail).toLowerCase();
     const email = emailRaw && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) ? emailRaw : null;
-    if (emailRaw && !email) { invalid++; continue; }
-    const cpfRaw = cell(r, iCpf);
     const cpf = cpfRaw ? cleanCpf(cpfRaw) : null;
-    if (cpfRaw && !cpf) { invalid++; continue; }
-    const tags = cell(r, iTags).split(",").map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 10);
-    // Mesmo telefone, e-mail ou CPF de quem já existe (ou de outra linha da planilha): ignora, nunca sobrescreve. Nome parecido sem outro dado igual: importa e marca para conferir.
+    const row = (status: ImportStatus, reason: string) => out.push({ line, name: name || "(sem nome)", phone: phone ?? (phoneRaw || null), email: email ?? (emailRaw || null), status, reason });
+    if (!name) { row("erro", "sem nome"); continue; }
+    if (phoneRaw && !phone) { row("erro", "telefone inválido (use DDD + número)"); continue; }
+    if (emailRaw && !email) { row("erro", "e-mail inválido"); continue; }
+    if (cpfRaw && !cpf) { row("erro", "CPF inválido"); continue; }
+    const tags = cell(r, iTags).split(",").map((t) => t.trim().toLowerCase().slice(0, 30)).filter(Boolean).slice(0, 10);
+    const birthday = parseBirthday(cell(r, iBirthday) || undefined);
     const res = await resolveContact(admin, client.id, {
-      name, phone, email, cpf, birthday: parseBirthday(cell(r, iBirthday) || undefined), tags, source: "importado", consent: { channel: "importação de planilha" },
+      name, phone, email, cpf, birthday, tags, source: "importado", consent: { channel: "importação de planilha" },
       extra: { city: cell(r, iCity).slice(0, 80) || null, neighborhood: cell(r, iNeighborhood).slice(0, 80) || null },
-    }, { origin: "importacao", onPossible: "criar", pool, actorName }).catch(() => null);
-    if (!res) invalid++;
-    else if (res.decision === "ignorar") duplicated++;
-    else { created++; if (res.decision === "criar_para_revisar") review++; }
+    }, { origin: "importacao", onPossible: "criar", pool, actorName, dryRun }).catch(() => null);
+    if (!res) { row("erro", "não foi possível ler esta linha"); continue; }
+    const who = (m: { candidate: { id: string; name: string | null } }) => (m.candidate.id.startsWith("linha-") ? `a linha ${m.candidate.id.slice(6)} da planilha` : m.candidate.name ?? "um contato sem nome");
+    if (res.decision === "ignorar") {
+      const m = res.matches.find((x) => x.strength === "forte")!;
+      row("repetido", `já existe: ${who(m)} (mesmo ${m.reasons.join(" e ")})`);
+      continue;
+    }
+    if (res.decision === "criar_para_revisar") row("revisar", `parecido com ${res.matches.slice(0, 2).map(who).join(", ")} — entra marcado “Conferir cadastro”`);
+    else row("novo", "");
+    // na prévia nada é gravado: guarda a linha no índice para as próximas linhas enxergarem a repetição dentro da planilha
+    if (dryRun) pool.add({ id: `linha-${line}`, name, phone, email, cpf, birthday, needs_review: false, tags });
   }
+  const count = (st: ImportStatus) => out.filter((x) => x.status === st).length;
+  return { client, result: { ok: true, total: out.length, novos: count("novo"), revisar: count("revisar"), repetidos: count("repetido"), erros: count("erro"), truncated: rows.length - 1 > IMPORT_LIMIT, rows: out } };
+}
+
+// Passo 1: prévia (não grava nada).
+export async function previewImportContacts(form: FormData): Promise<ImportPreview> {
+  return (await runImport(form, true)).result;
+}
+
+// Passo 2: importa de verdade (mesmo arquivo, mesmas regras) e volta para Contatos com o resumo.
+export async function importContacts(form: FormData) {
+  const { client, result: r } = await runImport(form, false);
+  if (!r.ok) back(client.slug, "contatos", r.message);
   revalidatePath(`/c/${client.slug}`, "layout");
-  const parts = [`${created} contato(s) importado(s)`];
-  if (duplicated) parts.push(`${duplicated} já existiam (telefone, e-mail ou CPF repetido) e foram ignorados`);
-  if (review) parts.push(`${review} com nome parecido com outro contato foram marcados “Conferir cadastro”`);
-  if (invalid) parts.push(`${invalid} linha(s) com erro (sem nome ou dado inválido) foram ignoradas`);
-  if (rows.length - 1 > IMPORT_LIMIT) parts.push(`só as primeiras ${IMPORT_LIMIT} linhas foram lidas`);
+  const parts = [`${r.novos + r.revisar} contato(s) importado(s)`];
+  if (r.repetidos) parts.push(`${r.repetidos} já existiam (telefone, e-mail ou CPF repetido) e foram ignorados`);
+  if (r.revisar) parts.push(`${r.revisar} com nome parecido com outro contato foram marcados “Conferir cadastro”`);
+  if (r.erros) parts.push(`${r.erros} linha(s) com erro (sem nome ou dado inválido) foram ignoradas`);
+  if (r.truncated) parts.push(`só as primeiras ${IMPORT_LIMIT} linhas foram lidas`);
   back(client.slug, "contatos", `${parts.join("; ")}.`);
 }
 
