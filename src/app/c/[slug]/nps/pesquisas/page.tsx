@@ -92,7 +92,7 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
           )}
         </Empty>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+        <div className="relative overflow-x-auto rounded-2xl border border-line bg-surface">{/* relative: o texto só para leitor de tela ("Ações") fica dentro da rolagem, sem alargar a página no celular */}
           <table className="w-full min-w-[880px] text-sm">
             <thead className="border-b border-line text-left text-muted">
               <tr>

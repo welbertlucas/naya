@@ -4,15 +4,20 @@ import { mergeContactsAction } from "./actions";
 import { Card, Empty, Notice, PageHeader, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay } from "@/lib/format";
+import { PIPELINE } from "@/lib/radar";
 import { createClient } from "@/lib/supabase/server";
 
 const phoneBR = (p: string) => (p.length === 13 ? `(${p.slice(2, 4)}) ${p.slice(4, 9)}-${p.slice(9)}` : `(${p.slice(2, 4)}) ${p.slice(4, 8)}-${p.slice(8)}`);
 const COLS = "id, name, phone, email, cpf, birthday, source, tags, notes, temperature, pipeline_stage, city, neighborhood, needs_review, merged_into, created_at";
 type C = { id: string; name: string | null; phone: string | null; email: string | null; cpf: string | null; birthday: string | null; source: string | null; tags: string[]; notes: string | null; temperature: string | null; pipeline_stage: string | null; city: string | null; neighborhood: string | null; needs_review: boolean; merged_into: string | null; created_at: string };
+// Nomes que a tela mostra (no banco ficam os códigos: organico, anuncio, quente, follow_up…).
+const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
+const TEMPERATURE: Record<string, string> = { quente: "Quente", morno: "Morno", frio: "Frio" };
 const FIELD_ROWS: { key: keyof C; label: string; show?: (v: string) => string }[] = [
   { key: "name", label: "Nome" }, { key: "phone", label: "WhatsApp", show: phoneBR }, { key: "email", label: "E-mail" }, { key: "cpf", label: "CPF" },
   { key: "birthday", label: "Aniversário", show: (v) => v.split("-").reverse().join("/") }, { key: "city", label: "Cidade" }, { key: "neighborhood", label: "Bairro" },
-  { key: "source", label: "Origem" }, { key: "temperature", label: "Temperatura" }, { key: "pipeline_stage", label: "Etapa" },
+  { key: "source", label: "Origem", show: (v) => SOURCE[v] ?? v }, { key: "temperature", label: "Temperatura", show: (v) => TEMPERATURE[v] ?? v },
+  { key: "pipeline_stage", label: "Etapa", show: (v) => PIPELINE[v]?.label ?? v },
 ];
 const MOVE_LABEL: Record<string, string> = {
   agendamentos: "agendamentos", conversas: "conversas", identidades_de_canal: "contas de canal (WhatsApp, Instagram, site…)", memoria_da_ia: "anotações da IA sobre a pessoa",

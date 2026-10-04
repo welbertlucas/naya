@@ -182,7 +182,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
         <Link href={`/c/${slug}/equipe`} className="rounded-full border border-line bg-surface px-3 py-1 text-sm">Chat da equipe{teamUnreadTotal ? ` (${teamUnreadTotal})` : ""}</Link>
       </div>
 
-      <div className={`grid gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[max-content_300px_1fr] ${conv ? "2xl:grid-cols-[max-content_300px_1fr_260px]" : ""}`}>
+      <div className={`grid grid-cols-1 gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[max-content_300px_1fr] ${conv ? "2xl:grid-cols-[max-content_300px_1fr_260px]" : ""}`}>
         {/* Largura automática (max-content): o mais fina possível sem cortar o nome dos filtros. */}
         <aside className="hidden flex-col gap-0.5 overflow-y-auto lg:flex">
           {STATUS_FILTERS.map((f) => (

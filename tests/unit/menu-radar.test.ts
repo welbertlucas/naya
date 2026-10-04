@@ -101,9 +101,10 @@ describe("todas as seções e itens apontam para telas que existem (os endereço
 });
 
 describe("editor de arte usa a largura toda", () => {
-  it("só o editor de uma arte esconde a coluna; a lista, Meus modelos e as outras seções mantêm", () => {
+  it("só o editor de uma arte e o usar um modelo escondem a coluna; a lista, Meus modelos e as outras seções mantêm", () => {
     const full = (p: string) => new RegExp(ART_EDITOR_FULL_WIDTH).test(p);
     expect(full("/campanhas/artes/479b66e6-3124-40d2-b412-4ffb446026cb")).toBe(true);
-    for (const p of ["/campanhas/artes", "/campanhas/artes/modelos", "/campanhas/artes/modelo/abc", "/campanhas/criador", "/campanhas/indicacoes", "/campanhas/legendas"]) expect(full(p), p).toBe(false);
+    expect(full("/campanhas/artes/modelo/n-promocao")).toBe(true); // usar um modelo (prévia ao lado)
+    for (const p of ["/campanhas/artes", "/campanhas/artes/modelos", "/campanhas/artes/modelo", "/campanhas/artes/modelo/a/b", "/campanhas/criador", "/campanhas/indicacoes", "/campanhas/legendas"]) expect(full(p), p).toBe(false);
   });
 });
