@@ -1,8 +1,11 @@
 // claim_daily_summary: a trava de idempotência do resumo diário. Testa a função SQL diretamente (o motor em
 // TypeScript que decide QUANDO chamar isso já é coberto em tests/unit/daily-summary-sender.test.ts).
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { openDb, type TestDb } from "./db";
-import { company, type Company } from "./fixtures";
+import { company, type Company, FIXTURE_SUMMARY_DAY } from "./fixtures";
+
+// Todos os dias que esta suíte reivindica. Nenhum pode ser o dia da linha que a fixture cria (FIXTURE_SUMMARY_DAY).
+const DAYS = ["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08"];
 
 let db: TestDb;
 let A: Company;
@@ -72,4 +75,35 @@ describe("claim_daily_summary: idempotência do resumo diário", () => {
     const claimed = [...a, ...b];
     expect(claimed).toHaveLength(1); // só uma das duas tentativas "ganhou"
   });
+});
+
+// Anticolisão: a fixture antes gravava o resumo de "ontem" (current_date - 1) como 'enviado'. Com o relógio andando,
+// esse dia caía num dos DAYS e o teste quebrava (no CI, em UTC, já às 21h de Brasília). Os instantes abaixo são os
+// que quebravam: com o relógio forçado neles, a fixture não pode tocar em nenhum dia desta suíte.
+describe("anticolisão: a fixture não depende do relógio", () => {
+  it("o dia da fixture está fora dos dias desta suíte", () => {
+    expect(DAYS).not.toContain(FIXTURE_SUMMARY_DAY);
+  });
+
+  it.each(["2026-10-04T15:00:00Z", "2026-10-05T01:30:00Z", "2026-10-06T02:59:00Z"])(
+    "com o relógio em %s, todos os dias desta suíte continuam livres para uma empresa nova",
+    async (instant) => {
+      vi.useFakeTimers({ toFake: ["Date"] }); // o PGlite usa o relógio do processo: now()/current_date seguem o instante forçado
+      vi.setSystemTime(new Date(instant));
+      const other = await openDb();
+      try {
+        const C = await company(other, "CC");
+        const fixtureDays = (await other.query("select day::text from daily_summary_log where client_id = $1", [C.id])).rows.map((r) => r.day);
+        expect(fixtureDays).toEqual([FIXTURE_SUMMARY_DAY]);
+        for (const day of DAYS) {
+          const rows = (await other.query("select * from claim_daily_summary($1, $2)", [C.id, day])).rows;
+          expect(rows, `dia ${day} já estava ocupado`).toHaveLength(1);
+        }
+      } finally {
+        await other.close();
+        vi.useRealTimers();
+      }
+    },
+    60000,
+  );
 });
