@@ -22,7 +22,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
   const { slug } = await params;
   const { periodo, de, ate, aviso } = await searchParams;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Satisfação (NPS)" />;
+  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Satisfação" />;
   const supabase = await createClient();
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
   const period = npsPeriod(str(periodo), { de: str(de), ate: str(ate) });
@@ -43,7 +43,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader eyebrow={client.name} title="Satisfação (NPS) — Visão geral">
+      <PageHeader eyebrow={client.name} title="Satisfação — Visão geral">
         <PeriodFilter base={`/c/${slug}/nps`} options={NPS_PERIODS} current={period.key} de={period.de} ate={period.ate} />
       </PageHeader>
       <Notice message={aviso} />

@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { ExportContactsButton } from "@/components/export-contacts-dialog";
 import { ContactBulkActions } from "@/components/contact-bulk-actions";
-import { RadarNav } from "@/components/radar-nav";
 import Link from "next/link";
 import { createContact } from "../actions";
 import { ImportContactsForm } from "@/components/import-contacts-form";
@@ -66,7 +65,6 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
   return (
     <>
       <PageHeader eyebrow={`${client.name} · Radar`} title="Contatos" subtitle={`${total.toLocaleString("pt-BR")} ${total === 1 ? "pessoa" : "pessoas"}${incompletos ? " com cadastro incompleto" : ""}${busca ? ` com “${busca}”` : ""}${etiqueta ? ` com a etiqueta #${etiqueta}` : ""}`} actions={canExport ? <ExportContactsButton slug={slug} filter={filterObj} filterText={filterText} filteredTotal={total} allTotal={everyone} /> : undefined} />
-      <div className="mb-4"><RadarNav slug={slug} perms={perms} active="contatos" /></div>
       <Notice message={aviso} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <form className="min-w-[280px] max-w-[440px] flex-1">

@@ -75,7 +75,7 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader crumbs={[{ label: "Satisfação (NPS)", href: `/c/${slug}/nps` }, { label: "Respostas" }]} title="Respostas" />
+      <PageHeader crumbs={[{ label: "Satisfação", href: `/c/${slug}/nps` }, { label: "Respostas" }]} title="Respostas" />
       <Notice message={aviso} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav className="flex flex-wrap gap-2 text-sm" aria-label="Filtro">

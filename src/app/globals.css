@@ -44,12 +44,6 @@ body {
   outline-offset: 2px;
 }
 
-/* Abas de seção no topo da página (Radar, Marketing Digital, Cérebro): no computador o menu lateral já mostra as mesmas seções, então
-   elas somem para não haver duas navegações. Voltam no celular/tablet (menu recolhido) e quando o menu lateral está recolhido em ícones. */
-@media (min-width: 1024px) {
-  html:not([data-nav-collapsed="1"]) .section-tabs { display: none; }
-}
-
 /* Foco do teclado dentro do menu escuro: o azul do painel não tem contraste suficiente sobre o fundo escuro. */
 .side-scope :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline-color: var(--color-side-icon);

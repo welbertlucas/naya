@@ -1,7 +1,7 @@
 import { MemoryBar } from "@/components/memory-bar";
 
 // Cérebro da IA em órbita (como no Motriz): os canais de atendimento giram em volta do cérebro,
-// e a barra "memória aprendendo" mostra quanto a IA já conhece a empresa. Só CSS; respeita "reduzir movimento".
+// e a barra "Aprendendo" mostra quanto a IA já conhece a empresa. Só CSS; respeita "reduzir movimento".
 
 const CHANNELS = [
   { label: "WhatsApp", bg: "#1FA855", path: "M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3Zm4.5 12.6c-.2.6-1.1 1.1-1.6 1.1-.4.1-1 .1-1.6-.1-3-1-5-4-5.1-4.2-.2-.2-1.2-1.6-1.2-3s.8-2.2 1-2.5c.3-.3.6-.3.8-.3h.6c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .6l-.4.6c-.2.2-.3.4-.1.7.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.7-.1l.8-1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.2Z" },
@@ -10,7 +10,7 @@ const CHANNELS = [
   { label: "Site", bg: "#3b5bdb", path: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm6.9 8h-3a14 14 0 0 0-1.2-5.2A7 7 0 0 1 18.9 11ZM12 5c.8 1 1.7 3.2 1.9 6h-3.8C10.3 8.2 11.2 6 12 5Zm-2.7.8A14 14 0 0 0 8.1 11h-3a7 7 0 0 1 4.2-5.2ZM5.1 13h3a14 14 0 0 0 1.2 5.2A7 7 0 0 1 5.1 13ZM12 19c-.8-1-1.7-3.2-1.9-6h3.8c-.2 2.8-1.1 5-1.9 6Zm2.7-.8a14 14 0 0 0 1.2-5.2h3a7 7 0 0 1-4.2 5.2Z" },
 ];
 
-export function BrainOrbit({ score, label = "memória aprendendo" }: { score: number; label?: string }) {
+export function BrainOrbit({ score, label = "Aprendendo" }: { score: number; label?: string }) {
   const pct = Math.max(0, Math.min(100, score));
   return (
     <div className="relative mx-auto aspect-square w-full max-w-[340px]" role="img" aria-label={`Cérebro da IA: ${pct}% da memória montada`}>
@@ -45,7 +45,7 @@ export function BrainOrbit({ score, label = "memória aprendendo" }: { score: nu
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
         <div className="ny-pulse grid size-20 place-items-center rounded-2xl border border-[#3b5bdb]/20 bg-white">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/naya-mark.png" alt="" className="size-12 object-contain" />
+          <img src="/cerebro.svg" alt="" className="size-12" /> {/* o desenho de cérebro de antes (era /logo.svg), no azul da órbita */}
         </div>
         <MemoryBar score={pct} label={label} />
       </div>

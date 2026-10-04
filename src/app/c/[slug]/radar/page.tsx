@@ -15,7 +15,6 @@ import {
   applyConditions, type Conditions, countList, type CrmRow, describeConditions, listRows, PIPELINE, SMART_LISTS,
 } from "@/lib/radar";
 const CHANNELS = Object.fromEntries(["whatsapp", "instagram", "site", "telegram"].map((k) => [k, { label: CHANNEL_LABEL[k] }]));
-import { RadarNav } from "@/components/radar-nav";
 import { createClient } from "@/lib/supabase/server";
 import { deleteFilter, deleteTemplate, queueTasks, saveFilter, saveTemplate, updateTask } from "../actions";
 
@@ -46,7 +45,6 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
     <div className="flex flex-col gap-5">
       <PageHeader eyebrow={`${client.name} · Relacionamento`} title="Radar" subtitle="Quem precisa de atenção, o funil, as mensagens e a sua base de contatos num lugar só." />
       <Notice message={sp.aviso} />
-      <RadarNav slug={slug} perms={perms} active={(["listas", "funil", "fila", "modelos"] as const).find((k) => k === tab) ?? "listas"} />
 
       {tab === "listas" && (
         <Lists

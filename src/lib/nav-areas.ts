@@ -1,0 +1,69 @@
+// Navegação do painel: UMA definição só para o menu lateral, a coluna de seções de cada área e a busca do menu.
+// Item simples = uma tela. Área = uma linha no menu lateral (sem submenu); dentro da página, uma coluna de seções (computador) ou abas (celular),
+// com títulos de grupo quando passa de 5 seções — o mesmo padrão de Configurações. Os endereços das telas não mudam.
+export type AreaSection = { href: string; label: string; perm?: string | string[]; also?: string[] }; // "also": outros caminhos que acendem a seção
+export type AreaGroup = { title?: string; items: AreaSection[] };
+export type AreaKey = "radar" | "cerebro" | "marketing" | "satisfacao";
+
+export const AREAS: Record<AreaKey, { label: string; groups: AreaGroup[] }> = {
+  radar: {
+    label: "Radar",
+    groups: [
+      { title: "Clientes", items: [
+        { href: "/radar", label: "Visão geral", perm: "radar" },
+        { href: "/contatos", label: "Contatos", perm: "clientes" },
+        { href: "/contatos/etiquetas", label: "Etiquetas", perm: "clientes" },
+        { href: "/radar?aba=funil", label: "Funil", perm: "radar" },
+      ] },
+      { title: "Mensagens", items: [
+        { href: "/radar?aba=fila", label: "Fila de mensagens", perm: "radar" },
+        { href: "/radar?aba=modelos", label: "Modelos de mensagem", perm: "radar" },
+      ] },
+    ],
+  },
+  cerebro: {
+    label: "Cérebro da IA",
+    groups: [{ items: [
+      { href: "/cerebro", label: "Visão geral" },
+      { href: "/cerebro/aprendizado", label: "Aprendizado" },
+      { href: "/cerebro/perguntas", label: "Perguntas e respostas" },
+      // Entrevista, Dados do negócio e Testar a Naya (abas dentro da página). Documentos antigos: só leitura, fora do menu.
+      { href: "/cerebro/entrevista", label: "Treinar a Naya", also: ["/cerebro/questionario", "/cerebro/prova"] },
+    ] }],
+  },
+  marketing: {
+    label: "Marketing Digital",
+    groups: [{ items: [
+      { href: "/campanhas/criador", label: "Campanhas" },
+      { href: "/campanhas/email-marketing", label: "E-mail Marketing" },
+      { href: "/campanhas/artes", label: "Criador de artes" },
+      { href: "/campanhas/legendas", label: "Textos e copys" },
+      { href: "/campanhas/indicacoes", label: "Indicações" },
+    ] }],
+  },
+  satisfacao: {
+    label: "Satisfação",
+    groups: [{ items: [
+      { href: "/nps", label: "Visão geral" },
+      { href: "/nps/pesquisas", label: "Pesquisas" },
+      { href: "/nps/respostas", label: "Respostas" },
+    ] }],
+  },
+};
+export const areaSections = (k: AreaKey) => AREAS[k].groups.flatMap((g) => g.items);
+
+export const hasAny = (perms: string[], perm?: string | string[]) => !perm || perms.includes("*") || [perm].flat().some((x) => perms.includes(x));
+
+// Qual seção está acesa. Uma seção acende pelo caminho e, quando o endereço dela tem ?aba=, também pela aba (Radar). Entre seções com caminhos
+// que começam igual (/contatos e /contatos/etiquetas; /nps e /nps/pesquisas), vale a mais específica; /radar sem aba é a Visão geral.
+const splitHref = (h: string) => { const [path, q = ""] = h.split("?"); return { path, aba: new URLSearchParams(q).get("aba") }; };
+export const childIsActive = (siblings: { href: string; also?: string[] }[], c: { href: string; also?: string[] }, pathname: string, base: string, aba: string | null) => {
+  const me = splitHref(c.href);
+  const under = (path: string) => pathname === base + path || pathname.startsWith(`${base}${path}/`);
+  if ((c.also ?? []).some(under)) return true;
+  if (!under(me.path)) return false;
+  if (siblings.some((o) => [splitHref(o.href).path, ...(o.also ?? [])].some((p) => p.length > me.path.length && p.startsWith(`${me.path}/`) && under(p)))) return false;
+  const tabs = siblings.filter((o) => splitHref(o.href).path === me.path && splitHref(o.href).aba);
+  if (tabs.length) return me.aba ? aba === me.aba : !tabs.some((o) => splitHref(o.href).aba === aba);
+  return true;
+};

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { archiveTag, createTag, deleteTag, mergeTags, updateTag } from "./actions";
-import { RadarNav } from "@/components/radar-nav";
 import { Card, Empty, Field, NoAccess, Notice, PageHeader, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { TAG_MAX } from "@/lib/tag-rules";
@@ -97,7 +96,6 @@ export default async function Etiquetas({ params, searchParams }: PageProps<"/c/
             </form>
           </details>
         } />
-      <RadarNav slug={slug} perms={perms} active="etiquetas" />
       <Notice message={typeof aviso === "string" ? aviso : undefined} />
       <Card title="Etiquetas" note={plural(active.length, "etiqueta", "etiquetas")}>
         {active.length === 0 ? <Empty>Nenhuma etiqueta ainda. Use “+ Criar etiqueta”, ou marque contatos na lista e escolha “Adicionar etiqueta”.</Empty> : <ul className="divide-y divide-line text-sm">{active.map(row)}</ul>}

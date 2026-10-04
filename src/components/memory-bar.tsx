@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 
-// Barra "memória aprendendo": enche de 0% a 100%, volta para 0% e recomeça, sem parar.
+// Barra "Aprendendo": enche de 0% a 100%, volta para 0% e recomeça, sem parar.
 // Com "reduzir movimento" ligado, fica parada mostrando a nota real.
 const FILL_MS = 3200;  // tempo para ir de 0% a 100%
 const HOLD_MS = 500;   // pausa em 100% antes de recomeçar
 
-export function MemoryBar({ score, dark = false, label = "memória aprendendo" }: { score: number; dark?: boolean; label?: string }) {
+export function MemoryBar({ score, dark = false, label = "Aprendendo" }: { score: number; dark?: boolean; label?: string }) {
   const [value, setValue] = useState(0);
 
   useEffect(() => {
