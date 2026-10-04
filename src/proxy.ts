@@ -21,7 +21,7 @@ export async function proxy(request: NextRequest) {
   });
 
   const { data } = await supabase.auth.getClaims();
-  // O site (/) é público; o painel começa em /painel.
+  // A raiz só redireciona para /painel (o site institucional é o projeto naya-site).
   const isPublic = request.nextUrl.pathname === "/" || PUBLIC_PATHS.some((path) => request.nextUrl.pathname.startsWith(path));
 
   if (!data?.claims && !isPublic) {
