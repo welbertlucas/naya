@@ -69,7 +69,7 @@ export async function audienceContacts(db: Db, clientId: string, filters: Market
   const ids = rows.map((r) => r.id);
   const contacts: AudienceContact[] = [];
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await db.from("contacts").select("id, name, email, opted_out_at, email_opted_out_at, created_at").eq("client_id", clientId).in("id", ids.slice(i, i + 200));
+    const { data } = await db.from("contacts").select("id, name, email, opted_out_at, email_opted_out_at, created_at").eq("client_id", clientId).is("merged_into", null).in("id", ids.slice(i, i + 200));
     contacts.push(...((data ?? []) as AudienceContact[]));
   }
   const order = new Map(ids.map((id, i) => [id, i]));

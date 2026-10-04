@@ -1,16 +1,15 @@
 import { todayISO, toCsv } from "@/lib/csv";
-import { createClient } from "@/lib/supabase/server";
+import { exportGate, logExport } from "@/lib/export-access";
 
 // Planilha das respostas de uma pesquisa personalizada: uma linha por resposta, uma coluna por pergunta —
 // mesmo padrão de exportação já usado em relatorios/exportar e contatos/modelo.
 export async function GET(_request: Request, ctx: RouteContext<"/c/[slug]/nps/pesquisas/[id]/exportar">) {
   const { slug, id } = await ctx.params;
   if (!/^[0-9a-f-]{36}$/.test(id)) return new Response("Pesquisa não encontrada", { status: 404 });
-  const supabase = await createClient();
-  const { data: client } = await supabase.from("clients").select("id").eq("slug", slug).maybeSingle();
-  if (!client) return new Response("Empresa não encontrada", { status: 404 });
-  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "nps" });
-  if (!allowed) return new Response("O seu perfil não tem acesso a esta área.", { status: 403 });
+  const gate = await exportGate(slug, "nps"); // permissão de Satisfação + "exportar_dados"
+  if (gate instanceof Response) return gate;
+  const supabase = gate.supabase;
+  const client = { id: gate.clientId };
 
   const { data: survey } = await supabase.from("surveys").select("name").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!survey) return new Response("Pesquisa não encontrada", { status: 404 });
@@ -53,10 +52,14 @@ export async function GET(_request: Request, ctx: RouteContext<"/c/[slug]/nps/pe
     ];
   });
 
+  const fileName = `respostas-${survey.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${todayISO()}.csv`;
+  const logged = await logExport(gate, { dataset: "satisfacao:pesquisa", scope: "todos", count: rows.length, fields: header, filters: { pesquisa: id }, fileName });
+  if (!logged) return new Response("Não foi possível registrar a exportação. Tente de novo.", { status: 500 });
   return new Response(toCsv([header, ...rows]), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="respostas-${survey.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${todayISO()}.csv"`,
+      "Content-Disposition": `attachment; filename="${fileName}"`,
+      "Cache-Control": "no-store",
     },
   });
 }

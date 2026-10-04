@@ -172,7 +172,7 @@ export async function listContactsForPicker(slug: string, search: string): Promi
   if (!allowed) return [];
   const term = search.trim().slice(0, 60).replace(/[%,()]/g, "");
   const digits = term.replace(/\D/g, "");
-  let q = supabase.from("contacts").select("id, name, phone, email, photo_path, opted_out_at").eq("client_id", client.id).order("last_message_at", { ascending: false, nullsFirst: false }).limit(50);
+  let q = supabase.from("contacts").select("id, name, phone, email, photo_path, opted_out_at").eq("client_id", client.id).is("merged_into", null).order("last_message_at", { ascending: false, nullsFirst: false }).limit(50);
   if (term) q = q.or([`name.ilike.%${term}%`, `email.ilike.%${term}%`, ...(digits.length >= 3 ? [`phone.ilike.%${digits}%`] : [])].join(","));
   const { data } = await q;
   const rows = (data ?? []) as { id: string; name: string | null; phone: string | null; email: string | null; photo_path: string | null; opted_out_at: string | null }[];

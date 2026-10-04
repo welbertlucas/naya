@@ -1,5 +1,6 @@
 import "server-only";
 import type { SiteLead } from "@/lib/channels/site";
+import { resolveContact } from "@/lib/contact-resolve";
 import { mergeContact } from "@/lib/lead";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -23,28 +24,17 @@ export async function registerLead(channel: SiteChannel, lead: SiteLead) {
   const db = createAdminClient();
   const c = channel.client_id;
   const now = new Date().toISOString();
-  const current = await visitorContact(c, lead.visitor);
-  const { data: byPhone } = await db.from("contacts").select("id").eq("client_id", c).eq("phone", lead.phone).maybeSingle();
-  const { data: byEmail } = byPhone ? { data: null } : await db.from("contacts").select("id").eq("client_id", c).ilike("email", lead.email).limit(1).maybeSingle();
-  const known = (byPhone?.id ?? byEmail?.id ?? null) as string | null;
-
-  let contactId = known ?? current;
-  // O visitante já tinha conversado sem cadastro: tudo dele passa para o cliente já conhecido.
-  if (current && known && current !== known) await mergeContact(db, c, current, known);
-  if (!contactId) {
-    const { data: created } = await db.from("contacts").insert({ client_id: c, name: lead.name, phone: lead.phone, email: lead.email, source: "site", consent_at: now, consent_channel: "site" }).select("id").single();
-    contactId = created!.id as string;
-  } else {
-    // Completa o que falta, sem apagar o que a equipe já cadastrou.
-    const { data: row } = await db.from("contacts").select("name, phone, email").eq("id", contactId).single();
+  // Telefone, e-mail ou o próprio visitante já conhecido: reaproveita o cadastro (nunca cria repetido). Preenche só o que falta.
+  const r = await resolveContact(db, c, { name: lead.name, phone: lead.phone, email: lead.email, channel: { kind: "site", id: lead.visitor }, source: "site", consent: { channel: "site" } }, { origin: "autocadastro", onStrong: "reutilizar" });
+  if (!r.contact) throw new Error("não foi possível registrar o contato do site");
+  const contactId = r.contact.id;
+  if (!r.contact.isNew) {
+    const { data: row } = await db.from("contacts").select("name").eq("id", contactId).single();
     const placeholder = !row?.name || row.name === "Visitante do site";
-    await db.from("contacts").update({
-      ...(placeholder ? { name: lead.name } : {}), ...(row?.phone ? {} : { phone: lead.phone }), ...(row?.email ? {} : { email: lead.email }),
-      consent_at: now, consent_channel: "site",
-    }).eq("id", contactId).eq("client_id", c);
+    await db.from("contacts").update({ ...(placeholder ? { name: lead.name } : {}), consent_at: now, consent_channel: "site" }).eq("id", contactId).eq("client_id", c);
   }
-  if (!(await visitorContact(c, lead.visitor))) {
-    await db.from("contact_identities").insert({ client_id: c, contact_id: contactId, channel_kind: "site", external_id: lead.visitor });
-  }
+  // Havia outro cadastro forte (ex.: o visitante já tinha conversado sem cadastro): tudo dele passa para o principal, pela fusão segura.
+  // Com histórico protegido a fusão automática não acontece; os dois ficam marcados para a equipe conferir.
+  for (const o of r.others) await mergeContact(db, c, o.id, contactId);
   return contactId;
 }

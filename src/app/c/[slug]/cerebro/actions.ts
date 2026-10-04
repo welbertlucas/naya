@@ -48,6 +48,9 @@ async function context(form: FormData) {
   return { supabase, client, back, userId: auth.user?.id ?? null };
 }
 
+// Documentos do Cérebro: somente leitura (Auditoria 2). Nada de novo entra, pausa ou sai por aqui até a decisão sobre migrar/apagar.
+const DOCUMENTS_READ_ONLY = true;
+const DOCUMENTS_MSG = "Os documentos antigos do Cérebro ficam só para consulta. Para ensinar algo novo, use Treinar a Naya.";
 function done(slug: string, page: string, message?: string): never {
   const [path, query] = page.split("?");
   const params = new URLSearchParams(query);
@@ -205,6 +208,7 @@ export async function dismissPending(form: FormData) {
 
 // O arquivo já subiu do navegador para a pasta privada; aqui ele é registrado e o texto é extraído.
 export async function registerBrainDocument(input: { slug: string; path: string; name: string; size: number }) {
+  if (DOCUMENTS_READ_ONLY) return { error: DOCUMENTS_MSG };
   const { supabase, client } = await clientFor(input.slug);
   const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "cerebro" });
   if (!allowed || !input.path.startsWith(`${client.id}/`)) return { error: "Sem permissão para editar o Cérebro." };
@@ -236,6 +240,7 @@ export async function registerBrainDocument(input: { slug: string; path: string;
 
 export async function importSite(form: FormData) {
   const { supabase, client, back } = await context(form);
+  if (DOCUMENTS_READ_ONLY) done(client.slug, back, DOCUMENTS_MSG);
   const url = str(form, "url");
   if (!url) done(client.slug, back, "Cole o endereço da página.");
   const page = await fetchSiteText(url!);
@@ -249,6 +254,7 @@ export async function importSite(form: FormData) {
 
 export async function toggleDocument(form: FormData) {
   const { supabase, client, back } = await context(form);
+  if (DOCUMENTS_READ_ONLY) done(client.slug, back, DOCUMENTS_MSG);
   const active = form.get("active") === "true";
   await supabase.from("brain_documents").update({ active }).eq("id", str(form, "id")).eq("client_id", client.id);
   done(client.slug, back, active ? "Documento voltou a ser usado pela Naya." : "Documento pausado: a Naya não usa mais.");
@@ -256,6 +262,7 @@ export async function toggleDocument(form: FormData) {
 
 export async function deleteDocument(form: FormData) {
   const { supabase, client, back } = await context(form);
+  if (DOCUMENTS_READ_ONLY) done(client.slug, back, DOCUMENTS_MSG);
   const { data } = await supabase.from("brain_documents").select("id, path").eq("id", str(form, "id")).eq("client_id", client.id).maybeSingle();
   if (data) {
     if (data.path) await supabase.storage.from("cerebro").remove([data.path]);

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { ExportButton } from "@/components/export-button";
+import { ExportContactsButton } from "@/components/export-contacts-dialog";
+import { ContactBulkActions } from "@/components/contact-bulk-actions";
 import { RadarNav } from "@/components/radar-nav";
 import Link from "next/link";
 import { createContact, importContacts } from "../actions";
@@ -8,12 +9,13 @@ import { ChannelBadge, Empty, Field, Notice, PageHeader, Pill, buttonClass, ghos
 import { CONTACT_IMPORT_COLUMNS } from "@/lib/export-columns";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay } from "@/lib/format";
-import { INCOMPLETE_FILTER, incompleteLead } from "@/lib/lead-rules";
+import { applyContactFilter, describeContactFilter } from "@/lib/contact-filter";
+import { incompleteLead } from "@/lib/lead-rules";
 import { createClient } from "@/lib/supabase/server";
 
 const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
 type Row = {
-  id: string; name: string | null; phone: string | null; email: string | null; source: string; tags: string[]; last_message_at: string | null; created_at: string;
+  id: string; name: string | null; phone: string | null; email: string | null; source: string; tags: string[]; needs_review: boolean; last_message_at: string | null; created_at: string;
   contact_identities: { channel_kind: string }[]; ads: { name: string | null } | null;
 };
 const PAGE_SIZE = 50;
@@ -30,15 +32,24 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
   const client = await getClientBySlug(slug);
   const perms = await myPerms(client.id);
   const canEdit = hasPerm(perms, "clientes");
-  let q = (await createClient()).from("contacts").select("id, name, phone, email, source, tags, last_message_at, created_at, contact_identities:contact_identities!contact_identities_contact_id_fkey(channel_kind), ads:ads!contacts_ad_id_fkey(name)", { count: "exact" })
+  const canExport = hasPerm(perms, "exportar_dados");
+  const supabase = await createClient();
+  let q = supabase.from("contacts").select("id, name, phone, email, source, tags, needs_review, last_message_at, created_at, contact_identities:contact_identities!contact_identities_contact_id_fkey(channel_kind), ads:ads!contacts_ad_id_fkey(name)", { count: "exact" })
     .eq("client_id", client.id).order("last_message_at", { ascending: false, nullsFirst: false }).order("id") // "id" desempata: sem ele, a mesma pessoa pode cair em duas páginas
     .range((pagina - 1) * PAGE_SIZE, pagina * PAGE_SIZE - 1);
-  if (busca) q = q.or(`name.ilike.%${busca.replace(/[%,()]/g, "")}%,phone.ilike.%${busca.replace(/\D/g, "") || "~"}%`);
-  if (incompletos) q = q.or(INCOMPLETE_FILTER);
-  if (etiqueta) q = q.contains("tags", [etiqueta]);
-  const { data, count } = await q;
+  q = applyContactFilter(q, { ...(busca ? { busca } : {}), ...(incompletos ? { filtro: "incompletos" as const } : {}), ...(etiqueta ? { etiqueta } : {}) });
+  const filterObj = { ...(busca ? { busca } : {}), ...(incompletos ? { filtro: "incompletos" } : {}), ...(etiqueta ? { etiqueta } : {}) } as Record<string, string>;
+  const [{ data, count }, { data: tagRows }, allTotal] = await Promise.all([
+    q,
+    canEdit ? supabase.from("tags").select("name, color").eq("client_id", client.id).is("archived_at", null).order("name") : Promise.resolve({ data: [] }),
+    Object.keys(filterObj).length
+      ? supabase.from("contacts").select("id", { count: "exact", head: true }).eq("client_id", client.id).is("merged_into", null).then((r) => r.count ?? 0)
+      : Promise.resolve(null),
+  ]);
   const rows = (data ?? []) as unknown as Row[];
   const total = count ?? rows.length;
+  const everyone = allTotal ?? total; // sem filtro, o total do resultado é o total de todos
+  const filterText = describeContactFilter(filterObj);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hrefFor = (p: number) => {
     const u = new URLSearchParams();
@@ -53,7 +64,7 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
 
   return (
     <>
-      <PageHeader eyebrow={`${client.name} · Radar`} title="Contatos" subtitle={`${total.toLocaleString("pt-BR")} ${total === 1 ? "pessoa" : "pessoas"}${incompletos ? " com cadastro incompleto" : ""}${busca ? ` com “${busca}”` : ""}${etiqueta ? ` com a etiqueta #${etiqueta}` : ""}`} actions={<ExportButton href={`/c/${slug}/exportar?tipo=contatos`} />} />
+      <PageHeader eyebrow={`${client.name} · Radar`} title="Contatos" subtitle={`${total.toLocaleString("pt-BR")} ${total === 1 ? "pessoa" : "pessoas"}${incompletos ? " com cadastro incompleto" : ""}${busca ? ` com “${busca}”` : ""}${etiqueta ? ` com a etiqueta #${etiqueta}` : ""}`} actions={canExport ? <ExportContactsButton slug={slug} filter={filterObj} filterText={filterText} filteredTotal={total} allTotal={everyone} /> : undefined} />
       <div className="mb-4"><RadarNav slug={slug} perms={perms} active="contatos" /></div>
       <Notice message={aviso} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -74,20 +85,21 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
       </div>
       {canEdit && (
         <details className="mb-4 rounded-2xl border border-line bg-surface p-4">
-          <summary className="cursor-pointer text-sm font-medium text-accent">+ Novo contato (cadastro manual)</summary>
+          <summary className="cursor-pointer text-sm font-medium text-accent">Novo contato</summary>
           <form action={createContact} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <input type="hidden" name="slug" value={slug} />
             <Field label="Nome"><input name="name" required maxLength={80} className={inputClass} /></Field>
             <Field label="WhatsApp"><input name="phone" inputMode="tel" placeholder="11 98765-4321" className={inputClass} /></Field>
             <Field label="E-mail"><input name="email" type="email" className={inputClass} /></Field>
             <Field label="CPF"><input name="cpf" placeholder="000.000.000-00" className={inputClass} /></Field>
+            <label className="flex items-center gap-2 text-xs text-muted sm:col-span-2 lg:col-span-4"><input type="checkbox" name="outra_pessoa" /> É outra pessoa, criar mesmo assim (use só se o aviso de “possível duplicidade” estiver errado)</label>
             <div className="sm:col-span-2 lg:col-span-4"><button className={buttonClass}>Criar contato</button></div>
           </form>
         </details>
       )}
       {canEdit && (
         <details className="mb-4 rounded-2xl border border-line bg-surface p-4">
-          <summary className="cursor-pointer text-sm font-medium text-accent">+ Importar contatos (planilha)</summary>
+          <summary className="cursor-pointer text-sm font-medium text-accent">Importar contatos</summary>
           <div className="mt-3 flex flex-col gap-3 text-sm">
             <ol className="flex list-decimal flex-col gap-1.5 pl-5">
               <li>Baixe o modelo abaixo (arquivo CSV, abre no Excel ou no Google Planilhas).</li>
@@ -118,7 +130,10 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
       )}
       {rows.length === 0 ? <Empty>Ninguém encontrado.</Empty> : (
         <ContactSelectionProvider key={`${busca}|${incompletos}|${etiqueta}`} pageIds={rows.map((r) => r.id)} total={total} filter={{ ...(busca ? { busca } : {}), ...(incompletos ? { filtro: "incompletos" } : {}), ...(etiqueta ? { etiqueta } : {}) }}>
-        <SelectionBar />
+        <SelectionBar>
+          <ContactBulkActions slug={slug} tags={(tagRows ?? []) as { name: string; color: string }[]} canEdit={canEdit} canExport={canExport} canQuestionnaires={hasPerm(perms, "questionarios")}
+            filter={filterObj} filterText={filterText} filteredTotal={total} allTotal={everyone} />
+        </SelectionBar>
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full min-w-[760px] text-sm">
             <thead className="border-b border-line text-left text-muted">
@@ -136,6 +151,7 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
                     <Link href={`/c/${slug}/contatos/${r.id}`} className="font-medium hover:text-accent">{r.name ?? "Sem nome"}</Link>
                     {r.tags.includes("interessado") && <span className="ml-2"><Pill tone="warn">Interessado</Pill></span>}
                     {incompleteLead(r) && <span className="ml-2"><Pill tone="muted">Cadastro incompleto</Pill></span>}
+                    {r.needs_review && <span className="ml-2"><Pill tone="muted">Conferir cadastro</Pill></span>}
                   </td>
                   <td className="px-4 py-3 text-muted">{r.phone ? phoneBR(r.phone) : "—"}</td>
                   <td className="px-4 py-3 text-muted">{r.email ?? "—"}</td>

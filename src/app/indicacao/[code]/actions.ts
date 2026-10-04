@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { resolveContact } from "@/lib/contact-resolve";
 import { normalizeBrPhone } from "@/lib/phone";
 import { rewardText } from "@/lib/referrals";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -21,22 +22,17 @@ export async function joinReferral(form: FormData) {
   const program = ref?.referral_programs as unknown as { id: string; active: boolean; name: string; friend_reward_type: string | null; friend_reward_value: number | null; friend_reward_description: string | null; reward_valid_days: number | null; friend: { name: string } | null } | null;
   if (!ref || !ref.active || !program?.active) back("erro=link");
 
-  // O indicado já existe? (mesmo telefone)
-  const { data: found } = await admin.from("contacts").select("id").eq("client_id", ref!.client_id).eq("phone", phone).maybeSingle();
-  let contactId = found?.id as string | undefined;
+  // O indicado já existe? (mesmo telefone: reaproveita o cadastro; nome parecido sem outro dado igual: cria e marca para a equipe conferir)
+  const r = await resolveContact(admin, ref!.client_id, { name, phone, source: "indicacao", consent: { channel: "indicacao" } }, { origin: "indicacao", onStrong: "reutilizar" }).catch(() => null);
+  const contactId = r?.contact?.id;
+  if (!contactId) back("erro=salvar");
   if (contactId === ref!.contact_id) back("erro=proprio");
   let invalid: string | null = null;
-  if (contactId) {
+  if (r && !r.contact!.isNew) {
     const { count } = await admin.from("appointments").select("id", { count: "exact", head: true }).eq("contact_id", contactId).eq("status", "compareceu");
     if (count) invalid = "já era cliente";
     const { data: dup } = await admin.from("referrals").select("id").eq("client_id", ref!.client_id).eq("referred_contact_id", contactId).maybeSingle();
     if (dup) back("ok=1");
-  } else {
-    const { data: created } = await admin.from("contacts").insert({
-      client_id: ref!.client_id, name, phone, source: "indicacao", consent_at: new Date().toISOString(), consent_channel: "indicacao",
-    }).select("id").single();
-    contactId = created?.id;
-    if (!contactId) back("erro=salvar");
   }
 
   const { data: referral } = await admin.from("referrals").insert({

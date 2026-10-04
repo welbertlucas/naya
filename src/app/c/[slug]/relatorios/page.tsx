@@ -37,19 +37,21 @@ export default async function ReportsPage({ params, searchParams }: PageProps<"/
         />
       </Card>
 
-      <Card title="Atas de reunião" note="independente dos relatórios">
+      <Card title="Gerar ata de reunião" note="independente dos relatórios">
         <div className="flex flex-wrap items-center gap-3">
           <Link href={`${base}/atas`} className="rounded-lg border border-line bg-surface px-4 py-2 text-sm hover:border-accent hover:text-accent">Ver atas de reunião</Link>
           <span className="text-xs text-muted">Crie, edite e baixe em PDF ou Word, para enviar a quem não usa o sistema.</span>
         </div>
       </Card>
 
-      <Card title="Baixar planilha" note="abre no Excel ou no Google Planilhas">
-        <div className="flex flex-wrap items-center gap-3">
-          <ReportExportButton slug={slug} />
-          <span className="text-xs text-muted">Escolha o dado e o período no menu. Contatos, agenda e satisfação também têm o botão “Baixar planilha” nas próprias telas.</span>
-        </div>
-      </Card>
+      {hasPerm(perms, "exportar_dados") && (
+        <Card title="Exportar dados" note="abre no Excel ou no Google Planilhas">
+          <div className="flex flex-wrap items-center gap-3">
+            <ReportExportButton slug={slug} />
+            <span className="text-xs text-muted">Escolha o dado e o período no menu. Contatos e agenda também têm o botão de exportar nas próprias telas. Cada exportação fica registrada.</span>
+          </div>
+        </Card>
+      )}
       <Card title="Histórico" note={`${history.length} relatório(s)`}>
         {history.length ? (
           <div className="overflow-x-auto">

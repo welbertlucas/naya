@@ -1,24 +1,20 @@
 import "server-only";
+import { resolveContact } from "@/lib/contact-resolve";
 import { hasRealName, leadSettings, withTags } from "@/lib/lead-rules";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
-// Mesmo cliente com dois cadastros (ex.: falou pelo site e depois deu o WhatsApp de um cliente já conhecido):
-// tudo do cadastro "from" passa para "into" e o "from" é apagado.
-// Devolve false (sem mexer em nada) quando o cadastro antigo tem histórico protegido (ex.: respostas e aceites de questionário): ele é preservado,
-// com a evidência, e os dois cadastros continuam existindo até a central de retenção e direitos do titular tratar o caso.
+// Mesmo cliente com dois cadastros, quando o sistema percebe sozinho (ex.: falou pelo site e depois deu o WhatsApp de um cliente já conhecido).
+// Usa a mesma fusão segura da tela "Mesclar contatos" (função do banco): move TODAS as relações, confere que nada ficou para trás e registra.
+// Devolve false (sem mexer em nada) quando o cadastro antigo tem histórico protegido (ex.: respostas e aceites de questionário): fusão automática
+// nunca arquiva nem apaga esse cadastro — só a equipe, na tela de mesclar, decide.
 export async function mergeContact(db: Admin, clientId: string, from: string, into: string): Promise<boolean> {
   if (from === into) return true;
   const { data: protectedHistory } = await db.rpc("contact_has_protected_history", { contact: from });
-  if (protectedHistory === true) return false;
-  await Promise.all([
-    db.from("contact_identities").update({ contact_id: into }).eq("client_id", clientId).eq("contact_id", from),
-    db.from("conversations").update({ contact_id: into }).eq("client_id", clientId).eq("contact_id", from),
-    db.from("contact_memory").update({ contact_id: into }).eq("client_id", clientId).eq("contact_id", from),
-  ]);
-  const { error } = await db.from("contacts").delete().eq("client_id", clientId).eq("id", from);
-  return !error; // se o banco recusar apagar, o cadastro antigo fica (nada some em silêncio)
+  if (protectedHistory !== false) return false;
+  const { data, error } = await db.rpc("merge_contacts_core", { survivor: into, dup: from, by_name: "Naya (automático)", choices: {} });
+  return !error && !!data;
 }
 
 export type Person = { id: string; name: string | null; phone: string | null; email: string | null; tags: string[] };
@@ -33,14 +29,14 @@ export async function loadPerson(db: Admin, clientId: string, contactId: string)
 export async function saveLead(db: Admin, clientId: string, person: Person, got: { name?: string | null; phone?: string | null; email?: string | null; tags?: string[] }): Promise<Person> {
   let p = person;
   if ((got.phone && !p.phone) || (got.email && !p.email)) {
-    const { data: byPhone } = got.phone && !p.phone ? await db.from("contacts").select("id").eq("client_id", clientId).eq("phone", got.phone).neq("id", p.id).maybeSingle() : { data: null };
-    const { data: byEmail } = !byPhone && got.email && !p.email ? await db.from("contacts").select("id").eq("client_id", clientId).ilike("email", got.email).neq("id", p.id).limit(1).maybeSingle() : { data: null };
-    const known = (byPhone?.id ?? byEmail?.id) as string | undefined;
+    // Mesma regra de identidade do resto do sistema: só olha telefone/e-mail novos; outro cadastro com o mesmo dado = mesma pessoa.
+    const r = await resolveContact(db, clientId, { phone: got.phone && !p.phone ? got.phone : null, email: got.email && !p.email ? got.email : null }, { origin: "ia", dryRun: true });
+    const known = r.matches.find((m) => m.strength === "forte" && m.candidate.id !== p.id)?.candidate.id;
     if (known) {
       if (await mergeContact(db, clientId, p.id, known)) {
         const merged = await loadPerson(db, clientId, known);
         if (merged) p = { ...merged, tags: [...new Set([...merged.tags, ...p.tags])], name: hasRealName(merged.name) ? merged.name : p.name };
-      } else got = { ...got, phone: null, email: null }; // cadastro antigo preservado: o telefone e o e-mail continuam no outro cadastro
+      } else got = { ...got, phone: null, email: null }; // cadastro preservado: o telefone e o e-mail continuam no outro cadastro
     }
   }
   const update: Record<string, unknown> = {};

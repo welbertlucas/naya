@@ -66,17 +66,17 @@ describe("menu: grupos expansíveis aprovados", () => {
     expect(m.children!.map((c) => c.label)).toEqual(["Campanhas", "E-mail Marketing", "Criador de artes", "Textos e copys", "Indicações"]);
     expect(m.children!.map((c) => c.href)).toEqual(["/campanhas/criador", "/campanhas/email-marketing", "/campanhas/artes", "/campanhas/legendas", "/campanhas/indicacoes"]);
   });
-  it("Cérebro: Visão geral, Aprendizado, Perguntas e respostas, Documentos, Treinar, Testar — sem a palavra Questionário", () => {
+  it("Cérebro: Visão geral, Aprendizado, Perguntas e respostas, Treinar a Naya (com Testar a Naya dentro; Documentos antigos só para leitura, fora do menu) — sem a palavra Questionário", () => {
     const c = LINKS.find((l) => l.label === "Cérebro da IA")!;
-    expect(c.children!.map((x) => x.label)).toEqual(["Visão geral", "Aprendizado", "Perguntas e respostas", "Documentos", "Treinar", "Testar"]);
+    expect(c.children!.map((x) => x.label)).toEqual(["Visão geral", "Aprendizado", "Perguntas e respostas", "Treinar a Naya"]);
     expect(c.children!.some((x) => /question/i.test(x.label))).toBe(false);
     const ck = c.children!;
     const on = (path: string) => ck.filter((x) => childIsActive(ck, x, `${base}${path}`, base, null)).map((x) => x.label);
     expect(on("/cerebro")).toEqual(["Visão geral"]);
     expect(on("/cerebro/aprendizado")).toEqual(["Aprendizado"]);
-    expect(on("/cerebro/entrevista")).toEqual(["Treinar"]);
-    expect(on("/cerebro/questionario")).toEqual(["Treinar"]); // Dados do negócio
-    expect(on("/cerebro/prova")).toEqual(["Testar"]);
+    expect(on("/cerebro/entrevista")).toEqual(["Treinar a Naya"]);
+    expect(on("/cerebro/questionario")).toEqual(["Treinar a Naya"]); // Dados do negócio
+    expect(on("/cerebro/prova")).toEqual(["Treinar a Naya"]); // Testar a Naya
   });
   it("Questionários é um menu simples (sem submenu), visível com qualquer uma das duas permissões do módulo", () => {
     const qq = LINKS.find((l) => l.label === "Questionários")!;

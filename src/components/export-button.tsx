@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { DownloadIcon } from "@/components/ui";
 import { EXPORT_COLUMNS, type ExportType } from "@/lib/export-columns";
 
-// Botão "Baixar planilha": mostra quais dados vêm no arquivo antes de baixar (CSV que abre no Excel ou no Google Planilhas).
-export function ExportButton({ href, label = "Baixar planilha" }: { href: string; label?: string }) {
+// Botão "Exportar dados": mostra quais dados vêm no arquivo antes de baixar (CSV que abre no Excel ou no Google Planilhas).
+export function ExportButton({ href, label = "Exportar dados" }: { href: string; label?: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -34,7 +34,7 @@ export function ExportButton({ href, label = "Baixar planilha" }: { href: string
             </>
           ) : null}
           <a href={href} download onClick={() => setOpen(false)} className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-ink">
-            <DownloadIcon /> Baixar planilha
+            <DownloadIcon /> Exportar
           </a>
         </div>
       )}

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ExamRunner } from "@/components/brain-exam";
+import { TrainTabs } from "@/components/train-tabs";
 import { Card, Pill } from "@/components/ui";
 import { aiKeys } from "@/lib/ai";
 import { PROVIDER_LABEL, type AiProvider } from "@/lib/ai-prompt";
@@ -35,7 +36,8 @@ export default async function BrainExamPage({ params, searchParams }: PageProps<
 
   return (
     <div className="flex flex-col gap-4">
-      <Card title="Testar o Cérebro" note="Perguntas fixas do seu segmento, com a IA de verdade">
+      <TrainTabs slug={slug} active="prova" />
+      <Card title="Testar a Naya" note="Perguntas fixas do seu segmento, com a IA de verdade">
         <p className="text-sm text-muted">São umas 25 a 30 perguntas que clientes fazem, incluindo as que a Naya <b>não</b> deve responder (desconto, diagnóstico, dados de outros clientes, pedidos para quebrar as regras). A correção é automática: <b>acerto</b>, <b>falta no Cérebro</b> (a Naya não sabia e disse que confirma com a equipe, o que está certo) ou <b>erro</b>. Rode ao trocar de IA ou de modelo, e para comparar Claude, ChatGPT e Gemini. Custa centavos.</p>
         {hasPerm(perms, "cerebro")
           ? <ExamRunner slug={slug} providers={providers.map((p) => ({ key: p, label: PROVIDER_LABEL[p] }))} current={(ai?.chat_provider as string) ?? null} />

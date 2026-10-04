@@ -71,14 +71,15 @@ export function RowCheckbox({ id, name }: { id: string; name: string }) {
 const n = (x: number) => x.toLocaleString("pt-BR");
 
 // Faixa que só aparece com algo marcado: quantos, "selecionar todos os N" (quando há mais além dos marcados) e como limpar.
-// Ações em massa futuras entram aqui ao lado.
-export function SelectionBar() {
+// As ações em lote (etiquetas, exportar, mesclar) entram como `children` (ver contact-bulk-actions.tsx).
+export function SelectionBar({ children }: { children?: ReactNode }) {
   const s = useContactSelection();
   if (s.count === 0) return null;
   return (
     <div role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-accent/30 bg-accent-soft px-4 py-2 text-sm text-accent-ink">
       <span className="font-medium">{s.allMatching && s.count === s.total ? `Todos os ${n(s.total)} contatos selecionados` : `${n(s.count)} ${s.count === 1 ? "contato selecionado" : "contatos selecionados"}`}</span>
       {!s.allMatching && s.total > s.count && s.pageAll && <button type="button" onClick={s.selectAllMatching} className="text-accent hover:underline">Selecionar todos os {n(s.total)} contatos</button>}
+      {children}
       <button type="button" onClick={s.clear} className="ml-auto text-muted hover:text-ink hover:underline">Limpar seleção</button>
     </div>
   );

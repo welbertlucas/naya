@@ -2,16 +2,15 @@ import { type NextRequest } from "next/server";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { todayISO, toCsv } from "@/lib/csv";
 import { reportPeriod } from "@/lib/reports";
-import { createClient } from "@/lib/supabase/server";
+import { exportGate, logExport } from "@/lib/export-access";
 
 // Planilhas dos relatórios (CSV), com o mesmo período da tela. Os números vêm das funções do banco.
 export async function GET(request: NextRequest, ctx: RouteContext<"/c/[slug]/relatorios/exportar">) {
   const { slug } = await ctx.params;
-  const supabase = await createClient();
-  const { data: client } = await supabase.from("clients").select("id").eq("slug", slug).maybeSingle();
-  if (!client) return new Response("Empresa não encontrada", { status: 404 });
-  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "relatorios" });
-  if (!allowed) return new Response("O seu perfil não tem acesso aos relatórios.", { status: 403 });
+  const gate = await exportGate(slug, "relatorios"); // permissão de Relatórios + "exportar_dados"
+  if (gate instanceof Response) return gate;
+  const supabase = gate.supabase;
+  const client = { id: gate.clientId };
 
   const q = Object.fromEntries(request.nextUrl.searchParams);
   const p = reportPeriod(q);
@@ -34,10 +33,13 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/c/[slug]/rel
   };
   const report = q.r in sheets ? q.r : "mensal";
   const table: unknown[][] = [[`Período: ${p.label}`], [sheets[report].title], ...(await sheets[report].rows())];
+  const fileName = `relatorio-${report}-${slug}-${p.de}-a-${p.ate}-${todayISO()}.csv`;
+  const logged = await logExport(gate, { dataset: `relatorio:${report}`, scope: "filtro", count: Math.max(0, table.length - 3), fields: (table[2] as string[]).map(String), filters: { periodo: p.label, de: p.de, ate: p.ate }, fileName });
+  if (!logged) return new Response("Não foi possível registrar a exportação. Tente de novo.", { status: 500 });
   return new Response(toCsv(table), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="relatorio-${report}-${slug}-${p.de}-a-${p.ate}-${todayISO()}.csv"`,
+      "Content-Disposition": `attachment; filename="${fileName}"`,
       "Cache-Control": "no-store",
     },
   });

@@ -2,13 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { normalizeTag } from "@/lib/tag-rules";
 import { createClient } from "@/lib/supabase/server";
 
-// Renomear/juntar e apagar etiqueta de todos os contatos da empresa. Permissão "clientes" (o banco também confere, nas funções).
-const str = (form: FormData, key: string, max = 60) => String(form.get(key) ?? "").trim().slice(0, max);
+// Etiquetas como cadastro próprio: criar, editar, juntar, arquivar e excluir. Permissão "clientes". Quem confere de verdade as regras
+// (nome único, dependências em Máquinas/campanhas/filtros, permissão) são as funções do banco; aqui só chamamos e traduzimos o aviso.
+const str = (form: FormData, key: string, max = 200) => String(form.get(key) ?? "").trim().slice(0, max);
 function done(slug: string, message: string): never {
-  revalidatePath(`/c/${slug}/contatos`, "layout");
+  revalidatePath(`/c/${slug}`, "layout");
   redirect(`/c/${slug}/contatos/etiquetas?aviso=${encodeURIComponent(message)}`);
 }
 async function context(form: FormData) {
@@ -20,23 +20,39 @@ async function context(form: FormData) {
   if (allowed !== true) done(slug, "O seu perfil não tem acesso aos contatos.");
   return { supabase, client };
 }
+const say = (e: { message?: string } | null) => (e?.message && !/^(permission|new row|duplicate)/i.test(e.message) ? e.message : "Não foi possível concluir. Tente de novo.");
+const COLOR = /^#[0-9a-fA-F]{6}$/;
 
-export async function renameTag(form: FormData) {
+export async function createTag(form: FormData) {
   const { supabase, client } = await context(form);
-  const old = str(form, "tag"), next = normalizeTag(str(form, "novo"));
-  if (!next) done(client.slug, "Escreva o novo nome da etiqueta.");
-  if (next === old) done(client.slug, "O nome é o mesmo: nada mudou.");
-  const { data: counts } = await supabase.rpc("contact_tag_counts", { target: client.id });
-  const exists = ((counts ?? []) as { tag: string }[]).some((c) => c.tag === next);
-  const { data, error } = await supabase.rpc("rename_contact_tag", { target: client.id, old_tag: old, new_tag: next });
-  if (error) done(client.slug, "Não foi possível renomear a etiqueta.");
-  done(client.slug, `${exists ? `“${old}” juntada com “${next}”` : `“${old}” agora é “${next}”`} em ${data} ${data === 1 ? "contato" : "contatos"}.`);
+  const color = str(form, "cor", 7);
+  const { error } = await supabase.rpc("tag_create", { target: client.id, new_name: str(form, "nome", 30), new_color: COLOR.test(color) ? color : "#64748b", new_description: str(form, "descricao") || null });
+  done(client.slug, error ? say(error) : `Etiqueta “${str(form, "nome", 30).toLowerCase()}” criada.`);
+}
+
+export async function updateTag(form: FormData) {
+  const { supabase, client } = await context(form);
+  const color = str(form, "cor", 7);
+  const { data, error } = await supabase.rpc("tag_update", { target: client.id, tag_id: str(form, "id", 40), new_name: str(form, "nome", 30), new_color: COLOR.test(color) ? color : "", new_description: str(form, "descricao") || null });
+  done(client.slug, error ? say(error) : Number(data) > 0 ? `Etiqueta atualizada em ${data} ${Number(data) === 1 ? "contato" : "contatos"}.` : "Etiqueta atualizada.");
+}
+
+export async function mergeTags(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { data, error } = await supabase.rpc("tag_merge", { target: client.id, from_id: str(form, "id", 40), into_id: str(form, "destino", 40) });
+  done(client.slug, error ? say(error) : `Etiquetas juntadas: ${data} ${Number(data) === 1 ? "contato passou" : "contatos passaram"} para a etiqueta escolhida.`);
+}
+
+export async function archiveTag(form: FormData) {
+  const { supabase, client } = await context(form);
+  const archive = str(form, "arquivar", 5) === "1";
+  const { error } = await supabase.rpc("tag_archive", { target: client.id, tag_id: str(form, "id", 40), archive });
+  done(client.slug, error ? say(error) : archive ? "Etiqueta arquivada. Os contatos continuam com ela, mas ela não aparece mais para escolher." : "Etiqueta reativada.");
 }
 
 export async function deleteTag(form: FormData) {
   const { supabase, client } = await context(form);
-  const tag = str(form, "tag");
-  const { data, error } = await supabase.rpc("delete_contact_tag", { target: client.id, old_tag: tag });
-  if (error) done(client.slug, "Não foi possível apagar a etiqueta.");
-  done(client.slug, `Etiqueta “${tag}” removida de ${data} ${data === 1 ? "contato" : "contatos"}. Os contatos continuam cadastrados.`);
+  if (str(form, "confirmo", 5) !== "on") done(client.slug, "Marque a confirmação para excluir a etiqueta.");
+  const { data, error } = await supabase.rpc("tag_delete", { target: client.id, tag_id: str(form, "id", 40) });
+  done(client.slug, error ? say(error) : `Etiqueta excluída e retirada de ${data} ${Number(data) === 1 ? "contato" : "contatos"}. Os contatos continuam cadastrados.`);
 }

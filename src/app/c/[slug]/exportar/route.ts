@@ -3,7 +3,7 @@ import { APPOINTMENT_STATUS, CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/ch
 import { todayISO, toCsv } from "@/lib/csv";
 import { EXPORT_COLUMNS } from "@/lib/export-columns";
 import { dayStart } from "@/lib/period";
-import { createClient } from "@/lib/supabase/server";
+import { exportGate, logExport } from "@/lib/export-access";
 
 // Planilhas (CSV que abre no Excel): contatos, conversas, agendamentos e satisfação.
 // Sempre com as regras de acesso de quem baixa (cada tipo pede a permissão da tela correspondente).
@@ -11,8 +11,7 @@ const TZ = "America/Sao_Paulo";
 const dt = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 const d = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 const phone = (p: string | null) => (p ? `+${p}` : "");
-const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
-const TYPES = { contatos: "clientes", conversas: "conversas", agendamentos: "agenda", satisfacao: "nps" } as const;
+const TYPES = { conversas: "conversas", agendamentos: "agenda", satisfacao: "nps" } as const; // contatos tem fluxo próprio (escolha de campos, escopo e auditoria): exportar/contatos
 type Tipo = keyof typeof TYPES;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const rel = (v: unknown) => v as any;
@@ -22,22 +21,15 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/c/[slug]/exp
   const q = request.nextUrl.searchParams;
   const tipo = (q.get("tipo") ?? "") as Tipo;
   if (!(tipo in TYPES)) return new Response("Tipo de planilha inválido.", { status: 400 });
-  const supabase = await createClient();
-  const { data: client } = await supabase.from("clients").select("id").eq("slug", slug).maybeSingle();
-  if (!client) return new Response("Empresa não encontrada", { status: 404 });
-  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: TYPES[tipo] });
-  if (!allowed) return new Response("O seu perfil não tem acesso a esses dados.", { status: 403 });
+  const gate = await exportGate(slug, TYPES[tipo]); // permissão da tela + "exportar_dados"
+  if (gate instanceof Response) return gate;
+  const supabase = gate.supabase;
+  const client = { id: gate.clientId };
   const days = Math.min(730, Math.max(1, Number(q.get("dias")) || 90));
   const from = dayStart(new Date(), -(days - 1)).toISOString();
   let table: unknown[][] = [];
 
-  if (tipo === "contatos") {
-    const { data } = await supabase.from("contact_crm").select("id, name, channel, tags, temperature, pipeline_stage, visits, last_activity, days_to_birthday, nps_score, opt_out").eq("client_id", client.id).order("name").limit(20000);
-    const { data: extra } = await supabase.from("contacts").select("id, phone, email, source, birthday, city, neighborhood, created_at").eq("client_id", client.id).limit(20000);
-    const byId = new Map((extra ?? []).map((c) => [c.id, c]));
-    table = [EXPORT_COLUMNS.contatos as unknown as string[],
-      ...(data ?? []).map((r) => { const c = byId.get(r.id); return [r.name, phone(c?.phone ?? null), c?.email, SOURCE[c?.source ?? ""] ?? c?.source, CHANNEL_LABEL[r.channel] ?? r.channel, (r.tags as string[]).join(", "), r.temperature, r.pipeline_stage, r.visits, dt(r.last_activity), d(c?.birthday ?? null), c?.neighborhood, c?.city, r.nps_score, r.opt_out ? "Não" : "Sim", dt(c?.created_at ?? null)]; })];
-  } else if (tipo === "conversas") {
+  if (tipo === "conversas") {
     const { data } = await supabase.from("conversations")
       .select("protocol, status, close_reason, closed_by_name, summary, created_at, last_message_at, closed_at, handoff_at, contacts:contacts!conversations_contact_id_fkey(name, phone), channels:channels!conversations_channel_id_fkey(kind)")
       .eq("client_id", client.id).gte("last_message_at", from).order("last_message_at", { ascending: false }).limit(20000);
@@ -59,11 +51,14 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/c/[slug]/exp
       ...(data ?? []).map((r) => [dt(r.created_at), rel(r.contacts)?.name, phone(rel(r.contacts)?.phone ?? null), r.score, cat(r.score), r.comment, rel(r.professionals)?.name, CHANNEL_LABEL[r.channel ?? ""] ?? r.channel, dt(r.replied_at), r.reply_text])];
   }
 
-  const title = { contatos: "Contatos", conversas: `Conversas dos últimos ${days} dias`, agendamentos: `Agendamentos a partir de ${d(from)}`, satisfacao: `Pesquisas de satisfação dos últimos ${days} dias` }[tipo];
+  const title = { conversas: `Conversas dos últimos ${days} dias`, agendamentos: `Agendamentos a partir de ${d(from)}`, satisfacao: `Pesquisas de satisfação dos últimos ${days} dias` }[tipo];
+  const fileName = `${tipo}-${slug}-${todayISO()}.csv`;
+  const logged = await logExport(gate, { dataset: tipo, scope: "filtro", count: Math.max(0, table.length - 1), fields: [...EXPORT_COLUMNS[tipo]], filters: { dias: days }, fileName });
+  if (!logged) return new Response("Não foi possível registrar a exportação. Tente de novo.", { status: 500 });
   return new Response(toCsv([[title], ...table]), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${tipo}-${slug}-${todayISO()}.csv"`,
+      "Content-Disposition": `attachment; filename="${fileName}"`,
       "Cache-Control": "no-store",
     },
   });

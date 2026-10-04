@@ -1,41 +1,43 @@
-// A fusão de cadastros duplicados nunca apaga em silêncio um contato com histórico protegido (ex.: respostas e aceites de questionário).
+// A fusão automática de cadastros usa a fusão segura do banco e nunca mexe em contato com histórico protegido.
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const { mergeContact } = await import("@/lib/lead");
 
-function fakeDb(opts: { protectedHistory: boolean; deleteFails?: boolean }) {
-  const ops: string[] = [];
-  const chain = (table: string, op: string) => {
-    const c: Record<string, unknown> = {};
-    c.eq = () => c;
-    c.then = (ok: (v: unknown) => unknown) => { ops.push(`${op}:${table}`); return Promise.resolve({ error: op === "delete" && opts.deleteFails ? { message: "recusado" } : null }).then(ok); };
-    return c;
-  };
+function fakeDb(opts: { protectedHistory: boolean | null; mergeOk?: boolean; mergeError?: boolean }) {
+  const calls: { fn: string; args: unknown }[] = [];
   const db = {
-    rpc: async () => ({ data: opts.protectedHistory }),
-    from: (t: string) => ({ update: () => chain(t, "update"), delete: () => chain(t, "delete") }),
+    rpc: async (fn: string, args: unknown) => {
+      calls.push({ fn, args });
+      if (fn === "contact_has_protected_history") return { data: opts.protectedHistory };
+      return { data: opts.mergeOk ?? true, error: opts.mergeError ? { message: "recusado" } : null };
+    },
+    from: () => { throw new Error("a fusão não pode escrever direto nas tabelas"); },
   };
-  return { db: db as never, ops };
+  return { db: db as never, calls };
 }
 
-describe("mergeContact", () => {
-  it("cadastro antigo com histórico protegido: não mexe em nada e avisa que não fundiu", async () => {
+describe("mergeContact (fusão automática)", () => {
+  it("histórico protegido: não funde nada", async () => {
     const t = fakeDb({ protectedHistory: true });
     expect(await mergeContact(t.db, "c1", "velho", "novo")).toBe(false);
-    expect(t.ops).toEqual([]); // nem moveu conversas/identidades, nem apagou
+    expect(t.calls.map((c) => c.fn)).toEqual(["contact_has_protected_history"]);
   });
-  it("sem histórico protegido: move o que é do cadastro antigo e apaga", async () => {
+  it("na dúvida (consulta falhou) não funde", async () => {
+    const t = fakeDb({ protectedHistory: null });
+    expect(await mergeContact(t.db, "c1", "velho", "novo")).toBe(false);
+  });
+  it("sem histórico protegido: chama a fusão segura do banco, identificada como automática", async () => {
     const t = fakeDb({ protectedHistory: false });
     expect(await mergeContact(t.db, "c1", "velho", "novo")).toBe(true);
-    expect(t.ops).toEqual(expect.arrayContaining(["update:contact_identities", "update:conversations", "update:contact_memory", "delete:contacts"]));
+    expect(t.calls[1]).toEqual({ fn: "merge_contacts_core", args: { survivor: "novo", dup: "velho", by_name: "Naya (automático)", choices: {} } });
   });
-  it("se o banco recusar apagar, o cadastro fica e a fusão não é dada como feita", async () => {
-    const t = fakeDb({ protectedHistory: false, deleteFails: true });
-    expect(await mergeContact(t.db, "c1", "velho", "novo")).toBe(false);
+  it("se o banco recusar (relação desconhecida etc.), a fusão não é dada como feita", async () => {
+    expect(await mergeContact(fakeDb({ protectedHistory: false, mergeError: true }).db, "c1", "velho", "novo")).toBe(false);
+    expect(await mergeContact(fakeDb({ protectedHistory: false, mergeOk: false }).db, "c1", "velho", "novo")).toBe(false);
   });
   it("é a mesma pessoa: nada a fazer", async () => {
     const t = fakeDb({ protectedHistory: true });
     expect(await mergeContact(t.db, "c1", "x", "x")).toBe(true);
-    expect(t.ops).toEqual([]);
+    expect(t.calls).toEqual([]);
   });
 });

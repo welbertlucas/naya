@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { resolveContact } from "@/lib/contact-resolve";
 import { chat, transcribe } from "@/lib/ai";
 import { type AiProvider, buildInstructions, pickContext } from "@/lib/ai-prompt";
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
@@ -46,28 +47,14 @@ async function findContact(db: ReturnType<typeof createAdminClient>, clientId: s
   const find = () => db.from("contact_identities").select("contact_id").eq("client_id", clientId).eq("channel_kind", kind).eq("external_id", msg.from.id).maybeSingle();
   const { data: found } = await find();
   if (found) return { id: found.contact_id as string, isNew: false };
-  // Telefone já cadastrado (com ou sem o 9, já padronizado pelo canal): é o mesmo cliente, ganha só a identidade nova.
-  const phone = msg.from.phone ?? null;
-  const byPhone = async () => phone ? (await db.from("contacts").select("id").eq("client_id", clientId).eq("phone", phone).maybeSingle()).data?.id as string | undefined : undefined;
-  let contactId = await byPhone(), created = false;
-  if (!contactId) {
-    // O nome de perfil do canal só vale se parecer um nome de verdade: emoji, frase ou expressão religiosa/motivacional
-    // ("Filha de Deus 🙏") não conta, e a Naya pergunta o nome de verdade mais adiante.
-    const name = looksLikeName(msg.from.name) ? msg.from.name!.trim() : null;
-    const { data: contact } = await db.from("contacts").insert({ client_id: clientId, name, phone, source: kind === "site" ? "site" : "organico", consent_at: new Date().toISOString(), consent_channel: kind }).select("id").maybeSingle();
-    contactId = contact?.id ?? await byPhone(); // outra mensagem criou o mesmo telefone ao mesmo tempo
-    created = !!contact;
-  }
-  if (!contactId) throw new Error("não foi possível criar o contato");
-  const { error } = await db.from("contact_identities").insert({ client_id: clientId, contact_id: contactId, channel_kind: kind, external_id: msg.from.id });
-  if (error) {
-    // Duas mensagens chegaram juntas: a outra já criou o contato. Fica com o dela.
-    if (created) await db.from("contacts").delete().eq("id", contactId);
-    const { data: again } = await find();
-    return { id: again!.contact_id as string, isNew: false };
-  }
+  // Identidade nova neste canal: a resolução de contato decide (telefone/e-mail iguais = mesmo cliente, que ganha só a identidade nova; senão cria).
+  // O nome de perfil do canal só vale se parecer um nome de verdade: emoji, frase ou expressão religiosa/motivacional
+  // ("Filha de Deus 🙏") não conta, e a Naya pergunta o nome de verdade mais adiante.
+  const name = looksLikeName(msg.from.name) ? msg.from.name!.trim() : null;
+  const r = await resolveContact(db, clientId, { name, phone: msg.from.phone ?? null, channel: { kind, id: msg.from.id }, source: kind === "site" ? "site" : "organico", consent: { channel: kind } }, { origin: "canal", onStrong: "reutilizar" });
+  if (!r.contact) throw new Error("não foi possível criar o contato");
   // Primeira conversa neste canal: recebe o aviso de privacidade.
-  return { id: contactId, isNew: true };
+  return { id: r.contact.id, isNew: r.contact.isNew || r.contact.identityAttached };
 }
 
 export async function handleInbound(channel: Channel, adapter: ChannelAdapter, auth: ChannelAuth, msg: Inbound): Promise<string> {

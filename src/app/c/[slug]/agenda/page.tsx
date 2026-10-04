@@ -47,7 +47,9 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
   const sp = await searchParams;
   const get = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "agenda")) return <NoAccess area="Agenda" />;
+  const perms = await myPerms(client.id);
+  if (!hasPerm(perms, "agenda")) return <NoAccess area="Agenda" />;
+  const canExport = hasPerm(perms, "exportar_dados");
   const stays = false; // hospedagem (reserva por datas) fica para o pacote de pousadas
   const supabase = await createClient();
 
@@ -86,7 +88,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
     query,
     supabase.from("professionals").select("id, name").eq("client_id", client.id).eq("active", true).order("name"),
     supabase.from("offerings").select("id, name, duration_min, price").eq("client_id", client.id).eq("active", true).eq("bookable", true).order("sort").order("name"),
-    supabase.from("contacts").select("id, name").eq("client_id", client.id).not("name", "is", null).order("name").limit(500),
+    supabase.from("contacts").select("id, name").eq("client_id", client.id).is("merged_into", null).not("name", "is", null).order("name").limit(500),
     freeFrom && freeTo
       ? supabase.rpc("free_professionals", {
           target: client.id,
@@ -149,7 +151,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
         <div className="flex flex-wrap gap-2">
           <Link href={nav(prev)} className={ghostButtonClass} aria-label="Período anterior">‹</Link>
           <Link href={nav(isoDay(new Date()))} className={ghostButtonClass}>Hoje</Link>
-          <ExportButton href={`/c/${slug}/exportar?tipo=agendamentos&dias=90`} label="Planilha" />
+          {canExport && <ExportButton href={`/c/${slug}/exportar?tipo=agendamentos&dias=90`} label="Exportar dados" />}
           <Link href={nav(next)} className={ghostButtonClass} aria-label="Próximo período">›</Link>
           <CopyButton text={`${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/agendar/${slug}`} label="Copiar link da agenda" className={ghostButtonClass} />
         </div>

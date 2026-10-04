@@ -13,7 +13,7 @@ export function ContactQuestionnaires({ slug, contact, assignments, options, sen
   const mark = (s: string) => (s === "respondido" ? ["ok", "🟢 Respondido"] : s === "enviado" ? ["brand", "🟡 Enviado"] : ["bad", "🔴 Pendente"]) as ["ok" | "brand" | "bad", string];
   const shown = assignments.filter((a) => a.status !== "cancelado");
   return (
-    <Card title="Questionários" note="pendências e respostas deste contato">
+    <Card id="questionarios" title="Questionários" note="pendências e respostas deste contato">
       {shown.length === 0 ? <p className="text-sm text-muted">Nenhum questionário enviado a este contato.</p> : (
         <ul className="divide-y divide-line text-sm">
           {shown.map((a) => { const [tone, label] = mark(a.status); return (

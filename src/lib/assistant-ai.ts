@@ -81,7 +81,7 @@ export function toolSpecs(
       z.object({ periodo: z.enum(["hoje", "7d", "30d"]) }), ({ periodo }) => text(summary(ctx, periodo))),
     buscar_contato: spec("clientes", "Procura contatos pelo nome e mostra o próximo horário de cada um.", z.object({ nome: z.string().min(2) }),
       async ({ nome }) => {
-        const { data } = await supabase.from("contacts").select("id, name, phone, tags").eq("client_id", client.id).ilike("name", `%${nome.replace(/[%_,()]/g, "")}%`).limit(8);
+        const { data } = await supabase.from("contacts").select("id, name, phone, tags").eq("client_id", client.id).is("merged_into", null).ilike("name", `%${nome.replace(/[%_,()]/g, "")}%`).limit(8);
         if (!data?.length) return `Nenhum contato com “${nome}”.`;
         const { data: next } = await supabase.from("appointments").select("contact_id, starts_at").eq("client_id", client.id)
           .in("contact_id", data.map((c) => c.id)).in("status", ["marcado", "confirmado"]).gt("starts_at", new Date().toISOString()).order("starts_at");

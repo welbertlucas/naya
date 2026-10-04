@@ -33,7 +33,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
   const { aviso, pesquisa } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const { data: c } = await supabase.from("contacts").select("id, name, phone, email, cpf, source, tags, consent_at, opted_out_at, created_at, birthday, assigned_to, temperature, pipeline_stage, notes, cep, street, street_number, complement, neighborhood, city, ads:ads!contacts_ad_id_fkey(name)").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data: c } = await supabase.from("contacts").select("id, merged_into, merged_at, merged_by_name, needs_review, name, phone, email, cpf, source, tags, consent_at, opted_out_at, created_at, birthday, assigned_to, temperature, pipeline_stage, notes, cep, street, street_number, complement, neighborhood, city, ads:ads!contacts_ad_id_fkey(name)").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!c) notFound();
   const [s, p, perms, { data: ids }, { data: appts }, { data: convs }, { data: memory }, { data: nps }] = await Promise.all([
     contactSummary(id), contactProfile(id), myPerms(client.id),
@@ -53,7 +53,9 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
   // Canal WhatsApp disponível para este contato (só existe envio por onde já há conversa conectada).
   const waConversation = canQuestionnaires && (convs ?? []).some((v) => (v.channels as unknown as { kind: string } | null)?.kind === "whatsapp");
   const ad = (c.ads as unknown as { name: string | null } | null)?.name;
-  const canEdit = hasPerm(perms, "clientes");
+  const merged = c.merged_into as string | null;
+  const { data: mergedInto } = merged ? await supabase.from("contacts").select("id, name").eq("id", merged).eq("client_id", client.id).maybeSingle() : { data: null };
+  const canEdit = hasPerm(perms, "clientes") && !merged; // cadastro mesclado fica só para consulta (histórico preservado)
   const refs = p.referrals;
   const attended = refs.filter((r) => r.attended);
   const address = [[c.street, c.street_number].filter(Boolean).join(", "), c.complement, c.neighborhood, c.city].filter(Boolean).join(" · ");
@@ -64,12 +66,21 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
       <PageHeader
         eyebrow={client.name}
         title={c.name ?? "Sem nome"}
-        subtitle={<span className="flex flex-wrap items-center gap-3">{(ids ?? []).map((i) => <ChannelBadge key={i.channel_kind} kind={i.channel_kind} />)}{c.phone && <span>{phoneBR(c.phone)}</span>}{c.email && <span>{c.email}</span>}{incompleteLead(c) && <Pill tone="muted">Cadastro incompleto</Pill>}</span>}
+        subtitle={<span className="flex flex-wrap items-center gap-3">{(ids ?? []).map((i) => <ChannelBadge key={i.channel_kind} kind={i.channel_kind} />)}{c.phone && <span>{phoneBR(c.phone)}</span>}{c.email && <span>{c.email}</span>}{incompleteLead(c) && <Pill tone="muted">Cadastro incompleto</Pill>}{c.needs_review && !merged && <Pill tone="muted">Conferir cadastro</Pill>}</span>}
         actions={
-          convs?.[0] ? <Link href={`/c/${slug}/conversas?c=${convs[0].id}`} className={ghostButtonClass}>💬 Entrar em contato</Link> : undefined
+          <>
+            {canEdit && <Link href={`/c/${slug}/contatos/mesclar?a=${id}`} className={ghostButtonClass}>Mesclar com outro contato</Link>}
+            {convs?.[0] && !merged && <Link href={`/c/${slug}/conversas?c=${convs[0].id}`} className={ghostButtonClass}>💬 Entrar em contato</Link>}
+          </>
         }
       />
       <Notice message={aviso} />
+      {merged && (
+        <div role="status" className="mb-4 rounded-xl border border-line bg-surface p-4 text-sm">
+          <b>Este contato foi mesclado em {mergedInto ? <Link href={`/c/${slug}/contatos/${mergedInto.id}`} className="text-accent underline">{mergedInto.name ?? "Contato sem nome"}</Link> : "outro contato"}.</b>
+          <p className="mt-1 text-muted">Ele ficou arquivado só para guardar o histórico de questionários{c.merged_at ? ` (mesclado em ${formatDay(c.merged_at)}${c.merged_by_name ? ` por ${c.merged_by_name}` : ""})` : ""}. Conversas, agendamentos e demais dados já estão no contato principal.</p>
+        </div>
+      )}
       {typeof pesquisa === "string" && /^[0-9a-f]{64}$/.test(pesquisa) && (() => {
         const url = `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/pesquisa/${pesquisa}`;
         const first = (c.name ?? "").split(" ")[0];

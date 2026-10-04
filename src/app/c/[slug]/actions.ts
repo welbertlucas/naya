@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { bookingConfig, daySlots, type Slot } from "@/lib/booking";
 import { cleanCpf } from "@/lib/cnpj";
+import { loadContactPool, resolveContact } from "@/lib/contact-resolve";
 import { deliverToChannel } from "@/lib/core";
 import { fromCsv } from "@/lib/csv";
 import { normKey } from "@/lib/export-columns";
@@ -225,8 +226,9 @@ export async function createAppointment(form: FormData) {
   if (!contactId && newName) {
     const admin = createAdminClient();
     const phone = normalizeBrPhone(val(form, "new_contact_phone"));
-    const existing = phone ? (await admin.from("contacts").select("id").eq("client_id", client.id).eq("phone", phone).maybeSingle()).data : null;
-    contactId = existing?.id ?? (await admin.from("contacts").insert({ client_id: client.id, name: newName, phone, source: "outro" }).select("id").single()).data?.id ?? null;
+    // Mesmo telefone = mesma pessoa (usa o cadastro que já existe); nome parecido sem outro dado igual cria um cadastro marcado para conferir.
+    const r = await resolveContact(admin, client.id, { name: newName, phone, source: "outro" }, { origin: "atendente", onStrong: "reutilizar", confirmed: true, actorName: await myName(supabase, client.id) }).catch(() => null);
+    contactId = r?.contact?.id ?? null;
   }
   if (!contactId) back(client.slug, to, "Escolha o cliente ou preencha o nome.");
 
@@ -422,13 +424,21 @@ export async function createContact(form: FormData) {
   const rawCpf = val(form, "cpf", 20);
   const cpf = rawCpf ? cleanCpf(rawCpf) : null;
   if (rawCpf && !cpf) back(client.slug, "contatos", "CPF inválido: confira os números.");
-  const { data, error } = await supabase.from("contacts").insert({
-    client_id: client.id, name, phone, email: rawEmail, cpf, source: "outro", consent_at: new Date().toISOString(), consent_channel: "cadastro manual",
-  }).select("id").single();
-  if (error?.code === "23505") back(client.slug, "contatos", "Já existe um contato com esse telefone, e-mail ou CPF.");
-  if (error || !data) back(client.slug, "contatos", "Não foi possível criar o contato.");
+  // Identidade única: telefone, e-mail ou CPF iguais = mesma pessoa (não cria outro); nome parecido pede confirmação.
+  const confirmed = form.get("outra_pessoa") === "on";
+  const r = await resolveContact(createAdminClient(), client.id, { name, phone, email: rawEmail, cpf, source: "outro", consent: { channel: "cadastro manual" } }, { origin: "atendente", confirmed, actorName: await myName(supabase, client.id) }).catch(() => null);
+  if (!r) back(client.slug, "contatos", "Não foi possível criar o contato.");
+  const dupName = (m: { candidate: { name: string | null } }) => m.candidate.name ?? "contato sem nome";
+  if (r!.decision === "bloquear") {
+    const m = r!.matches.find((x) => x.strength === "forte")!;
+    back(client.slug, `contatos/${m.candidate.id}`, `Esta pessoa já está cadastrada (${dupName(m)}): mesmo ${m.reasons.join(" e ")}. Abrimos a ficha dela, em vez de criar outro contato.`);
+  }
+  if (r!.decision === "confirmar") {
+    const names = r!.matches.slice(0, 3).map(dupName).join(", ");
+    back(client.slug, "contatos", `Pode ser a mesma pessoa de: ${names}. Se for outra pessoa, preencha de novo e marque “É outra pessoa, criar mesmo assim”.`);
+  }
   revalidatePath(`/c/${client.slug}`, "layout");
-  redirect(`/c/${client.slug}/contatos/${data.id}?aviso=${encodeURIComponent("Contato criado.")}`);
+  redirect(`/c/${client.slug}/contatos/${r!.contact!.id}?aviso=${encodeURIComponent("Contato criado.")}`);
 }
 
 // AAAA-MM-DD ou DD/MM/AAAA; qualquer outra coisa (ou vazio) vira "sem data" em vez de dar erro na linha inteira.
@@ -460,7 +470,10 @@ export async function importContacts(form: FormData) {
   const cell = (r: string[], i: number) => (i === -1 ? "" : (r[i] ?? "").trim());
 
   const dataRows = rows.slice(1, 1 + IMPORT_LIMIT);
-  let created = 0, duplicated = 0, invalid = 0;
+  let created = 0, duplicated = 0, invalid = 0, review = 0;
+  const admin = createAdminClient();
+  const pool = await loadContactPool(admin, client.id); // enxerga também as repetições dentro da própria planilha
+  const actorName = await myName(supabase, client.id);
   for (const r of dataRows) {
     const name = cell(r, iName).slice(0, 80);
     if (!name) { invalid++; continue; }
@@ -474,18 +487,19 @@ export async function importContacts(form: FormData) {
     const cpf = cpfRaw ? cleanCpf(cpfRaw) : null;
     if (cpfRaw && !cpf) { invalid++; continue; }
     const tags = cell(r, iTags).split(",").map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 10);
-    const { error } = await supabase.from("contacts").insert({
-      client_id: client.id, name, phone, email, cpf, birthday: parseBirthday(cell(r, iBirthday) || undefined),
-      city: cell(r, iCity).slice(0, 80) || null, neighborhood: cell(r, iNeighborhood).slice(0, 80) || null, tags,
-      source: "importado", consent_at: new Date().toISOString(), consent_channel: "importação de planilha",
-    });
-    if (error?.code === "23505") duplicated++;
-    else if (error) invalid++;
-    else created++;
+    // Mesmo telefone, e-mail ou CPF de quem já existe (ou de outra linha da planilha): ignora, nunca sobrescreve. Nome parecido sem outro dado igual: importa e marca para conferir.
+    const res = await resolveContact(admin, client.id, {
+      name, phone, email, cpf, birthday: parseBirthday(cell(r, iBirthday) || undefined), tags, source: "importado", consent: { channel: "importação de planilha" },
+      extra: { city: cell(r, iCity).slice(0, 80) || null, neighborhood: cell(r, iNeighborhood).slice(0, 80) || null },
+    }, { origin: "importacao", onPossible: "criar", pool, actorName }).catch(() => null);
+    if (!res) invalid++;
+    else if (res.decision === "ignorar") duplicated++;
+    else { created++; if (res.decision === "criar_para_revisar") review++; }
   }
   revalidatePath(`/c/${client.slug}`, "layout");
   const parts = [`${created} contato(s) importado(s)`];
   if (duplicated) parts.push(`${duplicated} já existiam (telefone, e-mail ou CPF repetido) e foram ignorados`);
+  if (review) parts.push(`${review} com nome parecido com outro contato foram marcados “Conferir cadastro”`);
   if (invalid) parts.push(`${invalid} linha(s) com erro (sem nome ou dado inválido) foram ignoradas`);
   if (rows.length - 1 > IMPORT_LIMIT) parts.push(`só as primeiras ${IMPORT_LIMIT} linhas foram lidas`);
   back(client.slug, "contatos", `${parts.join("; ")}.`);

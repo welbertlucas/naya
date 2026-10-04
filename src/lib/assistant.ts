@@ -118,7 +118,7 @@ export async function runCommand(client: Ctx["client"], command: string): Promis
   if (intent.kind === "agendar" || intent.kind === "desmarcar") {
     const name = contactName(command);
     if (!name) return { answer: "Diga o nome do cliente. Ex.: “agende a Carla terça às 15h com a Ana”.", actions: [] };
-    const { data: found } = await supabase.from("contacts").select("id, name").eq("client_id", client.id).ilike("name", `%${name.replace(/[%_,()]/g, "")}%`).limit(5);
+    const { data: found } = await supabase.from("contacts").select("id, name").eq("client_id", client.id).is("merged_into", null).ilike("name", `%${name.replace(/[%_,()]/g, "")}%`).limit(5);
     if (!found?.length) return { answer: `Não encontrei “${name}” nos contatos.`, actions: [] };
     if (found.length > 1) return { answer: `Encontrei mais de uma pessoa: ${found.map((f) => f.name).join(", ")}. Diga o nome completo.`, actions: [] };
     const contact = found[0];

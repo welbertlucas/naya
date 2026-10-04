@@ -69,7 +69,7 @@ export default async function ReferralsPage({ params, searchParams }: PageProps<
     supabase.from("referrals").select("id, status, invalid_reason, created_at, source, referred_contact_id, contacts:contacts!referrals_referred_contact_id_fkey(name), referrers:referrers!referrals_referrer_id_fkey(code, contacts:contacts!referrers_contact_id_fkey(name))").eq("client_id", client.id).gte("created_at", from).order("created_at", { ascending: false }).limit(30),
     supabase.from("referral_rewards").select("id, beneficiary, description, value, status, expires_on, created_at, contact_id, contacts:contacts!referral_rewards_contact_id_fkey(name)").eq("client_id", client.id).eq("status", "liberado").order("created_at").limit(100),
     supabase.from("offerings").select("id, name").eq("client_id", client.id).eq("active", true).order("name"),
-    supabase.from("contacts").select("id, name, phone").eq("client_id", client.id).order("created_at", { ascending: false }).limit(500),
+    supabase.from("contacts").select("id, name, phone").eq("client_id", client.id).is("merged_into", null).order("created_at", { ascending: false }).limit(500),
   ]);
   // Mês a mês (no "Tudo", os últimos 12 meses).
   const { data: monthly } = await supabase.rpc("referral_monthly", { target: client.id, date_from: days ? from : dayStart(now, -334).toISOString(), date_to: to });

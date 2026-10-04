@@ -5,7 +5,7 @@ import { DownloadIcon } from "@/components/ui";
 import { REPORT_SHEETS } from "@/lib/export-columns";
 import { PERIODS } from "@/lib/reports";
 
-// "Baixar planilha" dos relatórios: mesmo jeito do botão de Contatos/Agenda/Satisfação (abre um menu com os
+// "Exportar dados" dos relatórios: mesmo jeito do botão de Contatos/Agenda/Satisfação (abre um menu com os
 // filtros e uma prévia das colunas antes de baixar), só que aqui dá para escolher também qual dado exportar.
 export function ReportExportButton({ slug }: { slug: string }) {
   const [open, setOpen] = useState(false);
@@ -25,7 +25,7 @@ export function ReportExportButton({ slug }: { slug: string }) {
     <div ref={box} className="relative inline-block">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
         className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-surface px-4 py-2 text-sm hover:border-accent hover:text-accent">
-        <DownloadIcon /> Baixar planilha
+        <DownloadIcon /> Exportar dados
       </button>
       {open && (
         <div className="absolute left-0 top-full z-50 mt-2 w-80 rounded-xl border border-line bg-surface p-3 text-sm shadow-xl">
@@ -44,7 +44,7 @@ export function ReportExportButton({ slug }: { slug: string }) {
             {current.columns.map((c) => <li key={c} className="rounded-full bg-ground px-2 py-0.5 text-xs">{c}</li>)}
           </ul>
           <a href={href} download onClick={() => setOpen(false)} className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-ink">
-            <DownloadIcon /> Baixar planilha
+            <DownloadIcon /> Exportar dados
           </a>
         </div>
       )}

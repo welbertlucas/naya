@@ -75,6 +75,11 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await add("surveyInvite", "insert into survey_invites (client_id, survey_id, contact_id) values ($1, $2, $3) returning id", [ids.survey, ids.contact]);
   await add("surveyResponse", "insert into survey_responses (client_id, survey_id, invite_id) values ($1, $2, $3) returning id", [ids.survey, ids.surveyInvite]);
   await db.query("insert into survey_answers (response_id, question_id, client_id, value) values ($1, $2, $3, '{\"score\": 9}')", [ids.surveyResponse, ids.surveyQuestion, c]);
+  // Identidade, etiquetas e exportação (P0): um registro em cada tabela nova.
+  await db.query("insert into tags (client_id, name, name_key) values ($1, 'vip', 'vip')", [c]);
+  await db.query("insert into contact_resolution_log (client_id, origin, action, classe, contact_id) values ($1, 'canal', 'criado', 'novo', $2)", [c, ids.contact]);
+  await db.query("insert into contact_merge_log (client_id, survivor_id, duplicate_id, mode, snapshot) values ($1, $2, $3, 'apagado', '{}')", [c, ids.contact, randomUUID()]);
+  await db.query("insert into export_log (client_id, user_id, user_name, dataset, scope, record_count, fields) values ($1, $2, 'Dona', 'contatos', 'todos', 1, '{name}')", [c, owner]);
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
   await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);

@@ -22,7 +22,9 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
   const { aviso } = await searchParams;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Pesquisas (NPS)" />;
+  const perms = await myPerms(client.id);
+  if (!hasPerm(perms, "nps")) return <NoAccess area="Pesquisas (NPS)" />;
+  const canExport = hasPerm(perms, "exportar_dados");
   const supabase = await createClient();
   const weekAgo = daysAgoIso(6);
   const [{ data: survey }, { data: result }, { count: sent }, { data: last }, { count: novasEstaSemana }] = await Promise.all([
@@ -71,7 +73,7 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
           <div className="flex items-center gap-2">
             <Link href={`/c/${slug}/nps/pesquisas/${id}/compartilhar`} className={ghostButtonClass}>Compartilhar</Link>
             <Link href={`/c/${slug}/nps/respostas?pesquisa=${id}`} className={ghostButtonClass}>Ver respostas individuais</Link>
-            <a href={`/c/${slug}/nps/pesquisas/${id}/exportar`} className="rounded-lg bg-ink px-3 py-1.5 text-sm font-medium text-white hover:bg-black">Exportar CSV</a>
+            {canExport && <a href={`/c/${slug}/nps/pesquisas/${id}/exportar`} className="rounded-lg bg-ink px-3 py-1.5 text-sm font-medium text-white hover:bg-black">Exportar dados</a>}
           </div>
         }
       />

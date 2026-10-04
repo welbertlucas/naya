@@ -1,11 +1,12 @@
 import Link from "next/link";
 
-// "Treinar" no Cérebro tem duas formas de ensinar a Naya sobre o negócio: conversando (Entrevista) ou preenchendo (Dados do negócio).
+// "Treinar a Naya" no Cérebro tem três partes: ensinar conversando (Entrevista), ensinar preenchendo (Dados do negócio) e conferir o que ela aprendeu (Testar a Naya).
 // É a escolha dentro da seção, não uma navegação do menu: por isso aparece também no computador.
-export function TrainTabs({ slug, active }: { slug: string; active: "entrevista" | "dados" }) {
+export function TrainTabs({ slug, active }: { slug: string; active: "entrevista" | "dados" | "prova" }) {
   const items = [
     { key: "entrevista" as const, label: "Entrevista", hint: "a Naya pergunta e você responde", href: `/c/${slug}/cerebro/entrevista` },
     { key: "dados" as const, label: "Dados do negócio", hint: "preencher etapa por etapa", href: `/c/${slug}/cerebro/questionario` },
+    { key: "prova" as const, label: "Testar a Naya", hint: "perguntas de cliente, com a IA de verdade", href: `/c/${slug}/cerebro/prova` },
   ];
   return (
     <nav aria-label="Formas de treinar a Naya" className="flex flex-wrap gap-2">

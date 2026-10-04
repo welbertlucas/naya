@@ -1,5 +1,6 @@
 "use server";
 
+import { resolveContact } from "@/lib/contact-resolve";
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -62,15 +63,10 @@ export async function bookOnline(form: FormData) {
   const slot = hold ? { professionalId: hold.professional_id as string } : (await daySlots(cfg!, s, d, p || null, token)).find((x) => x.time === h && !x.held);
   if (!slot?.professionalId) back("ocupado");
 
-  const { data: found } = await admin.from("contacts").select("id").eq("client_id", cfg!.client.id).eq("phone", phone).maybeSingle();
-  let contactId = found?.id as string | undefined;
-  if (!contactId) {
-    const { data: created } = await admin.from("contacts").insert({
-      client_id: cfg!.client.id, name, phone, source: "site", consent_at: new Date().toISOString(), consent_channel: "agendamento online",
-    }).select("id").single();
-    contactId = created?.id;
-    if (!contactId) back("erro");
-  }
+  // Mesmo telefone = mesma pessoa (reaproveita o cadastro, sem apagar nada); nome parecido sem outro dado igual = cria e marca para a equipe conferir.
+  const r = await resolveContact(admin, cfg!.client.id, { name, phone, source: "site", consent: { channel: "agendamento online" } }, { origin: "agendamento", onStrong: "reutilizar" }).catch(() => null);
+  const contactId = r?.contact?.id;
+  if (!contactId) back("erro");
   // No máximo 3 horários futuros marcados pela página por pessoa (evita abuso).
   const { count } = await admin.from("appointments").select("id", { count: "exact", head: true }).eq("contact_id", contactId).eq("source", "online").neq("status", "cancelado").gt("starts_at", new Date().toISOString());
   if ((count ?? 0) >= 3) back("limite");
