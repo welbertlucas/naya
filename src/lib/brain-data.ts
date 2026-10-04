@@ -102,7 +102,7 @@ export async function fetchSiteText(raw: string): Promise<{ title: string; text:
   try {
     for (let hop = 0; hop < 4; hop++) {
       if (typeof target === "string") return { error: target };
-      const res = await fetch(target, { redirect: "manual", signal: AbortSignal.timeout(10000), headers: { "User-Agent": "NayaBot/1.0 (+https://naya-liard.vercel.app)" } });
+      const res = await fetch(target, { redirect: "manual", signal: AbortSignal.timeout(10000), headers: { "User-Agent": "NayaBot/1.0 (+https://www.naya.ia.br)" } });
       if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
         target = await publicUrl(new URL(res.headers.get("location")!, target).toString());
         continue;
