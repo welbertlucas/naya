@@ -50,6 +50,11 @@ export const AREAS: Record<AreaKey, { label: string; groups: AreaGroup[] }> = {
     ] }],
   },
 };
+// Telas de trabalho que usam a largura toda, sem a coluna de seções (cada uma tem o seu "voltar"). Caminho sem o /c/<empresa>.
+// Editor de uma arte (/campanhas/artes/<id>): formulário + prévia de 460px lado a lado; com a coluna o formulário ficava com ~225px em 1280px.
+// A lista de artes e "Meus modelos" continuam com a coluna.
+export const ART_EDITOR_FULL_WIDTH = "^/campanhas/artes/(?!modelos$)[^/]+$";
+
 export const areaSections = (k: AreaKey) => AREAS[k].groups.flatMap((g) => g.items);
 
 export const hasAny = (perms: string[], perm?: string | string[]) => !perm || perms.includes("*") || [perm].flat().some((x) => perms.includes(x));

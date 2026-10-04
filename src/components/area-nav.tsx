@@ -36,12 +36,15 @@ export function AreaNav({ area, slug, perms }: { area: AreaKey; slug: string; pe
 }
 
 // Moldura da área: coluna de seções + conteúdo (e, se a área tiver, o título dela por cima).
-export function AreaShell({ area, slug, perms, header, children }: { area: AreaKey; slug: string; perms: string[]; header?: ReactNode; children: ReactNode }) {
+// "fullWidthOn": telas de trabalho que precisam da largura toda (ex.: o editor de uma arte) — ali a coluna não aparece; a tela tem o seu próprio "voltar".
+export function AreaShell({ area, slug, perms, header, fullWidthOn, children }: { area: AreaKey; slug: string; perms: string[]; header?: ReactNode; fullWidthOn?: string; children: ReactNode }) {
+  const pathname = usePathname();
+  const full = !!fullWidthOn && new RegExp(fullWidthOn).test(pathname.replace(`/c/${slug}`, ""));
   return (
     <div className="flex flex-col gap-5">
       {header}
       <div className="flex flex-col gap-5 lg:flex-row lg:gap-8">
-        <AreaNav area={area} slug={slug} perms={perms} />
+        {!full && <AreaNav area={area} slug={slug} perms={perms} />}
         <div className="flex min-w-0 flex-1 flex-col gap-5">{children}</div>
       </div>
     </div>

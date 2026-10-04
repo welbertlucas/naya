@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({}), useSearchParams: () => new URLSearchParams() }));
 import { LINKS, childIsActive, hasAny, linkTarget } from "@/components/client-nav";
-import { AREAS, areaSections } from "@/lib/nav-areas";
+import { AREAS, ART_EDITOR_FULL_WIDTH, areaSections } from "@/lib/nav-areas";
 
 const base = "/c/x";
 const kids = areaSections("radar");
@@ -97,5 +97,13 @@ describe("todas as seções e itens apontam para telas que existem (os endereço
     const paths = [...LINKS.map((l) => l.href), ...Object.keys(AREAS).flatMap((k) => areaSections(k as keyof typeof AREAS).map((s) => s.href))].map((h) => h.split("?")[0]);
     const missing = [...new Set(paths)].filter((p) => !existsSync(`src/app/c/[slug]${p}/page.tsx`));
     expect(missing).toEqual([]);
+  });
+});
+
+describe("editor de arte usa a largura toda", () => {
+  it("só o editor de uma arte esconde a coluna; a lista, Meus modelos e as outras seções mantêm", () => {
+    const full = (p: string) => new RegExp(ART_EDITOR_FULL_WIDTH).test(p);
+    expect(full("/campanhas/artes/479b66e6-3124-40d2-b412-4ffb446026cb")).toBe(true);
+    for (const p of ["/campanhas/artes", "/campanhas/artes/modelos", "/campanhas/artes/modelo/abc", "/campanhas/criador", "/campanhas/indicacoes", "/campanhas/legendas"]) expect(full(p), p).toBe(false);
   });
 });
