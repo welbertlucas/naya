@@ -12,6 +12,6 @@ export default defineConfig({
   test: {
     include: ["tests/unit/**/*.test.ts"],
     environment: "node",
-    env: { TZ: "America/Sao_Paulo", NEXT_PUBLIC_SITE_URL: "https://naya.test", NAYA_SECRET: "dGVzdGV0ZXN0ZXRlc3RldGVzdGV0ZXN0ZXRlc3RldGU=" },
+    env: { VERCEL_ENV: "production", TZ: "America/Sao_Paulo", NEXT_PUBLIC_SITE_URL: "https://naya.test", NAYA_SECRET: "dGVzdGV0ZXN0ZXRlc3RldGVzdGV0ZXN0ZXRlc3RldGU=" },
   },
 });
