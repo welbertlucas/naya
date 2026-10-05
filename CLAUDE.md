@@ -47,6 +47,7 @@ Atendente de IA omnicanal (WhatsApp, Instagram, chat do site, Telegram; depois M
 - Migrações: `supabase/migrations/AAAAMMDD00000N_<nome>.sql`; a próxima é `20261205000001_<nome>.sql`. O contador NÃO é a data real (o último hoje é 20261204000001): não "corrija" o padrão. Nunca `supabase migration new` sem renomear.
 - Glossário: "empresa" na interface = `client` no código e no banco.
 - D0 (04/10/2026; texto completo a gravar em `docs/decisoes.md`): a IA da empresa usa a chave da própria empresa, e a EMPRESA paga o provedor (consumo em `ai_usage` é estimativa; a Naya não paga nem repassa). Embeddings do Cérebro e voz/tradução (Azure) usam a chave da plataforma, paga pela NAYA; o Azure segue ATIVO em produção e só muda por decisão específica do dono. O campo `cost_owner` ('company' | 'platform') está planejado e AINDA NÃO EXISTE no código.
+- O que falta implementar: docs/FALTA.md; leia só a linha do ID (grep -n), nunca o arquivo inteiro.
 
 ## Plugins e conectores
 - Plugin da Vercel e conectores Supabase, Naya.ia, Canva, Claude Docs e claude-in-chrome ficam DESLIGADOS por padrão. Para os conectores, peça autorização e justifique antes de usar.
