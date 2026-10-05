@@ -19,10 +19,10 @@ export type EmailOptions = { from?: string; replyTo?: string; text?: string; hea
 
 export async function sendEmail(to: string, subject: string, html: string, opts: EmailOptions = {}): Promise<EmailResult> {
   if (!process.env.RESEND_API_KEY) return { ok: false, error: "RESEND_API_KEY não configurado" };
-  // Modo teste: o e-mail vai para o dono do teste, com o destinatário original no assunto. Sem destino, não sai.
+  // Modo teste: o e-mail vai para o dono do teste (assunto intacto). Sem destino, não sai.
   const redirect = redirectFor(testModeFromEnv(), "email", to, opts.testLabel);
   if (redirect && !redirect.ok) return redirect;
-  if (redirect?.ok) { subject = `${redirect.tag} ${subject}`; to = redirect.to; }
+  if (redirect?.ok) { to = redirect.to; }
   const { data, error } = await resend().emails.send({
     from: opts.from || process.env.RESEND_FROM || DEFAULT_FROM, to, subject, html,
     ...(opts.text ? { text: opts.text } : {}), ...(opts.replyTo ? { replyTo: opts.replyTo } : {}), ...(opts.headers ? { headers: opts.headers } : {}),

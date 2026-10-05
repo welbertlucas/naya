@@ -4,6 +4,7 @@ import { Card, Empty, NoAccess, Notice, PageHeader, buttonClass, ghostButtonClas
 import { getBrand } from "@/lib/brand-kit-data";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { individualBlockMessage } from "@/lib/email-individual";
+import { emailLogoFor } from "@/lib/email-marketing-rules";
 import { getSender, senderPolicy, senderProblem } from "@/lib/email-marketing";
 import { emailIneligibleReason } from "@/lib/email-marketing-rules";
 import { createClient } from "@/lib/supabase/server";
@@ -55,6 +56,7 @@ export default async function IndividualEmail({ params, searchParams }: PageProp
     supabase.from("email_templates").select("id, name, subject, body, button_label, button_url").eq("client_id", client.id).eq("active", true).is("archived_at", null).order("is_default", { ascending: false }).order("name"),
     getBrand(client.id),
   ]);
+  const tone = sender?.logo_tone ?? "escuro";
   const senderIssue = senderProblem(sender, senderPolicy(), slug);
   const stop = blocked ? individualBlockMessage(blocked) : senderIssue ?? (templates?.length ? null : "Crie um template antes de enviar.");
   if (stop) return <div className="flex flex-col gap-4">{header}<Notice tone={blocked ? "bad" : "warn"}>{stop}</Notice><Link href={back} className={`${ghostButtonClass} self-start`}>Voltar ao contato</Link></div>;
@@ -65,7 +67,7 @@ export default async function IndividualEmail({ params, searchParams }: PageProp
       {header}
       <Card>
         <EmailIndividualForm slug={slug} contact={{ id: c.id, name: c.name, email: c.email! }} templates={templates ?? []} vars={vars} companyName={client.name}
-          primary={brand.colors.primary} logoUrl={brand.logoUrl} backHref={back} initialTemplateId={typeof template === "string" ? template : ""} />
+          primary={brand.colors.primary} logoUrl={emailLogoFor(brand, tone)} headerTone={tone} backHref={back} initialTemplateId={typeof template === "string" ? template : ""} />
       </Card>
     </div>
   );

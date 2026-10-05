@@ -4,7 +4,7 @@ import { isQuietNow, nextAllowedSend } from "@/lib/core-rules";
 import { sendEmail, type EmailResult } from "@/lib/email";
 import {
   EMAIL_LIMITS, type AudienceEstimate, type ContactMail, type MarketingFilters, type Schedule,
-  buildMarketingEmail, dailyCapReached, emailIneligibleReason, estimateAudience, formatFrom, frequencyBlock, hasUnfilledVariable,
+  buildMarketingEmail, dailyCapReached, emailLogoFor, type LogoTone, emailIneligibleReason, estimateAudience, formatFrom, frequencyBlock, hasUnfilledVariable,
   isMarketingFilters, isSchedule, matchesCreated, nextRunAfter, parseAllowedDomains, renderEmailText, senderAddressProblem, sharedDomains, type SenderPolicy,
 } from "@/lib/email-marketing-rules";
 import { unsubscribeOneClickUrl, unsubscribeUrl } from "@/lib/email-unsubscribe";
@@ -30,9 +30,9 @@ export function senderPolicy(): SenderPolicy {
   return { allowed, shared: sharedDomains(allowed, parseAllowedDomains(process.env.EMAIL_SHARED_DOMAIN)) };
 }
 
-export type SenderRow = { from_name: string | null; from_address: string | null; reply_to: string | null };
+export type SenderRow = { from_name: string | null; from_address: string | null; reply_to: string | null; logo_tone: LogoTone };
 export async function getSender(db: Db, clientId: string): Promise<SenderRow | null> {
-  const { data } = await db.from("client_email_settings").select("from_name, from_address, reply_to").eq("client_id", clientId).maybeSingle();
+  const { data } = await db.from("client_email_settings").select("from_name, from_address, reply_to, logo_tone").eq("client_id", clientId).maybeSingle();
   return data ?? null;
 }
 // Serviço de e-mail ligado? Só com TUDO configurado: chave do Resend, domínios autorizados, domínio compartilhado (que
@@ -159,7 +159,7 @@ type Run = { id: string; client_id: string; automation_id: string; contact_id: s
 type Outcome = "sent" | "skipped" | "failed" | "postponed";
 export type ClientCtx = {
   slug: string; timezone: string; name: string; city: string; quiet: { start: string; end: string } | null; sender: SenderRow | null;
-  brand: { primary: string; logoUrl: string | null }; sentToday: number;
+  brand: { primary: string; logoUrl: string | null; headerTone: LogoTone }; sentToday: number;
 };
 type Ctx = {
   db: AdminDb; now: Date; policy: SenderPolicy;
@@ -181,7 +181,7 @@ export async function loadClient(db: AdminDb, clientId: string, now: Date): Prom
     .eq("client_id", clientId).eq("channel", "email").eq("status", "enviado").gte("sent_at", dayStart(now, 0, timezone).toISOString());
   return {
     slug: c?.slug ?? "", timezone, name: c?.name ?? "", city: (c?.city ?? "").split(",")[0], quiet: s ? { start: s.quiet_start, end: s.quiet_end } : null, sender,
-    brand: { primary: brand.colors.primary, logoUrl: brand.logoUrl }, sentToday: count ?? 0,
+    brand: { primary: brand.colors.primary, logoUrl: emailLogoFor(brand, sender?.logo_tone ?? "escuro"), headerTone: sender?.logo_tone ?? "escuro" }, sentToday: count ?? 0,
   };
 }
 
@@ -204,7 +204,7 @@ export async function sendMarketingMail(
   const label = template.button_label ? renderEmailText(template.button_label, vars) : null;
   if (hasUnfilledVariable(subject) || hasUnfilledVariable(body) || (label && hasUnfilledVariable(label))) return { ok: false, unfilled: true };
   const mail = buildMarketingEmail({
-    companyName: client.name, primary: client.brand.primary, logoUrl: client.brand.logoUrl, body, buttonLabel: label, buttonUrl: template.button_url,
+    companyName: client.name, primary: client.brand.primary, logoUrl: client.brand.logoUrl, headerTone: client.brand.headerTone, body, buttonLabel: label, buttonUrl: template.button_url,
     footerLines: [client.name + (client.city ? ` · ${client.city}` : "")],
     // Teste: o link de descadastro NÃO aponta para nenhum contato (clicar nele não descadastra ninguém).
     unsubscribeUrl: contact.id && !opts.test ? unsubscribeUrl(contact.id) : `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/sair-email/teste`,
