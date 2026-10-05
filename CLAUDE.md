@@ -42,6 +42,7 @@ Atendente de IA omnicanal (WhatsApp, Instagram, chat do site, Telegram; depois M
 
 ## Regras de bolso
 - Saída curta: verify e testes mostram só o código de saída, a contagem e as últimas 20 linhas.
+- Verify em ambiente limpo (sem .env.local): `env -i PATH="$PATH" HOME="$HOME" bash -c 'set -a && . ./.env.test.example && set +a && npm run verify'`.
 - Segurança: `client_id` vem do servidor (sessão, canal, token), nunca do navegador, do payload nem da IA. `service_role` (`src/lib/supabase/admin.ts`) só em código de servidor, sempre filtrando por `client_id`. Ferramentas da IA não recebem ids de identidade; o servidor injeta. Webhooks: assinatura no corpo original + deduplicação pelo id externo.
 - Migrações: `supabase/migrations/AAAAMMDD00000N_<nome>.sql`; a próxima é `20261205000001_<nome>.sql`. O contador NÃO é a data real (o último hoje é 20261204000001): não "corrija" o padrão. Nunca `supabase migration new` sem renomear.
 - Glossário: "empresa" na interface = `client` no código e no banco.
