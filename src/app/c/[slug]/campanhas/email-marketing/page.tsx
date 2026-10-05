@@ -30,6 +30,10 @@ export default async function EmailSettings({ params, searchParams }: PageProps<
   return (
     <div className="flex flex-col gap-5">
       <Notice message={aviso} />
+      <Card title="Envio individual" note="um e-mail para um contato, sem criar máquina"
+        actions={<Link href={`/c/${slug}/campanhas/email-marketing/individual`} className={buttonClass}>Enviar a um contato</Link>}>
+        <p className="text-sm text-muted">Usa o mesmo remetente, os mesmos templates e as mesmas regras de descadastro e limites. Também dá para começar pela ficha do contato.</p>
+      </Card>
       <Card title="Remetente" note="vale para todas as máquinas de e-mail da empresa">
         <p className="text-sm text-muted">É o nome e o endereço que aparecem para o cliente quando ele recebe o e-mail. Não dá para mudar por máquina nem por template.</p>
         {problem ? <Notice tone="warn">{problem}</Notice> : <Notice tone="ok">Remetente pronto: o envio de e-mail está liberado.</Notice>}

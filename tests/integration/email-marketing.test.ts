@@ -247,6 +247,30 @@ describe("Execuções e fila de e-mail", () => {
     expect((await db.as({ user: managerA }, "update email_marketing_executions set status = 'concluida' where id = $1 returning id", [e])).rows).toHaveLength(0);
     expect((await db.as({ user: managerA }, "delete from email_marketing_executions where id = $1 returning id", [e])).rows).toHaveLength(0);
   });
+  it("envio individual: a sessão lê o histórico da própria empresa (com permissão), nunca grava, e uma empresa não vincula contato de outra", async () => {
+    const contactA = String((await db.query("select id from contacts where client_id = $1 limit 1", [A.id])).rows[0].id);
+    const contactB = String((await db.query("select id from contacts where client_id = $1 limit 1", [B.id])).rows[0].id);
+    const ins = "insert into email_individual_sends (client_id, contact_id, request_id, to_email, subject) values ($1, $2, $3, 'x@exemplo.com', 'Oi') returning id";
+    const id = String((await db.query(ins, [A.id, contactA, randomUUID()])).rows[0].id);
+    expect((await db.as({ user: managerA }, "select id from email_individual_sends where id = $1", [id])).rows).toHaveLength(1);
+    expect((await db.as({ user: managerB }, "select id from email_individual_sends where id = $1", [id])).rows).toHaveLength(0);
+    expect((await db.as({ user: A.reception }, "select id from email_individual_sends where id = $1", [id])).rows).toHaveLength(0);
+    expect(await rejects(db.as({ user: managerA }, ins, [A.id, contactA, randomUUID()]))).toMatch(RLS);
+    expect((await db.as({ user: managerA }, "update email_individual_sends set status = 'falhou' where id = $1 returning id", [id])).rows).toHaveLength(0);
+    expect((await db.as({ user: managerA }, "delete from email_individual_sends where id = $1 returning id", [id])).rows).toHaveLength(0);
+    // contato de outra empresa e pedido repetido são barrados no banco
+    expect(await rejects(db.query(ins, [A.id, contactB, randomUUID()]))).toMatch(/foreign key|violates/i);
+    const same = randomUUID();
+    await db.query(ins, [A.id, contactA, same]);
+    expect(await rejects(db.query(ins, [A.id, contactA, same]))).toMatch(/duplicate|unique/i);
+    expect(await rejects(db.query("insert into email_individual_sends (client_id, contact_id, request_id, to_email, subject, status) values ($1, $2, $3, 'x@y.com', 'a', 'qualquer')", [A.id, contactA, randomUUID()]))).toMatch(/check|violates/i);
+    // envio de teste não tem contato (não entra no histórico de ninguém); individual sem contato e teste com contato são barrados
+    const tst = "insert into email_individual_sends (client_id, kind, contact_id, request_id, to_email, subject) values ($1, $2, $3, $4, 'dono@y.com', 'Teste')";
+    await db.query(tst, [A.id, "teste", null, randomUUID()]);
+    expect(await rejects(db.query(tst, [A.id, "individual", null, randomUUID()]))).toMatch(/check|violates/i);
+    expect(await rejects(db.query(tst, [A.id, "teste", contactA, randomUUID()]))).toMatch(/check|violates/i);
+    expect((await db.as({ user: managerB }, "select id from email_individual_sends where kind = 'teste' and client_id = $1", [A.id])).rows).toHaveLength(0);
+  });
   it("o histórico de envios de e-mail da empresa A não aparece para a B", async () => {
     const m = await machine(A);
     const r = await emailRun(A, m, await exec(A, m));
