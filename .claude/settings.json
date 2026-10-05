@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)", "Read(./.env.local)", "Read(./.env.*.local)",
+      "Read(./.env.production)", "Read(./.env.development)",
+      "Read(./.vercel/**)", "Read(./supabase/.temp/**)",
+      "Read(./.next/**)", "Read(./package-lock.json)",
+      "Bash(cat .env*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      { "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/lint.sh\"", "timeout": 60 }] }
+    ]
+  }
+}

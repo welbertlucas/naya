@@ -2,7 +2,7 @@
 
 # Regras do projeto Naya.ia
 
-Plano completo, fases e decisões: `PLANO_BOT.md`. Leia antes de qualquer tarefa.
+Plano completo, fases e decisões: `PLANO_BOT.md`. `PLANO_BOT.md` e `NAYA_CONNECT.md` (124 KB) são grandes: nunca leia inteiros; leia só a seção necessária (grep pelo título).
 
 ## Produto
 Atendente de IA omnicanal (WhatsApp, Instagram, chat do site, Telegram; depois Messenger) para negócios de serviço (academias, estúdios, clínicas, estéticas, salões, pousadas). Vende, agenda, faz follow-up e presta contas ao dono por e-mail. Marca própria **Naya.ia** (não usar a marca Motriz.ia). Domínio futuro: nayaia.ai.
@@ -39,3 +39,15 @@ Atendente de IA omnicanal (WhatsApp, Instagram, chat do site, Telegram; depois M
 - Vendas ficam fora do sistema por enquanto: nenhuma tela mostra faturamento, ticket ou vendas.
 - Depois de publicar, conferir os erros do servidor com `npx vercel logs --level error`.
 - Ao terminar: rode lint + testes, liste arquivos alterados e o próximo passo.
+
+## Regras de bolso
+- Saída curta: verify e testes mostram só o código de saída, a contagem e as últimas 20 linhas.
+- Segurança: `client_id` vem do servidor (sessão, canal, token), nunca do navegador, do payload nem da IA. `service_role` (`src/lib/supabase/admin.ts`) só em código de servidor, sempre filtrando por `client_id`. Ferramentas da IA não recebem ids de identidade; o servidor injeta. Webhooks: assinatura no corpo original + deduplicação pelo id externo.
+- Migrações: `supabase/migrations/AAAAMMDD00000N_<nome>.sql`; a próxima é `20261205000001_<nome>.sql`. O contador NÃO é a data real (o último hoje é 20261204000001): não "corrija" o padrão. Nunca `supabase migration new` sem renomear.
+- Glossário: "empresa" na interface = `client` no código e no banco.
+- D0 (04/10/2026; texto completo a gravar em `docs/decisoes.md`): a IA da empresa usa a chave da própria empresa, e a EMPRESA paga o provedor (consumo em `ai_usage` é estimativa; a Naya não paga nem repassa). Embeddings do Cérebro e voz/tradução (Azure) usam a chave da plataforma, paga pela NAYA; o Azure segue ATIVO em produção e só muda por decisão específica do dono. O campo `cost_owner` ('company' | 'platform') está planejado e AINDA NÃO EXISTE no código.
+
+## Plugins e conectores
+- Plugin da Vercel e conectores Supabase, Naya.ia, Canva, Claude Docs e claude-in-chrome ficam DESLIGADOS por padrão. Para os conectores, peça autorização e justifique antes de usar.
+- Antes de tarefa que precise da Vercel (deploy, vercel.json, job de deploy no Actions, variáveis de ambiente, tokens), PARE e avise: uma frase com o motivo e as skills ou ferramentas que usaria. Não religue sozinho nem edite ~/.claude/settings.json; o dono liga em /plugin e confirma, e você o lembra de desligar ao terminar.
+- CLI vercel só para leitura e com autorização do dono, inclusive `npx vercel logs`. Exceção: `npx vercel env add` rodado pelo dono com `!`, nunca para ler valores. Nunca `vercel pull`, `vercel env pull` nem `vercel link`.
