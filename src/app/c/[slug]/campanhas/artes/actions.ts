@@ -9,6 +9,7 @@ import { applyModelPick, parseModelPick, pickInstructions } from "@/lib/art-mode
 import { type ArtContent, cleanContent, DEFAULT_TEMPLATE, EMPTY_CONTENT, isTemplate, isVariable, officialModel, PLACEMENTS, type PlacementKey, type VariableKey } from "@/lib/arts";
 import { getBrand } from "@/lib/brand-kit-data";
 import { listRows, SMART_LISTS } from "@/lib/radar";
+import { budgetNotice } from "@/lib/ai-budget";
 import { aiRuntime } from "@/lib/reply-data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -90,7 +91,7 @@ export async function generateArtPrompt(_prev: ArtPromptState, form: FormData): 
   if (!prompt) return { error: "Descreva a foto que você quer antes de pedir o prompt." };
   const ai = await aiRuntime(client.id, supabase);
   if (!ai.chain.length) return { error: "Nenhuma IA conectada ainda. Ligue uma em Configurações → Inteligência artificial." };
-  if (!ai.underBudget) return { error: "O teto de gasto diário de IA já foi atingido hoje. Tente de novo amanhã ou aumente o limite em Configurações → IA." };
+  if (!ai.underBudget) return { error: budgetNotice(ai.blocked, "O teto de gasto diário de IA já foi atingido hoje. Tente de novo amanhã ou aumente o limite em Configurações → IA.") };
   const instructions = "Você escreve prompts em inglês para geradores de imagem por IA (ChatGPT, Gemini, Midjourney etc.), a partir de um pedido em português de uma empresa de serviços." +
     ` A empresa é "${client.name}"${client.segment ? ` (segmento: ${client.segment})` : ""}.` +
     " O prompt descreve só uma FOTO realista (cenário, assunto, enquadramento, luz e estilo), nunca um cartaz: não inclua texto, palavras, números, preços, logotipo ou marca d'água na imagem," +

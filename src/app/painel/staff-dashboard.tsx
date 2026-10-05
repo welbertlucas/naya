@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MICROS_PER_CENT } from "@/lib/ai-budget";
 import { createCompany } from "./actions";
 import { ColumnChart } from "@/components/charts";
 import { Card, Field, Kpi, Notice, Pill, buttonClass, inputClass } from "@/components/ui";
@@ -16,8 +17,9 @@ function attention(c: StaffClientRow, nowMs: number) {
   const out: { text: string; tone: "bad" | "warn" }[] = [];
   if (c.channels_error) out.push({ text: `${c.channels_error} canal(is) com erro`, tone: "bad" });
   if (c.waiting) out.push({ text: `${c.waiting} esperando resposta da equipe`, tone: "warn" });
-  const budget = c.daily_ai_budget_cents * 10000; // centavos de dólar → milionésimos de dólar
-  if (budget > 0 && c.ai_today_micros >= budget * 0.8) out.push({ text: "IA perto do teto de gasto do dia", tone: "warn" });
+  const budget = c.daily_ai_budget_cents * MICROS_PER_CENT; // centavos de dólar → milionésimos de dólar
+  if (budget === 0) out.push({ text: "IA desligada (teto de gasto em zero)", tone: "warn" });
+  else if (c.ai_today_micros >= budget * 0.8) out.push({ text: "IA perto do teto de gasto do dia", tone: "warn" });
   if (c.brain_score < 50) out.push({ text: `Cérebro em ${c.brain_score}%`, tone: "warn" });
   if (c.brain_pending) out.push({ text: `${c.brain_pending} pergunta(s) sem resposta no Cérebro`, tone: "warn" });
   if (!c.channels_on) out.push({ text: "Nenhum canal conectado", tone: "warn" });

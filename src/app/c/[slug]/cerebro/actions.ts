@@ -16,6 +16,7 @@ import { decideReply, LANG_LABEL, type Reply, type ReplyLayer, type Turn, wantsS
 import { wantsVoiceReply } from "@/lib/core-rules";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
+import { budgetNotice } from "@/lib/ai-budget";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
 import { bestItemOf, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { docHits } from "@/lib/core";
@@ -115,7 +116,7 @@ export async function interviewAnswer(input: { slug: string; key: string; text: 
   const raw = { [current.key]: text };
   const ai = await aiRuntime(client.id);
   if (!ai.chain.length || !ai.underBudget) {
-    return { proposals: toProposals(raw, current.key), organized: false, note: ai.chain.length ? "O teto de gasto de IA do dia foi atingido: a resposta vai como você escreveu." : undefined };
+    return { proposals: toProposals(raw, current.key), organized: false, note: ai.chain.length ? budgetNotice(ai.blocked, "O teto de gasto de IA do dia foi atingido: a resposta vai como você escreveu.") : undefined };
   }
   const res = await chat({ clientId: client.id, chain: ai.chain, task: "interview", instructions: interviewInstructions(client.name, current, answered), messages: [{ role: "user", content: text }] });
   const parsed = res.ok ? parseInterview(res.text) : null;
@@ -425,7 +426,7 @@ export async function runBrainExam(input: { slug: string; provider?: string }): 
     aiKeys(client.id),
     supabase.rpc("my_name", { target: client.id }),
   ]);
-  if (!ai.underBudget) return { error: "O teto de gasto de IA de hoje foi atingido. Rode a prova amanhã ou aumente o teto em Configurações → IA." };
+  if (!ai.underBudget) return { error: budgetNotice(ai.blocked, "O teto de gasto de IA de hoje foi atingido. Rode a prova amanhã ou aumente o teto em Configurações → IA.") };
   const chain = isProvider(input.provider)
     ? aiChain(input.provider, [], (settings?.provider_models as Record<string, string> | null) ?? {}, keys.map((k) => k.name))
     : ai.chain.slice(0, 1);

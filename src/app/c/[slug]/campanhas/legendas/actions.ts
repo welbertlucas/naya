@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { chat } from "@/lib/ai";
 import { CHANNELS, OBJECTIVES } from "@/lib/copies";
+import { budgetNotice } from "@/lib/ai-budget";
 import { aiRuntime } from "@/lib/reply-data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -47,7 +48,7 @@ export async function generateAiCopy(_prev: AiCopyState, form: FormData): Promis
   if (!prompt) return { error: "Escreva o que você quer que a IA escreva." };
   const ai = await aiRuntime(client.id, supabase);
   if (!ai.chain.length) return { error: "Nenhuma IA conectada ainda. Ligue uma em Configurações → Inteligência artificial." };
-  if (!ai.underBudget) return { error: "O teto de gasto diário de IA já foi atingido hoje. Tente de novo amanhã ou aumente o limite em Configurações → IA." };
+  if (!ai.underBudget) return { error: budgetNotice(ai.blocked, "O teto de gasto diário de IA já foi atingido hoje. Tente de novo amanhã ou aumente o limite em Configurações → IA.") };
   const instructions = `Você escreve textos sem nenhum erro de português (padrão Brasil) para a empresa "${client.name}"` +
     `${client.segment ? ` (segmento: ${client.segment})` : ""}, sobre qualquer assunto que ela precisar: mensagem curta para um cliente, resposta formal a uma reclamação (inclusive Procon ou outro órgão), e-mail, comunicado, carta, explicação técnica etc.` +
     " Escolha o tom, a formalidade e o TAMANHO do texto pelo que o pedido realmente exige — uma resposta formal deve ser completa e bem desenvolvida, com todos os parágrafos que o assunto pedir, nunca resumida a um convite para conversar depois." +

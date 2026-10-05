@@ -3,6 +3,7 @@ import { aiKeys } from "@/lib/ai";
 import { aiChain } from "@/lib/ai-prompt";
 import { knowledgeChunks, loadBrain } from "@/lib/brain-data";
 import { type Knowledge, type Lang, MENU_OPTIONS, type MenuOption, type ReplyMode, type ReplySettings } from "@/lib/reply";
+import { budgetBlock, type Spend } from "@/lib/ai-budget";
 import { createClient } from "@/lib/supabase/server";
 
 // Dados de cada empresa para a ordem das respostas (sempre com as regras de acesso de quem pede).
@@ -14,7 +15,7 @@ const TOPICS = ["endereco", "horarios", "pagamento", "cancelamento", "convenios"
 type Db = Awaited<ReturnType<typeof createClient>>;
 export async function loadReplyContext(client: { id: string; slug: string; name: string }, db?: Db) {
   const supabase = db ?? await createClient();
-  const [brain, { data: cs }, { data: ai }, { data: spend }, { data: items }] = await Promise.all([
+  const [brain, { data: cs }, { data: ai }, { data: spend, error: spendError }, { data: items }] = await Promise.all([
     loadBrain(client.id, supabase),
     supabase.from("client_settings").select("assistant_name, booking_enabled").eq("client_id", client.id).maybeSingle(),
     supabase.from("ai_settings").select("chat_provider, fallback, provider_models, reply_mode, menu_enabled, menu_options, menu_greeting, languages").eq("client_id", client.id).maybeSingle(),
@@ -36,8 +37,8 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
     bookingUrl: cs?.booking_enabled && site ? `${site}/agendar/${client.slug}` : null,
     menuItems: (items ?? []) as { id: string; label: string; answer: string }[],
   };
-  const s = spend as { cost_micros?: number; budget_cents?: number } | null;
-  const underBudget = !s?.budget_cents || Number(s.cost_micros ?? 0) < Number(s.budget_cents) * 10000;
+  if (spendError) console.error("ai_spend_today falhou:", spendError.code); // só o código, sem dados da empresa
+  const underBudget = budgetBlock(spend as Spend | null, !!spendError) === null;
   const settings: ReplySettings = {
     mode: (ai?.reply_mode as ReplyMode) ?? "cerebro_primeiro",
     menu: ai?.menu_enabled ?? true,
@@ -56,15 +57,16 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
 // e se a barra "Peça para a Naya" pode usar a IA.
 export async function aiRuntime(clientId: string, db?: Db) {
   const supabase = db ?? await createClient();
-  const [{ data: ai }, { data: spend }, keys] = await Promise.all([
+  const [{ data: ai }, { data: spend, error: spendError }, keys] = await Promise.all([
     supabase.from("ai_settings").select("chat_provider, fallback, provider_models, assistant_ai, report_ai, voice_reply, voice_gender").eq("client_id", clientId).maybeSingle(),
     supabase.rpc("ai_spend_today", { target: clientId }),
     aiKeys(clientId),
   ]);
-  const s = spend as { cost_micros?: number; budget_cents?: number } | null;
-  const underBudget = !s?.budget_cents || Number(s.cost_micros ?? 0) < Number(s.budget_cents) * 10000;
+  const blocked = budgetBlock(spend as Spend | null, !!spendError);
+  if (spendError) console.error("ai_spend_today falhou:", spendError.code); // só o código, sem dados da empresa
+  const underBudget = blocked === null;
   const on = (ai?.chat_provider ?? "sistema") !== "sistema";
   const chain = on ? aiChain(ai?.chat_provider, (ai?.fallback as string[] | null) ?? [], (ai?.provider_models as Record<string, string> | null) ?? {}, keys.map((k) => k.name)) : [];
-  return { chain, underBudget, assistantAI: !!ai?.assistant_ai, reportAI: !!ai?.report_ai, voiceReply: !!ai?.voice_reply, voiceGender: ai?.voice_gender ?? "feminina" };
+  return { chain, underBudget, blocked, assistantAI: !!ai?.assistant_ai, reportAI: !!ai?.report_ai, voiceReply: !!ai?.voice_reply, voiceGender: ai?.voice_gender ?? "feminina" };
 }
 
