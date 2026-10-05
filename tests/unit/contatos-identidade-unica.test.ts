@@ -16,7 +16,7 @@ describe("Identidade única de contato", () => {
     expect(creators).toEqual(["lib/contact-resolve.ts"]);
   });
   it("os pontos de entrada conhecidos usam resolveContact", () => {
-    const must = ["lib/core.ts", "lib/site-lead.ts", "lib/lead.ts", "app/agendar/[slug]/actions.ts", "app/indicacao/[code]/actions.ts", "app/c/[slug]/actions.ts"];
+    const must = ["lib/core.ts", "lib/lead.ts", "app/agendar/[slug]/actions.ts", "app/indicacao/[code]/actions.ts", "app/c/[slug]/actions.ts"];
     const missing = must.filter((p) => !/resolveContact/.test(all.find((f) => f.path === p)?.text ?? ""));
     expect(missing).toEqual([]);
   });

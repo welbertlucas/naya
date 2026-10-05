@@ -5,13 +5,13 @@
 Plano completo, fases e decisões: `PLANO_NAYA.md`. `PLANO_NAYA.md` e `NAYA_CONNECT.md` (124 KB) são grandes: nunca leia inteiros; leia só a seção necessária (grep pelo título).
 
 ## Produto
-Atendente de IA omnicanal (WhatsApp, Instagram, chat do site, Telegram; depois Messenger) para negócios de serviço (academias, estúdios, clínicas, estéticas, salões, pousadas). Vende, agenda, faz follow-up e presta contas ao dono por e-mail. Marca própria **Naya.ia** (não usar a marca Motriz.ia). Domínio futuro: nayaia.ai.
+Atendente de IA omnicanal (WhatsApp, Instagram, Telegram; depois Messenger) para negócios de serviço (academias, estúdios, clínicas, estéticas, salões, pousadas). Vende, agenda, faz follow-up e presta contas ao dono por e-mail. Marca própria **Naya.ia** (não usar a marca Motriz.ia). Domínio futuro: nayaia.ai.
 
 ## Stack
 - Next.js (App Router) na Vercel, região São Paulo. Esta versão do Next.js pode diferir do que você conhece: consulte `node_modules/next/dist/docs/` antes de escrever código.
 - Supabase (São Paulo): Postgres, Auth, RLS, Storage, pgvector, pg_cron + pg_net.
 - IA pelo AI SDK da Vercel (Claude, ChatGPT, Gemini), modelos pequenos por padrão.
-- WhatsApp Cloud API e Instagram API direto da Meta; Telegram Bot API; widget de chat próprio. Google Chat, ClickUp Chat e Discord foram descartados (a equipe conversa no Chat da equipe da Naya; avisos por e-mail e notificação).
+- WhatsApp Cloud API e Instagram API direto da Meta; Telegram Bot API. Google Chat, ClickUp Chat e Discord foram descartados (a equipe conversa no Chat da equipe da Naya; avisos por e-mail e notificação).
 - E-mail pelo Resend. Agenda própria da Naya é a fonte de verdade operacional — sem integração com Google Agenda (descartada, ver PLANO_NAYA.md).
 - Testes com Vitest; verificação automática no GitHub Actions. Testes de banco sem Docker local: PGlite (Postgres em processo, com as migrações e as regras de acesso) no computador e Supabase completo (`supabase start`) no GitHub Actions.
 

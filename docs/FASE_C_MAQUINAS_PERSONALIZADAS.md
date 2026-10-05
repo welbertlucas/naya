@@ -13,7 +13,7 @@ Status: **C.1 implementada (2026-10-02), aguardando `db push` e aprovação**; *
 - Tipo novo `personalizada`; gatilhos: **agendamento criado, compareceu, faltou, cancelou, conversa encerrada, aniversário**.
 - **Arquivar, não apagar**: preserva o histórico; restaurar previsto.
 - Camadas do quadro: Antes do atendimento / Durante a conversa / Depois do atendimento / Relacionamento / Integrações.
-- **Canais das Máquinas: WhatsApp, Telegram e E-mail** (um ou mais por Máquina). Instagram, Messenger e chat do site ficam fora.
+- **Canais das Máquinas: WhatsApp, Telegram e E-mail** (um ou mais por Máquina). Instagram e Messenger ficam fora.
 - Envio **independente por canal**, no **mesmo horário**; falha de um canal não impede os outros; **histórico individual por canal**; aviso na tela quando houver mais de um canal.
 - **Máquinas de sistema existentes não migram** para `channels` explícitos até a Fase C estar pronta e testada (`channels = null` = comportamento atual).
 - **E-mail**: mesma Máquina, com configuração própria e **templates reutilizáveis** com layout fixo da Naya (sem editor visual complexo).
@@ -91,7 +91,6 @@ Tabela nova `email_templates(client_id, name, subject, body, button_label, butto
 | **Telegram** | **Sim**, com chamadas extras: `getUserProfilePhotos` → `getFile` → baixar | O corpo do webhook **não** traz a foto. A URL do arquivo contém o token do bot, então baixar **no servidor** e guardar; pode vir vazia se a pessoa restringe a foto nas configurações de privacidade. |
 | **WhatsApp** | **Não.** | A API oficial (Cloud API) entrega só nome e número (`profile.name`). Não existe endpoint de foto do cliente. As soluções que mostram a foto usam APIs não oficiais, proibidas pelo projeto. |
 | Instagram / Messenger (futuro) | Sim, pelas APIs de perfil de usuário (`profile_pic`) | A URL expira: baixar e guardar. Só para quem já escreveu à empresa. |
-| Chat do site | Não | Visitante anônimo. |
 | E-mail | Opcional (Gravatar) | Expõe o hash do e-mail a terceiro; não recomendado. |
 **Hoje**: nada é guardado. Contatos não têm coluna de foto (só os usuários da equipe têm, no cadastro de acesso). As conversas mostram as iniciais (`Avatar`).
 **Uma foto diferente por canal é natural**: `contact_identities` já é uma linha por contato × canal (`unique (client_id, channel_kind, external_id)`). Basta acrescentar `avatar_path`, `avatar_checked_at`, `avatar_status` (`ok | vazia | erro`).

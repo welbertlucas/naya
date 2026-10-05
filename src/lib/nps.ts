@@ -25,10 +25,10 @@ export function whatsappNumber(raw: string | null | undefined) {
 //   Se o cliente nunca falou pelo WhatsApp, a Naya cria a conversa a partir do telefone do cadastro. A Meta só entrega
 //   texto livre até 24h depois da última mensagem do cliente (a Naya ainda não envia modelo aprovado): fora desse
 //   prazo a mensagem pode falhar, e a tela avisa antes.
-// - Telegram / chat do site: envio direto pela conversa existente, sem sair da tela.
+// - Telegram: envio direto pela conversa existente, sem sair da tela.
 // - E-mail: abre o programa de e-mail da pessoa. A Naya ainda não envia e-mail (chega na C.2 das Máquinas).
 export type ReplyOptions = {
-  direct: { kind: string } | null; // envio direto pela conversa existente (Telegram, chat do site)
+  direct: { kind: string } | null; // envio direto pela conversa existente (Telegram)
   whatsapp: { windowOpen: boolean } | null; // abrir/criar a conversa de WhatsApp em Conversas
   email: boolean;
 };

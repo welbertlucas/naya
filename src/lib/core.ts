@@ -4,7 +4,7 @@ import { resolveContact } from "@/lib/contact-resolve";
 import { chat, transcribe } from "@/lib/ai";
 import { type AiProvider, buildInstructions, pickContext } from "@/lib/ai-prompt";
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
-import { ADAPTERS, TOKENLESS } from "@/lib/channels/registry";
+import { ADAPTERS } from "@/lib/channels/registry";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, deliveryBlockReason, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns, wantsVoiceReply } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
@@ -51,7 +51,7 @@ async function findContact(db: ReturnType<typeof createAdminClient>, clientId: s
   // O nome de perfil do canal só vale se parecer um nome de verdade: emoji, frase ou expressão religiosa/motivacional
   // ("Filha de Deus 🙏") não conta, e a Naya pergunta o nome de verdade mais adiante.
   const name = looksLikeName(msg.from.name) ? msg.from.name!.trim() : null;
-  const r = await resolveContact(db, clientId, { name, phone: msg.from.phone ?? null, channel: { kind, id: msg.from.id }, source: kind === "site" ? "site" : "organico", consent: { channel: kind } }, { origin: "canal", onStrong: "reutilizar" });
+  const r = await resolveContact(db, clientId, { name, phone: msg.from.phone ?? null, channel: { kind, id: msg.from.id }, source: "organico", consent: { channel: kind } }, { origin: "canal", onStrong: "reutilizar" });
   if (!r.contact) throw new Error("não foi possível criar o contato");
   // Primeira conversa neste canal: recebe o aviso de privacidade.
   return { id: r.contact.id, isNew: r.contact.isNew || r.contact.identityAttached };
@@ -403,11 +403,11 @@ export async function deliverToChannel(
   let auth = ownAuth;
   // Modo teste: o canal "de exemplo" (dos contatos fictícios) não tem credencial; o envio de teste sai por outro canal
   // conectado do mesmo tipo e da mesma empresa que tenha, sempre para o destino de teste (nunca para o contato).
-  if (!auth && testMode && !TOKENLESS.has(channel.kind)) {
+  if (!auth && testMode) {
     const { data: others } = await db.from("channels").select("id, external_id").eq("client_id", clientId).eq("kind", channel.kind).eq("status", "conectado").neq("id", channel.id);
     for (const o of others ?? []) { auth = await channelAuth(o); if (auth) break; }
   }
-  if (!ident || (!auth && !TOKENLESS.has(channel.kind))) return null;
+  if (!ident || !auth) return null;
 
   let savedId: number | null = null;
   if (record) {
@@ -444,7 +444,7 @@ export async function whyNotDelivered(clientId: string, conversationId: string):
   ]);
   return deliveryBlockReason({
     channelLabel: CHANNEL_LABEL[channel.kind] ?? channel.kind, hasConversation: true, hasAdapter: !!ADAPTERS[channel.kind], connected: channel.status === "conectado",
-    hasIdentity: !!ident, hasAuth: !!auth || TOKENLESS.has(channel.kind),
+    hasIdentity: !!ident, hasAuth: !!auth,
   });
 }
 

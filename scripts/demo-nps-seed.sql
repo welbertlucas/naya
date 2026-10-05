@@ -38,7 +38,7 @@ declare
   promo_comments text[] := array['Adoro o professor Vinícius, só isso já vale', 'Ambiente limpo e equipe atenciosa', 'Melhor academia do bairro', 'As aulas de funcional são ótimas', 'Recepção sempre simpática', 'Voltei a treinar com prazer'];
   neutral_comments text[] := array['Poderia ter aula aos sábados', 'Gostaria de mais horários de Pilates', 'Fila no armário em horário de pico', 'Às vezes falta toalha no vestiário'];
   detractor_comments text[] := array['App trava toda vez que tento remarcar', 'Ar-condicionado da sala 2 não funciona', 'Fila enorme no armário, sempre', 'Esteira quebrada há semanas', 'Vestiário masculino sem água quente'];
-  channels text[] := array['whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'telegram', 'telegram', 'instagram', 'site'];
+  channels text[] := array['whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'telegram', 'telegram', 'instagram'];
   tz text := 'America/Sao_Paulo';
   today timestamptz := date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo';
   first_day timestamptz := date_trunc('month', (now() at time zone 'America/Sao_Paulo') - interval '24 months') at time zone 'America/Sao_Paulo';
