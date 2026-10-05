@@ -15,6 +15,6 @@ export default defineConfig({
     testTimeout: 30000,
     fileParallelism: false,
     // Mesmo fuso do GitHub Actions e do Supabase (UTC); sem isso o PGlite herda o fuso do computador.
-    env: { TZ: "UTC" },
+    env: { VERCEL_ENV: "production", TZ: "UTC" },
   },
 });
