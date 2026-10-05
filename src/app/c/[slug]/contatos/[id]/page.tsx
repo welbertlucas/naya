@@ -56,6 +56,10 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
   const merged = c.merged_into as string | null;
   const { data: mergedInto } = merged ? await supabase.from("contacts").select("id, name").eq("id", merged).eq("client_id", client.id).maybeSingle() : { data: null };
   const canEdit = hasPerm(perms, "clientes") && !merged; // cadastro mesclado fica só para consulta (histórico preservado)
+  const canEmail = hasPerm(perms, "automacoes") && !merged;
+  const { data: emailSends } = canEmail
+    ? await supabase.from("email_individual_sends").select("id, to_email, subject, status, error, created_at, sent_by_name").eq("contact_id", id).eq("kind", "individual").order("created_at", { ascending: false }).limit(10)
+    : { data: [] };
   const refs = p.referrals;
   const attended = refs.filter((r) => r.attended);
   const address = [[c.street, c.street_number].filter(Boolean).join(", "), c.complement, c.neighborhood, c.city].filter(Boolean).join(" · ");
@@ -70,6 +74,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
         actions={
           <>
             {canEdit && <Link href={`/c/${slug}/contatos/mesclar?a=${id}`} className={ghostButtonClass}>Mesclar com outro contato</Link>}
+            {canEmail && <Link href={`/c/${slug}/campanhas/email-marketing/individual?contato=${id}`} className={ghostButtonClass}>✉️ Enviar E-mail</Link>}
             {convs?.[0] && !merged && <Link href={`/c/${slug}/conversas?c=${convs[0].id}`} className={ghostButtonClass}>💬 Entrar em contato</Link>}
           </>
         }
@@ -157,6 +162,25 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
         </Card>
 
         {canQuestionnaires && <ContactQuestionnaires slug={slug} contact={{ id, name: c.name, email: c.email, hasWhatsapp: waConversation, optedOut: !!c.opted_out_at }} assignments={(qAssignments ?? []) as unknown as ContactAssignment[]} options={(qOptions ?? []) as { id: string; name: string }[]} sender={qSender} />}
+
+        {canEmail && (
+          <Card title="E-mail Marketing" note="envios individuais feitos a este contato">
+            {emailSends?.length ? (
+              <ul className="flex flex-col divide-y divide-line">
+                {emailSends.map((e) => (
+                  <li key={e.id} className="flex flex-col gap-0.5 py-2 text-sm">
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="truncate">{e.subject}</span>
+                      <Pill tone={e.status === "enviado" ? "ok" : e.status === "falhou" ? "bad" : "muted"}>{e.status === "enviado" ? "Enviado" : e.status === "falhou" ? "Falhou" : "Enviando"}</Pill>
+                    </span>
+                    <span className="text-xs text-muted">Envio individual · para {e.to_email} · {formatDay(e.created_at)} {formatTime(e.created_at)}{e.sent_by_name ? ` · ${e.sent_by_name}` : ""}</span>
+                    {e.error && <span className="text-xs text-bad">{e.error}</span>}
+                  </li>
+                ))}
+              </ul>
+            ) : <Empty>Nenhum e-mail individual enviado.</Empty>}
+          </Card>
+        )}
 
         <Card title="Conversas">
           <ul className="flex flex-col divide-y divide-line">

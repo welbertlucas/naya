@@ -65,6 +65,7 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into client_email_settings (client_id, from_name, from_address) values ($1, 'Studio', 'contato@naya.com.br')", [c]);
   await add("email_machine", "insert into automations (client_id, kind, name, channels, email_template_id, audience, schedule) values ($1, 'email_marketing', 'E-mail de teste', '{email}', (select id from email_templates where client_id = $1 and is_default), '{}', '{\"mode\":\"agora\"}') returning id");
   await db.query("insert into email_marketing_executions (client_id, automation_id, scheduled_for) values ($1, $2, now())", [c, ids.email_machine]);
+  await db.query("insert into email_individual_sends (client_id, contact_id, request_id, to_email, subject, status) values ($1, $2, gen_random_uuid(), 'carla@exemplo.com', 'Olá', 'enviado')", [c, ids.contact]);
   await db.query("insert into daily_summary_log (client_id, day, status, recipients) values ($1, $2, 'enviado', 1)", [c, FIXTURE_SUMMARY_DAY]);
   await add("pendingAction", `insert into pending_actions (client_id, kind, label, payload, requested_by, requested_by_name)
     values ($1, 'agendar', 'Agendar Carla', $2, 'mcp', 'Claude') returning id`,

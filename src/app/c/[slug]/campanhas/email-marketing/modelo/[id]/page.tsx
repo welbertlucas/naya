@@ -19,6 +19,7 @@ export default async function EmailTemplatePage({ params, searchParams }: PagePr
     supabase.from("automations").select("id, name, active").eq("client_id", client.id).eq("kind", "personalizada").contains("steps", templateInStepsFilter(id)).is("archived_at", null),
     getBrand(client.id),
   ]);
+  const { data: references } = await supabase.from("contacts").select("id, name").eq("client_id", client.id).is("merged_into", null).order("created_at", { ascending: false }).limit(30);
   const using = [...(usingMk ?? []), ...(usingSteps ?? [])];
   if (!t) notFound();
   const hidden = <><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={id} /></>;
@@ -52,7 +53,7 @@ export default async function EmailTemplatePage({ params, searchParams }: PagePr
       )}
       {using.length > 0 && <p className="text-xs text-muted">Usado por: {using.map((m) => m.name).join(", ")}.</p>}
       <Card>
-        <EmailTemplateForm slug={slug} companyName={client.name} primary={brand.colors.primary} logoUrl={brand.logoUrl} disabled={!!t.archived_at}
+        <EmailTemplateForm slug={slug} companyName={client.name} primary={brand.colors.primary} logoUrl={brand.logoUrl} disabled={!!t.archived_at} references={references ?? []}
           value={{ id: t.id, name: t.name, subject: t.subject, body: t.body, button_label: t.button_label ?? "", button_url: t.button_url ?? "" }} />
       </Card>
     </div>

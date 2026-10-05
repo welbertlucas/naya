@@ -15,6 +15,7 @@ export const EMAIL_LIMITS = {
   perContactMinDays: 3, // o mesmo contato não recebe marketing de nenhuma máquina da empresa com menos de N dias de intervalo
   defaultMinIntervalDays: 30, // intervalo padrão entre duas execuções da MESMA máquina para o mesmo contato
   claimBatch: 50, // execuções reivindicadas por ciclo do agendador
+  testsPerDay: 20, // e-mails de TESTE ("Enviar teste") por empresa por dia; não contam no teto de marketing
   previewList: 100, // contatos mostrados na lista de elegíveis
 } as const;
 

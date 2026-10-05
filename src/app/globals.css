@@ -49,6 +49,16 @@ body {
   outline-color: var(--color-side-icon);
 }
 
+/* Barra de rolagem do menu escuro: fina e nas cores do menu (sem o cinza claro padrão do navegador). */
+.side-scope * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-side-active) transparent;
+}
+.side-scope *::-webkit-scrollbar { width: 8px; height: 8px; }
+.side-scope *::-webkit-scrollbar-track { background: transparent; }
+.side-scope *::-webkit-scrollbar-thumb { background: var(--color-side-active); border-radius: 9999px; }
+.side-scope *::-webkit-scrollbar-thumb:hover { background: var(--color-side-line); }
+
 /* Ícones de tempo (previsão) coloridos e com leve movimento, tipo widget do iPhone. */
 @keyframes weather-spin {
   from { transform: rotate(0deg); }
