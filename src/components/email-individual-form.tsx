@@ -5,15 +5,15 @@ import { useActionState, useRef, useState } from "react";
 import { sendIndividual } from "@/app/c/[slug]/campanhas/email-marketing/individual/actions";
 import { EmailTestSend } from "@/components/email-test-send";
 import { Notice, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
-import { EMAIL_LIMITS, MARKETING_VARS, EMAIL_VARS, buildMarketingEmail, renderEmailText } from "@/lib/email-marketing-rules";
+import { type LogoTone, EMAIL_LIMITS, MARKETING_VARS, EMAIL_VARS, buildMarketingEmail, renderEmailText } from "@/lib/email-marketing-rules";
 
 export type IndividualTemplate = { id: string; name: string; subject: string; body: string; button_label: string | null; button_url: string | null };
 
 // Envio individual: escolhe o template, edita assunto e conteúdo SÓ para este envio (o template nunca muda), vê a prévia com os
 // dados do contato e confirma. O destinatário é só exibido: o servidor busca o e-mail do contato de novo ao enviar.
-export function EmailIndividualForm({ slug, contact, templates, vars, companyName, primary, logoUrl, backHref, initialTemplateId }: {
+export function EmailIndividualForm({ slug, contact, templates, vars, companyName, primary, logoUrl, headerTone, backHref, initialTemplateId }: {
   slug: string; contact: { id: string; name: string | null; email: string }; templates: IndividualTemplate[]; vars: Record<string, string>;
-  companyName: string; primary: string; logoUrl: string | null; backHref: string; initialTemplateId: string;
+  companyName: string; primary: string; logoUrl: string | null; headerTone: LogoTone; backHref: string; initialTemplateId: string;
 }) {
   const first = templates.find((t) => t.id === initialTemplateId) ?? templates.find((t) => t) ?? null;
   const [templateId, setTemplateId] = useState(first?.id ?? "");
@@ -46,7 +46,7 @@ export function EmailIndividualForm({ slug, contact, templates, vars, companyNam
   }
   const label = template?.button_label ? renderEmailText(template.button_label, vars) : null;
   const mail = buildMarketingEmail({
-    companyName, primary, logoUrl, body: renderEmailText(body || "…", vars), buttonLabel: label, buttonUrl: template?.button_url ?? null,
+    companyName, primary, logoUrl, headerTone, body: renderEmailText(body || "…", vars), buttonLabel: label, buttonUrl: template?.button_url ?? null,
     footerLines: [companyName], unsubscribeUrl: "#",
   });
   const previewSubject = renderEmailText(subject, vars);

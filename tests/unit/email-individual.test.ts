@@ -126,10 +126,10 @@ describe("Envio individual", () => {
     expect(await sendIndividualEmail(input({ requestId: "33333333-3333-4333-8333-333333333333" }))).toEqual({ ok: true });
     expect(resendCalls).toHaveLength(2);
   });
-  it("modo teste: o e-mail vai para TEST_MODE_EMAIL, com o destinatário original só no assunto", async () => {
+  it("modo teste: o e-mail vai para TEST_MODE_EMAIL, e o assunto fica sem marcação", async () => {
     await sendIndividualEmail(input());
     expect(resendCalls[0].payload.to).toBe("dono-do-teste@exemplo.com");
-    expect(String(resendCalls[0].payload.subject)).toMatch(/^\[teste → Carla Mendes\]/);
+    expect(String(resendCalls[0].payload.subject)).not.toContain("[teste");
   });
   it("modo teste sem destino: nada sai e o erro é registrado", async () => {
     delete process.env.TEST_MODE_EMAIL;

@@ -278,13 +278,19 @@ export type EmailLayoutInput = {
   companyName: string; primary?: string | null; logoUrl?: string | null;
   body: string; buttonLabel?: string | null; buttonUrl?: string | null;
   footerLines?: string[]; unsubscribeUrl: string;
+  headerTone?: LogoTone; // 'escuro' (padrão): cabeçalho na cor da marca; 'claro': cabeçalho branco
 };
+export type LogoTone = "claro" | "escuro";
+export const isLogoTone = (v: unknown): v is LogoTone => v === "claro" || v === "escuro";
+// Logo certo para o fundo do cabeçalho: no escuro, a versão para fundo escuro (se não houver, a principal).
+export const emailLogoFor = (b: { logoUrl: string | null; logoLightUrl: string | null }, tone: LogoTone) => (tone === "escuro" ? b.logoLightUrl ?? b.logoUrl : b.logoUrl);
 export function buildMarketingEmail(i: EmailLayoutInput): { html: string; text: string } {
   const primary = hex(i.primary, "#6B46E5");
+  const light = i.headerTone === "claro";
   const paragraphs = i.body.trim().split(/\n{2,}/).map((p) => `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#222222;">${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
   const logo = i.logoUrl && /^https:\/\//.test(i.logoUrl)
     ? `<img src="${esc(i.logoUrl)}" alt="${esc(i.companyName)}" height="40" style="display:block;border:0;max-height:40px;width:auto;">`
-    : `<span style="font-size:20px;font-weight:700;color:#ffffff;">${esc(i.companyName)}</span>`;
+    : `<span style="font-size:20px;font-weight:700;color:${light ? primary : "#ffffff"};">${esc(i.companyName)}</span>`;
   const button = i.buttonLabel && i.buttonUrl && /^https:\/\//i.test(i.buttonUrl)
     ? `<p style="margin:24px 0 8px;"><a href="${esc(i.buttonUrl)}" style="display:inline-block;background:${primary};color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:12px 24px;border-radius:8px;">${esc(i.buttonLabel)}</a></p>`
     : "";
@@ -292,9 +298,9 @@ export function buildMarketingEmail(i: EmailLayoutInput): { html: string; text: 
   const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;padding:0;background:#f4f4f6;font-family:Arial,Helvetica,sans-serif;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f6;"><tr><td align="center" style="padding:24px 12px;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;">
-<tr><td style="background:${primary};padding:20px 28px;">${logo}</td></tr>
+<tr><td style="background:${light ? "#ffffff" : primary};${light ? "border-bottom:1px solid #eeeeee;" : ""}padding:20px 28px;">${logo}</td></tr>
 <tr><td style="padding:28px;">${paragraphs}${button}</td></tr>
-<tr><td style="padding:16px 28px 24px;border-top:1px solid #eeeeee;font-size:12px;line-height:1.5;color:#777777;">${footer}
+<tr><td style="padding:16px 28px 24px;border-top:1px solid #eeeeee;font-size:12px;line-height:1.5;color:#777777;text-align:center;">${footer}
 <div style="margin-top:8px;">Você recebeu este e-mail porque é cliente de ${esc(i.companyName)}. <a href="${esc(i.unsubscribeUrl)}" style="color:#777777;">Deixar de receber e-mails de marketing</a>.</div></td></tr>
 </table></td></tr></table></body></html>`;
   const text = [i.body.trim(), i.buttonLabel && i.buttonUrl ? `${i.buttonLabel}: ${i.buttonUrl}` : "", ...(i.footerLines ?? []), `Deixar de receber e-mails de marketing: ${i.unsubscribeUrl}`].filter(Boolean).join("\n\n");
