@@ -1,5 +1,6 @@
 "use server";
 
+import { parseBudgetCents } from "@/lib/ai-budget";
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -156,7 +157,9 @@ export async function saveAi(form: FormData) {
     languages: ["pt", ...form.getAll("languages").map(String).filter((l) => l === "en" || l === "es" || l === "outros")],
     own_key: provider !== "sistema" && saved.has(provider), updated_at: now,
   }).eq("client_id", client.id);
-  await supabase.rpc("set_ai_budget", { target: client.id, cents: Math.round(Number(str(form, "budget").replace(",", ".")) * 100) || 0 });
+  // Teto diário: campo vazio, texto inválido ou negativo mantém o valor atual; só um zero digitado desliga a IA.
+  const cents = parseBudgetCents(str(form, "budget", 20));
+  if (cents !== null) await supabase.rpc("set_ai_budget", { target: client.id, cents });
   const missing = [provider, ...fallback].filter((p): p is AiProvider => isProvider(p) && !saved.has(p));
   done(client.slug, "/ia", error ? "Não foi possível salvar."
     : missing.length ? `Salvo, mas falta a chave de: ${missing.map((p) => PROVIDER_LABEL[p]).join(", ")}. Sem chave, essa IA é pulada.`

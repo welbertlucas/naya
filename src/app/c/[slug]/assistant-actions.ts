@@ -2,6 +2,7 @@
 
 import { runCommand } from "@/lib/assistant";
 import { applyAction, type PendingAction, runAssistantAI } from "@/lib/assistant-ai";
+import { budgetNotice } from "@/lib/ai-budget";
 import { aiRuntime } from "@/lib/reply-data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -25,7 +26,7 @@ export async function askAssistant(_prev: AssistantState, form: FormData): Promi
 
   const ai = await aiRuntime(client.id);
   if (!ai.assistantAI || !ai.chain.length) return { command, ...r, at };
-  if (!ai.underBudget) return { command, ...r, answer: `${r.answer}\n\n(A IA não foi usada: o teto de gasto de hoje foi atingido.)`, at };
+  if (!ai.underBudget) return { command, ...r, answer: `${r.answer}\n\n(${budgetNotice(ai.blocked, "A IA não foi usada: o teto de gasto de hoje foi atingido.")})`, at };
   const { data: me } = await supabase.rpc("my_name", { target: client.id });
   const res = await runAssistantAI({ supabase, client }, command, ai.chain, (me as string | null) ?? null);
   return { command, answer: res.answer, actions: [], pending: res.pending, by: res.by, at };

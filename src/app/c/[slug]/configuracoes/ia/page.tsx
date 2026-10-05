@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DEFAULT_DAILY_AI_BUDGET_CENTS } from "@/lib/ai-budget";
 import { saveAi } from "../actions";
 import { AiConnectGuide } from "@/components/ai-connect-guide";
 import { VoicePreviewButton } from "@/components/voice-preview-button";
@@ -47,7 +48,7 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
   const fallback = (ai?.fallback as string[] | null) ?? [];
   const models = (ai?.provider_models as Record<string, string> | null) ?? {};
   const today = (spend ?? { cost_micros: 0, calls: 0 }) as { cost_micros: number; calls: number };
-  const budget = (c?.daily_ai_budget_cents ?? 200) / 100;
+  const budget = (c?.daily_ai_budget_cents ?? DEFAULT_DAILY_AI_BUDGET_CENTS) / 100;
   // Há alguma IA pronta para responder? (a principal ou um plano B com chave salva). Sem isso, "IA em todas as respostas" não tem efeito.
   const hasAi = main !== "sistema" && (saved.has(main) || fallback.some((f) => saved.has(f)));
   const languages = (ai?.languages as string[] | null) ?? ["pt"];
@@ -136,7 +137,8 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
           <Card title="Limite de gasto por dia" note="protege contra surpresas na conta">
             <Field label="Teto diário (em dólares)"><input name="budget" inputMode="decimal" defaultValue={budget.toFixed(2).replace(".", ",")} className={inputClass} /></Field>
-            <p className="text-sm text-muted">Hoje: {today.calls} respostas, US$ {(today.cost_micros / 1_000_000).toFixed(2).replace(".", ",")} de US$ {budget.toFixed(2).replace(".", ",")}. O teto vale para todas as IAs juntas. Ao chegar nele, a Naya passa a responder só pelo Cérebro e avisa você.</p>
+            {budget === 0 && <p className="text-sm font-medium text-bad">IA desligada pelo limite de gasto.</p>}
+            <p className="text-sm text-muted">Hoje: {today.calls} respostas, US$ {(today.cost_micros / 1_000_000).toFixed(2).replace(".", ",")} de US$ {budget.toFixed(2).replace(".", ",")}. O teto vale para todas as IAs juntas. Ao chegar nele, a Naya passa a responder só pelo Cérebro e avisa você. <b>Zero desliga a IA</b>: a Naya responde só pelo Cérebro e não gasta nada. Para a IA voltar a responder, coloque um valor maior que zero.</p>
           </Card>
           <Card title="IA na barra “Peça para a Naya”" note="a barra de pedidos no topo do painel">
             <label className="flex items-start gap-2 text-sm">
