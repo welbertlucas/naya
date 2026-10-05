@@ -5,7 +5,7 @@ description: Checklist para criar ou alterar tabela, coluna, função SQL ou pol
 
 # Nova tabela com RLS
 
-Leia antes: `PLANO_BOT.md` (seção de isolamento, só a seção), a `base.sql` (`supabase/migrations/20260927000001_base.sql`) e as 2 últimas migrações. Crie só o que a funcionalidade atual usa.
+Leia antes: `PLANO_NAYA.md` (seção de isolamento, só a seção), a `base.sql` (`supabase/migrations/20260927000001_base.sql`) e as 2 últimas migrações. Crie só o que a funcionalidade atual usa.
 
 ## Checklist
 
