@@ -23,7 +23,7 @@ describe("Nome dito na conversa", () => {
     expect(nameFrom("vocês abrem sábado", true)).toBeNull();
   });
   it("placeholder do site não conta como nome", () => {
-    expect(hasRealName("Visitante do site")).toBe(false);
+    expect(hasRealName("Visitante")).toBe(false);
     expect(hasRealName(null)).toBe(false);
     expect(hasRealName("Carla")).toBe(true);
   });
@@ -103,7 +103,7 @@ describe("Etiqueta de interesse e cadastro incompleto", () => {
     expect(withTags(["interesse: x"], ["interesse: x"])).toBeNull();
   });
   it("sem nome ou sem WhatsApp = cadastro incompleto", () => {
-    expect(incompleteLead({ name: "Visitante do site", phone: "5511987654321" })).toBe(true);
+    expect(incompleteLead({ name: "Visitante", phone: "5511987654321" })).toBe(true);
     expect(incompleteLead({ name: "Carla", phone: null })).toBe(true);
     expect(incompleteLead({ name: "Carla", phone: "5511987654321" })).toBe(false);
   });

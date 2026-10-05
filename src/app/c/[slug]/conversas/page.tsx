@@ -22,7 +22,7 @@ const STATUS_FILTERS = [
   { key: "todas", label: "Todas" }, { key: "minhas", label: "Minhas conversas" }, { key: "espera", label: "Esperando" },
   { key: "humano", label: "Com a equipe" }, { key: "ia", label: "Com a IA" }, { key: "encerrada", label: "Encerradas" },
 ];
-const CHANNELS = ["whatsapp", "instagram", "site", "telegram"];
+const CHANNELS = ["whatsapp", "instagram", "telegram"];
 const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
 
 type Row = {

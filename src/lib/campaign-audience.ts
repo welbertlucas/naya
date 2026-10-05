@@ -10,7 +10,7 @@ export type Audience =
 
 const TEMPS = ["quente", "morno", "frio"];
 const STAGES = ["novo", "follow_up", "qualificado", "agendado", "cliente", "perdido"];
-const CHANNELS = ["whatsapp", "instagram", "site", "telegram"];
+const CHANNELS = ["whatsapp", "instagram", "telegram"];
 const int = (v: FormDataEntryValue | null, max = 3650) => {
   const n = Number(String(v ?? "").trim());
   return String(v ?? "").trim() !== "" && Number.isInteger(n) && n >= 0 && n <= max ? n : undefined;

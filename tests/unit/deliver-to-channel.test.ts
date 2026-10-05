@@ -13,15 +13,15 @@ vi.mock("@/lib/supabase/admin", () => ({
     from: (table: string) => {
       if (table === "conversations") {
         return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({
-          data: { contact_id: "contato-1", channels: { id: "canal-1", kind: "site", status: "conectado", external_id: null } }, error: null,
+          data: { contact_id: "contato-1", channels: { id: "canal-1", kind: "telegram", status: "conectado", external_id: null } }, error: null,
         }) }) }) }) };
       }
       if (table === "contact_identities") {
         return { select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ order: () => ({ limit: () => ({
-          maybeSingle: async () => ({ data: { external_id: "site-visitante-1" }, error: null }),
+          maybeSingle: async () => ({ data: { external_id: "tg-contato-1" }, error: null }),
         }) }) }) }) }) }) };
       }
-      if (table === "secrets") return { select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) }) };
+      if (table === "secrets") return { select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { value_enc: "segredo-cifrado" }, error: null }) }) }) }) }) };
       if (table === "messages") {
         return {
           insert: (row: Record<string, unknown>) => {
@@ -35,10 +35,9 @@ vi.mock("@/lib/supabase/admin", () => ({
     },
   }),
 }));
-vi.mock("@/lib/secrets", () => ({ decrypt: () => null }));
+vi.mock("@/lib/secrets", () => ({ decrypt: (v?: string | null) => v ?? null }));
 vi.mock("@/lib/channels/registry", () => ({
-  ADAPTERS: { site: { kind: "site", capabilities: { maxText: 4000, buttons: false, audio: false }, send: async () => sendResult, typing: async () => undefined, parse: () => null } },
-  TOKENLESS: new Set(["site"]),
+  ADAPTERS: { telegram: { kind: "telegram", capabilities: { maxText: 4000, buttons: false, audio: false }, send: async () => sendResult, typing: async () => undefined, parse: () => null } },
 }));
 
 const { deliverToChannel } = await import("@/lib/core");

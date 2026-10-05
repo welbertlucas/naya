@@ -38,7 +38,7 @@ Diferenciais:
 6. **Conectores opcionais** (EVO etc., Fase 3).
 7. **Limites por segmento:** saúde e estética sem promessa de resultado nem diagnóstico.
 8. **Um cérebro, todos os canais**, com caixa de entrada única e o mesmo cliente reconhecido em canais diferentes (por telefone ou e-mail; no Instagram só quando a pessoa informa).
-9. **Demo ao vivo na landing page** (chat do site com empresa fictícia).
+9. ~~**Demo ao vivo na landing page** (chat do site com empresa fictícia).~~ REMOVIDO em 05/10/2026: o chat do site saiu do projeto.
 10. **Comentário que vira conversa** no Instagram ("EU QUERO" → mensagem privada).
 11. **Sinal por Pix** ao agendar (código do Motriz, sem intermediário).
 12. **Prova de retorno:** o e-mail mensal mostra "gerou R$ X, N vezes a mensalidade".
@@ -76,7 +76,7 @@ Regras de arquitetura:
 | Canal | Fase | Custo | Observações |
 |---|---|---|---|
 | Telegram | 0 | Grátis | Valida o núcleo. Um bot por empresa; endereço identifica o canal + senha secreta do Telegram |
-| Chat do site | 0 | Grátis | Janela isolada (iframe); lista de sites autorizados; limite por visitante; Cloudflare Turnstile se houver abuso; aviso de privacidade + registro de permissão ao pedir WhatsApp |
+| ~~Chat do site~~ | — | — | REMOVIDO em 05/10/2026 (decisão do dono): o chat do site saiu do projeto. |
 | WhatsApp | 0 (teste) / 1 (piloto) | Respostas dentro de 24h grátis; mensagens iniciadas pelo bot pagas pela Meta **na conta do cliente** | Assinatura conferida no texto original; número com/sem o 9 vira o mesmo contato; status nunca volta; fora da janela só com modelo aprovado |
 | Instagram | fim da 1 | Grátis | Conexão direta pelo Instagram (sem página do Facebook); testadores até a aprovação da Meta (Fase 2); janela de 7 dias para humano; comentário → mensagem privada |
 | Messenger | 2+ | Grátis | Exige página do Facebook |
@@ -212,7 +212,7 @@ Cada etapa termina com lint + testes, lista de arquivos e **parada para aprovaç
   - IA com ferramentas (`list_offerings`, `handoff`, `register_interest`);
   - proteção de custo; registro em `ai_usage`; "digitando..."; limite de 4.096 caracteres;
   - testes com IA simulada (repetidas, teto de gasto, isolamento).
-- **Etapa 3B — Chat do site + WhatsApp de teste** (itens da tabela de canais) + página de demonstração com empresa fictícia.
+- **Etapa 3B — ~~Chat do site~~ + WhatsApp de teste** (itens da tabela de canais) ~~+ página de demonstração com empresa fictícia~~. (Chat do site e /demo removidos em 05/10/2026.)
 - **Etapa 4 — Cérebro, parte 1:** entrevista, camadas, maturidade, área de teste.
 
 ### Fase 1 — MVP e piloto (grátis/centavos, ~3–4 semanas)

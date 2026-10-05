@@ -76,7 +76,7 @@ export const linkTarget = (link: NavLink, perms: string[]) => (link.area ? areaS
 const PAGES: { href: string; label: string; parent: string; words?: string; perm?: string }[] = [
   { href: "", label: "Dashboard", parent: "Dashboard", words: "inicio visao geral painel de atendimento resumo numeros tempo de resposta espera atendente setor departamento ia equipe mapa de calor horario madrugada respondidas anuncios nps" },
   { href: "/equipe", label: "Chat da equipe", parent: "Chat da equipe", words: "dentro de conversas chat interno equipe colaboradores funcionarios grupo setor departamento recado mensagem interna" },
-  { href: "/conversas", label: "Conversas", parent: "Conversas", words: "whatsapp instagram telegram site chat mensagens atendimento caixa de entrada transferir humano" },
+  { href: "/conversas", label: "Conversas", parent: "Conversas", words: "whatsapp instagram telegram mensagens atendimento caixa de entrada transferir humano" },
   { href: "/radar", label: "Visão geral do Radar", parent: "Radar", perm: "radar", words: "com quem falar crm listas aniversariantes sumiram faltaram detratores promotores mais frequentes leads quentes filtro cerebro" },
   { href: "/radar?aba=funil", label: "Funil (Kanban)", parent: "Radar", perm: "radar", words: "funil pipeline etapas novos qualificados agendados" },
   { href: "/radar?aba=fila", label: "Fila de mensagens", parent: "Radar", perm: "radar", words: "tarefas lembretes enviar" },

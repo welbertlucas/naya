@@ -9,7 +9,7 @@ type Mode = "fila" | "whatsapp" | "email";
 
 // Responder quem avaliou, canal por canal (as opções vêm de replyOptions, em lib/nps.ts, que explica a regra de cada um):
 // - Conversas: abre a conversa do cliente (WhatsApp) em Conversas, aqui dentro, com o texto pronto no campo de resposta;
-// - Telegram / chat do site: a Naya envia na hora, sem sair desta tela;
+// - Telegram: a Naya envia na hora, sem sair desta tela;
 // - e-mail: abre o programa de e-mail com o texto pronto e registra o retorno (envio pela Naya só na C.2).
 export function ReplyChannels({ action, hidden, options, email, suggestion, emailSubject, open }: {
   action: (form: FormData) => void | Promise<void>; hidden: Record<string, string>; options: ReplyOptions; email: string | null;
