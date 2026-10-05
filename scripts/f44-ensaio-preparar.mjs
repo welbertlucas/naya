@@ -5,10 +5,16 @@
 // Variáveis: F44_ENSAIO=1, F44_ENSAIO_CLIENT_ID (empresa de teste), F44_ENSAIO_SECRET, F44_GATEWAY_URL (padrão http://127.0.0.1:8080),
 // F44_GATEWAY_INSTANCE, F44_GATEWAY_INSTANCE_TOKEN, NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SECRET_KEY (as mesmas do .env.local do app).
 import fs from "node:fs";
+import { register } from "node:module";
 import { createClient } from "@supabase/supabase-js";
-import { encrypt } from "../src/lib/secrets.ts";
-import { ensaioConfig } from "../src/lib/f44-ensaio.ts";
-import { buildEnsaioChannel } from "../src/lib/f44-ensaio-prep.ts";
+
+// Os módulos de src/ usam o atalho "@/..." (alias do projeto), que o Node puro não conhece: registra um resolvedor mínimo
+// ("@/x" -> src/x.ts) antes de importar. Os imports abaixo são dinâmicos de propósito (os estáticos rodariam antes do registro).
+const SRC = new URL("../src/", import.meta.url).href;
+register("data:text/javascript," + encodeURIComponent(`export async function resolve(s, c, next) { return next(s.startsWith("@/") ? ${JSON.stringify(SRC)} + s.slice(2) + ".ts" : s, c); }`), import.meta.url);
+const { encrypt } = await import("../src/lib/secrets.ts");
+const { ensaioConfig } = await import("../src/lib/f44-ensaio.ts");
+const { buildEnsaioChannel } = await import("../src/lib/f44-ensaio-prep.ts");
 
 if (fs.existsSync(new URL("../.env.local", import.meta.url))) process.loadEnvFile(new URL("../.env.local", import.meta.url));
 const fail = (msg) => { console.error(msg); process.exit(1); };
