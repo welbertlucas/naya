@@ -24,6 +24,7 @@ import { decrypt } from "@/lib/secrets";
 import { recognize, synthesize } from "@/lib/speech";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
+import { ensaioDirectDelivery } from "@/lib/f44-ensaio";
 import { redirectFor, testModeFromEnv } from "@/lib/test-mode";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
@@ -390,8 +391,8 @@ export async function deliverToChannel(
 ): Promise<SendResult | null> {
   const db = createAdminClient();
   const { data: conv } = await db.from("conversations")
-    .select("contact_id, channels:channels!conversations_channel_id_fkey(id, kind, status, external_id)").eq("id", conversationId).eq("client_id", clientId).maybeSingle();
-  const channel = conv?.channels as unknown as { id: string; kind: string; status: string; external_id: string | null } | null;
+    .select("contact_id, channels:channels!conversations_channel_id_fkey(id, kind, status, external_id, settings)").eq("id", conversationId).eq("client_id", clientId).maybeSingle();
+  const channel = conv?.channels as unknown as { id: string; kind: string; status: string; external_id: string | null; settings: unknown } | null;
   const adapter = channel ? ADAPTERS[channel.kind] : undefined;
   if (!conv || !channel || !adapter || channel.status !== "conectado") return null; // canal de exemplo ou ainda sem conexão
   const testMode = testModeFromEnv();
@@ -420,7 +421,9 @@ export async function deliverToChannel(
   // Modo teste: o envio proativo vai para o destino de teste do canal (ou é bloqueado), nunca para o contato.
   let to = ident.external_id, out = msg;
   const label = testMode ? ((await db.from("contacts").select("name").eq("id", conv.contact_id).maybeSingle()).data?.name as string | null | undefined) : null;
-  const redirect = redirectFor(testMode, channel.kind, ident.external_id, label);
+  // Exceção do ensaio F44 (src/lib/f44-ensaio.ts): só no canal de ensaio da empresa de teste, fora de produção, e só para quem já escreveu.
+  const direct = testMode ? await ensaioDirectDelivery(db, channel, clientId, conversationId) : false;
+  const redirect = direct ? null : redirectFor(testMode, channel.kind, ident.external_id, label);
   if (redirect) {
     if (!redirect.ok) { if (savedId !== null) await db.from("messages").update({ delivery_status: "falhou" }).eq("id", savedId); return { ok: false, error: redirect.error }; }
     to = redirect.to; out = { ...msg, text: `${redirect.tag} ${msg.text}`.trim() };
