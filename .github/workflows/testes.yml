@@ -1,14 +1,30 @@
 name: Testes
 
+# paths-ignore: mudança só em documentação (*.md, docs/) não roda o CI. Atenção: um workflow que não roda não
+# reporta status nenhum — se um dia o merge passar a EXIGIR este CI (proteção de branch ou "deploy só com CI verde"),
+# um PR só de docs ficaria esperando para sempre. Rever o paths-ignore quando isso acontecer.
 on:
   push:
     branches: [main]
+    paths-ignore: ["**/*.md", "docs/**"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review] # ready_for_review: rascunho marcado como pronto
+    paths-ignore: ["**/*.md", "docs/**"]
+
+permissions:
+  contents: read
+
+# Em PR: um grupo por PR, e um push novo cancela a execução antiga do mesmo PR.
+# Na main: um grupo por commit (github.sha), então nenhuma execução da main é cancelada.
+concurrency:
+  group: testes-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   unit:
     name: Lint, testes unitários e banco (PGlite)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,7 +44,10 @@ jobs:
 
   supabase:
     name: Isolamento no Supabase completo
+    # Job pesado: na main sempre; em PR só quando não é rascunho (aberto pronto ou marcado como pronto).
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
