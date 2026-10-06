@@ -5,14 +5,15 @@ import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureNpsLink } from "@/lib/automacoes-rules";
 import { CHANNEL_LABEL } from "@/lib/channels";
-import { dailyCapReached, hasUnfilledVariable, isMachineTrigger, triggerStillHolds, whatsappWindowOpen } from "@/lib/maquinas-rules";
+import { dailyCapReached, hasUnfilledVariable, isMachineTrigger, retryDelayMinutes, triggerStillHolds, WINDOW_CLOSED_REASON, whatsappWindowOpen } from "@/lib/maquinas-rules";
+import type { Outbound } from "@/lib/channels/adapter";
 import { dayStart } from "@/lib/period";
 import { automationSurveyGate } from "@/lib/survey-rules";
 import { contactVars, renderTemplate } from "@/lib/templates";
 
 type Db = ReturnType<typeof createAdminClient>;
 type Step = { text?: string; after_hours?: number; template_id?: string };
-type Run = { id: string; client_id: string; automation_id: string; contact_id: string; appointment_id: string | null; conversation_id: string | null; step: number; created_at: string; channel: string | null; event_key: string | null };
+type Run = { id: string; client_id: string; automation_id: string; contact_id: string; appointment_id: string | null; conversation_id: string | null; step: number; created_at: string; channel: string | null; event_key: string | null; attempts?: number; send_started_at?: string | null };
 type Outcome = "sent" | "done" | "postponed" | "skipped" | "failed";
 const REENGAGEMENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // falta detectada depois disso: corrige o status, não manda mensagem
 const ENCERRAMENTO_AVISO_WINDOW_MS = 20 * 60 * 1000; // mesma janela do trigger messages_encerramento
@@ -54,7 +55,71 @@ export async function processDueAutomations(batch = 20): Promise<ProcessResult> 
   return result;
 }
 
+const MARK_RETRY_MS = 2 * 60 * 1000; // volta à fila logo (o cron roda a cada 5 min) quando a marca de início do envio não pôde ser gravada
+const UNCERTAIN_REASON = "O canal não confirmou o envio (tempo esgotado). A mensagem pode ter chegado: confira na conversa antes de reenviar.";
+const UNCERTAIN_RECLAIM_REASON = "O envio começou, mas o sistema foi interrompido antes de registrar o resultado. A mensagem pode ter chegado: confira na conversa antes de reenviar.";
+
+// A janela de 24h do WhatsApp oficial: aberta só se o cliente escreveu nas últimas 24h.
+async function whatsappWindowClosed(db: Db, conversationId: string): Promise<boolean> {
+  const { data: lastIn } = await db.from("messages").select("created_at").eq("conversation_id", conversationId).eq("direction", "in")
+    .order("created_at", { ascending: false }).limit(1).maybeSingle();
+  return !whatsappWindowOpen(lastIn?.created_at ?? null, new Date());
+}
+
+async function markOutsideWindow(db: Db, run: Run, lastError: string | null = null): Promise<Outcome> {
+  await db.from("automation_runs").update({ status: "fora_da_janela", reason: WINDOW_CLOSED_REASON, last_error: lastError, send_started_at: null }).eq("id", run.id);
+  return "skipped"; // não é falha: a regra do canal impediu o envio
+}
+
+// Único ponto por onde as Máquinas mandam mensagem pelo canal. Marca o início do envio (send_started_at) para que uma execução
+// travada nunca reenvie uma mensagem que pode ter saído, e traduz cada tipo de falha:
+//   window → fora_da_janela (sem nova tentativa); transient (5xx/429, comprovadamente não entregue) → nova tentativa, até 3 no total;
+//   uncertain (tempo esgotado) → envio_incerto, nunca reenviado sozinho; demais → falhou.
+// "retry: false" desliga a nova tentativa (usado onde a etapa anterior ao envio não pode se repetir, como o convite do NPS).
+async function sendFromRun(
+  db: Db, run: Run, conversationId: string, msg: Outbound,
+  record: { author: "ia" | "equipe" | "sistema"; payload?: Record<string, unknown> | null },
+  opts: { retry?: boolean } = {},
+): Promise<{ sent: true } | { sent: false; outcome: Outcome }> {
+  const finish = async (patch: Record<string, unknown>, outcome: Outcome) => {
+    await db.from("automation_runs").update({ ...patch, send_started_at: null }).eq("id", run.id);
+    return { sent: false as const, outcome };
+  };
+  // A marca precisa estar gravada ANTES de chamar o canal: é ela que impede um reclaim de reenviar uma mensagem que pode ter saído.
+  // Se não der para gravar, o envio ainda NÃO começou: devolve a execução à fila (sem contar tentativa) e não chama o canal.
+  // Se esta devolução também falhar, a execução fica em "processando" sem marca e o reclaim a pega depois de 10 min; como nada
+  // foi enviado, isso também não duplica.
+  const { error: markError } = await db.from("automation_runs").update({ send_started_at: new Date().toISOString() }).eq("id", run.id);
+  if (markError) {
+    await db.from("automation_runs").update({
+      status: "agendado", claimed_at: null, due_at: new Date(Date.now() + MARK_RETRY_MS).toISOString(), send_started_at: null, // limpa: se a marca chegou a gravar sem o cliente saber, ela não pode virar um falso "incerto"
+      last_error: `Não foi possível registrar o início do envio: ${markError.message}`.slice(0, 300),
+    }).eq("id", run.id);
+    return { sent: false, outcome: "postponed" };
+  }
+  const sent = await deliverToChannel(run.client_id, conversationId, msg, record);
+  if (!sent) return finish({ status: "falhou", reason: await whyNotDelivered(run.client_id, conversationId) }, "failed"); // nada chegou a sair
+  if (sent.ok) return { sent: true };
+  if (sent.reason === "window") return { sent: false, outcome: await markOutsideWindow(db, run, sent.error) };
+  if (sent.reason === "uncertain") return finish({ status: "envio_incerto", reason: UNCERTAIN_REASON, last_error: sent.error }, "failed");
+  if (sent.reason === "transient" && opts.retry !== false) {
+    const failed = (run.attempts ?? 0) + 1;
+    const delay = retryDelayMinutes(failed);
+    if (delay !== null) {
+      return finish({ status: "agendado", claimed_at: null, due_at: new Date(Date.now() + delay * 60000).toISOString(), attempts: failed, last_error: sent.error }, "postponed");
+    }
+    return finish({ status: "falhou", reason: `Não foi possível enviar depois de ${failed} tentativas (erro temporário do canal): ${sent.error}`, attempts: failed, last_error: sent.error }, "failed");
+  }
+  return finish({ status: "falhou", reason: sent.error, last_error: sent.error }, "failed");
+}
+
 async function processOne(db: Db, run: Run): Promise<Outcome> {
+  // Reivindicada de novo (a execução anterior travou) com um envio já iniciado e sem resultado registrado: a mensagem pode ter
+  // saído. Nunca reenvia sozinho: fica em "envio incerto" para a equipe conferir na conversa.
+  if (run.send_started_at) {
+    await db.from("automation_runs").update({ status: "envio_incerto", reason: UNCERTAIN_RECLAIM_REASON, last_error: "execução interrompida durante o envio" }).eq("id", run.id);
+    return "failed";
+  }
   const { data: automation } = await db.from("automations").select("kind, active, steps, survey_id, trigger_event, archived_at, channels").eq("id", run.automation_id).maybeSingle();
   if (!automation) {
     await db.from("automation_runs").update({ status: "falhou", reason: "Máquina não encontrada." }).eq("id", run.id);
@@ -130,10 +195,6 @@ async function processEncerramentoAviso(db: Db, run: Run, steps: unknown): Promi
     await db.from("automation_runs").update({ status: "pulado", reason }).eq("id", run.id);
     return "skipped";
   };
-  const fail = async (reason: string): Promise<Outcome> => {
-    await db.from("automation_runs").update({ status: "falhou", reason }).eq("id", run.id);
-    return "failed";
-  };
 
   const step = (steps as Step[] | null)?.[0];
   if (!step?.text) return skip("Sem texto definido para o aviso.");
@@ -169,9 +230,8 @@ async function processEncerramentoAviso(db: Db, run: Run, steps: unknown): Promi
   }
 
   const vars = (await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {};
-  const sent = await deliverToChannel(run.client_id, conv.id, { text: renderTemplate(step.text, vars) }, { author: "sistema" });
-  if (!sent) return fail(await whyNotDelivered(run.client_id, conv.id));
-  if (!sent.ok) return fail(sent.error);
+  const out = await sendFromRun(db, run, conv.id, { text: renderTemplate(step.text, vars) }, { author: "sistema" });
+  if (!out.sent) return out.outcome;
 
   const sentAt = new Date().toISOString();
   await db.from("conversations").update({ last_message_at: sentAt }).eq("id", conv.id);
@@ -279,9 +339,8 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
     }).select("token").single();
     if (inviteError || !invite) return fail("Não foi possível criar o convite da pesquisa.");
     const surveyVars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}), link: `${site}/p/${invite.token}` };
-    const surveySent = await deliverToChannel(run.client_id, run.conversation_id, { text: renderTemplate(messageText, surveyVars) }, { author: "sistema" });
-    if (!surveySent) return fail(await whyNotDelivered(run.client_id, run.conversation_id!));
-    if (!surveySent.ok) return fail(surveySent.error);
+    const surveySent = await sendFromRun(db, run, run.conversation_id, { text: renderTemplate(messageText, surveyVars) }, { author: "sistema" }, { retry: false });
+    if (!surveySent.sent) return surveySent.outcome;
     await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", run.conversation_id);
     await db.from("automation_runs").update({ status: "enviado", sent_at: new Date().toISOString() }).eq("id", run.id);
     return "sent";
@@ -308,9 +367,8 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
   }
 
   const vars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}), link: `${site}/pesquisa/${token}` };
-  const sent = await deliverToChannel(run.client_id, run.conversation_id, { text: renderTemplate(messageText, vars) }, { author: "sistema" });
-  if (!sent) return fail(await whyNotDelivered(run.client_id, run.conversation_id!));
-  if (!sent.ok) return fail(sent.error);
+  const sent = await sendFromRun(db, run, run.conversation_id, { text: renderTemplate(messageText, vars) }, { author: "sistema" }, { retry: false });
+  if (!sent.sent) return sent.outcome;
 
   await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", run.conversation_id);
   await db.from("automation_runs").update({ status: "enviado", sent_at: new Date().toISOString() }).eq("id", run.id);
@@ -378,15 +436,18 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
     .gt("created_at", run.created_at).limit(1).maybeSingle();
   if (replied) return skip("Cliente já respondeu desde que a tarefa foi criada.");
 
+  // WhatsApp oficial: texto livre só até 24h depois da última mensagem do cliente (lembrete e confirmação também).
+  // Fora disso a Meta recusaria: nem chama o canal. O Telegram e o gateway não têm essa janela.
+  if (conv.kind === "whatsapp" && (await whatsappWindowClosed(db, conv.id))) return markOutsideWindow(db, run);
+
   const vars = (await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {};
   // "record": o agendador é quem grava a própria mensagem em "messages" (deliverToChannel não grava sozinho, pra
   // não duplicar com quem já grava na mão, como a resposta manual da equipe). Confirmação leva um payload que o
   // core.ts usa pra reconhecer a próxima resposta do cliente como resposta a ESTE agendamento específico; o
   // lembrete não precisa de payload nenhum (não espera resposta), só precisa aparecer no histórico.
   const payload = automation.kind === "confirmacao" ? { confirmacao: { appointmentId: run.appointment_id } } : null;
-  const sent = await deliverToChannel(run.client_id, conv.id, { text: renderTemplate(step.text, vars) }, { author: "sistema", payload });
-  if (!sent) return fail(await whyNotDelivered(run.client_id, conv.id));
-  if (!sent.ok) return fail(sent.error);
+  const out = await sendFromRun(db, run, conv.id, { text: renderTemplate(step.text, vars) }, { author: "sistema", payload });
+  if (!out.sent) return out.outcome;
 
   await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv.id);
   await db.from("automation_runs").update({ status: "enviado", sent_at: new Date().toISOString() }).eq("id", run.id);
@@ -470,13 +531,7 @@ async function processCustom(
   if (dailyCapReached(sentToday ?? 0)) return skip(`Limite diário de mensagens para este cliente no ${label} atingido.`);
 
   // WhatsApp: texto livre só dentro de 24h da última mensagem do cliente (modelo aprovado da Meta é etapa própria).
-  if (channel === "whatsapp") {
-    const { data: lastIn } = await db.from("messages").select("created_at").eq("conversation_id", conv.id).eq("direction", "in")
-      .order("created_at", { ascending: false }).limit(1).maybeSingle();
-    if (!whatsappWindowOpen(lastIn?.created_at ?? null, new Date())) {
-      return fail("Fora da janela de 24h do WhatsApp: a Meta exige um modelo de mensagem aprovado, que a Naya ainda não envia.");
-    }
-  }
+  if (channel === "whatsapp" && (await whatsappWindowClosed(db, conv.id))) return markOutsideWindow(db, run);
 
   // Dados do cliente; nas máquinas de agendamento, os do atendimento que disparou (não o "próximo" do cliente).
   const vars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}) };
@@ -490,9 +545,8 @@ async function processCustom(
   const text = renderTemplate(step.text, vars);
   if (hasUnfilledVariable(text)) return skip("A mensagem usa uma informação que não existe para este gatilho.");
 
-  const sent = await deliverToChannel(run.client_id, conv.id, { text }, { author: "sistema" });
-  if (!sent) return fail(await whyNotDelivered(run.client_id, conv.id));
-  if (!sent.ok) return fail(sent.error);
+  const out = await sendFromRun(db, run, conv.id, { text }, { author: "sistema" });
+  if (!out.sent) return out.outcome;
 
   const sentAt = new Date().toISOString();
   await db.from("conversations").update({ last_message_at: sentAt }).eq("id", conv.id);

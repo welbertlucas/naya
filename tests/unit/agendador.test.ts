@@ -79,7 +79,7 @@ describe("Motor do agendador: processDueAutomations", () => {
     cfg = base(); updates.length = 0; deliverResult = { ok: true, externalId: "wamid.1" };
     const r = await processDueAutomations();
     expect(r).toEqual({ processed: 1, sent: 1, done: 0, postponed: 0, skipped: 0, failed: 0 });
-    expect(updates).toEqual([{ patch: { status: "enviado", sent_at: expect.any(String) } }]);
+    expect(updates).toEqual([{ patch: { send_started_at: expect.any(String) } }, { patch: { status: "enviado", sent_at: expect.any(String) } }]);
   });
 
   it("automação desligada: pula, não manda nada", async () => {
@@ -123,7 +123,7 @@ describe("Motor do agendador: processDueAutomations", () => {
     cfg = base(); updates.length = 0; deliverResult = { ok: false, error: "número desconectado" };
     const r = await processDueAutomations();
     expect(r.failed).toBe(1);
-    expect(updates[0].patch.reason).toBe("número desconectado");
+    expect(updates.at(-1)!.patch.reason).toBe("número desconectado");
   });
 
   it("exceção não tratada numa tarefa (não um {ok:false} já tratado) não derruba o lote: só aquela vira falhou, as outras seguem normalmente", async () => {
@@ -132,8 +132,8 @@ describe("Motor do agendador: processDueAutomations", () => {
     throwOnce = true; // só a primeira chamada de deliverToChannel lança
     const r = await processDueAutomations();
     expect(r).toEqual({ processed: 2, sent: 1, done: 0, postponed: 0, skipped: 0, failed: 1 });
-    expect(updates[0].patch).toMatchObject({ status: "falhou", reason: expect.stringContaining("falha inesperada") });
-    expect(updates[1].patch).toMatchObject({ status: "enviado" });
+    expect(updates.find((u) => u.patch.status === "falhou")!.patch).toMatchObject({ reason: expect.stringContaining("falha inesperada") });
+    expect(updates.find((u) => u.patch.status === "enviado")!.patch).toMatchObject({ status: "enviado" });
   });
 
   it("nada vencido: não faz nada", async () => {

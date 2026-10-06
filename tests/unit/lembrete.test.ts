@@ -71,7 +71,7 @@ describe("Lembrete automático de agendamento", () => {
     cfg = base(); updates.length = 0; deliverResult = { ok: true, externalId: "x" };
     const r = await processDueAutomations();
     expect(r).toEqual({ processed: 1, sent: 1, done: 0, postponed: 0, skipped: 0, failed: 0 });
-    expect(updates[0].patch.status).toBe("enviado");
+    expect(updates.at(-1)!.patch.status).toBe("enviado");
   });
 
   it("fora do horário de funcionamento (antes de abrir): adia pro horário permitido, não envia agora", async () => {
@@ -133,7 +133,7 @@ describe("Lembrete automático de agendamento", () => {
     cfg = base(); updates.length = 0; deliverResult = { ok: false, error: "janela de 24h expirada" };
     const r = await processDueAutomations();
     expect(r.failed).toBe(1);
-    expect(updates[0].patch.reason).toBe("janela de 24h expirada");
+    expect(updates.at(-1)!.patch.reason).toBe("janela de 24h expirada");
   });
 
   it("automação desligada (padrão de fábrica): não envia nada", async () => {

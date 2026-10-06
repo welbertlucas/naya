@@ -6,7 +6,7 @@ import { type AiProvider, buildInstructions, pickContext } from "@/lib/ai-prompt
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS } from "@/lib/channels/registry";
 import { CHANNEL_LABEL } from "@/lib/channels";
-import { AI_FAILED_REPLY, AUDIO_REPLY, type DeliveryStatus, deliveryBlockReason, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns, wantsVoiceReply } from "@/lib/core-rules";
+import { AI_FAILED_REPLY, audioHandoff, type DeliveryStatus, INBOUND_FAILED_SUMMARY, deliveryBlockReason, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns, wantsVoiceReply } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { refreshContactPhoto } from "@/lib/contact-photo";
 import { bookingChat } from "@/lib/booking-chat";
@@ -58,7 +58,30 @@ async function findContact(db: ReturnType<typeof createAdminClient>, clientId: s
   return { id: r.contact.id, isNew: r.contact.isNew || r.contact.identityAttached };
 }
 
+// Rastro de uma mensagem em processamento: diz se ela já foi gravada e se o cliente já recebeu alguma resposta.
+type InboundTrace = { conversationId: string | null; answered: boolean };
+
+// Se o processamento falhar depois de a mensagem do cliente já estar gravada, a conversa vai para a equipe (humano, com aviso no
+// resumo) em vez de ficar sem resposta e sem ninguém saber. Não há reprocessamento automático: a mensagem continua na conversa.
+// Só escala quando o cliente ainda não recebeu resposta nenhuma (uma falha depois da resposta, como a memória, não tira a conversa da IA).
+// O erro original sempre sobe, para quem chamou registrar.
 export async function handleInbound(channel: Channel, adapter: ChannelAdapter, auth: ChannelAuth, msg: Inbound): Promise<string> {
+  const trace: InboundTrace = { conversationId: null, answered: false };
+  try {
+    return await processInbound(channel, adapter, auth, msg, trace);
+  } catch (e) {
+    if (trace.conversationId && !trace.answered) await escalateFailedInbound(channel.client_id, trace.conversationId).catch(() => undefined);
+    throw e;
+  }
+}
+
+export async function escalateFailedInbound(clientId: string, conversationId: string) {
+  await createAdminClient().from("conversations")
+    .update({ status: "humano", handoff_at: new Date().toISOString(), summary: INBOUND_FAILED_SUMMARY })
+    .eq("id", conversationId).eq("client_id", clientId).eq("status", "ia");
+}
+
+async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: ChannelAuth, msg: Inbound, trace: InboundTrace): Promise<string> {
   const db = createAdminClient();
   const { data: client } = await db.from("clients").select("id, slug, name").eq("id", channel.client_id).single();
   if (!client) return "empresa não encontrada";
@@ -74,7 +97,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   // Áudio do cliente: baixa do canal e guarda na pasta privada da empresa (a equipe ouve no painel).
   let audio: { data: Uint8Array; mime: string } | null = null, mediaPath: string | null = null;
   if (msg.kind === "audio" && msg.media && adapter.download) {
-    audio = await adapter.download(auth, msg.media.fileId, msg.media);
+    audio = await adapter.download(auth, msg.media.fileId, msg.media).catch(() => null); // falha do download não derruba: cai no repasse à equipe
     if (audio) {
       const path = `${client.id}/${conv.id}/${randomUUID()}.${audio.mime.includes("mpeg") ? "mp3" : audio.mime.includes("mp4") ? "m4a" : "ogg"}`;
       const { error } = await db.storage.from("conversas").upload(path, audio.data, { contentType: audio.mime });
@@ -88,6 +111,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
     client_id: client.id, conversation_id: conv.id, channel_id: channel.id, direction: "in", author: "contato", kind: msg.kind, body, media_path: mediaPath, external_id: msg.externalId, created_at: now,
   });
   if (dup) return dup.code === "23505" ? "repetida" : `erro ao gravar: ${dup.message}`;
+  trace.conversationId = conv.id;
   await Promise.all([
     db.from("conversations").update({ last_message_at: now }).eq("id", conv.id),
     db.from("contacts").update({ last_message_at: now }).eq("id", contact.id),
@@ -114,6 +138,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
       payload: extra, translation, external_id: sent.ok ? sent.externalId : null, delivery_status: sent.ok ? "enviada" : "falhou",
     });
     await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv!.id);
+    if (sent.ok) trace.answered = true;
   };
 
   if (isOptOut(body)) {
@@ -141,7 +166,13 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
     const heard = !audio ? null
       : (await recognize({ clientId: client.id, audio: audio.data, mime: audio.mime, lang: prevLang, conversationId: conv.id }))
         ?? (ai.chain.length > 0 && ai.underBudget ? await transcribe({ clientId: client.id, audio: audio.data, mime: audio.mime, conversationId: conv.id }) : null);
-    if (!heard) { await reply(AUDIO_REPLY); return "áudio sem transcrição"; }
+    if (!heard) {
+      // Nunca deixa o áudio sem destino: avisa o cliente e entrega a conversa à equipe, dizendo por quê.
+      const h = audioHandoff({ downloaded: !!audio, stored: !!mediaPath });
+      await reply(h.reply);
+      await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString(), summary: h.summary }).eq("id", conv.id).eq("client_id", client.id);
+      return audio ? "áudio sem transcrição" : "áudio não baixado";
+    }
     said = heard;
     await db.from("messages").update({ transcript: heard }).eq("channel_id", channel.id).eq("external_id", msg.externalId);
   }
@@ -429,7 +460,9 @@ export async function deliverToChannel(
     if (!redirect.ok) { if (savedId !== null) await db.from("messages").update({ delivery_status: "falhou" }).eq("id", savedId); return { ok: false, error: redirect.error }; }
     to = redirect.to; out = { ...msg, text: `${redirect.tag} ${msg.text}`.trim() };
   }
-  const sent = await adapter.send(auth ?? { token: "", account: channel.external_id }, to, out);
+  // Um erro lançado pelo canal (rede, tempo esgotado) não diz se a mensagem saiu: vira "incerto" em vez de estourar.
+  const sent: SendResult = await adapter.send(auth ?? { token: "", account: channel.external_id }, to, out)
+    .catch((e): SendResult => ({ ok: false, error: `O canal não confirmou o envio: ${e instanceof Error ? e.message : String(e)}`, reason: "uncertain" }));
   if (savedId !== null) await db.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", savedId);
   return sent;
 }
