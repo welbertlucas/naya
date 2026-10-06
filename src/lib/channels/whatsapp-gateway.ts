@@ -78,13 +78,13 @@ export const whatsappGateway: ChannelAdapter = {
   async send(auth: ChannelAuth, chatId, msg) {
     const creds = parseGatewayCreds(auth.token);
     if (!creds) return { ok: false, error: "Canal do WhatsApp sem credencial válida" };
-    // Imagem de saída ainda não: vai como link no fim do texto. Áudio: mensagem de voz primeiro e o texto logo depois (uma vez só).
+    // Imagem de saída ainda não: vai como link no fim do texto. Áudio: se a mensagem de voz sair, só ela sai; o texto é apenas o plano B se o áudio falhar.
     const text = [msg.text, msg.imageUrl].filter(Boolean).join("\n\n");
     let first: string | null = null;
     if (msg.audio) {
       const a = await sendVoice(creds, chatId, msg.audio);
-      if (a.ok) first = a.id;
-      else if (!text) return { ok: false, error: a.error }; // sem texto para cair de volta: falha de verdade
+      if (a.ok) return { ok: true, externalId: a.id }; // áudio entregue: não repete a resposta em texto
+      if (!text) return { ok: false, error: a.error }; // sem texto para cair de volta: falha de verdade
       // com texto: o áudio falhou, mas o texto abaixo vai no lugar (a resposta conta como entregue se ele sair)
     }
     for (const part of text ? splitText(text, 4096) : []) {

@@ -156,12 +156,17 @@ describe("whatsapp_gateway: áudio de saída (mensagem de voz)", () => {
   const path = (c: Call) => c.url.replace("http://127.0.0.1:8080", "");
   const respond = (c: Call) => (path(c).startsWith("/message/sendWhatsAppAudio") ? json({ key: { id: "AUD1" } }, 201) : json({ key: { id: "TXT1" } }, 201));
 
-  it("áudio + texto: o áudio sai primeiro, o texto depois, cada um uma vez; o id é o do áudio", async () => {
+  it("áudio + texto, áudio enviado: 1 chamada de áudio e 0 de texto; o id é o do áudio", async () => {
     const calls = stubFetch(respond);
     expect(await whatsappGateway.send(auth, "5511900000001", { text: "Claro!", audio: voz })).toEqual({ ok: true, externalId: "evolution:AUD1" });
-    expect(calls.map(path)).toEqual(["/message/sendWhatsAppAudio/ensaio1", "/message/sendText/ensaio1"]);
-    expect(body(calls[1])).toEqual({ number: "5511900000001", text: "Claro!" });
+    expect(calls.map(path)).toEqual(["/message/sendWhatsAppAudio/ensaio1"]);
+    expect(calls.filter((c) => path(c).includes("sendText"))).toHaveLength(0);
     expect((calls[0].init.headers as Record<string, string>).apikey).toBe(TOKEN);
+  });
+  it("áudio enviado com texto longo e imagem: ainda só o áudio, nada de texto", async () => {
+    const calls = stubFetch(respond);
+    await whatsappGateway.send(auth, "55", { text: "x".repeat(5000), imageUrl: "https://exemplo.test/a.png", audio: voz });
+    expect(calls.map(path)).toEqual(["/message/sendWhatsAppAudio/ensaio1"]);
   });
   it("base64 puro: sem o prefixo data:, com os bytes certos", async () => {
     const calls = stubFetch(respond);
