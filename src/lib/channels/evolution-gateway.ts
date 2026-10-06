@@ -68,7 +68,9 @@ export function parseEvolutionMessage(body: unknown): EvolutionMessage | null {
   else if (obj(m.audioMessage)) {
     const a = obj(m.audioMessage)!;
     kind = "audio";
-    media = { fileId: id, mime: (str(a.mimetype) ?? "audio/ogg").split(";")[0].trim(), ...(typeof a.seconds === "number" ? { seconds: a.seconds } : {}) };
+    // ref: a chave e o audioMessage do webhook (url, directPath, mediaKey...). A Evolution só baixa pelo id se tiver a mensagem no
+    // banco dela (DATABASE_SAVE_DATA_NEW_MESSAGE=false, de propósito); com a mensagem em mãos ela baixa direto. Fica só na memória.
+    media = { fileId: id, mime: (str(a.mimetype) ?? "audio/ogg").split(";")[0].trim(), ...(typeof a.seconds === "number" ? { seconds: a.seconds } : {}), ref: { key, message: { audioMessage: a } } };
   }
   else if (obj(m.imageMessage)) { kind = "imagem"; text = caption("imageMessage"); }
   else if (obj(m.stickerMessage)) { kind = "imagem"; }

@@ -74,7 +74,7 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   // Áudio do cliente: baixa do canal e guarda na pasta privada da empresa (a equipe ouve no painel).
   let audio: { data: Uint8Array; mime: string } | null = null, mediaPath: string | null = null;
   if (msg.kind === "audio" && msg.media && adapter.download) {
-    audio = await adapter.download(auth, msg.media.fileId);
+    audio = await adapter.download(auth, msg.media.fileId, msg.media);
     if (audio) {
       const path = `${client.id}/${conv.id}/${randomUUID()}.${audio.mime.includes("mpeg") ? "mp3" : audio.mime.includes("mp4") ? "m4a" : "ogg"}`;
       const { error } = await db.storage.from("conversas").upload(path, audio.data, { contentType: audio.mime });

@@ -7,7 +7,7 @@ export type Inbound = {
   chatId: string; // para onde responder
   kind: "texto" | "audio" | "imagem" | "arquivo";
   text: string;
-  media?: { fileId: string; mime: string; seconds?: number }; // áudio ou arquivo: baixado pelo adaptador
+  media?: { fileId: string; mime: string; seconds?: number; ref?: unknown }; // áudio ou arquivo: baixado pelo adaptador. ref: referência opaca que só o adaptador do canal entende (o núcleo nunca a lê, grava nem registra)
 };
 export type Outbound = { text: string; imageUrl?: string | null; audio?: { data: Uint8Array; mime: string; filename: string } | null };
 export type SendResult = { ok: true; externalId: string | null } | { ok: false; error: string };
@@ -21,7 +21,7 @@ export type ChannelAdapter = {
   parse(body: unknown): Inbound | null;
   send(auth: ChannelAuth, chatId: string, msg: Outbound): Promise<SendResult>;
   typing(auth: ChannelAuth, chatId: string): Promise<void>;
-  download?(auth: ChannelAuth, fileId: string): Promise<{ data: Uint8Array; mime: string } | null>;
+  download?(auth: ChannelAuth, fileId: string, media?: Inbound["media"]): Promise<{ data: Uint8Array; mime: string } | null>;
   profilePhoto?(auth: ChannelAuth, userId: string): Promise<{ data: Uint8Array; mime: string } | null>; // foto de perfil do cliente, quando o canal entrega
 };
 

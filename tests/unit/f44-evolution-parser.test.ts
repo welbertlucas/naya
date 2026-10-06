@@ -87,3 +87,22 @@ describe("fixtures: nenhum dado real", () => {
     }
   });
 });
+
+describe("Evolution: áudio leva a referência para o download", () => {
+  it("media.ref traz só a chave e o audioMessage do webhook, para a Evolution baixar sem consultar o banco dela", () => {
+    const m = parseEvolutionMessage(fx("audio"))!.msg;
+    expect(m.media?.fileId).toBe("ID0004");
+    const ref = m.media?.ref as { key: { id: string }; message: Record<string, Record<string, unknown>> };
+    expect(ref.key.id).toBe("ID0004");
+    expect(Object.keys(ref.message)).toEqual(["audioMessage"]);
+    expect(ref.message.audioMessage).toMatchObject({ directPath: "/v/fixture-0004", mediaKey: { 0: 1, 1: 2, 2: 3 }, mimetype: "audio/ogg; codecs=opus" });
+  });
+  it("o corpo da mensagem (texto, id, remetente) não leva a referência: ela fica só em media", () => {
+    const m = parseEvolutionMessage(fx("audio"))!.msg;
+    expect(m).toMatchObject({ kind: "audio", text: "", externalId: "evolution:ID0004" });
+    expect(JSON.stringify({ ...m, media: undefined })).not.toMatch(/mediaKey|directPath|fixture-0004/);
+  });
+  it("texto não tem media nem referência", () => {
+    expect(parseEvolutionMessage(fx("texto"))?.msg.media).toBeUndefined();
+  });
+});
