@@ -8,7 +8,12 @@ export const wantsCancel = (text: string) => /\b(cancel\w*|desmarc\w*)\b/.test(c
 export const wantsReschedule = (text: string) =>
   /\b(remarc\w*|reschedul\w*|reprogram\w*|trocar (o dia|o horario|de dia|de horario)|mudar (o dia|o horario|de dia|de horario))\b/.test(clean(text));
 export type RescheduleAction = "cancelar" | "remarcar";
-export const wantsRescheduleFlow = (text: string): RescheduleAction | null => (wantsCancel(text) ? "cancelar" : wantsReschedule(text) ? "remarcar" : null);
+// Pergunta sobre a regra ("qual a política de cancelamento?"), não pedido para cancelar: quem responde é o Cérebro.
+const asksPolicy = (t: string) =>
+  /\b(politica|regras?|prazo|prazos|multa|taxa|condicoes|antecedencia|como funciona)\b/.test(t) &&
+  !/\b(quero|queria|preciso|precisava|gostaria|vou|pode|poderia|favor)( de)? (cancel\w*|desmarc\w*|remarc\w*)/.test(t);
+export const wantsRescheduleFlow = (text: string): RescheduleAction | null =>
+  asksPolicy(clean(text)) ? null : wantsCancel(text) ? "cancelar" : wantsReschedule(text) ? "remarcar" : null;
 
 export type UpcomingAppointment = { id: string; offeringId: string | null; offeringName: string; day: string; time: string; professionalId: string | null };
 export const appointmentLabel = (a: UpcomingAppointment) => `${a.offeringName || "Horário"}, ${dayLabel(a.day)} às ${a.time}`;

@@ -65,6 +65,15 @@ describe("Resposta direta por significado (sem IA)", () => {
     expect(decideReply("dá pra pagar no pix?", [], pay, s).layer).toBe("ia");
     expect(decideReply("dá pra pagar no débito?", [], pay, s).layer).toBe("cerebro");
   });
+  it("forma de pagamento que o Cérebro não cobre (bitcoin) não recebe a resposta de Pix (6.5.4)", () => {
+    // Valores reais do ensaio: "Vocês aceitam bitcoin?" ficou 0,699 de "Vocês aceitam Pix?" (margem 0,021).
+    const pix = { ...base, semanticBest: { title: "Vocês aceitam Pix?", answer: "Aceitamos Pix, cartão de crédito em até 3x sem juros e débito.", similarity: 0.699, margin: 0.021 } };
+    expect(decideReply("Vocês aceitam bitcoin?", [], pix, s).layer).toBe("ia");
+    expect(decideReply("vocês aceitam criptomoeda?", [], pix, s).layer).toBe("ia");
+    expect(decideReply("aceitam cheque?", [], pix, s).layer).toBe("ia");
+    expect(decideReply("aceita paypal?", [], pix, s).layer).toBe("ia");
+    expect(decideReply("vocês aceitam pix?", [], pix, s).layer).toBe("cerebro"); // o que o Cérebro cobre continua direto
+  });
   it("sem IA: em vez do menu, responde por significado", () => {
     expect(decideReply("tem onde deixar o carro?", [], near(0.86, 0.08), { ...s, menu: true, aiAvailable: false }).layer).toBe("cerebro");
   });

@@ -93,6 +93,8 @@ export function matchFaq(text: string, faqs: Knowledge["faqs"]) {
 // Palavras que mudam o sentido: "aceita Pix?" não pode receber a resposta de "aceita cartão?".
 const CRITICAL: [string, RegExp][] = [
   ["pix", /\bpix\b/], ["cartao", /\b(cart(ao|oes)|credito|debito|card)\b/], ["boleto", /\bboleto\b/], ["dinheiro", /\b(dinheiro|especie|cash)\b/],
+  ["cripto", /\b(bitcoin\w*|cripto\w*|crypto\w*|btc|ethereum|usdt)\b/], ["cheque", /\bcheques?\b/],
+  ["carteira", /\b(paypal|picpay|mercado pago|apple pay|google pay)\b/],
   ["sabado", /\bsabados?\b/], ["domingo", /\bdomingos?\b/], ["feriado", /\bferiados?\b/],
   ["crianca", /\b(crianca\w*|infantil|bebe\w*|kids?|menor\w* de idade)\b/], ["gestante", /\b(gestante\w*|gravida\w*|gestacao)\b/],
   ["homem", /\b(homens?|masculin\w*)\b/], ["mulher", /\b(mulher\w*|feminin\w*)\b/],

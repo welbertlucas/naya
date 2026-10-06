@@ -35,6 +35,15 @@ function explain(provider: AiProvider, model: string, msg: string) {
   return `${who}: não respondeu agora.`;
 }
 
+// Abre a chave salva sem deixar um segredo incompatível (outra NAYA_SECRET) derrubar a cadeia. Nunca expõe a chave nem o texto cifrado.
+function openKey(sealed: string | null | undefined): { key: string | null; unreadable: boolean } {
+  try {
+    return { key: decrypt(sealed), unreadable: false };
+  } catch {
+    return { key: null, unreadable: true };
+  }
+}
+
 export async function chat(input: {
   clientId: string; chain: { provider: AiProvider; model: string }[]; instructions: string; messages: ChatMessage[]; conversationId?: string | null;
   // Barra "Peça para a Naya": ferramentas que consultam o sistema, em vários passos.
@@ -51,7 +60,8 @@ export async function chat(input: {
   for (const { provider, model, backup } of attempts) {
     if (backup && skipBackupOf !== provider) continue; // o principal respondeu ou falhou por outro motivo
     skipBackupOf = null;
-    const apiKey = decrypt(keys.get(provider));
+    const { key: apiKey, unreadable } = openKey(keys.get(provider));
+    if (unreadable) { failed.push(`${PROVIDER_LABEL[provider]}: a chave salva não pôde ser aberta neste ambiente.`); continue; }
     if (!apiKey) { failed.push(`${PROVIDER_LABEL[provider]}: falta a chave.`); continue; }
     const started = Date.now();
     const log = (row: { input_tokens?: number; output_tokens?: number; cost_micros?: number; ok: boolean }) =>
@@ -83,7 +93,7 @@ export async function chat(input: {
 // Transcrição de áudio (cliente mandou voz): pelo Gemini, que entende áudio e tem cota grátis.
 // Sem chave do Gemini, devolve null (a Naya pede para a pessoa escrever). Registra em ai_usage como "transcribe".
 export async function transcribe(input: { clientId: string; audio: Uint8Array; mime: string; conversationId?: string | null }): Promise<string | null> {
-  const key = decrypt((await aiKeys(input.clientId)).find((k) => k.name === "google")?.value_enc);
+  const { key } = openKey((await aiKeys(input.clientId)).find((k) => k.name === "google")?.value_enc);
   if (!key) return null;
   for (const model of [DEFAULT_MODEL.google, BACKUP_MODEL.google!]) {
     const text = await transcribeWith(key, model, input);

@@ -1,29 +1,40 @@
 // deliverToChannel: quem ainda não grava a própria linha em "messages" (hoje, só o agendador) pode pedir pra
 // gravar com "record" — grava ANTES de mandar, atualiza com o resultado depois, e nunca grava nada quando
 // "record" não é passado (comportamento dos chamadores existentes — resposta/áudio da equipe — preservado).
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const inserts: { table: string; row: Record<string, unknown> }[] = [];
 const updates: { table: string; id: unknown; patch: Record<string, unknown> }[] = [];
 let sendResult: { ok: true; externalId: string | null } | { ok: false; error: string };
+// Ajustáveis só pelos testes do ensaio F44 (os valores iniciais são os dos testes antigos).
+const DEFAULT_CHANNEL = { id: "canal-1", kind: "telegram", status: "conectado", external_id: null };
+let channelRow: Record<string, unknown> = DEFAULT_CHANNEL;
+let identity = "tg-contato-1";
+let secretEnc: string | null = "segredo-cifrado";
+let inboundCount = 0;
+const sent: { kind: string; to: string; text: string }[] = [];
+const inboundFilters: Record<string, unknown> = {};
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => {
       if (table === "conversations") {
         return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({
-          data: { contact_id: "contato-1", channels: { id: "canal-1", kind: "telegram", status: "conectado", external_id: null } }, error: null,
+          data: { contact_id: "contato-1", channels: channelRow }, error: null,
         }) }) }) }) };
       }
       if (table === "contact_identities") {
         return { select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ order: () => ({ limit: () => ({
-          maybeSingle: async () => ({ data: { external_id: "tg-contato-1" }, error: null }),
+          maybeSingle: async () => ({ data: { external_id: identity }, error: null }),
         }) }) }) }) }) }) };
       }
-      if (table === "secrets") return { select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { value_enc: "segredo-cifrado" }, error: null }) }) }) }) }) };
+      if (table === "secrets") return { select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: secretEnc ? { value_enc: secretEnc } : null, error: null }) }) }) }) }) };
+      if (table === "contacts") return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { name: "Ana" }, error: null }) }) }) };
       if (table === "messages") {
         return {
+          // contagem de mensagens de entrada (ensaioDirectDelivery): registra os filtros usados
+          select: () => { const q = { eq: (c: string, v: unknown) => { inboundFilters[c] = v; return q; }, then: (res: (v: unknown) => unknown) => res({ count: inboundCount }) }; return q; },
           insert: (row: Record<string, unknown>) => {
             inserts.push({ table, row });
             return { select: () => ({ single: async () => ({ data: { id: inserts.length }, error: null }) }) };
@@ -37,7 +48,11 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 vi.mock("@/lib/secrets", () => ({ decrypt: (v?: string | null) => v ?? null }));
 vi.mock("@/lib/channels/registry", () => ({
-  ADAPTERS: { telegram: { kind: "telegram", capabilities: { maxText: 4000, buttons: false, audio: false }, send: async () => sendResult, typing: async () => undefined, parse: () => null } },
+  ADAPTERS: Object.fromEntries(["telegram", "whatsapp", "whatsapp_gateway"].map((kind) => [kind, {
+    kind, capabilities: { maxText: 4000, buttons: false, audio: false },
+    send: async (_auth: unknown, to: string, msg: { text: string }) => { sent.push({ kind, to, text: msg.text }); return sendResult; },
+    typing: async () => undefined, parse: () => null,
+  }])),
 }));
 
 const { deliverToChannel } = await import("@/lib/core");
@@ -85,5 +100,65 @@ describe("deliverToChannel: registro em messages", () => {
     inserts.length = 0; sendResult = { ok: true, externalId: "ext-5" };
     await deliverToChannel("empresa-1", "conversa-1", { text: "Lembrete!" }, { author: "sistema", payload: null });
     expect(inserts[0].row.payload).toBeNull();
+  });
+});
+
+// Exceção ESTREITA do modo teste (F16) no canal de ensaio F44: o caminho real deliverToChannel → ensaioDirectDelivery.
+// O modo teste está ligado (fora de produção) e TEST_MODE_WHATSAPP definido: o normal é desviar para o destino de teste com a etiqueta.
+const TEST = "11111111-1111-4111-8111-111111111111";
+const ENSAIO_CHANNEL = { id: "canal-gw", kind: "whatsapp_gateway", status: "conectado", external_id: "ensaio-ensaio1", settings: { f44_ensaio: true, f44_instance: "ensaio1" } };
+const TEST_DEST = "5511999000000";
+
+function ensaioEnv(over: Record<string, string> = {}) {
+  const e = { VERCEL_ENV: "development", F44_ENSAIO: "1", F44_ENSAIO_CLIENT_ID: TEST, F44_ENSAIO_SECRET: "segredo-de-teste-com-mais-de-24-caracteres", TEST_MODE_WHATSAPP: TEST_DEST, ...over };
+  for (const [k, v] of Object.entries(e)) vi.stubEnv(k, v);
+}
+function prepare(channel: Record<string, unknown> = ENSAIO_CHANNEL, inbound = 1) {
+  channelRow = channel; identity = "5511900000001"; secretEnc = JSON.stringify({ baseUrl: "http://127.0.0.1:8080", instance: "ensaio1", token: "token-da-instancia-de-teste-0001" });
+  inboundCount = inbound; sendResult = { ok: true, externalId: "ext-gw" };
+  sent.length = 0;
+  for (const k of Object.keys(inboundFilters)) delete inboundFilters[k];
+}
+afterEach(() => {
+  vi.unstubAllEnvs();
+  channelRow = DEFAULT_CHANNEL; identity = "tg-contato-1"; secretEnc = "segredo-cifrado"; inboundCount = 0;
+});
+
+describe("deliverToChannel: exceção do ensaio F44 no modo teste", () => {
+  it("canal whatsapp_gateway da empresa de teste, F44 ativo e contato que já escreveu: envia direto ao contato, sem desvio nem etiqueta", async () => {
+    ensaioEnv(); prepare();
+    const r = await deliverToChannel(TEST, "conversa-1", { text: "Olá" });
+    expect(r).toEqual({ ok: true, externalId: "ext-gw" });
+    expect(sent).toEqual([{ kind: "whatsapp_gateway", to: "5511900000001", text: "Olá" }]);
+    expect(inboundFilters).toMatchObject({ client_id: TEST, conversation_id: "conversa-1", channel_id: "canal-gw", direction: "in" });
+  });
+  it("outro canal (WhatsApp oficial, ou gateway sem a marca de ensaio): continua em modo teste, desviado para o destino de teste", async () => {
+    for (const channel of [{ ...ENSAIO_CHANNEL, kind: "whatsapp" }, { ...ENSAIO_CHANNEL, settings: {} }]) {
+      ensaioEnv(); prepare(channel);
+      await deliverToChannel(TEST, "conversa-1", { text: "Olá" });
+      expect(sent).toEqual([{ kind: channel.kind as string, to: TEST_DEST, text: "[teste → Ana] Olá" }]);
+      vi.unstubAllEnvs();
+    }
+  });
+  it("outra empresa: continua em modo teste, e nem consulta as mensagens de entrada", async () => {
+    ensaioEnv(); prepare();
+    await deliverToChannel("empresa-2", "conversa-1", { text: "Olá" });
+    expect(sent).toEqual([{ kind: "whatsapp_gateway", to: TEST_DEST, text: "[teste → Ana] Olá" }]);
+    expect(inboundFilters).toEqual({});
+  });
+  it("contato que nunca escreveu naquele canal: continua em modo teste", async () => {
+    ensaioEnv(); prepare(ENSAIO_CHANNEL, 0);
+    await deliverToChannel(TEST, "conversa-1", { text: "Olá" });
+    expect(sent).toEqual([{ kind: "whatsapp_gateway", to: TEST_DEST, text: "[teste → Ana] Olá" }]);
+  });
+  it("produção (mesmo com todas as variáveis F44): nunca envia direto; sem F44_ENSAIO=1 também não", async () => {
+    ensaioEnv({ VERCEL_ENV: "production" }); prepare();
+    await deliverToChannel(TEST, "conversa-1", { text: "Olá" });
+    expect(sent[0]).toMatchObject({ to: TEST_DEST, text: "[teste → Ana] Olá" });
+    vi.unstubAllEnvs();
+    ensaioEnv({ F44_ENSAIO: "0" }); prepare();
+    await deliverToChannel(TEST, "conversa-1", { text: "Olá" });
+    expect(sent[0]).toMatchObject({ to: TEST_DEST, text: "[teste → Ana] Olá" });
+    expect(inboundFilters).toEqual({});
   });
 });

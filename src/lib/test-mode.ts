@@ -36,7 +36,9 @@ const tagFor = (original: string, label?: string | null) => `[teste → ${label?
 // Para onde vai um envio. `original` = endereço/id do contato; `label` = nome para o aviso. Modo teste desligado: null.
 export function redirectFor(mode: TestMode | null, channel: string, original: string, label?: string | null): Redirect | null {
   if (!mode) return null;
-  const to = channel === "email" ? mode.email : channel === "telegram" ? mode.telegram : channel === "whatsapp" ? mode.whatsapp : null;
+  // "whatsapp_gateway" (conexão pelo celular) usa o mesmo destino de teste do WhatsApp.
+  const family = channel.startsWith("whatsapp") ? "whatsapp" : channel;
+  const to = family === "email" ? mode.email : family === "telegram" ? mode.telegram : family === "whatsapp" ? mode.whatsapp : null;
   if (!to) return { ok: false, error: `Modo teste: sem destino de teste para ${channel}. Nada foi enviado.` };
   return { ok: true, to, tag: tagFor(original, label) };
 }

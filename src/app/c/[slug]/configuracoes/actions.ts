@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { aiKeys } from "@/lib/ai";
+import { parseAnswerMode, resolveAiMode } from "@/lib/ai-mode-rules";
 import { AI_PROVIDERS, type AiProvider, isProvider, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { telegramDeleteWebhook, telegramGetMe, telegramSetWebhook, validTelegramToken } from "@/lib/channels/telegram";
 import { validWhatsAppId, validWhatsAppToken, whatsappPhoneInfo, whatsappSubscribe } from "@/lib/channels/whatsapp";
@@ -121,8 +122,6 @@ export async function removeSummaryEmail(form: FormData) {
 
 export async function saveAi(form: FormData) {
   const { supabase, client } = await context(form);
-  const main = str(form, "chat_provider");
-  const provider = isProvider(main) ? main : "sistema";
   const admin = createAdminClient();
   const now = new Date().toISOString();
 
@@ -141,9 +140,19 @@ export async function saveAi(form: FormData) {
       saved.add(p);
     }
   }
-  const fallback = AI_PROVIDERS.filter((p) => p !== provider && form.getAll("fallback").includes(p));
   const models = Object.fromEntries(AI_PROVIDERS.map((p) => [p, str(form, `model_${p}`, 80)]).filter(([, m]) => m));
-  const { data: before } = await supabase.from("ai_settings").select("chat_provider, provider_models").eq("client_id", client.id).maybeSingle();
+  const { data: before } = await supabase.from("ai_settings").select("chat_provider, provider_models, reply_mode").eq("client_id", client.id).maybeSingle();
+  // Como a Naya responde: os dois campos salvos saem do modo escolhido, validado aqui no servidor (a chave colada neste envio conta).
+  const resolved = resolveAiMode({
+    mode: parseAnswerMode(form.get("answer_mode")),
+    submittedProvider: form.has("chat_provider") ? str(form, "chat_provider") : null,
+    submittedReplyMode: form.has("reply_mode") ? str(form, "reply_mode") : null,
+    fallback: form.getAll("fallback").map(String),
+    keys: saved,
+    current: { chat_provider: before?.chat_provider ?? null, reply_mode: before?.reply_mode ?? null },
+  });
+  if (!resolved.ok) done(client.slug, "/ia", resolved.error);
+  const { chat_provider: provider, fallback, reply_mode } = resolved;
   // Trocou a IA principal ou o modelo dela: vale rodar a Prova do Cérebro.
   const changedAi = provider !== "sistema" && (before?.chat_provider !== provider || (before?.provider_models as Record<string, string> | null)?.[provider] !== models[provider]);
 
@@ -153,7 +162,7 @@ export async function saveAi(form: FormData) {
     report_ai: form.get("report_ai") === "on",
     voice_reply: form.get("voice_reply") === "on",
     voice_gender: "feminina",
-    reply_mode: str(form, "reply_mode") === "ia_primeiro" ? "ia_primeiro" : "cerebro_primeiro",
+    reply_mode,
     languages: ["pt", ...form.getAll("languages").map(String).filter((l) => l === "en" || l === "es" || l === "outros")],
     own_key: provider !== "sistema" && saved.has(provider), updated_at: now,
   }).eq("client_id", client.id);

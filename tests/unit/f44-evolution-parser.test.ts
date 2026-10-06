@@ -1,0 +1,108 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { parseEvolutionMessage } from "@/lib/channels/evolution-gateway";
+import { classify, compareContact, decide, normalizeInput, type Candidate } from "@/lib/contact-match-rules";
+
+// Fixtures SINTÉTICAS e anonimizadas (números 55119000000xx, "Pessoa N", textos de exemplo), no formato da documentação da
+// Evolution. Devem ser conferidas/substituídas por capturas anonimizadas do ensaio (roteiro T-1, Parte 8).
+const fx = (name: string) => JSON.parse(readFileSync(join(__dirname, "fixtures", "evolution", `${name}.json`), "utf8"));
+
+describe("Evolution → formato único: o que vira mensagem", () => {
+  it("texto: identidade pelo telefone padronizado, chatId com o número do jid, id externo com o nome do gateway", () => {
+    expect(parseEvolutionMessage(fx("texto"))).toEqual({
+      instance: "ensaio1",
+      msg: { externalId: "evolution:ID0001", from: { id: "5511900000001", name: "Pessoa 1", phone: "5511900000001" }, chatId: "5511900000001", kind: "texto", text: "texto de exemplo" },
+    });
+  });
+  it("texto estendido, mensagem temporária e resposta de botão viram texto", () => {
+    expect(parseEvolutionMessage(fx("texto-estendido"))?.msg).toMatchObject({ kind: "texto", text: "texto de exemplo com link" });
+    expect(parseEvolutionMessage(fx("temporaria"))?.msg).toMatchObject({ kind: "texto", text: "texto temporario de exemplo" });
+    expect(parseEvolutionMessage(fx("botao-resposta"))?.msg).toMatchObject({ kind: "texto", text: "Sim" });
+  });
+  it("áudio guarda o id da mensagem para baixar, o tipo sem parâmetros e a duração; nunca é descartado", () => {
+    expect(parseEvolutionMessage(fx("audio"))?.msg).toMatchObject({ kind: "audio", text: "", media: { fileId: "ID0004", mime: "audio/ogg", seconds: 7 } });
+  });
+  it("imagem (com legenda), figurinha, documento e localização entram com marcador, não somem em silêncio", () => {
+    expect(parseEvolutionMessage(fx("imagem-legenda"))?.msg).toMatchObject({ kind: "imagem", text: "legenda de exemplo" });
+    expect(parseEvolutionMessage(fx("figurinha"))?.msg).toMatchObject({ kind: "imagem", text: "" });
+    expect(parseEvolutionMessage(fx("documento"))?.msg).toMatchObject({ kind: "arquivo", text: "documento de exemplo" });
+    expect(parseEvolutionMessage(fx("localizacao"))?.msg).toMatchObject({ kind: "arquivo", text: "" });
+  });
+  it("celular antigo sem o nono dígito vira o mesmo telefone padronizado (a mesma pessoa), respondendo no número do jid", () => {
+    expect(parseEvolutionMessage(fx("celular-sem-nono-digito"))?.msg).toMatchObject({ from: { id: "5511980000004", phone: "5511980000004" }, chatId: "551180000004" });
+  });
+  it("@lid com remoteJidAlt: usa o telefone real; @lid sem telefone: a identidade é o próprio @lid, sem inventar número", () => {
+    expect(parseEvolutionMessage(fx("lid-com-telefone"))?.msg).toMatchObject({ from: { id: "5511900000002", phone: "5511900000002" }, chatId: "5511900000002" });
+    expect(parseEvolutionMessage(fx("lid-sem-telefone"))?.msg).toMatchObject({ from: { id: "100000000000003@lid", phone: null }, chatId: "100000000000003@lid" });
+  });
+  it("remetente desconhecido nunca é motivo de descarte: qualquer número entra", () => {
+    const b = fx("texto");
+    b.data.key.remoteJid = "5521900000077@s.whatsapp.net";
+    expect(parseEvolutionMessage(b)?.msg.from.id).toBe("5521900000077");
+  });
+});
+
+describe("Evolution → formato único: o que NÃO vira mensagem", () => {
+  it.each(["grupo", "status", "enviada-por-nos", "reacao", "apagada", "texto-vazio", "conexao"])("%s", (n) => {
+    expect(parseEvolutionMessage(fx(n))).toBeNull();
+  });
+  it("aceita o nome do evento em maiúsculas e dados em lista, e recusa entradas inválidas", () => {
+    const b = fx("texto");
+    expect(parseEvolutionMessage({ ...b, event: "MESSAGES_UPSERT", data: [b.data] })?.msg.externalId).toBe("evolution:ID0001");
+    for (const bad of [null, "x", 1, [], {}, { event: "messages.upsert" }, { ...b, instance: "" }, { ...b, data: { ...b.data, key: { ...b.data.key, id: "" } } }]) {
+      expect(parseEvolutionMessage(bad)).toBeNull();
+    }
+  });
+  it("corta texto enorme em 4000 caracteres", () => {
+    const b = fx("texto");
+    b.data.message.conversation = "a".repeat(5000);
+    expect(parseEvolutionMessage(b)?.msg.text).toHaveLength(4000);
+  });
+});
+
+describe("@lid sem telefone: identidade própria, nunca associada a outro contato", () => {
+  it("mesmo com nome igual ao de um cadastro que tem telefone, não há correspondência: o contato é novo", () => {
+    const msg = parseEvolutionMessage(fx("lid-sem-telefone"))!.msg;
+    expect(msg.from.phone).toBeNull();
+    expect(msg.from.id).toBe("100000000000003@lid");
+    const existente: Candidate = { id: "c1", name: "Pessoa 3", phone: "5511900000003", email: null, cpf: null, birthday: null, needs_review: false };
+    const input = { name: msg.from.name, phone: msg.from.phone };
+    const m = compareContact(input, normalizeInput(input), existente);
+    expect(m).toBeNull();
+    expect(classify(m ? [m] : [])).toBe("novo");
+    expect(decide("canal", "novo", { onStrong: "reutilizar" })).toBe("criar");
+  });
+});
+
+describe("fixtures: nenhum dado real", () => {
+  it("só números fictícios, sem base64 longo, sem chave, sem endereço", () => {
+    const dir = join(__dirname, "fixtures", "evolution");
+    for (const f of readdirSync(dir)) {
+      const t = readFileSync(join(dir, f), "utf8");
+      for (const n of t.match(/\d{10,}/g) ?? []) expect(n, f).toMatch(/^(55119000000|5511800000|1000000000000|12036300000|1760000000)/);
+      expect(t, f).not.toMatch(/[A-Za-z0-9+/]{100,}/);
+      expect(t, f).not.toMatch(/https?:\/\//);
+      expect(JSON.parse(t).apikey ?? "[removido]", f).toBe("[removido]");
+    }
+  });
+});
+
+describe("Evolution: áudio leva a referência para o download", () => {
+  it("media.ref traz só a chave e o audioMessage do webhook, para a Evolution baixar sem consultar o banco dela", () => {
+    const m = parseEvolutionMessage(fx("audio"))!.msg;
+    expect(m.media?.fileId).toBe("ID0004");
+    const ref = m.media?.ref as { key: { id: string }; message: Record<string, Record<string, unknown>> };
+    expect(ref.key.id).toBe("ID0004");
+    expect(Object.keys(ref.message)).toEqual(["audioMessage"]);
+    expect(ref.message.audioMessage).toMatchObject({ directPath: "/v/fixture-0004", mediaKey: { 0: 1, 1: 2, 2: 3 }, mimetype: "audio/ogg; codecs=opus" });
+  });
+  it("o corpo da mensagem (texto, id, remetente) não leva a referência: ela fica só em media", () => {
+    const m = parseEvolutionMessage(fx("audio"))!.msg;
+    expect(m).toMatchObject({ kind: "audio", text: "", externalId: "evolution:ID0004" });
+    expect(JSON.stringify({ ...m, media: undefined })).not.toMatch(/mediaKey|directPath|fixture-0004/);
+  });
+  it("texto não tem media nem referência", () => {
+    expect(parseEvolutionMessage(fx("texto"))?.msg.media).toBeUndefined();
+  });
+});

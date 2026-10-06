@@ -15,7 +15,11 @@ export const wantsVoiceReply = (text: string) => {
   const t = clean(text);
   return /\b(manda|manda[rm]?|envia|envie|responde|responda|responder|fala|falar)\w*\s+(um\s+|uma\s+|isso\s+|a\s+resposta\s+)?(em\s+|por\s+|no\s+)?audio\w*\b/.test(t)
     || /\baudio\w*\s+(por\s+favor|pra\s+mim|para\s+mim)\b/.test(t)
-    || /\b(responde|responda|responder|manda|mandar)\w*\s+falando\b/.test(t);
+    || /\b(responde|responda|responder|manda|mandar)\w*\s+falando\b/.test(t)
+    // "em/por/de voz" só conta junto de um verbo de enviar/responder ("manda por voz", "mensagem de voz")
+    || /\b(manda|manda[rm]?|envia|envie|enviar|responde|responda|responder|fala|falar)\w*\s+(\w+\s+){0,3}?(em|por|de)\s+voz\b/.test(t)
+    // "ouvir" só conta como pedido quando o objeto é a resposta ou a própria Naya ("quero ouvir a resposta")
+    || /\b(quero|queria|gostaria\s+de|prefiro|posso|da\s+pra)\s+(te\s+|a\s+)?ouvir\s+(a\s+(sua\s+)?resposta|voce\s+fal\w+|sua\s+voz)\b/.test(t);
 };
 
 // Proteção de custo: mais de 6 mensagens do mesmo contato num minuto = a Naya espera (não responde a cada uma).

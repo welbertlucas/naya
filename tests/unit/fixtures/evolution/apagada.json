@@ -1,0 +1,26 @@
+{
+  "event": "messages.upsert",
+  "instance": "ensaio1",
+  "data": {
+    "key": {
+      "remoteJid": "5511900000001@s.whatsapp.net",
+      "fromMe": false,
+      "id": "ID0017"
+    },
+    "pushName": "Pessoa 1",
+    "message": {
+      "protocolMessage": {
+        "type": 0
+      }
+    },
+    "messageType": "protocolMessage",
+    "messageTimestamp": 1760000000,
+    "source": "android",
+    "instanceId": "ID0000"
+  },
+  "destination": "[removido]",
+  "date_time": "2026-10-06T10:00:00.000-03:00",
+  "sender": "5511900000099@s.whatsapp.net",
+  "server_url": "[removido]",
+  "apikey": "[removido]"
+}

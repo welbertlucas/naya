@@ -1,0 +1,10 @@
+{
+  "event": "connection.update",
+  "instance": "ensaio1",
+  "data": {
+    "state": "open",
+    "statusReason": 200
+  },
+  "server_url": "[removido]",
+  "apikey": "[removido]"
+}

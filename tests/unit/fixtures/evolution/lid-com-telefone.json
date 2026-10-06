@@ -1,0 +1,26 @@
+{
+  "event": "messages.upsert",
+  "instance": "ensaio1",
+  "data": {
+    "key": {
+      "remoteJid": "100000000000001@lid",
+      "fromMe": false,
+      "id": "ID0010",
+      "remoteJidAlt": "5511900000002@s.whatsapp.net",
+      "addressingMode": "lid"
+    },
+    "pushName": "Pessoa 2",
+    "message": {
+      "conversation": "texto de exemplo"
+    },
+    "messageType": "conversation",
+    "messageTimestamp": 1760000000,
+    "source": "android",
+    "instanceId": "ID0000"
+  },
+  "destination": "[removido]",
+  "date_time": "2026-10-06T10:00:00.000-03:00",
+  "sender": "5511900000099@s.whatsapp.net",
+  "server_url": "[removido]",
+  "apikey": "[removido]"
+}
