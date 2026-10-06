@@ -93,7 +93,8 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
     db.from("contacts").update({ last_message_at: now }).eq("id", contact.id),
   ]);
 
-  // "voice": o cliente mandou áudio e a empresa ligou "responder em áudio": vai mensagem de voz com o texto na legenda.
+  // "voice": só quando a mensagem ATUAL pede resposta em áudio (wantsVoiceReply) e a empresa liberou voz: vai mensagem de voz com o texto na legenda.
+  // Receber áudio não liga a voz, e o pedido não persiste para as próximas mensagens.
   const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string; lang_code?: string; ask?: "nome" | "telefone" | "email"; pending?: string; booking?: BookingAsk; reschedule?: RescheduleAsk } = {}, translation: string | null = null,
     voice: { lang: string | null; gender: string } | null = null) => {
     const out = contact.isNew ? `${privacyNotice(client.name)}\n\n${text}` : text;
