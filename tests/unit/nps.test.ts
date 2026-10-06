@@ -166,7 +166,7 @@ describe("NPS automático pós-encerramento", () => {
     cfg = base(); updates.length = 0; inserts.length = 0; deliverResult = { ok: false, error: "número desconectado" };
     const r = await processDueAutomations();
     expect(r.failed).toBe(1);
-    expect(updates[0].patch.reason).toBe("número desconectado");
+    expect(updates.at(-1)!.patch.reason).toBe("número desconectado");
     expect(inserts).toHaveLength(1); // o convite foi criado antes do envio: não é desfeito numa falha de entrega
   });
 

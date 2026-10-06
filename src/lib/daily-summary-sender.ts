@@ -1,7 +1,7 @@
 import "server-only";
 import { dailySummary } from "@/lib/daily-summary";
 import { dailySummarySubject, renderDailySummaryEmail } from "@/lib/daily-summary-email";
-import { isSummaryHour, localDay } from "@/lib/daily-summary-rules";
+import { isSummaryHour, localDay, localHour } from "@/lib/daily-summary-rules";
 import { sendEmail } from "@/lib/email";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -15,7 +15,7 @@ export type DailySummaryResult = { processed: number; sent: number; skipped: num
 // empresas no mesmo ciclo do cron (quem chama só precisa iterar, sem try/catch por fora).
 export async function processDailySummaryFor(db: Db, client: SummaryClient, now: Date): Promise<SendOutcome> {
   const day = localDay(now, client.timezone);
-  const finish = async (status: "enviado" | "falhou", patch: { recipients?: number; error?: string | null }) => {
+  const finish = async (status: "enviado" | "falhou", patch: { recipients?: number; error?: string | null; retryable?: boolean }) => {
     await db.from("daily_summary_log").update({ status, updated_at: new Date().toISOString(), ...patch }).eq("client_id", client.id).eq("day", day);
   };
 
@@ -34,13 +34,16 @@ export async function processDailySummaryFor(db: Db, client: SummaryClient, now:
 
     let sentCount = 0;
     let lastError: string | null = null;
+    let allTransient = true;
     for (const to of recipients) {
-      const r = await sendEmail(to, subject, html);
+      // Chave estável por empresa, dia e destinatário: uma nova tentativa nunca duplica um e-mail que o Resend já aceitou.
+      const r = await sendEmail(to, subject, html, { idempotencyKey: `naya-resumo-${client.id}-${day}-${to}` });
       if (r.ok) sentCount++;
-      else lastError = r.error;
+      else { lastError = r.error; if (!r.transient) allTransient = false; }
     }
     if (sentCount === 0) {
-      await finish("falhou", { error: lastError ?? "Nenhum destinatário aceito pelo provedor." });
+      // Só erro temporário (5xx/429) em todos os destinatários pode ser tentado de novo, numa rodada futura do cron (teto de 3 no claim).
+      await finish("falhou", { error: lastError ?? "Nenhum destinatário aceito pelo provedor.", retryable: !!lastError && allTransient });
       return "failed";
     }
     // Sucesso parcial (alguns destinatários aceitos, outros não) ainda conta como "enviado" — o erro do que
@@ -64,10 +67,16 @@ export async function processDueDailySummaries(now = new Date()): Promise<DailyS
     db.from("client_settings").select("client_id, summary_hour"),
   ]);
   const hourByClient = new Map((settings ?? []).map((s) => [s.client_id as string, s.summary_hour as number]));
+  // Resumos de hoje que falharam por erro temporário e ainda têm tentativa: voltam a ser tentados nas horas seguintes do mesmo dia.
+  const { data: retries } = await db.from("daily_summary_log").select("client_id, day")
+    .eq("status", "falhou").eq("retryable", true).lt("attempts", 3).gte("day", new Date(now.getTime() - 2 * 86400000).toISOString().slice(0, 10));
+  const retryKeys = new Set((retries ?? []).map((r) => `${r.client_id}|${r.day}`));
 
   for (const client of (clients ?? []) as SummaryClient[]) {
     const hour = hourByClient.get(client.id);
-    if (hour === undefined || !isSummaryHour(now, client.timezone, hour)) continue;
+    if (hour === undefined) continue;
+    const retryToday = retryKeys.has(`${client.id}|${localDay(now, client.timezone)}`) && localHour(now, client.timezone) > hour;
+    if (!isSummaryHour(now, client.timezone, hour) && !retryToday) continue;
     result.processed++;
     const outcome = await processDailySummaryFor(db, client, now);
     result[outcome]++;

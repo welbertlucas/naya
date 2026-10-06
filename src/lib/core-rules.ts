@@ -6,7 +6,22 @@ export const privacyNotice = (company: string) =>
   `🔒 ${company} usa seus dados só para te atender. Para não receber mais mensagens automáticas, envie SAIR.`;
 export const isOptOut = (text: string) => /^(sair|parar|pare|stop|descadastrar|cancelar mensagens)$/.test(clean(text));
 export const OPT_OUT_REPLY = "Pronto, você não vai mais receber mensagens automáticas. Se precisar, é só escrever aqui que a equipe responde. 🙂";
-export const AUDIO_REPLY = "Recebi seu áudio 🎧 Por enquanto eu entendo só mensagens escritas. Pode escrever para mim? Se preferir, a equipe ouve e te responde por aqui.";
+// Áudio que a Naya não conseguiu processar: o cliente nunca fica sem resposta e a conversa vai para a equipe.
+// "downloaded" = o canal entregou o arquivo; "stored" = ele ficou guardado no painel (a equipe consegue ouvir).
+export function audioHandoff(f: { downloaded: boolean; stored: boolean }): { reply: string; summary: string } {
+  if (f.downloaded && f.stored) return {
+    reply: "Recebi seu áudio 🎧 Não consegui entendê-lo agora, mas já avisei a equipe: uma pessoa vai ouvir e te responder por aqui. Se preferir, pode escrever para mim.",
+    summary: "⚠️ Áudio não processado: a Naya não conseguiu transcrever o áudio do cliente. O áudio está guardado na conversa: ouça e responda.",
+  };
+  return {
+    reply: "Recebi seu áudio 🎧 Mas não consegui abri-lo agora. Já avisei a equipe, que vai te responder por aqui. Se preferir, pode escrever para mim.",
+    summary: f.downloaded
+      ? "⚠️ Áudio não processado: o áudio chegou, mas não pôde ser guardado nem transcrito. Peça ao cliente para escrever ou reenviar."
+      : "⚠️ Áudio não processado: não foi possível baixar o áudio do cliente. Peça para ele escrever ou reenviar o áudio.",
+  };
+}
+// Falha interna depois que a mensagem do cliente já tinha sido gravada (nada se perde: ela está na conversa).
+export const INBOUND_FAILED_SUMMARY = "⚠️ Falha ao processar a última mensagem do cliente: a Naya não conseguiu responder. A mensagem está na conversa; leia e responda.";
 export const NOT_TEXT_REPLY = "Por enquanto eu entendo só mensagens de texto. Pode escrever para mim? 🙂";
 export const AI_FAILED_REPLY = "Vou confirmar isso com a equipe e já te respondo por aqui. 😊";
 

@@ -189,6 +189,27 @@ describe("Erros do Resend", () => {
   });
 });
 
+describe("Erro temporário do Resend: nova tentativa com teto", () => {
+  const limit = { ok: false as const, error: "Too many requests. rate_limit_exceeded" };
+  it("1ª e 2ª falha temporária: registra a tentativa e volta para a fila (a chave de idempotência é a mesma)", async () => {
+    await go({ sendResult: limit });
+    expect(updates.filter((u) => u.id === "r1").map((u) => u.patch)).toEqual(expect.arrayContaining([expect.objectContaining({ attempts: 1, last_error: expect.stringContaining("Too many requests") })]));
+    expect(patch()).toMatchObject({ status: "agendado", claimed_at: null });
+    expect(sent[0].opts.idempotencyKey).toBe("naya-mkt-r1");
+    updates.length = 0; sent.length = 0; claimed.n = 0;
+    await go({ sendResult: limit, runs: [{ ...run(), attempts: 1 }] });
+    expect(updates.find((u) => u.patch.attempts === 2)).toBeTruthy();
+    expect(patch()).toMatchObject({ status: "agendado" });
+    expect(sent[0].opts.idempotencyKey).toBe("naya-mkt-r1");
+  });
+  it("3ª falha temporária: encerra como falhou (teto de 3), em vez de adiar para sempre", async () => {
+    const r = await go({ sendResult: limit, runs: [{ ...run(), attempts: 2 }] });
+    expect(r).toMatchObject({ failed: 1, postponed: 0 });
+    expect(patch()).toMatchObject({ status: "falhou" });
+    expect(String(patch()?.reason)).toMatch(/3 tentativas/);
+  });
+});
+
 describe("Serviço de e-mail desligado (falta configuração)", () => {
   const VARS = ["RESEND_API_KEY", "EMAIL_ALLOWED_FROM_DOMAINS", "EMAIL_SHARED_DOMAIN", "NAYA_SECRET", "NEXT_PUBLIC_SITE_URL"] as const;
   const saved = Object.fromEntries(VARS.map((v) => [v, process.env[v]]));

@@ -2,14 +2,24 @@
 // O app da Naya na Meta tem um webhook só (/api/webhooks/whatsapp); o Phone Number ID dentro do aviso diz de qual empresa é.
 // A Meta assina o corpo com a chave secreta do app (META_APP_SECRET) no cabeçalho X-Hub-Signature-256.
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { type ChannelAdapter, type ChannelAuth, type Inbound, splitText } from "@/lib/channels/adapter";
+import { type ChannelAdapter, type ChannelAuth, type Inbound, type SendFailure, splitText } from "@/lib/channels/adapter";
 import type { DeliveryStatus } from "@/lib/core-rules";
 import { normalizeBrPhone } from "@/lib/phone";
 
 const GRAPH = "https://graph.facebook.com/v25.0";
 
-type GraphResult<T> = { ok: true; data: T } | { ok: false; error: string };
+type GraphResult<T> = { ok: true; data: T } | { ok: false; error: string; reason?: SendFailure };
 type GraphError = { error?: { message?: string; code?: number; error_data?: { details?: string } } };
+
+// Códigos da Meta para "fora da janela de 24h": 131047 (mensagem de reengajamento) e 470 (código antigo do mesmo caso).
+const META_WINDOW_CODES = new Set([131047, 470]);
+
+// Classifica a falha pelo código numérico e pelo status HTTP, nunca pelo texto do erro.
+export function classifyMetaFailure(httpStatus: number | null, code: number | null | undefined): SendFailure | undefined {
+  if (code !== null && code !== undefined && META_WINDOW_CODES.has(code)) return "window";
+  if (httpStatus === 429 || (httpStatus !== null && httpStatus >= 500)) return "transient";
+  return undefined; // 4xx e demais: definitivo
+}
 
 async function graph<T>(token: string, path: string, init: { method?: string; json?: unknown; form?: FormData } = {}): Promise<GraphResult<T>> {
   const res = await fetch(path.startsWith("https://") ? path : `${GRAPH}/${path}`, {
@@ -18,11 +28,12 @@ async function graph<T>(token: string, path: string, init: { method?: string; js
     body: init.form ?? (init.json ? JSON.stringify(init.json) : undefined),
     signal: AbortSignal.timeout(15000),
   }).catch(() => null);
-  if (!res) return { ok: false, error: "A Meta não respondeu" };
+  if (!res) return { ok: false, error: "A Meta não respondeu", reason: "uncertain" }; // pode ter chegado até a Meta: nunca reenviar sozinho
   const data = (await res.json().catch(() => ({}))) as T & GraphError;
   if (res.ok && !data.error) return { ok: true, data };
   const e = data.error;
-  return { ok: false, error: e ? `${e.code ?? res.status}: ${e.error_data?.details ?? e.message ?? "erro"}` : `HTTP ${res.status}` };
+  const reason = classifyMetaFailure(res.status, e?.code);
+  return { ok: false, error: e ? `${e.code ?? res.status}: ${e.error_data?.details ?? e.message ?? "erro"}` : `HTTP ${res.status}`, ...(reason ? { reason } : {}) };
 }
 
 // Mensagens que chegam -----------------------------------------------------------------------
@@ -120,21 +131,21 @@ export const whatsapp: ChannelAdapter = {
       form.set("type", msg.audio.mime.split(";")[0]);
       form.set("file", new Blob([msg.audio.data as BlobPart], { type: msg.audio.mime.split(";")[0] }), msg.audio.filename);
       const up = await graph<{ id: string }>(auth.token, `${auth.account}/media`, { form });
-      if (!up.ok) return { ok: false, error: `Falha ao enviar o áudio (${up.error})` };
+      if (!up.ok) return { ok: false, error: `Falha ao enviar o áudio (${up.error})`, ...(up.reason ? { reason: up.reason } : {}) };
       const r = await post(auth, chatId, { type: "audio", audio: { id: up.data.id } });
-      if (!r.ok) return { ok: false, error: r.error };
+      if (!r.ok) return { ok: false, error: r.error, ...("reason" in r && r.reason ? { reason: r.reason } : {}) };
       first = r.id; // áudio no WhatsApp não tem legenda: o texto vai logo depois
     }
     if (msg.imageUrl) {
       const caption = text.length <= 1024 ? text : "";
       const r = await post(auth, chatId, { type: "image", image: { link: msg.imageUrl, ...(caption ? { caption } : {}) } });
-      if (!r.ok) return { ok: false, error: r.error };
+      if (!r.ok) return { ok: false, error: r.error, ...("reason" in r && r.reason ? { reason: r.reason } : {}) };
       first ??= r.id;
       if (caption) text = "";
     }
     for (const part of text ? splitText(text, 4096) : []) {
       const r = await post(auth, chatId, { type: "text", text: { body: part, preview_url: true } });
-      if (!r.ok) return { ok: false, error: r.error };
+      if (!r.ok) return { ok: false, error: r.error, ...("reason" in r && r.reason ? { reason: r.reason } : {}) };
       first ??= r.id;
     }
     return { ok: true, externalId: first };

@@ -10,7 +10,11 @@ export type Inbound = {
   media?: { fileId: string; mime: string; seconds?: number; ref?: unknown }; // áudio ou arquivo: baixado pelo adaptador. ref: referência opaca que só o adaptador do canal entende (o núcleo nunca a lê, grava nem registra)
 };
 export type Outbound = { text: string; imageUrl?: string | null; audio?: { data: Uint8Array; mime: string; filename: string } | null };
-export type SendResult = { ok: true; externalId: string | null } | { ok: false; error: string };
+// Por que o envio falhou, quando o canal sabe dizer (sem "reason" = erro definitivo):
+//   window = fora da janela de resposta do canal (WhatsApp oficial, 24h); transient = erro temporário e comprovadamente NÃO entregue (5xx/429);
+//   uncertain = tempo esgotado ou sem resposta: a mensagem pode ter saído, então nunca é reenviada sozinha.
+export type SendFailure = "window" | "transient" | "uncertain";
+export type SendResult = { ok: true; externalId: string | null } | { ok: false; error: string; reason?: SendFailure };
 
 // Acesso ao canal: o token (criptografado no banco) e a conta no canal (channels.external_id; no WhatsApp, o Phone Number ID).
 export type ChannelAuth = { token: string; account: string | null };

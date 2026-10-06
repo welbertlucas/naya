@@ -6,29 +6,29 @@ const { latestDeliverableConversation } = await import("@/lib/conversation-pick"
 
 function fakeDb(rows: { id: string; kind: string; status: string; at: number }[]) {
   const calls: string[] = [];
-  const q = (filter: boolean) => {
+  const q = () => {
     const c: Record<string, unknown> = {};
     c.select = () => c; c.eq = () => c; c.in = (_col: string, kinds: string[]) => { c.kinds = kinds; return c; }; c.order = () => c; c.limit = () => c;
     c.maybeSingle = async () => {
-      const ok = rows.filter((r) => !filter || ((c.kinds as string[] | undefined)?.includes(r.kind) && r.status === "conectado")).sort((a, b) => b.at - a.at)[0];
-      return { data: ok ? { id: ok.id } : null };
+      const ok = rows.filter((r) => !c.kinds || ((c.kinds as string[]).includes(r.kind) && r.status === "conectado")).sort((a, b) => b.at - a.at)[0];
+      return { data: ok ? { id: ok.id, channels: { kind: ok.kind } } : null };
     };
     return c;
   };
-  return { from: (_t: string) => { calls.push(_t); return { select: (s: string) => q(s.includes("channels")) }; } } as never;
+  return { from: (_t: string) => { calls.push(_t); return { select: () => q() }; } } as never;
 }
 
 describe("conversa entregável", () => {
   it("pula o Instagram mais recente e usa o Telegram conectado", async () => {
     const db = fakeDb([{ id: "ig", kind: "instagram", status: "conectado", at: 3 }, { id: "tg", kind: "telegram", status: "conectado", at: 2 }]);
-    expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "tg" });
+    expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "tg", kind: "telegram" });
   });
   it("só tem Instagram: cai na mais recente (o histórico explica o motivo)", async () => {
     const db = fakeDb([{ id: "ig", kind: "instagram", status: "conectado", at: 3 }]);
-    expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "ig" });
+    expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "ig", kind: "instagram" });
   });
   it("canal desconectado não conta como entregável", async () => {
     const db = fakeDb([{ id: "tg-off", kind: "telegram", status: "desconectado", at: 5 }, { id: "wa", kind: "whatsapp", status: "conectado", at: 1 }]);
-    expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "wa" });
+    expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "wa", kind: "whatsapp" });
   });
 });

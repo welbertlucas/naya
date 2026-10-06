@@ -8,7 +8,7 @@ import {
   isMarketingFilters, isSchedule, matchesCreated, nextRunAfter, parseAllowedDomains, renderEmailText, senderAddressProblem, sharedDomains, type SenderPolicy,
 } from "@/lib/email-marketing-rules";
 import { unsubscribeOneClickUrl, unsubscribeUrl } from "@/lib/email-unsubscribe";
-import { dailyCapReached as machineDailyCapReached, isMachineTrigger, triggerStillHolds } from "@/lib/maquinas-rules";
+import { dailyCapReached as machineDailyCapReached, isMachineTrigger, MAX_SEND_ATTEMPTS, triggerStillHolds } from "@/lib/maquinas-rules";
 import { dayStart } from "@/lib/period";
 import { applyConditions, listRows, countList } from "@/lib/radar";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -155,7 +155,7 @@ export async function startDueExecutions(only?: string, now = new Date()) {
 // ---------------------------------------------------------------------------------------------------------------
 // Envio da fila
 // ---------------------------------------------------------------------------------------------------------------
-type Run = { id: string; client_id: string; automation_id: string; contact_id: string; event_key: string | null; created_at: string; step: number; appointment_id: string | null; conversation_id: string | null };
+type Run = { id: string; client_id: string; automation_id: string; contact_id: string; event_key: string | null; created_at: string; step: number; appointment_id: string | null; conversation_id: string | null; attempts?: number };
 type Outcome = "sent" | "skipped" | "failed" | "postponed";
 export type ClientCtx = {
   slug: string; timezone: string; name: string; city: string; quiet: { start: string; end: string } | null; sender: SenderRow | null;
@@ -219,7 +219,15 @@ export async function sendMarketingMail(
 async function deliver(ctx: Ctx, run: Run, client: ClientCtx, contact: { id: string; email: string | null }, template: TemplateRow, vars: Record<string, string>, h: Helpers): Promise<Outcome> {
   const r = await sendMarketingMail(client, { id: contact.id, email: contact.email! }, template, vars, `naya-mkt-${run.id}`);
   if (!r.ok && "unfilled" in r) return h.skip("O template usa uma informação que não existe para este contato.");
-  if (!r.ok) return TRANSIENT.test(r.error) ? h.postpone(new Date(ctx.now.getTime() + 2 * 60000)) : h.fail(r.error.slice(0, 300));
+  if (!r.ok) {
+    // Erro temporário: tenta de novo em 2 min, no máximo MAX_SEND_ATTEMPTS vezes no total (a chave de idempotência evita duplicar).
+    if (TRANSIENT.test(r.error)) {
+      const failed = (run.attempts ?? 0) + 1;
+      if (failed < MAX_SEND_ATTEMPTS) { await h.set({ attempts: failed, last_error: r.error.slice(0, 300) }); return h.postpone(new Date(ctx.now.getTime() + 2 * 60000)); }
+      return h.fail(`Não foi possível enviar depois de ${failed} tentativas: ${r.error.slice(0, 250)}`);
+    }
+    return h.fail(r.error.slice(0, 300));
+  }
   client.sentToday++;
   await h.set({ status: "enviado", sent_at: new Date().toISOString(), provider_id: r.id });
   return "sent";

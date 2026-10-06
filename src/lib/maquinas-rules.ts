@@ -147,6 +147,17 @@ export function whatsappWindowOpen(lastInboundIso: string | null, now: Date): bo
   return !!lastInboundIso && now.getTime() - new Date(lastInboundIso).getTime() < MACHINE_LIMITS.whatsappWindowMs;
 }
 
+// Texto mostrado ao dono quando a mensagem não sai porque a janela de 24h do WhatsApp fechou (estado fora_da_janela).
+export const WINDOW_CLOSED_REASON = "O cliente não escreve no WhatsApp há mais de 24h e a Meta só permite mensagem livre dentro desse prazo. A mensagem não foi enviada. Se ele escrever de novo, a próxima mensagem sai normalmente.";
+
+// Erro temporário (5xx/429, comprovadamente não entregue): até 3 tentativas no total, com espera crescente entre elas.
+export const MAX_SEND_ATTEMPTS = 3;
+const RETRY_DELAY_MINUTES = [5, 15] as const; // depois da 1ª e da 2ª falha; a 3ª falha encerra
+// failedAttempts = quantas tentativas já falharam, contando a atual. Devolve a espera em minutos, ou null se acabou o teto.
+export function retryDelayMinutes(failedAttempts: number): number | null {
+  return failedAttempts >= MAX_SEND_ATTEMPTS ? null : RETRY_DELAY_MINUTES[failedAttempts - 1] ?? RETRY_DELAY_MINUTES.at(-1)!;
+}
+
 // Avisos na criação, sem bloquear (a tela mostra; o envio ainda confere na hora).
 export function machineWarnings(steps: { delay_minutes: number; channels: string[] }[]): string[] {
   const out: string[] = [];

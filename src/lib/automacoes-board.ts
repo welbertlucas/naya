@@ -57,7 +57,9 @@ export const BOARD_ORDER = ["confirmacao", "lembrete", "encerramento", "falta_de
 // Situações de automation_runs agrupadas para o resumo dos últimos 30 dias.
 export function summarizeRuns(rows: { status: string; n: number | string }[]) {
   const n = (...s: string[]) => rows.filter((r) => s.includes(r.status)).reduce((a, r) => a + Number(r.n), 0);
-  return { sent: n("enviado"), skipped: n("pulado"), failed: n("falhou"), queued: n("agendado", "processando"), done: n("concluido") };
+  return { sent: n("enviado"), skipped: n("pulado"), failed: n("falhou"), queued: n("agendado", "processando"), done: n("concluido"),
+    // Não são falhas: fora_da_janela = regra do WhatsApp (24h); envio_incerto = não sabemos se saiu, a equipe confere na conversa.
+    outsideWindow: n("fora_da_janela"), uncertain: n("envio_incerto") };
 }
 
 // O que cada canal faz com uma mensagem mandada pelo sistema (sem o cliente ter escrito agora).

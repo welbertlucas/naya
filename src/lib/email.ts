@@ -11,11 +11,19 @@ const resend = () => (client ??= new Resend(process.env.RESEND_API_KEY));
 // comprado/verificado). Em produção, trocar RESEND_FROM assim que o domínio estiver pronto — nenhum código muda.
 const DEFAULT_FROM = "Naya.ia <onboarding@resend.dev>";
 
-export type EmailResult = { ok: true; id: string | null } | { ok: false; error: string };
+// transient = erro temporário do Resend (5xx ou limite de ritmo 429): vale tentar de novo mais tarde. Cota diária/mensal
+// esgotada também volta 429, mas não é temporária (só renova no outro dia): não conta.
+export type EmailResult = { ok: true; id: string | null } | { ok: false; error: string; transient?: true };
 
 // "opts" é para quem tem remetente próprio (E-mail Marketing: From/Reply-To da empresa, texto simples e cabeçalhos de
 // descadastro). Sem opts, o comportamento é o de sempre (resumo diário).
 export type EmailOptions = { from?: string; replyTo?: string; text?: string; headers?: Record<string, string>; idempotencyKey?: string; testLabel?: string };
+
+export function isTransientEmailError(e: { name?: string; statusCode?: number | null }): boolean {
+  const status = e.statusCode ?? 0;
+  if (status === 429) return e.name === "rate_limit_exceeded";
+  return status >= 500;
+}
 
 export async function sendEmail(to: string, subject: string, html: string, opts: EmailOptions = {}): Promise<EmailResult> {
   if (!process.env.RESEND_API_KEY) return { ok: false, error: "RESEND_API_KEY não configurado" };
@@ -27,6 +35,6 @@ export async function sendEmail(to: string, subject: string, html: string, opts:
     from: opts.from || process.env.RESEND_FROM || DEFAULT_FROM, to, subject, html,
     ...(opts.text ? { text: opts.text } : {}), ...(opts.replyTo ? { replyTo: opts.replyTo } : {}), ...(opts.headers ? { headers: opts.headers } : {}),
   }, opts.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : undefined);
-  if (error) return { ok: false, error: error.message || String(error) };
+  if (error) return { ok: false, error: error.message || String(error), ...(isTransientEmailError(error) ? { transient: true as const } : {}) };
   return { ok: true, id: data?.id ?? null };
 }

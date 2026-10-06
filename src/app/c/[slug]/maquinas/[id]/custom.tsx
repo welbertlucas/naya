@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 const RUN_LABEL: Record<string, { label: string; tone: "ok" | "muted" | "warn" | "brand" }> = {
   enviado: { label: "Enviada", tone: "ok" }, agendado: { label: "Na fila", tone: "brand" }, processando: { label: "Processando", tone: "brand" },
   pulado: { label: "Pulada", tone: "warn" }, cancelado: { label: "Cancelada", tone: "muted" }, falhou: { label: "Falhou", tone: "warn" },
+  fora_da_janela: { label: "Fora da janela de 24h", tone: "warn" }, envio_incerto: { label: "Envio incerto", tone: "warn" },
 };
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "—");
 
@@ -80,7 +81,7 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
           })}
         </ol>
         <p className="text-xs text-muted">
-          Últimos 30 dias: {s.sent} enviada(s), {s.skipped} pulada(s), {s.failed} com falha, {s.queued} na fila.
+          Últimos 30 dias: {s.sent} enviada(s), {s.skipped} pulada(s), {s.failed} com falha, {s.queued} na fila{s.outsideWindow ? `, ${s.outsideWindow} fora da janela de 24h` : ""}{s.uncertain ? `, ${s.uncertain} com envio incerto` : ""}.
           {a.created_by_name ? ` Criada por ${a.created_by_name}.` : ""}{a.updated_by_name ? ` Última alteração: ${a.updated_by_name}, ${when(a.updated_at)}.` : ""}
         </p>
       </Card>

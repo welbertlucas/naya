@@ -58,10 +58,12 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   );
   const statsLine = (id: string) => {
     const s = statsOf(id);
-    if (!s.sent && !s.skipped && !s.failed) return <span className="text-[11px] text-muted">sem envios nos últimos 30 dias</span>;
+    if (!s.sent && !s.skipped && !s.failed && !s.outsideWindow && !s.uncertain) return <span className="text-[11px] text-muted">sem envios nos últimos 30 dias</span>;
     return (
       <span className="text-[11px] text-muted">
         <b className="text-ink">{s.sent}</b> enviadas · <b className="text-ink">{s.skipped}</b> puladas · <b className={s.failed ? "text-bad" : "text-ink"}>{s.failed}</b> falhas
+        {s.outsideWindow > 0 && <> · <b className="text-ink">{s.outsideWindow}</b> fora da janela de 24h</>}
+        {s.uncertain > 0 && <> · <b className="text-bad">{s.uncertain}</b> com envio incerto</>}
       </span>
     );
   };
@@ -117,7 +119,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
           ["Ligadas", `${on}`, `de ${BOARD_ORDER.length + liveCustoms.length + liveEmails.length} máquinas`],
           ["Enviadas (30 dias)", `${all.sent}`, "mensagens"],
           ["Puladas (30 dias)", `${all.skipped}`, "regras como descadastro e limite de frequência"],
-          ["Com falha (30 dias)", `${all.failed}`, all.failed ? "veja o motivo em cada máquina" : "nenhuma"],
+          ["Com falha (30 dias)", `${all.failed}`, [all.failed ? "veja o motivo em cada máquina" : "nenhuma", all.outsideWindow ? `${all.outsideWindow} fora da janela de 24h (não é falha)` : "", all.uncertain ? `${all.uncertain} com envio incerto: confira na conversa` : ""].filter(Boolean).join(" · ")],
         ].map(([label, value, note]) => (
           <div key={label} className="rounded-xl border border-line bg-surface p-4">
             <span className="text-sm text-muted">{label}</span>

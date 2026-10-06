@@ -15,7 +15,8 @@ type Cfg = {
   sentToday: number;
   lastInboundAt: string | null;
   runs: Record<string, unknown>[];
-  sendResult: { ok: true; externalId: string } | { ok: false; error: string } | null;
+  sendResult: { ok: true; externalId: string } | { ok: false; error: string; reason?: string } | null;
+  markError?: boolean; // a gravação de send_started_at falha
 };
 let cfg: Cfg;
 const updates: { id: unknown; patch: Record<string, unknown> }[] = [];
@@ -49,7 +50,11 @@ vi.mock("@/lib/supabase/admin", () => ({
     return {
       from: (table: string) => ({
         select: (_cols: string, opts?: { head?: boolean }) => chain(table, !!opts?.head),
-        update: (patch: Record<string, unknown>) => ({ eq: async (_k: string, id: unknown) => { if (table === "automation_runs" || table === "conversations") updates.push({ id, patch }); return { data: null, error: null }; } }),
+        update: (patch: Record<string, unknown>) => ({ eq: async (_k: string, id: unknown) => {
+          if (table === "automation_runs" || table === "conversations") updates.push({ id, patch });
+          if (cfg.markError && table === "automation_runs" && patch.send_started_at) return { data: null, error: { message: "connection reset" } };
+          return { data: null, error: null };
+        } }),
       }),
       rpc: async () => ({ data: cfg.runs, error: null }),
     };
@@ -95,20 +100,65 @@ describe("Motor: máquinas personalizadas", () => {
     expect(statusOf("r-tg")?.status).toBe("enviado");
   });
 
-  it("falha de um canal não impede o outro: WhatsApp fora da janela de 24h falha com motivo, Telegram sai", async () => {
+  it("fora da janela de 24h num canal não impede o outro: WhatsApp vira fora_da_janela (não é falha), Telegram sai", async () => {
     cfg = base({ lastInboundAt: "2026-09-29T10:00:00-03:00" });
     const r = await processDueAutomations();
-    expect(r.failed).toBe(1);
+    expect(r.failed).toBe(0);
+    expect(r.skipped).toBe(1);
     expect(r.sent).toBe(1);
-    expect(statusOf("r-wa")).toMatchObject({ status: "falhou" });
-    expect(String(statusOf("r-wa")?.reason)).toMatch(/janela de 24h/);
+    expect(statusOf("r-wa")).toMatchObject({ status: "fora_da_janela" });
+    expect(String(statusOf("r-wa")?.reason)).toMatch(/24h/);
+    expect(delivered.map((d) => d.conversationId)).toEqual(["conv-telegram"]); // a janela fechada nem chama o canal
     expect(statusOf("r-tg")?.status).toBe("enviado");
+  });
+
+  it("a Meta recusa por janela (131047) apesar da conferência local aberta: fora_da_janela, não é falha", async () => {
+    cfg = base({ runs: [run("r-wa", "whatsapp")], sendResult: { ok: false, error: "131047: Re-engagement message", reason: "window" } });
+    const r = await processDueAutomations();
+    expect(r).toMatchObject({ failed: 0, skipped: 1 });
+    expect(statusOf("r-wa")).toMatchObject({ status: "fora_da_janela", last_error: "131047: Re-engagement message" });
+  });
+
+  it("erro temporário no WhatsApp volta para a fila (tentativa +1); o Telegram do mesmo evento não é afetado", async () => {
+    cfg = base({ sendResult: { ok: false, error: "503: indisponível", reason: "transient" } });
+    const r = await processDueAutomations();
+    expect(r).toMatchObject({ postponed: 2, failed: 0 });
+    expect(statusOf("r-wa")).toMatchObject({ status: "agendado", attempts: 1 });
+  });
+
+  it("3ª falha temporária encerra como falhou; tempo esgotado vira envio_incerto e nunca volta para a fila", async () => {
+    cfg = base({ runs: [{ ...run("r-wa", "whatsapp"), attempts: 2 }], sendResult: { ok: false, error: "503: x", reason: "transient" } });
+    await processDueAutomations();
+    expect(statusOf("r-wa")).toMatchObject({ status: "falhou", attempts: 3 });
+    updates.length = 0;
+    cfg = base({ runs: [run("r-wa", "whatsapp")], sendResult: { ok: false, error: "A Meta não respondeu", reason: "uncertain" } });
+    await processDueAutomations();
+    expect(statusOf("r-wa")).toMatchObject({ status: "envio_incerto" });
+    expect(updates.some((u) => u.patch.status === "agendado")).toBe(false);
+  });
+
+  it("execução reivindicada de novo com envio já iniciado: não reenvia, fica envio_incerto", async () => {
+    cfg = base({ runs: [{ ...run("r-tg", "telegram"), send_started_at: "2026-10-01T14:50:00-03:00" }] });
+    await processDueAutomations();
+    expect(delivered).toHaveLength(0);
+    expect(statusOf("r-tg")).toMatchObject({ status: "envio_incerto" });
+  });
+
+  it("send_started_at não gravou: nada é enviado e as duas execuções voltam à fila (não vira envio_incerto)", async () => {
+    cfg = base({ markError: true });
+    const r = await processDueAutomations();
+    expect(delivered).toHaveLength(0);
+    expect(r).toMatchObject({ postponed: 2, sent: 0, failed: 0 });
+    for (const id of ["r-wa", "r-tg"]) {
+      expect(statusOf(id)).toMatchObject({ status: "agendado", claimed_at: null, last_error: expect.stringContaining("registrar o início do envio") });
+      expect(new Date(statusOf(id)!.due_at as string).getTime() - new Date("2026-10-01T15:00:00-03:00").getTime()).toBe(2 * 60000);
+    }
   });
 
   it("erro do provedor num canal = falhou com o motivo", async () => {
     cfg = base({ runs: [run("r-tg", "telegram")], sendResult: { ok: false, error: "bot bloqueado" } });
     await processDueAutomations();
-    expect(statusOf("r-tg")).toEqual({ status: "falhou", reason: "bot bloqueado" });
+    expect(statusOf("r-tg")).toEqual({ status: "falhou", reason: "bot bloqueado", last_error: "bot bloqueado", send_started_at: null });
   });
 
   it("cliente sem conta no canal = pulado (não falha); sem conversa também", async () => {
