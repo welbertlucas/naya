@@ -32,15 +32,15 @@ describe("modo teste: fora de produção", () => {
     it(`sempre ligado (VERCEL_ENV=${env.VERCEL_ENV ?? "ausente"}) e sem destino bloqueia todo canal`, () => {
       const m = testModeFromEnv(env)!;
       expect(m).not.toBeNull();
-      for (const ch of ["email", "telegram", "whatsapp", "instagram", "site"]) expect(redirectFor(m, ch, "x")?.ok).toBe(false);
+      for (const ch of ["email", "telegram", "whatsapp", "instagram"]) expect(redirectFor(m, ch, "x")?.ok).toBe(false);
     });
   }
-  it("cada canal com destino vai ao destino; os sem destino (inclusive o site) continuam bloqueados", () => {
+  it("cada canal com destino vai ao destino; os sem destino (ex.: Instagram) continuam bloqueados", () => {
     const m = testModeFromEnv({ TEST_MODE_EMAIL: "eu@x.com", TEST_MODE_TELEGRAM_CHAT: "123", TEST_MODE_WHATSAPP: "55" })!;
     expect(redirectFor(m, "email", "a")?.ok).toBe(true);
     expect(redirectFor(m, "telegram", "a")?.ok).toBe(true);
     expect(redirectFor(m, "whatsapp", "a")?.ok).toBe(true);
-    expect(redirectFor(m, "site", "a")?.ok).toBe(false);
+    expect(redirectFor(m, "instagram", "a")?.ok).toBe(false);
   });
 });
 

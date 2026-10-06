@@ -412,35 +412,3 @@ export async function reorderMenuItems(slug: string, ids: string[]) {
   await Promise.all(ids.map((id, i) => supabase.from("menu_items").update({ sort: i }).eq("id", id).eq("client_id", client.id)));
   revalidatePath(`/c/${slug}/configuracoes/ia`);
 }
-
-// Canais: chat do site -------------------------------------------------------------------
-const hostOf = (line: string) => {
-  const t = line.trim().toLowerCase();
-  if (!t) return null;
-  try { return new URL(t.includes("://") ? t : `https://${t}`).hostname.replace(/^www\./, ""); } catch { return null; }
-};
-
-export async function enableSiteChat(form: FormData) {
-  const { client } = await context(form);
-  const admin = createAdminClient();
-  const { data: existing } = await admin.from("channels").select("id").eq("client_id", client.id).eq("kind", "site").like("external_id", "site-%").maybeSingle();
-  if (existing) await admin.from("channels").update({ status: "conectado", active: true }).eq("id", existing.id);
-  else await admin.from("channels").insert({ client_id: client.id, kind: "site", name: "Chat do site", external_id: `site-${randomBytes(8).toString("hex")}`, status: "conectado", settings: { color: "#6d4aff", allowed_sites: [] } });
-  done(client.slug, "/canais", "Chat do site ligado. Copie o código e cole no seu site.");
-}
-
-export async function saveSiteChat(form: FormData) {
-  const { client } = await context(form);
-  const sites = [...new Set(str(form, "allowed_sites", 2000).split(/[\n,]/).map(hostOf).filter((h): h is string => !!h))].slice(0, 20);
-  const color = /^#[0-9a-fA-F]{6}$/.test(str(form, "color")) ? str(form, "color") : "#6d4aff";
-  const { error } = await createAdminClient().from("channels").update({ settings: { allowed_sites: sites, color, title: str(form, "title", 60) || null, prechat: form.get("prechat") === "on" } })
-    .eq("id", str(form, "id", 40)).eq("client_id", client.id).eq("kind", "site");
-  revalidatePath("/demo"); // a demonstração mostra o chat da empresa de exemplo
-  done(client.slug, "/canais", error ? "Não foi possível salvar." : sites.length ? `Chat do site salvo. Sites autorizados: ${sites.join(", ")}.` : "Chat do site salvo. Atenção: sem sites autorizados, qualquer site pode mostrar o seu chat.");
-}
-
-export async function disableSiteChat(form: FormData) {
-  const { client } = await context(form);
-  await createAdminClient().from("channels").update({ status: "desconectado" }).eq("id", str(form, "id", 40)).eq("client_id", client.id).eq("kind", "site");
-  done(client.slug, "/canais", "Chat do site desligado. O botão some do seu site; as conversas continuam guardadas.");
-}

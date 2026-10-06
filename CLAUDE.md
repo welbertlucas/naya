@@ -5,13 +5,13 @@
 Plano completo, fases e decisões: `PLANO_NAYA.md`. `PLANO_NAYA.md` e `NAYA_CONNECT.md` (124 KB) são grandes: nunca leia inteiros; leia só a seção necessária (grep pelo título).
 
 ## Produto
-Atendente de IA omnicanal (WhatsApp, Instagram, chat do site, Telegram; depois Messenger) para negócios de serviço (academias, estúdios, clínicas, estéticas, salões, pousadas). Vende, agenda, faz follow-up e presta contas ao dono por e-mail. Marca própria **Naya.ia** (não usar a marca Motriz.ia). Domínio futuro: nayaia.ai.
+Atendente de IA omnicanal (WhatsApp, Instagram, Telegram; depois Messenger) para negócios de serviço (academias, estúdios, clínicas, estéticas, salões, pousadas). Vende, agenda, faz follow-up e presta contas ao dono por e-mail. Marca própria **Naya.ia** (não usar a marca Motriz.ia). Domínio futuro: nayaia.ai.
 
 ## Stack
 - Next.js (App Router) na Vercel, região São Paulo. Esta versão do Next.js pode diferir do que você conhece: consulte `node_modules/next/dist/docs/` antes de escrever código.
 - Supabase (São Paulo): Postgres, Auth, RLS, Storage, pgvector, pg_cron + pg_net.
 - IA pelo AI SDK da Vercel (Claude, ChatGPT, Gemini), modelos pequenos por padrão.
-- WhatsApp Cloud API e Instagram API direto da Meta; Telegram Bot API; widget de chat próprio. Google Chat, ClickUp Chat e Discord foram descartados (a equipe conversa no Chat da equipe da Naya; avisos por e-mail e notificação).
+- WhatsApp Cloud API e Instagram API direto da Meta; Telegram Bot API. Google Chat, ClickUp Chat e Discord foram descartados (a equipe conversa no Chat da equipe da Naya; avisos por e-mail e notificação).
 - E-mail pelo Resend. Agenda própria da Naya é a fonte de verdade operacional — sem integração com Google Agenda (descartada, ver PLANO_NAYA.md).
 - Testes com Vitest; verificação automática no GitHub Actions. Testes de banco sem Docker local: PGlite (Postgres em processo, com as migrações e as regras de acesso) no computador e Supabase completo (`supabase start`) no GitHub Actions.
 
@@ -44,10 +44,10 @@ Atendente de IA omnicanal (WhatsApp, Instagram, chat do site, Telegram; depois M
 - Saída curta: verify e testes mostram só o código de saída, a contagem e as últimas 20 linhas.
 - Verify em ambiente limpo (sem .env.local): `env -i PATH="$PATH" HOME="$HOME" bash -c 'set -a && . ./.env.test.example && set +a && npm run verify'`.
 - Segurança: `client_id` vem do servidor (sessão, canal, token), nunca do navegador, do payload nem da IA. `service_role` (`src/lib/supabase/admin.ts`) só em código de servidor, sempre filtrando por `client_id`. Ferramentas da IA não recebem ids de identidade; o servidor injeta. Webhooks: assinatura no corpo original + deduplicação pelo id externo.
-- Migrações: `supabase/migrations/AAAAMMDD00000N_<nome>.sql`; a próxima é `20261205000001_<nome>.sql`. O contador NÃO é a data real (o último hoje é 20261204000001): não "corrija" o padrão. Nunca `supabase migration new` sem renomear.
+- Migrações: `supabase/migrations/AAAAMMDD00000N_<nome>.sql`; a próxima é `20261205000004_<nome>.sql`. O contador NÃO é a data real (o último hoje é 20261205000003): não "corrija" o padrão. Nunca `supabase migration new` sem renomear.
 - Glossário: "empresa" na interface = `client` no código e no banco.
 - D0 (04/10/2026; texto completo a gravar em `docs/decisoes.md`): a IA da empresa usa a chave da própria empresa, e a EMPRESA paga o provedor (consumo em `ai_usage` é estimativa; a Naya não paga nem repassa). Embeddings do Cérebro e voz/tradução (Azure) usam a chave da plataforma, paga pela NAYA; o Azure segue ATIVO em produção e só muda por decisão específica do dono. O campo `cost_owner` ('company' | 'platform') está planejado e AINDA NÃO EXISTE no código.
-- O que falta implementar: docs/FALTA.md; leia só a linha do ID (grep -n), nunca o arquivo inteiro.
+- O que falta implementar: docs/FALTA.md; leia só a linha do ID (grep -n), nunca o arquivo inteiro. Esse é o único backlog: toda PR que fecha ou muda um item atualiza a linha dele no mesmo commit (não crie outro arquivo de pendências).
 
 ## Plugins e conectores
 - Plugin da Vercel e conectores Supabase, Naya.ia, Canva, Claude Docs e claude-in-chrome ficam DESLIGADOS por padrão. Para os conectores, peça autorização e justifique antes de usar.

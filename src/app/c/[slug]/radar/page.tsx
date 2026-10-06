@@ -14,7 +14,7 @@ import { formatDay, formatInt } from "@/lib/format";
 import {
   applyConditions, type Conditions, countList, type CrmRow, describeConditions, listRows, PIPELINE, SMART_LISTS,
 } from "@/lib/radar";
-const CHANNELS = Object.fromEntries(["whatsapp", "instagram", "site", "telegram"].map((k) => [k, { label: CHANNEL_LABEL[k] }]));
+const CHANNELS = Object.fromEntries(["whatsapp", "instagram", "telegram"].map((k) => [k, { label: CHANNEL_LABEL[k] }]));
 import { createClient } from "@/lib/supabase/server";
 import { deleteFilter, deleteTemplate, queueTasks, saveFilter, saveTemplate, updateTask } from "../actions";
 

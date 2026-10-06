@@ -23,10 +23,10 @@ export function leadSettings(row: {
   };
 }
 
-// Nome que o canal dá quando não sabe quem é (chat do site sem formulário).
-const PLACEHOLDERS = new Set(["visitante do site", "visitante", "sem nome"]);
+// Nome que o canal dá quando não sabe quem é.
+const PLACEHOLDERS = new Set(["visitante", "sem nome"]);
 // Filtro do banco equivalente (lista de Contatos).
-export const INCOMPLETE_FILTER = "name.is.null,name.eq.Visitante do site,phone.is.null";
+export const INCOMPLETE_FILTER = "name.is.null,name.eq.Visitante,phone.is.null";
 
 // Palavras que nunca são nome: resposta solta como "sim", "quanto custa?" ou "prefiro não" não vira o nome do contato.
 // Inclui expressões religiosas/motivacionais comuns em nome de perfil ("Filha de Deus 🙏", "Abençoada"), que

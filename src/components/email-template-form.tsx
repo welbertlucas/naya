@@ -2,13 +2,14 @@
 
 import { useRef, useState } from "react";
 import { createTemplate, saveTemplate } from "@/app/c/[slug]/campanhas/email-marketing/actions";
+import { EmailTestSend } from "@/components/email-test-send";
 import { buttonClass, inputClass } from "@/components/ui";
-import { EMAIL_EXAMPLE_VARS, EMAIL_LIMITS, EMAIL_VARS, buildMarketingEmail, renderEmailText } from "@/lib/email-marketing-rules";
+import { type LogoTone, EMAIL_EXAMPLE_VARS, EMAIL_LIMITS, EMAIL_VARS, buildMarketingEmail, renderEmailText } from "@/lib/email-marketing-rules";
 
 export type TemplateValue = { id?: string; name: string; subject: string; body: string; button_label: string; button_url: string };
 
 // Formulário + prévia (sem editor visual): a prévia usa o mesmo layout fixo do envio e dados de exemplo.
-export function EmailTemplateForm({ slug, value, companyName, primary, logoUrl, disabled = false }: { slug: string; value: TemplateValue; companyName: string; primary: string; logoUrl: string | null; disabled?: boolean }) {
+export function EmailTemplateForm({ slug, value, companyName, primary, logoUrl, headerTone, disabled = false, references = [] }: { slug: string; value: TemplateValue; companyName: string; primary: string; logoUrl: string | null; headerTone: LogoTone; disabled?: boolean; references?: { id: string; name: string | null }[] }) {
   const [v, setV] = useState(value);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const set = (patch: Partial<TemplateValue>) => setV((x) => ({ ...x, ...patch }));
@@ -22,7 +23,7 @@ export function EmailTemplateForm({ slug, value, companyName, primary, logoUrl, 
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(a + token.length, a + token.length); });
   }
   const mail = buildMarketingEmail({
-    companyName, primary, logoUrl, body: renderEmailText(v.body || "…", vars), buttonLabel: v.button_label ? renderEmailText(v.button_label, vars) : null,
+    companyName, primary, logoUrl, headerTone, body: renderEmailText(v.body || "…", vars), buttonLabel: v.button_label ? renderEmailText(v.button_label, vars) : null,
     buttonUrl: v.button_url || null, footerLines: [companyName], unsubscribeUrl: "#",
   });
 
@@ -62,6 +63,7 @@ export function EmailTemplateForm({ slug, value, companyName, primary, logoUrl, 
       <div className="flex flex-col gap-2">
         <span className="text-xs text-muted">Prévia, com dados de exemplo — Assunto: <strong className="text-ink">{renderEmailText(v.subject, vars) || "…"}</strong></span>
         <iframe title="Prévia do e-mail" srcDoc={mail.html} sandbox="" className="h-[560px] w-full rounded-xl border border-line bg-white" />
+        {!disabled && <EmailTestSend slug={slug} templateId={value.id ?? null} subject={v.subject} body={v.body} buttonLabel={v.button_label} buttonUrl={v.button_url} references={references} />}
       </div>
     </div>
   );

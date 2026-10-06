@@ -13,7 +13,7 @@ const SECTIONS: { id?: string; title: string; body: string[] }[] = [
   {
     title: "Quem somos",
     body: [
-      "A Naya.ia é uma atendente de inteligência artificial usada por negócios de serviço (clínicas, estéticas, academias, salões, pousadas) para responder os clientes pelo WhatsApp, Instagram, Telegram e chat do site.",
+      "A Naya.ia é uma atendente de inteligência artificial usada por negócios de serviço (clínicas, estéticas, academias, salões, pousadas) para responder os clientes pelo WhatsApp, Instagram e Telegram.",
       "Quando você conversa com uma empresa que usa a Naya.ia, essa empresa é a responsável pelos seus dados (controladora, pela LGPD). A Naya.ia trata os dados em nome dela (operadora), só para fazer o atendimento.",
     ],
   },

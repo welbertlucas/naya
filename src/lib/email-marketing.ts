@@ -1,10 +1,10 @@
 import "server-only";
 import { getBrand } from "@/lib/brand-kit-data";
 import { isQuietNow, nextAllowedSend } from "@/lib/core-rules";
-import { sendEmail } from "@/lib/email";
+import { sendEmail, type EmailResult } from "@/lib/email";
 import {
   EMAIL_LIMITS, type AudienceEstimate, type ContactMail, type MarketingFilters, type Schedule,
-  buildMarketingEmail, dailyCapReached, emailIneligibleReason, estimateAudience, formatFrom, frequencyBlock, hasUnfilledVariable,
+  buildMarketingEmail, dailyCapReached, emailLogoFor, type LogoTone, emailIneligibleReason, estimateAudience, formatFrom, frequencyBlock, hasUnfilledVariable,
   isMarketingFilters, isSchedule, matchesCreated, nextRunAfter, parseAllowedDomains, renderEmailText, senderAddressProblem, sharedDomains, type SenderPolicy,
 } from "@/lib/email-marketing-rules";
 import { unsubscribeOneClickUrl, unsubscribeUrl } from "@/lib/email-unsubscribe";
@@ -22,7 +22,7 @@ import { contactVars } from "@/lib/templates";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any;
-type AdminDb = ReturnType<typeof createAdminClient>;
+export type AdminDb = ReturnType<typeof createAdminClient>;
 
 export const allowedFromDomains = () => parseAllowedDomains(process.env.EMAIL_ALLOWED_FROM_DOMAINS);
 export function senderPolicy(): SenderPolicy {
@@ -30,9 +30,9 @@ export function senderPolicy(): SenderPolicy {
   return { allowed, shared: sharedDomains(allowed, parseAllowedDomains(process.env.EMAIL_SHARED_DOMAIN)) };
 }
 
-export type SenderRow = { from_name: string | null; from_address: string | null; reply_to: string | null };
+export type SenderRow = { from_name: string | null; from_address: string | null; reply_to: string | null; logo_tone: LogoTone };
 export async function getSender(db: Db, clientId: string): Promise<SenderRow | null> {
-  const { data } = await db.from("client_email_settings").select("from_name, from_address, reply_to").eq("client_id", clientId).maybeSingle();
+  const { data } = await db.from("client_email_settings").select("from_name, from_address, reply_to, logo_tone").eq("client_id", clientId).maybeSingle();
   return data ?? null;
 }
 // Serviço de e-mail ligado? Só com TUDO configurado: chave do Resend, domínios autorizados, domínio compartilhado (que
@@ -157,9 +157,9 @@ export async function startDueExecutions(only?: string, now = new Date()) {
 // ---------------------------------------------------------------------------------------------------------------
 type Run = { id: string; client_id: string; automation_id: string; contact_id: string; event_key: string | null; created_at: string; step: number; appointment_id: string | null; conversation_id: string | null };
 type Outcome = "sent" | "skipped" | "failed" | "postponed";
-type ClientCtx = {
+export type ClientCtx = {
   slug: string; timezone: string; name: string; city: string; quiet: { start: string; end: string } | null; sender: SenderRow | null;
-  brand: { primary: string; logoUrl: string | null }; sentToday: number;
+  brand: { primary: string; logoUrl: string | null; headerTone: LogoTone }; sentToday: number;
 };
 type Ctx = {
   db: AdminDb; now: Date; policy: SenderPolicy;
@@ -169,7 +169,7 @@ type Ctx = {
 };
 const memo = <T,>(m: Map<string, Promise<T>>, key: string, load: () => Promise<T>) => m.get(key) ?? (m.set(key, load()), m.get(key)!);
 
-async function loadClient(db: AdminDb, clientId: string, now: Date): Promise<ClientCtx> {
+export async function loadClient(db: AdminDb, clientId: string, now: Date): Promise<ClientCtx> {
   const [{ data: c }, { data: s }, sender, brand] = await Promise.all([
     db.from("clients").select("slug, name, city, timezone").eq("id", clientId).maybeSingle(),
     db.from("client_settings").select("quiet_start, quiet_end").eq("client_id", clientId).maybeSingle(),
@@ -181,34 +181,44 @@ async function loadClient(db: AdminDb, clientId: string, now: Date): Promise<Cli
     .eq("client_id", clientId).eq("channel", "email").eq("status", "enviado").gte("sent_at", dayStart(now, 0, timezone).toISOString());
   return {
     slug: c?.slug ?? "", timezone, name: c?.name ?? "", city: (c?.city ?? "").split(",")[0], quiet: s ? { start: s.quiet_start, end: s.quiet_end } : null, sender,
-    brand: { primary: brand.colors.primary, logoUrl: brand.logoUrl }, sentToday: count ?? 0,
+    brand: { primary: brand.colors.primary, logoUrl: emailLogoFor(brand, sender?.logo_tone ?? "escuro"), headerTone: sender?.logo_tone ?? "escuro" }, sentToday: count ?? 0,
   };
 }
 
 const TRANSIENT = /rate.?limit|too many requests|429|timeout|ETIMEDOUT|ECONNRESET|fetch failed/i;
 
 type Helpers = { set: (patch: Record<string, unknown>) => PromiseLike<unknown>; skip: (r: string) => Promise<Outcome>; fail: (r: string) => Promise<Outcome>; postpone: (d: Date) => Promise<Outcome> };
-type TemplateRow = { subject: string; body: string; button_label: string | null; button_url: string | null; active: boolean; archived_at: string | null };
+export type TemplateRow = { subject: string; body: string; button_label: string | null; button_url: string | null; active: boolean; archived_at: string | null };
 type MachineRow = {
   kind: string; active: boolean; archived_at: string | null; email_template_id: string | null; audience: unknown; min_interval_days: number | null;
   steps: unknown; trigger_event: string | null; channels: string[] | null;
 };
 
-// Monta e envia o e-mail (mesmo caminho para o E-mail Marketing e para o passo de e-mail de uma Máquina): variáveis sem valor
-// nunca saem cruas, o remetente é o da empresa, o rodapé leva o link de descadastro e o cabeçalho de clique único.
-async function deliver(ctx: Ctx, run: Run, client: ClientCtx, contact: { id: string; email: string | null }, template: TemplateRow, vars: Record<string, string>, h: Helpers): Promise<Outcome> {
+// Monta e envia o e-mail (mesmo caminho para o E-mail Marketing, o passo de e-mail de uma Máquina e o envio individual):
+// variáveis sem valor nunca saem cruas, o remetente é o da empresa, o rodapé leva o link de descadastro e o cabeçalho de clique único.
+export async function sendMarketingMail(
+  client: Pick<ClientCtx, "name" | "city" | "brand" | "sender">, contact: { id: string | null; email: string }, template: Pick<TemplateRow, "subject" | "body" | "button_label" | "button_url">,
+  vars: Record<string, string>, idempotencyKey: string, opts: { test?: boolean } = {},
+): Promise<EmailResult | { ok: false; unfilled: true }> {
   const subject = renderEmailText(template.subject, vars), body = renderEmailText(template.body, vars);
   const label = template.button_label ? renderEmailText(template.button_label, vars) : null;
-  if (hasUnfilledVariable(subject) || hasUnfilledVariable(body) || (label && hasUnfilledVariable(label))) return h.skip("O template usa uma informação que não existe para este contato.");
+  if (hasUnfilledVariable(subject) || hasUnfilledVariable(body) || (label && hasUnfilledVariable(label))) return { ok: false, unfilled: true };
   const mail = buildMarketingEmail({
-    companyName: client.name, primary: client.brand.primary, logoUrl: client.brand.logoUrl, body, buttonLabel: label, buttonUrl: template.button_url,
-    footerLines: [client.name + (client.city ? ` · ${client.city}` : "")], unsubscribeUrl: unsubscribeUrl(contact.id),
+    companyName: client.name, primary: client.brand.primary, logoUrl: client.brand.logoUrl, headerTone: client.brand.headerTone, body, buttonLabel: label, buttonUrl: template.button_url,
+    footerLines: [client.name + (client.city ? ` · ${client.city}` : "")],
+    // Teste: o link de descadastro NÃO aponta para nenhum contato (clicar nele não descadastra ninguém).
+    unsubscribeUrl: contact.id && !opts.test ? unsubscribeUrl(contact.id) : `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/sair-email/teste`,
   });
   const sender = client.sender!;
-  const r = await sendEmail(contact.email!, subject, mail.html, {
-    from: formatFrom(sender.from_name!, sender.from_address!), replyTo: sender.reply_to ?? undefined, text: mail.text, idempotencyKey: `naya-mkt-${run.id}`, testLabel: vars.nome,
-    headers: { "List-Unsubscribe": `<${unsubscribeOneClickUrl(contact.id)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+  return sendEmail(contact.email, opts.test ? `[TESTE] ${subject}` : subject, mail.html, {
+    from: formatFrom(sender.from_name!, sender.from_address!), replyTo: sender.reply_to ?? undefined, text: mail.text, idempotencyKey, testLabel: vars.nome,
+    ...(contact.id && !opts.test ? { headers: { "List-Unsubscribe": `<${unsubscribeOneClickUrl(contact.id)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
   });
+}
+
+async function deliver(ctx: Ctx, run: Run, client: ClientCtx, contact: { id: string; email: string | null }, template: TemplateRow, vars: Record<string, string>, h: Helpers): Promise<Outcome> {
+  const r = await sendMarketingMail(client, { id: contact.id, email: contact.email! }, template, vars, `naya-mkt-${run.id}`);
+  if (!r.ok && "unfilled" in r) return h.skip("O template usa uma informação que não existe para este contato.");
   if (!r.ok) return TRANSIENT.test(r.error) ? h.postpone(new Date(ctx.now.getTime() + 2 * 60000)) : h.fail(r.error.slice(0, 300));
   client.sentToday++;
   await h.set({ status: "enviado", sent_at: new Date().toISOString(), provider_id: r.id });

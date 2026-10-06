@@ -1,6 +1,6 @@
 // Modo teste: nada sai da Naya para ninguém além do dono do teste. Os contatos continuam fictícios (geram dados e
 // histórico), mas todo envio proativo — e-mail, Telegram, WhatsApp — é desviado para o destino de teste do canal.
-// Canal sem destino de teste configurado é BLOQUEADO (nunca cai no endereço original), inclusive o chat do site.
+// Canal sem destino de teste configurado é BLOQUEADO (nunca cai no endereço original).
 // Fora de produção (VERCEL_ENV diferente de "production", inclusive ausente) o modo é SEMPRE ligado, sem depender de
 // variável. Em produção liga se qualquer TEST_MODE_* existir, e cada variável protege só o seu canal; remover as três (F15)
 // desliga. Funções puras: o que lê o ambiente é só `testModeFromEnv`.

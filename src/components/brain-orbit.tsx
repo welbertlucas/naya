@@ -45,7 +45,7 @@ export function BrainOrbit({ score, label = "Aprendendo" }: { score: number; lab
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
         <div className="ny-pulse grid size-20 place-items-center rounded-2xl border border-[#3b5bdb]/20 bg-white">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/cerebro.svg" alt="" className="size-12" /> {/* o desenho de cérebro de antes (era /logo.svg), no azul da órbita */}
+          <img src="/cerebro.png" alt="" className="size-12" /> {/* ícone de cérebro neon da Naya */}
         </div>
         <MemoryBar score={pct} label={label} />
       </div>

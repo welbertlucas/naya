@@ -3,8 +3,9 @@ import { duplicateTemplate, restoreDefaultTemplate, setTemplateState } from "../
 import { EmailTemplateForm } from "@/components/email-template-form";
 import { Card, NoAccess, Notice, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
 import { getBrand } from "@/lib/brand-kit-data";
-import { templateInStepsFilter } from "@/lib/email-marketing-rules";
+import { emailLogoFor, templateInStepsFilter } from "@/lib/email-marketing-rules";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
+import { getSender } from "@/lib/email-marketing";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function EmailTemplatePage({ params, searchParams }: PageProps<"/c/[slug]/campanhas/email-marketing/modelo/[id]">) {
@@ -13,12 +14,14 @@ export default async function EmailTemplatePage({ params, searchParams }: PagePr
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail Marketing" />;
   const supabase = await createClient();
-  const [{ data: t }, { data: usingMk }, { data: usingSteps }, brand] = await Promise.all([
+  const [{ data: t }, { data: usingMk }, { data: usingSteps }, brand, sender] = await Promise.all([
     supabase.from("email_templates").select("id, name, subject, body, button_label, button_url, active, is_default, archived_at").eq("id", id).eq("client_id", client.id).maybeSingle(),
     supabase.from("automations").select("id, name, active").eq("client_id", client.id).eq("kind", "email_marketing").eq("email_template_id", id).is("archived_at", null),
     supabase.from("automations").select("id, name, active").eq("client_id", client.id).eq("kind", "personalizada").contains("steps", templateInStepsFilter(id)).is("archived_at", null),
     getBrand(client.id),
+    getSender(supabase, client.id),
   ]);
+  const { data: references } = await supabase.from("contacts").select("id, name").eq("client_id", client.id).is("merged_into", null).order("created_at", { ascending: false }).limit(30);
   const using = [...(usingMk ?? []), ...(usingSteps ?? [])];
   if (!t) notFound();
   const hidden = <><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={id} /></>;
@@ -52,7 +55,7 @@ export default async function EmailTemplatePage({ params, searchParams }: PagePr
       )}
       {using.length > 0 && <p className="text-xs text-muted">Usado por: {using.map((m) => m.name).join(", ")}.</p>}
       <Card>
-        <EmailTemplateForm slug={slug} companyName={client.name} primary={brand.colors.primary} logoUrl={brand.logoUrl} disabled={!!t.archived_at}
+        <EmailTemplateForm slug={slug} companyName={client.name} primary={brand.colors.primary} logoUrl={emailLogoFor(brand, sender?.logo_tone ?? "escuro")} headerTone={sender?.logo_tone ?? "escuro"} disabled={!!t.archived_at} references={references ?? []}
           value={{ id: t.id, name: t.name, subject: t.subject, body: t.body, button_label: t.button_label ?? "", button_url: t.button_url ?? "" }} />
       </Card>
     </div>

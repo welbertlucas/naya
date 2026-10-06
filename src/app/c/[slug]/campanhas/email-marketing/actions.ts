@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { DEFAULT_TEMPLATE, templateInStepsFilter, validateSender, validateTemplate } from "@/lib/email-marketing-rules";
+import { DEFAULT_TEMPLATE, isLogoTone, templateInStepsFilter, validateSender, validateTemplate } from "@/lib/email-marketing-rules";
 import { emailServiceProblem, senderPolicy } from "@/lib/email-marketing";
 import { createClient } from "@/lib/supabase/server";
 
@@ -37,6 +37,14 @@ export async function saveSender(form: FormData) {
   if (!parsed.ok) done(client.slug, BASE, parsed.error);
   const { error } = await supabase.from("client_email_settings").upsert({ client_id: client.id, ...parsed.value, updated_by_name: me, updated_at: new Date().toISOString() });
   done(client.slug, BASE, error ? "Não foi possível salvar o remetente." : "Remetente salvo. Vale para todas as máquinas de e-mail da empresa.");
+}
+
+export async function saveLogoTone(form: FormData) {
+  const { supabase, client, me } = await context(form);
+  const tone = str(form, "logo_tone", 10);
+  if (!isLogoTone(tone)) done(client.slug, BASE, "Escolha o fundo do cabeçalho: claro ou escuro.");
+  const { error } = await supabase.from("client_email_settings").upsert({ client_id: client.id, logo_tone: tone, updated_by_name: me, updated_at: new Date().toISOString() });
+  done(client.slug, BASE, error ? "Não foi possível salvar o logo do e-mail." : "Logo do e-mail salvo. Vale para todos os e-mails de marketing.");
 }
 
 export async function createTemplate(form: FormData) {

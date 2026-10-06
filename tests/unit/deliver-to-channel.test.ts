@@ -8,10 +8,10 @@ const inserts: { table: string; row: Record<string, unknown> }[] = [];
 const updates: { table: string; id: unknown; patch: Record<string, unknown> }[] = [];
 let sendResult: { ok: true; externalId: string | null } | { ok: false; error: string };
 // Ajustáveis só pelos testes do ensaio F44 (os valores iniciais são os dos testes antigos).
-const DEFAULT_CHANNEL = { id: "canal-1", kind: "site", status: "conectado", external_id: null };
+const DEFAULT_CHANNEL = { id: "canal-1", kind: "telegram", status: "conectado", external_id: null };
 let channelRow: Record<string, unknown> = DEFAULT_CHANNEL;
-let identity = "site-visitante-1";
-let secretEnc: string | null = null;
+let identity = "tg-contato-1";
+let secretEnc: string | null = "segredo-cifrado";
 let inboundCount = 0;
 const sent: { kind: string; to: string; text: string }[] = [];
 const inboundFilters: Record<string, unknown> = {};
@@ -48,12 +48,11 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 vi.mock("@/lib/secrets", () => ({ decrypt: (v?: string | null) => v ?? null }));
 vi.mock("@/lib/channels/registry", () => ({
-  ADAPTERS: Object.fromEntries(["site", "whatsapp", "whatsapp_gateway"].map((kind) => [kind, {
+  ADAPTERS: Object.fromEntries(["telegram", "whatsapp", "whatsapp_gateway"].map((kind) => [kind, {
     kind, capabilities: { maxText: 4000, buttons: false, audio: false },
     send: async (_auth: unknown, to: string, msg: { text: string }) => { sent.push({ kind, to, text: msg.text }); return sendResult; },
     typing: async () => undefined, parse: () => null,
   }])),
-  TOKENLESS: new Set(["site"]),
 }));
 
 const { deliverToChannel } = await import("@/lib/core");
@@ -122,7 +121,7 @@ function prepare(channel: Record<string, unknown> = ENSAIO_CHANNEL, inbound = 1)
 }
 afterEach(() => {
   vi.unstubAllEnvs();
-  channelRow = DEFAULT_CHANNEL; identity = "site-visitante-1"; secretEnc = null; inboundCount = 0;
+  channelRow = DEFAULT_CHANNEL; identity = "tg-contato-1"; secretEnc = "segredo-cifrado"; inboundCount = 0;
 });
 
 describe("deliverToChannel: exceção do ensaio F44 no modo teste", () => {

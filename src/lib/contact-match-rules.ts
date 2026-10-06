@@ -14,7 +14,7 @@ export type Classe = "forte" | "possivel" | "novo";
 
 export type ContactInput = {
   name?: string | null; phone?: string | null; email?: string | null; cpf?: string | null; birthday?: string | null;
-  channel?: { kind: string; id: string } | null;          // identidade de canal (Telegram, Instagram, visitante do site...)
+  channel?: { kind: string; id: string } | null;          // identidade de canal (Telegram, Instagram...)
   external?: { source: string; id: string } | null;        // id de uma integração externa (EVO etc.)
   source?: string | null; consent?: { channel: string } | null; tags?: string[]; extra?: Record<string, unknown>;
 };

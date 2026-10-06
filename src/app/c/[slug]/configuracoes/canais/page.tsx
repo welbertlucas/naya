@@ -1,4 +1,4 @@
-import { connectTelegram, connectWhatsApp, disableSiteChat, disconnectTelegram, disconnectWhatsApp, enableSiteChat, saveSiteChat } from "../actions";
+import { connectTelegram, connectWhatsApp, disconnectTelegram, disconnectWhatsApp } from "../actions";
 import { CopyButton } from "@/components/copy-button";
 import { ChannelBadge, Field, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
@@ -9,7 +9,6 @@ import { createClient } from "@/lib/supabase/server";
 const HOW: Record<string, string> = {
   whatsapp: "API oficial da Meta. No começo, a equipe Naya faz a conexão com você na implantação.",
   instagram: "Conta profissional do Instagram, conectada direto (não precisa de página do Facebook).",
-  site: "Um código que você cola no seu site. A Naya atende os visitantes na hora.",
   telegram: "Um bot do Telegram com o nome da sua empresa. Grátis e sem aprovação.",
   messenger: "Página do Facebook. Chega depois do Instagram.",
 };
@@ -45,24 +44,19 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
   // Telegram de verdade (bot conectado pelo token), e não o canal de exemplo.
   const tg = (data ?? []).filter((c) => c.kind === "telegram" && c.external_id?.startsWith("tg-")).at(-1) ?? null;
   const hidden = <input type="hidden" name="slug" value={slug} />;
-  // Chat do site de verdade (e não o canal de exemplo).
-  const web = (data ?? []).find((c) => c.kind === "site" && c.external_id?.startsWith("site-")) ?? null;
   // WhatsApp de verdade (Phone Number ID da Meta, só dígitos), e não o canal de exemplo.
   const wa = (data ?? []).filter((c) => c.kind === "whatsapp" && /^\d+$/.test(c.external_id ?? "")).at(-1) ?? null;
   const hookUrl = `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/api/webhooks/whatsapp`;
   const verifyToken = wa ? whatsappVerifyToken() : null;
   const appSecretReady = !!process.env.META_APP_SECRET;
-  const webSettings = (web?.settings ?? {}) as { allowed_sites?: string[]; color?: string; title?: string | null; prechat?: boolean };
-  const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
-  const snippet = web ? `<script src="${site}/widget.js?c=${web.id}" async></script>` : "";
 
   return (
     <div className="flex flex-col gap-4">
       <Notice message={aviso} />
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-        {["whatsapp", "instagram", "site", "telegram", "messenger"].map((k) => {
-          const c = k === "telegram" ? tg ?? byKind.get(k) : k === "site" ? web ?? byKind.get(k) : k === "whatsapp" ? wa ?? byKind.get(k) : byKind.get(k);
-          const real = (k === "telegram" && tg) || (k === "site" && web) || (k === "whatsapp" && wa);
+        {["whatsapp", "instagram", "telegram", "messenger"].map((k) => {
+          const c = k === "telegram" ? tg ?? byKind.get(k) : k === "whatsapp" ? wa ?? byKind.get(k) : byKind.get(k);
+          const real = (k === "telegram" && tg) || (k === "whatsapp" && wa);
           return (
             <details key={k} open={c?.status !== "conectado"} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3.5">
               <summary className="flex cursor-pointer flex-wrap items-center gap-3">
@@ -72,38 +66,6 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
                 {c && <span className="text-sm text-muted">{c.name}</span>}
               </summary>
               <p className="text-sm text-muted">{HOW[k]}</p>
-              {k === "site" && (
-                web?.status === "conectado" ? (
-                  <div className="flex flex-col gap-3">
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-sm font-medium">Cole esta linha no seu site, antes de &lt;/body&gt;:</span>
-                      <code className="break-all rounded-lg bg-ground px-3 py-2 font-mono text-xs">{snippet}</code>
-                      <span className="flex flex-wrap gap-3"><CopyButton text={snippet} label="Copiar código" /><a href={`/chat/${web.id}`} target="_blank" rel="noreferrer" className="text-xs text-accent hover:underline">Testar o chat</a></span>
-                      <span className="text-xs text-muted">No Wix, WordPress ou Nuvemshop: procure “código personalizado” ou “inserir HTML” e cole a linha. A Naya aparece como um botão no canto da página.</span>
-                    </div>
-                    <form action={saveSiteChat} className="flex flex-col gap-2">
-                      {hidden}<input type="hidden" name="id" value={web.id} />
-                      <Field label="Sites autorizados (um por linha; outros sites não conseguem mostrar o seu chat)">
-                        <textarea name="allowed_sites" rows={2} defaultValue={(webSettings.allowed_sites ?? []).join("\n")} placeholder={"meusite.com.br\nloja.meusite.com.br"} className={inputClass} />
-                      </Field>
-                      <div className="flex flex-wrap gap-2">
-                        <Field label="Título da janela"><input name="title" maxLength={60} defaultValue={webSettings.title ?? ""} placeholder={client.name} autoComplete="off" className={inputClass} /></Field>
-                        <Field label="Cor"><input name="color" type="color" defaultValue={webSettings.color ?? "#6d4aff"} className="h-10 w-16 rounded-lg border border-line bg-ground" /></Field>
-                      </div>
-                      <label className="flex items-start gap-2 text-sm">
-                        <input type="checkbox" name="prechat" defaultChecked={!!webSettings.prechat} className="mt-1" />
-                        <span>Pedir nome, WhatsApp e e-mail antes do chat <span className="block text-xs text-muted">O visitante só conversa depois de preencher (com a permissão de contato da LGPD). Traz leads completos, mas parte dos visitantes pode desistir.</span></span>
-                      </label>
-                      <span className="flex flex-wrap gap-2">
-                        <button className={buttonClass}>Salvar chat do site</button>
-                        <button formAction={disableSiteChat} className={`${ghostButtonClass} text-bad`}>Desligar</button>
-                      </span>
-                    </form>
-                  </div>
-                ) : (
-                  <form action={enableSiteChat}>{hidden}<button className={buttonClass}>Ligar o chat do site</button></form>
-                )
-              )}
               {k === "whatsapp" && (
                 <div className="flex flex-col gap-3">
                   {wa && wa.status !== "desconectado" && (
@@ -140,7 +102,7 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
                   )}
                 </div>
               )}
-              {k !== "telegram" && k !== "site" && k !== "whatsapp" && <p className="text-xs text-muted">{k === "messenger" ? "Disponível em breve." : "A conexão fica disponível na próxima fase."}</p>}
+              {k !== "telegram" && k !== "whatsapp" && <p className="text-xs text-muted">{k === "messenger" ? "Disponível em breve." : "A conexão fica disponível na próxima fase."}</p>}
               {k === "telegram" && (
                 <div className="flex flex-col gap-3">
                   {tg?.status === "conectado" ? (

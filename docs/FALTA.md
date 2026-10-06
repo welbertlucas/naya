@@ -2,7 +2,7 @@
 Marcadores: [ ] aberto, [~] em andamento, [x] feito. P0 = antes do piloto com dado real; P1 = antes de cobrar; P2 = depois.
 Uso: leia só a linha do ID com grep -n "^\[.\] F05 " docs/FALTA.md (o espaço depois do ID evita pegar F05b). Ao terminar, troque só o marcador e acrescente o hash do commit.
 Base: auditoria do código e da aplicação na empresa de teste (dados fictícios). O fluxo ponta a ponta com IA e WhatsApp real ainda NÃO foi testado.
-Ordem sugerida: P0 em código: F05b com F10, depois F11, F18 e F03 (o dono aplica a migração no banco). Em paralelo, o dono: D02, D03 e D04 (F12 e F13) e F14. Depois F06, F07, F08 e F09. F15 só no dia do piloto. Em P1, F27 e F31 vêm antes do piloto com dado real.
+Ordem sugerida: P0 em código: F05b com F10, depois F18 e F03 (o dono aplica a migração no banco). Em paralelo, o dono: D02, D03 e D04 (F12 e F13) e F14. Depois F06, F07 e F08. F15 só no dia do piloto. Em P1, F27 e F31 vêm antes do piloto com dado real.
 
 ## Bloqueia o piloto (P0)
 [ ] F02 P0 NPS: 12.205 envios para 41 contatos; demo-seed.sql NÃO explica sozinho (um envio por atendimento concluído, sem generate_series, ~100 atendimentos por execução, demo-seed.sql:229-257). Achar a origem (semente rodada várias vezes ou laço de reenvio) e confirmar que não há reenvio.
@@ -13,15 +13,13 @@ Ordem sugerida: P0 em código: F05b com F10, depois F11, F18 e F03 (o dono aplic
 [ ] F06 P0 Backup: o Supabase Free não tem. pg_dump cifrado por workflow, chave do backup e NAYA_SECRET guardadas fora do repo, restauração testada.
 [ ] F07 P0 Monitor externo + /api/health/db (select leve, cache 30 a 60 s, limite por IP, alerta por e-mail). Hoje /api/health não consulta o banco. Serve também de batimento contra a pausa por inatividade do Supabase Free (a documentação não garante um número exato de requisições).
 [ ] F08 P0 Exclusão e anonimização de contato (LGPD): hoje só a memória do contato é apagável.
-[ ] F09 P0 Chat do site sem Turnstile nem checagem de origem; limite por contato contornável trocando o id do visitante.
 [ ] F10 P0 Nunca perder mensagem: áudio sem transcrição transfere para a equipe (core.ts, ~linha 142); nova tentativa em falhas temporárias da Meta e do Resend (hoje a Máquina marca "falhou" e perde). Pontos sem nova tentativa: automations.ts:389, :313, :495, :174 e o catch geral (:49); a origem do erro é deliverToChannel (core.ts:387); não há contador de tentativas.
-[ ] F11 P0 /demo lê o banco no build com chave admin e não checa erro (src/app/demo/page.tsx); CI e Preview sem chaves reais.
 [ ] F12 P0 Provar que Confirmação 24h e Lembrete 2h disparam: zero envios em 30 dias com 50 agendamentos. Causa provável: as duas Máquinas nascem desligadas (active=false, migrações 20261103000001:10 e 20261102000001:13) e o envio pula com "Máquina desligada" (automations.ts:333). Ligar só depois do F16, em empresa de teste, com um agendamento novo a mais de 24 h. Atenção: o Telegram não tem janela de 24h; um teste pelo Telegram não prova o comportamento no WhatsApp, onde, fora da janela, a Máquina deve ficar 'fora da janela' (F05b).
 [ ] F13 P0 A IA generativa nunca foi usada (3 chaves salvas, nenhuma principal, custo US$ 0,00): rodar o roteiro a a g no Telegram com um provedor principal, teto diário maior que zero e dados fictícios. O dono executa.
 [ ] F14 P0 WhatsApp real do piloto: hoje só "Conectado (exemplo)". Chip novo, app da Meta, número, webhook, limites de envio de empresa não verificada e monitor da qualidade do número (não existe). O dono faz os passos externos.
 [ ] F15 P0 No DIA do piloto, por último: remover as TRÊS variáveis TEST_MODE_EMAIL, TEST_MODE_TELEGRAM_CHAT e TEST_MODE_WHATSAPP da Vercel (proteção ligada, não defeito). A TEST_MODE_WHATSAPP não existe hoje na Vercel.
 [~] F16 P0 Modo de teste: código na main (1ad48c6). Falta confirmar no painel da Vercel (Logs) a linha 'modo teste: ligado (ambiente: production)'; se vier 'outro', a VERCEL_ENV não chegou como produção: parar e investigar. Só então marcar [x]. Brecha restante: F17.
-[ ] F18 P0 Preview e Development sem segredos de produção: o Preview tem SUPABASE_SECRET_KEY, NAYA_SECRET e RESEND_API_KEY (só nomes) e o Supabase Free tem 2 projetos (motriz e naya), então o Preview provavelmente aponta para o banco de produção. Depois do F11: Preview sem banco real e sem segredos; NAYA_SECRET própria em Preview e Dev; desenvolvimento no Supabase local (Docker). O dono altera as variáveis na Vercel. Cada PR gera um build de Preview que usa essas variáveis.
+[ ] F18 P0 Preview e Development sem segredos de produção: o Preview tem SUPABASE_SECRET_KEY, NAYA_SECRET e RESEND_API_KEY (só nomes) e o Supabase Free tem 2 projetos (motriz e naya), então o Preview provavelmente aponta para o banco de produção. Com a /demo removida: Preview sem banco real e sem segredos; NAYA_SECRET própria em Preview e Dev; desenvolvimento no Supabase local (Docker). O dono altera as variáveis na Vercel. Cada PR gera um build de Preview que usa essas variáveis.
 
 ## Antes de cobrar (P1)
 [ ] F01 P1 Resumo diário parado na empresa de teste: o envio exclui empresas demo (daily-summary-sender.ts:63); provavelmente esperado. Confirmado em 05/10/2026: clients.demo = true e summary_hour = 8 na 'Naya.ia Break Glass' (a empresa de teste); parado por ser demo é esperado, não é defeito. Corrigir o remetente fixo resumo@nayaia.ai na prévia (daily-summary-preview.tsx:18); o envio real usa RESEND_FROM.
@@ -30,7 +28,7 @@ Ordem sugerida: P0 em código: F05b com F10, depois F11, F18 e F03 (o dono aplic
 [ ] F21 P1 Limite de e-mail: o código permite 500/dia por empresa; o Resend Free dá 100/dia e 3.000/mês para a plataforma toda. Limite global e aviso.
 [ ] F22 P1 cost_owner ('company'|'platform') não existe; custo real dos embeddings (hoje 0); voz e tradução em dinheiro.
 [ ] F23 P1 Auditoria do naya_staff; trava do MCP para demo=false; DNS rebinding em brain-data.ts:85-105.
-[ ] F24 P1 Envio avulso de e-mail marketing para UM contato (menu E-mail Marketing), pedido do dono. Reusar sendEmail, rodapé e List-Unsubscribe, remetente da empresa e fila automation_runs; só contatos da empresa, has_perm no servidor, teste de isolamento; incluir botão "Enviar teste" (não existe). A D10 congelou novidades de e-mail marketing: decisão formal do dono antes de implementar.
+[x] F24 P1 Envio de e-mail marketing para UM contato, concluído em 05/10/2026: envio individual (sem criar campanha nem Máquina), pela ficha do contato (Enviar E-mail) e por Marketing Digital → E-mail Marketing → Enviar a um contato, e "Enviar teste" (template ou texto em edição para um endereço digitado, com contato de referência opcional só para as variáveis). Reaproveita sendEmail, rodapé e descadastro, remetente da empresa e regras de opt-out; registro em email_individual_sends (kind individual/teste). O individual NÃO tem a janela de 3 dias nem horário silencioso (ação manual); mantém teto diário, opt-out, permissão automacoes e RLS. Teste não entra no histórico nem na frequência de marketing.
 [ ] F25 P1 Sobras de "atribuição por anúncio": coluna Origem: Anúncio, seção Anúncios em Relatórios, texto no resumo diário.
 [ ] F26 P1 docs/decisoes.md em ~/naya com D0 a D19, as remoções e as decisões de 05/10: teto de IA 0 = IA desligada (padrão de US$ 2 por dia; a empresa altera o teto); modelos aprovados da Meta adiados (F05); conexão não oficial do WhatsApp como opção do cliente (F44); Azure F0 mantido com ressalvas (região e transferência internacional, gatilho para o nível pago, disponibilidade). Hoje essas decisões vivem só no histórico das conversas.
 [ ] F27 P1 Deploy só com CI verde (o job de deploy usa variáveis reais, nunca chaves falsas), corrida entre push e "pronto" no concurrency do testes.yml, workflow_dispatch. O job de deploy do Actions precisa entregar VERCEL_ENV=production, senão a produção entra em modo teste e deixa de enviar.
@@ -60,7 +58,8 @@ D07 Revogar o token ghp_ do GitHub, se ainda não foi feito.
 D08 Decidir a hospedagem do gateway (F44).
 
 ## Feito (confirmado por código e tela na empresa de teste)
-[x] Telegram e chat do site conectados; núcleo de conversas; Cérebro; simulador.
+[x] Telegram conectado; núcleo de conversas; Cérebro; simulador.
+[x] Chat do site removido do projeto em 05/10/2026 (código, dados e CHECK de channels.kind; PR #10); F09 e F11 resolvidos por remoção.
 [x] Agenda; Máquinas de sistema e e-mail por passo; e-mail marketing; NPS; Pesquisas; Radar; Relatórios; Criador de Artes.
 [x] Resend com domínio envio.naya.ia.br verificado (SPF e DKIM) e e-mail entregue; cron do Supabase com 4 jobs.
 [x] Opt-out "SAIR" e aviso de privacidade; teste de RLS no CI (21 casos); MCP em uso.

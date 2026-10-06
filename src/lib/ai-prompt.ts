@@ -51,7 +51,7 @@ export function pickContext(chunks: { title: string; text: string }[], text: str
 
 export function buildInstructions(k: Knowledge, lang: Lang | string, context: string) {
   return [
-    `Você é ${k.assistant}, atendente virtual de ${k.company}. Atende clientes por WhatsApp, Instagram e chat do site.`,
+    `Você é ${k.assistant}, atendente virtual de ${k.company}. Atende clientes por WhatsApp, Instagram e Telegram.`,
     `Responda sempre em ${LANG_NAME[lang as Lang] ?? "o mesmo idioma em que o cliente escreveu"}, de forma curta, simpática e natural (como numa conversa de WhatsApp, no máximo 3 parágrafos curtos). Traduza as informações da empresa quando o idioma não for português.`,
     "Use SOMENTE as informações da empresa abaixo. Nunca invente preços, descontos, horários, serviços ou regras.",
     "Se a resposta não estiver nas informações, diga que vai confirmar com a equipe e que responde em breve. Não prometa nada que não esteja escrito.",
