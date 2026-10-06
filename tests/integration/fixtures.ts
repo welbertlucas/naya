@@ -34,6 +34,7 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into invites (client_id, role_id) values ($1, $2)", [c, await role("Atendente")]);
   await add("channel", "insert into channels (client_id, kind, name, external_id) values ($1, 'simulado', 'Simulador', $2) returning id", [`sim-${s}`]);
   await db.query("insert into secrets (client_id, owner_kind, owner_id, name, value_enc) values ($1, 'channel', $2, 'token', 'v1.x.y.z')", [c, ids.channel]);
+  await db.query("insert into gateway_instances (client_id, channel_id, instance_name) values ($1, $2, $3)", [c, ids.channel, `inst-${s}`]);
   await db.query("insert into ai_usage (client_id, task, provider, model, input_tokens, output_tokens, cost_micros) values ($1, 'chat', 'sistema', 'regras', 0, 0, 0)", [c]);
   await add("professional", "insert into professionals (client_id, name) values ($1, 'Ana') returning id");
   await add("offering", "insert into offerings (client_id, name, duration_min, price) values ($1, 'Limpeza de pele', 60, 180) returning id");
