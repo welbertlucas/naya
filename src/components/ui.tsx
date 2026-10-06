@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
+import { CHANNEL_COLOR, channelName } from "@/lib/channels";
 
 // Componentes do painel, no mesmo visual do Motriz.
 
@@ -238,7 +238,7 @@ export function Avatar({ name, size = "size-9 text-xs", src }: { name: string; s
 // Ícone de cada canal (em vez de só uma bolinha colorida). Traço simples, no mesmo estilo dos outros ícones do painel.
 function ChannelIcon({ kind, className }: { kind: string; className: string }) {
   const stroke = { fill: "none" as const, stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  if (kind === "whatsapp") {
+  if (kind === "whatsapp" || kind === "whatsapp_gateway") {
     // Logotipo de verdade (balão + fone), não um ícone genérico de telefone.
     return (
       <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
@@ -269,7 +269,7 @@ function ChannelIcon({ kind, className }: { kind: string; className: string }) {
 const EMAIL_CHANNEL = { label: "E-mail", color: "#e0912f" };
 export function ChannelBadge({ kind, short = false }: { kind: string; short?: boolean }) {
   const color = kind === "email" ? EMAIL_CHANNEL.color : CHANNEL_COLOR[kind] ?? "#999";
-  const label = kind === "email" ? EMAIL_CHANNEL.label : CHANNEL_LABEL[kind] ?? kind;
+  const label = kind === "email" ? EMAIL_CHANNEL.label : channelName(kind) ?? kind;
   if (short) {
     return (
       <span className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full text-white" style={{ background: color }} title={label}>

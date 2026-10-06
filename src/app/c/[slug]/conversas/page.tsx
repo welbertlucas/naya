@@ -10,7 +10,7 @@ import { Avatar, ChannelBadge, Empty, GlobeIcon, LockIcon, Pill } from "@/compon
 import { TeamChatMenu } from "@/components/team-chat-menu";
 import { RefreshButton } from "@/components/refresh-button";
 import { ScrollToBottom } from "@/components/scroll-to-bottom";
-import { CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
+import { CHANNEL_LABEL, CONVERSATION_STATUS, channelName } from "@/lib/channels";
 import { conversationLang, languageName } from "@/lib/conversation-lang";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatTime } from "@/lib/format";
@@ -281,7 +281,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-12 text-xs text-muted">
-                <span>{CHANNEL_LABEL[conv.channels?.kind ?? ""]} · {whoStatus(conv)}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</span>
+                <span>{channelName(conv.channels?.kind ?? "")} · {whoStatus(conv)}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</span>
                 {conv.protocol && <span className="flex items-center gap-1">· Protocolo <b className="font-mono text-ink">{conv.protocol}</b> <CopyButton text={conv.protocol} label="copiar" /></span>}
                 <ConversationTags key={conv.contact_id} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.tags ?? []} suggestions={tags.map((t) => t.tag)} canEdit={canReply} />
                 <TemperatureSelect key={`${conv.contact_id}-temp`} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.temperature ?? null} canEdit={canReply} />
@@ -304,7 +304,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 const th = startsNew ? thread.find((x) => x.id === cid) : null;
                 const divider = th ? (
                   <li key={`d${cid}`} className="self-center rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-muted shadow-sm">
-                    Atendimento {th.protocol ?? ""} · {CHANNEL_LABEL[th.channels?.kind ?? ""] ?? th.channels?.kind ?? ""} · {formatDay(t.at)}
+                    Atendimento {th.protocol ?? ""} · {channelName(th.channels?.kind ?? "") ?? th.channels?.kind ?? ""} · {formatDay(t.at)}
                   </li>
                 ) : null;
                 const item = (() => {
@@ -373,7 +373,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
               <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="mt-1.5 inline-block text-xs text-accent hover:underline">Ver perfil completo →</Link>
             </div>
             <dl className="flex flex-col gap-2 text-sm">
-              <div className="flex justify-between gap-2"><dt className="text-muted">Canal</dt><dd className="text-right">{CHANNEL_LABEL[conv.channels?.kind ?? ""] ?? "—"}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted">Canal</dt><dd className="text-right">{channelName(conv.channels?.kind ?? "") ?? "—"}</dd></div>
               <div className="flex justify-between gap-2"><dt className="text-muted">Origem</dt><dd className="text-right">{SOURCE[conv.contacts?.source ?? ""] ?? "—"}{conv.contacts?.ads ? ` · ${conv.contacts.ads.name}` : ""}</dd></div>
               <div className="flex justify-between gap-2"><dt className="text-muted">Visitas</dt><dd className="text-right">{contactInfo?.visits ?? 0}</dd></div>
               <div className="flex justify-between gap-2"><dt className="text-muted">Receita</dt><dd className="text-right">{contactInfo && contactInfo.revenue > 0 ? contactInfo.revenue.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—"}</dd></div>
