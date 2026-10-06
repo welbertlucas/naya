@@ -31,3 +31,40 @@ da empresa de teste, o envio proativo (resposta da equipe pelo painel etc.) vai 
 ## Limpeza
 Apagar o canal de ensaio (em cascata: conversas e mensagens dele), os contatos criados pelo ensaio, e o restante conforme o roteiro.
 Reversão da migração: SQL no cabeçalho de `supabase/migrations/20261205000001_canal_whatsapp_gateway.sql`.
+
+## Resultado do ensaio (06/10/2026)
+
+**F44 — Gateway de Ensaio WhatsApp: VALIDADO.**
+
+| Teste | Resultado |
+|---|---|
+| 6.1 Texto e FAQ | PASSOU |
+| 6.2 Outro telefone / isolamento | PASSOU |
+| 6.3 Deduplicação | PASSOU |
+| 6.4 Eventos ignorados | PASSOU, exceto 6.4d, que ficou inconclusivo no teste real e foi coberto apenas por teste automático |
+| 6.5.1 Informação existente: preço | PASSOU |
+| 6.5.2 Informação existente: política de cancelamento/remarcação | PASSOU após correção |
+| 6.5.3 Busca por documento | Fora do escopo — funcionalidade removida |
+| 6.5.4 Informação inexistente + IA real + transferência + brain_pending | PASSOU após correção |
+
+### Evidências
+- Fluxo real WhatsApp → Evolution → receptor → Naya validado.
+- 6.5.4 validado em produção com IA real.
+- Transferência para humano e brain_pending sem_resposta validados.
+- Isolamento por empresa e deduplicação validados.
+- Estado publicado: 785 testes unitários e 368 testes de integração passando; build, ESLint e TypeScript passando; npm run verify com exit 0.
+- Implementação publicada a partir do PR #15 / commit 1736386.
+
+### Correções feitas durante o ensaio
+- 6.5.2: pergunta sobre política/prazo de cancelamento sem verbo de ação não entra mais no fluxo de cancelamento/remarcação.
+- 6.5.4: termos críticos como cripto, cheque e carteiras digitais não são tratados como consulta de Pix por semelhança textual.
+
+### Fora de escopo / pós-F44
+- Personalização das mensagens de transferência.
+- QR Code de conexão do WhatsApp dentro da Naya.
+- NAYA_SECRET do ambiente local.
+- Qualquer melhoria não necessária ao F44.
+
+### Pendências
+- A limpeza dos dados do ensaio ainda está pendente.
+- T3, T5, T8, T11, monitor e D08 continuam pendentes, conforme o backlog oficial (`docs/FALTA.md`, item F44).
