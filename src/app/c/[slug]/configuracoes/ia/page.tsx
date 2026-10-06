@@ -5,8 +5,9 @@ import { AiConnectGuide } from "@/components/ai-connect-guide";
 import { VoicePreviewButton } from "@/components/voice-preview-button";
 import { Card, ExternalLinkIcon, Field, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { aiKeys } from "@/lib/ai";
+import { answerModeOf, type AnswerMode } from "@/lib/ai-mode-rules";
 import { AI_PROVIDERS, type AiProvider, DEFAULT_MODEL, PROVIDER_LABEL } from "@/lib/ai-prompt";
-import { maskSecret } from "@/lib/secrets";
+import { maskSecret, UNREADABLE_SECRET } from "@/lib/secrets";
 import { speechConfigured } from "@/lib/speech";
 import { translatorConfigured } from "@/lib/translate";
 import { getClientBySlug } from "@/lib/data";
@@ -49,8 +50,9 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
   const models = (ai?.provider_models as Record<string, string> | null) ?? {};
   const today = (spend ?? { cost_micros: 0, calls: 0 }) as { cost_micros: number; calls: number };
   const budget = (c?.daily_ai_budget_cents ?? DEFAULT_DAILY_AI_BUDGET_CENTS) / 100;
-  // Há alguma IA pronta para responder? (a principal ou um plano B com chave salva). Sem isso, "IA em todas as respostas" não tem efeito.
-  const hasAi = main !== "sistema" && (saved.has(main) || fallback.some((f) => saved.has(f)));
+  // Modo salvo e se a IA principal está pronta (principal escolhida e com chave salva). Sem isso, os modos com IA não têm efeito.
+  const mode = answerModeOf(ai?.reply_mode, main);
+  const mainReady = main !== "sistema" && saved.has(main);
   const languages = (ai?.languages as string[] | null) ?? ["pt"];
 
   return (
@@ -58,22 +60,34 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
     <form action={saveAi} className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={slug} />
       <Notice message={aviso} />
-      <Card title="Ordem das respostas" note="teste no Cérebro da IA → Simulador">
-        <fieldset className="grid grid-cols-1 gap-2 lg:grid-cols-2">
-          {[
-            { key: "cerebro_primeiro", label: "Respostas prontas primeiro (recomendado)", note: "A Naya primeiro consulta o Cérebro da IA, com as informações que você já cadastrou (preços, horários, endereço, formas de pagamento, perguntas frequentes etc.), sem consumir IA. A IA só é acionada quando não houver uma resposta pronta e relevante no Cérebro." },
-            { key: "ia_primeiro", label: "IA em todas as respostas", note: "A IA que você conectou abaixo responde todas as mensagens, consultando as informações do Cérebro. A conversa fica mais natural, mas há custo em cada resposta." },
-          ].map((o) => (
+      <Card title="Como a Naya responde" note="teste no Cérebro da IA → Simulador">
+        <fieldset className="grid grid-cols-1 gap-2 lg:grid-cols-3">
+          {([
+            { key: "somente_cerebro", label: "Somente Cérebro", note: "A Naya responde só com o que está cadastrado no Cérebro, sem IA e sem custo. O que ela não souber vai para a equipe." },
+            { key: "cerebro_ia", label: "Cérebro primeiro, IA quando precisar (recomendado)", note: "A Naya consulta o Cérebro primeiro, sem consumir IA. Quando não achar uma resposta pronta, usa a IA principal e, se ela falhar, o plano B." },
+            { key: "ia_todas", label: "IA em todas as respostas", note: "A IA responde todas as mensagens, consultando o Cérebro. A conversa fica mais natural, mas há custo em cada resposta." },
+          ] as { key: AnswerMode; label: string; note: string }[]).map((o) => (
             <label key={o.key} className="flex gap-3 rounded-lg border border-line p-3 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
-              <input type="radio" name="reply_mode" value={o.key} defaultChecked={(ai?.reply_mode ?? "cerebro_primeiro") === o.key} className="mt-1" />
-              <span><b className="block">{o.label}</b><span className="text-muted">{o.note}</span>{o.key === "ia_primeiro" && !hasAi && <span className="mt-1 block text-warn">Conecte uma IA abaixo para usar esta opção. Sem ela, a Naya continua com as respostas prontas.</span>}</span>
+              <input type="radio" name="answer_mode" value={o.key} defaultChecked={mode === o.key} className="mt-1" />
+              <span><b className="block">{o.label}</b><span className="text-muted">{o.note}</span>{o.key !== "somente_cerebro" && <span className="mt-1 block text-xs text-muted">Exige uma IA principal com chave, escolhida abaixo.</span>}</span>
             </label>
           ))}
         </fieldset>
-        <p className="mt-3 text-xs text-muted">
-          Se não houver resposta pronta, a Naya chama a IA. O menu com números aparece depois, quando não há IA disponível (nenhuma conectada ou teto de gasto atingido).{" "}
-          <Link href={`/c/${slug}/configuracoes/conversas`} className="text-accent hover:underline">Configurar o menu →</Link>
-        </p>
+        {mode === "somente_cerebro" && (
+          <p className="mt-3 text-sm text-muted"><b>Modo somente Cérebro ativo.</b> A Naya não usará as IAs conectadas enquanto este modo estiver selecionado. Para usar IA novamente, escolha uma IA principal abaixo.</p>
+        )}
+        {mode !== "somente_cerebro" && !mainReady && (
+          <p className="mt-3 text-sm text-warn">
+            <b>⚠️ Nenhuma IA conectada.</b> A Naya continua respondendo pelo Cérebro e encaminhando o que não souber para a equipe.{" "}
+            <a href="#ias-conectadas" className="text-accent hover:underline">Conectar uma IA →</a>
+          </p>
+        )}
+        {mode !== "somente_cerebro" && (
+          <p className="mt-3 text-xs text-muted">
+            Sem IA disponível (nenhuma conectada ou teto de gasto atingido), aparece o menu com números.{" "}
+            <Link href={`/c/${slug}/configuracoes/conversas`} className="text-accent hover:underline">Configurar o menu →</Link>
+          </p>
+        )}
         <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
           <span className="text-sm font-medium">Idiomas que a Naya atende</span>
           <div className="flex flex-wrap gap-2">
@@ -90,20 +104,17 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
           <span className="text-xs text-muted">Com uma IA conectada, ela responde direto no idioma do cliente. Sem IA, a Naya traduz sozinha e responde com o que está cadastrado no Cérebro, sem custo.</span>
         </div>
       </Card>
+      <div id="ias-conectadas" className="scroll-mt-20">
       <Card title="Inteligências artificiais conectadas" note="conecte quantas quiser: a principal responde e as outras entram se ela falhar">
         <p className="mb-2 text-xs text-muted">Clique em ChatGPT, Claude ou Gemini para abrir e informar a chave da API e o modelo.</p>
         <div className="flex flex-col gap-2">
-          <label className="flex items-center gap-3 rounded-lg border border-line px-3 py-2 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
-            <input type="radio" name="chat_provider" value="sistema" defaultChecked={main === "sistema"} />
-            <span><b>Só o sistema (sem custo)</b> <span className="text-muted">— responde pelo Cérebro, pelo catálogo e pelo menu; o que não souber vai para a equipe</span></span>
-          </label>
           {AI_PROVIDERS.map((p) => (
             <details key={p} open={main === p} className="group relative rounded-lg border border-line p-2.5 has-[input[name=chat_provider]:checked]:border-accent has-[input[name=chat_provider]:checked]:bg-accent-soft">
               <summary className="flex flex-wrap items-center gap-2 pr-56 text-sm cursor-pointer">
                 {/* O triângulo padrão some com o layout flex: este chevron mostra que o quadro abre e fecha. */}
                 <svg viewBox="0 0 20 20" aria-hidden className="size-4 shrink-0 text-muted transition-transform group-open:rotate-90"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 <label className="flex items-center gap-2 font-semibold"><input type="radio" name="chat_provider" value={p} defaultChecked={main === p} /> {PROVIDER_LABEL[p]}</label>
-                {saved.has(p) ? <Pill tone="ok">chave salva {saved.get(p)}</Pill> : <Pill>sem chave</Pill>}
+                {saved.has(p) ? (saved.get(p) === UNREADABLE_SECRET ? <Pill tone="warn">chave configurada — não disponível neste ambiente</Pill> : <Pill tone="ok">chave salva {saved.get(p)}</Pill>) : <Pill>sem chave</Pill>}
                 {main === p && <Pill tone="brand">principal</Pill>}
                 {main !== p && fallback.includes(p) && <Pill tone="warn">plano B</Pill>}
                 <span className="text-xs text-muted">{NOTES[p]}</span>
@@ -131,9 +142,10 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
               </div>
             </details>
           ))}
-          <p className="text-xs text-muted">Marque uma como <b>principal</b>. As marcadas como <b>plano B</b> respondem, nesta ordem, quando a principal está sem crédito, fora do ar ou com a chave vencida. As chaves ficam criptografadas e nunca aparecem na tela de novo.</p>
+          <p className="text-xs text-muted">Marque uma como <b>principal</b> (só vale nos modos com IA). As marcadas como <b>plano B</b> respondem, nesta ordem, quando a principal está sem crédito, fora do ar ou com a chave vencida. As chaves ficam criptografadas e nunca aparecem na tela de novo. O plano B só entra quando há uma principal.</p>
         </div>
       </Card>
+      </div>
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
           <Card title="Limite de gasto por dia" note="protege contra surpresas na conta">
             <Field label="Teto diário (em dólares)"><input name="budget" inputMode="decimal" defaultValue={budget.toFixed(2).replace(".", ",")} className={inputClass} /></Field>

@@ -3,6 +3,7 @@ import {
   appointmentLabel, appointmentsMessage, cancelConfirmMessage, cancelledMessage, chooseAppointment, readRescheduleAsk,
   rescheduleConfirmMessage, rescheduledMessage, rescheduleRequestedMessage, wantsRescheduleFlow, type UpcomingAppointment,
 } from "@/lib/reschedule-chat-rules";
+import { decideReply, type Knowledge, type ReplySettings } from "@/lib/reply";
 
 const A: UpcomingAppointment = { id: "1", offeringId: "o1", offeringName: "Limpeza de pele", day: "2026-10-24", time: "09:00", professionalId: "a" };
 const B: UpcomingAppointment = { id: "2", offeringId: "o2", offeringName: "Drenagem linfática", day: "2026-10-25", time: "14:00", professionalId: "b" };
@@ -14,6 +15,26 @@ describe("Pedido de cancelar ou remarcar", () => {
     expect(wantsRescheduleFlow("quero remarcar para outro dia")).toBe("remarcar");
     expect(wantsRescheduleFlow("posso trocar o horário?")).toBe("remarcar");
     expect(wantsRescheduleFlow("quanto custa a limpeza de pele?")).toBeNull();
+  });
+  it("pergunta sobre a política não vira pedido de cancelar/remarcar (6.5.2)", () => {
+    expect(wantsRescheduleFlow("Qual é a política de cancelamento e remarcação?")).toBeNull();
+    expect(wantsRescheduleFlow("qual o prazo para cancelar?")).toBeNull();
+    expect(wantsRescheduleFlow("como funciona o cancelamento?")).toBeNull();
+    expect(wantsRescheduleFlow("quero cancelar, qual o prazo?")).toBe("cancelar");
+    expect(wantsRescheduleFlow("cancela meu horário de amanhã")).toBe("cancelar");
+  });
+  it("a política existente no Cérebro é a resposta (não o fluxo de agenda)", () => {
+    const k: Knowledge = {
+      company: "Studio Exemplo", assistant: "Naya", bookingUrl: null, faqs: [],
+      topics: { cancelamento: "Cancelamento ou remarcação sem custo com 24h de antecedência." },
+      offerings: [{ name: "Limpeza de pele", price: "R$ 180,00" }],
+    };
+    const s: ReplySettings = { mode: "cerebro_primeiro", menu: true, options: ["agendar", "precos", "endereco", "pagamento", "equipe"], greeting: null, aiAvailable: true };
+    const q = "Qual é a política de cancelamento e remarcação?";
+    expect(wantsRescheduleFlow(q)).toBeNull();
+    expect(decideReply(q, [], k, s)).toMatchObject({ layer: "cerebro", text: k.topics.cancelamento });
+    expect(decideReply("Quanto custa a limpeza de pele?", [], k, s).text).toContain("R$ 180,00");
+    expect(wantsRescheduleFlow("quero agendar amanhã às 15h")).toBeNull(); // continua no fluxo de agenda (core.ts), não no de cancelar
   });
 });
 

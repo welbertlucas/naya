@@ -28,8 +28,18 @@ export function decrypt(sealed: string | null | undefined) {
   return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
 }
 
-// Mostra só o fim da chave, para a pessoa reconhecer qual está salva.
+// Texto que a tela mostra quando a chave está salva, mas este ambiente não consegue abri-la (outra NAYA_SECRET, por exemplo).
+export const UNREADABLE_SECRET = "indisponível neste ambiente";
+const DECRYPT_FAILED = /unable to authenticate data|Unsupported state|Invalid authentication tag|Invalid initialization vector/i;
+
+// Mostra só o fim da chave, para a pessoa reconhecer qual está salva. Chave que não abre (falha de descriptografia) não
+// derruba a tela: devolve UNREADABLE_SECRET, sem apagar nem trocar nada. Falta de NAYA_SECRET continua dando erro.
 export const maskSecret = (sealed: string | null | undefined) => {
-  const plain = decrypt(sealed);
-  return plain ? `•••• ${plain.slice(-4)}` : null;
+  try {
+    const plain = decrypt(sealed);
+    return plain ? `•••• ${plain.slice(-4)}` : null;
+  } catch (e) {
+    if (e instanceof Error && DECRYPT_FAILED.test(e.message)) return UNREADABLE_SECRET;
+    throw e;
+  }
 };
