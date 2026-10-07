@@ -65,6 +65,20 @@ Reversão da migração: SQL no cabeçalho de `supabase/migrations/2026120500000
 - NAYA_SECRET do ambiente local.
 - Qualquer melhoria não necessária ao F44.
 
+### Envio de texto pelo gateway (ensaio2, 06/10/2026)
+Validado o caminho Naya → `GatewayDriver.sendText()` → Evolution → WhatsApp, pela resposta da equipe no painel (sem rota, script nem UI nova; sem IA).
+- Data: 06/10/2026, 22:50 em Brasília (07/10 01:50 UTC). A mensagem chegou no WhatsApp de destino.
+- Persistência: mensagem 2391, `out` / `equipe` / `texto`, `delivery_status = enviada`, sem erro de entrega.
+- `external_id` com prefixo `evolution:`; nenhum `external_id` duplicado.
+- `ai_usage = 0` nas 2 horas do teste: nenhuma IA acionada.
+- Conversa em `humano`, com responsável; `last_message_at` igual ao horário do envio.
+- Testes automáticos: `tests/unit/f44-envio-gateway-ponta.test.ts`.
+
+**Pendência descoberta (não corrigida nesta fatia):** na `ensaio2`, `gateway_instances.status = conectado` e `channels.status = desconectado`.
+O envio depende só de `channels.status` (`deliverToChannel` devolve `null` se não for `conectado`; a mensagem fica só no painel, sem `external_id`).
+O teste real só foi possível depois da correção manual de `channels.status`. Nenhuma rotina sincroniza os dois estados.
+A correção definitiva fica para `connection.update`/monitoramento (F47).
+
 ### Pendências
 - A limpeza dos dados do ensaio ainda está pendente.
 - T3, T5, T8, T11, monitor e D08 continuam pendentes, conforme o backlog oficial (`docs/FALTA.md`, item F44).
