@@ -356,12 +356,15 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   }
 
   let text = r.text, layer: ReplyLayer = r.layer, handoff = !!r.handoff, unanswered = !!r.unanswered, aiFailed = false;
-  // Idioma CONFIÁVEL da resposta (tradutor, en/es detectados ou português com palavras típicas); null = indeterminado. Vale para a ordem da IA e para a voz.
-  const replyLang = r.langCode ?? (r.language && r.language !== "pt" ? r.language : knownLanguage(said) === "pt" ? "pt" : null);
+  // Ordem da IA: idioma da MENSAGEM atual (tradutor, ou palavras típicas de pt/en/es); null = a IA acompanha o cliente. NÃO herda o idioma da conversa:
+  // r.language pode vir da última resposta da Naya (regra de "3", "ok" em decideReply), e uma frase em francês depois de respostas em inglês não é inglês.
+  const msgLang = r.langCode ?? knownLanguage(said);
+  // Voz: segue a conversa (r.language herdado vale para "ok", "3"); sem nada, a detecção de sempre.
+  const voiceLang = r.langCode ?? r.language ?? detectLanguage(said);
   if (r.layer === "ia") {
     const res = await chat({
       clientId: client.id, chain: ai.chain, conversationId: conv.id,
-      instructions: buildInstructions(ctx.knowledge, replyLang,
+      instructions: buildInstructions(ctx.knowledge, msgLang,
         [pickContext(ctx.chunks, said, 14000, docHits(await brainHits())), memoryContext(await contactFacts(db, client.id, contact.id))].filter(Boolean).join("\n\n")),
       messages: [...history.slice(-6).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: said }],
     });
@@ -370,7 +373,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
       await learnFromAi({ clientId: client.id, question: said, answer: text, faqs: ctx.knowledge.faqs, conversationId: conv.id });
     } else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; aiFailed = true; }
   }
-  const voice = askedForVoice && ai.voiceReply ? { lang: replyLang ?? detectLanguage(said), gender: ai.voiceGender } : null;
+  const voice = askedForVoice && ai.voiceReply ? { lang: voiceLang, gender: ai.voiceGender } : null;
   await reply(prefix ? `${prefix}\n\n${text}` : text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) }, layer === "ia" ? null : r.ptAnswer ?? null, voice);
   if (handoff) {
     // Nível 3: vai para a equipe com um resumo (pela IA quando disponível; senão, as últimas mensagens do cliente).
