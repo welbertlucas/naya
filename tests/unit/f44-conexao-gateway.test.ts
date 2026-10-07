@@ -7,7 +7,7 @@ import { channelMirror, statusFromConfirmed } from "@/lib/gateway/connection";
 import { encrypt } from "@/lib/secrets";
 
 type Row = Record<string, unknown>;
-const h = vi.hoisted(() => ({ tables: new Map<string, Row[]>(), pending: [] as Promise<unknown>[], failUpdate: null as string | null, user: true }));
+const h = vi.hoisted(() => ({ tables: new Map<string, Row[]>(), pending: [] as Promise<unknown>[], failUpdate: null as string | null, user: true, perms: ["configuracoes"] as string[] }));
 vi.mock("next/server", () => ({ after: (fn: () => Promise<void>) => { h.pending.push(fn()); } }));
 vi.mock("@/lib/gateway/ingest", () => ({ ingestGatewayEvent: vi.fn(async () => { throw new Error("mensagens não fazem parte desta fatia"); }) }));
 
@@ -34,7 +34,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: h.user ? { id: "u1" } : null } }) },
     from: (t: string) => ({ select: () => ({ eq: (_c: string, id: string) => ({ maybeSingle: async () => ({ data: (h.tables.get(t) ?? []).find((r) => r.id === id && r.client_id === A) ?? null }) }) }) }),
-    rpc: async () => ({ data: ["configuracoes"] }),
+    rpc: async () => ({ data: h.perms }),
   }),
 }));
 
@@ -46,7 +46,7 @@ const inst = (c: string) => h.tables.get("gateway_instances")!.find((r) => r.cha
 const chan = (c: string) => h.tables.get("channels")!.find((r) => r.id === c)!;
 
 function seed(instA: Row = {}, chA: Row = {}) {
-  h.tables.clear(); h.failUpdate = null; h.user = true;
+  h.tables.clear(); h.failUpdate = null; h.user = true; h.perms = ["configuracoes"];
   h.tables.set("gateway_instances", [
     { id: "gi-a", client_id: A, channel_id: CH_A, driver: "evolution", instance_name: "inst-a", status: "desconectado", connected_at: null, ...instA },
     { id: "gi-b", client_id: B, channel_id: CH_B, driver: "evolution", instance_name: "inst-b", status: "desconectado", connected_at: null },
@@ -197,30 +197,144 @@ describe("webhook: sincronização pelo estado CONFIRMADO", () => {
   });
 });
 
-describe("rota do QR passa pela mesma sincronização", () => {
-  const qr = async () => (await import("@/app/api/gateway/[channelId]/qr/route")).GET(new Request("http://localhost/x"), { params: Promise.resolve({ channelId: CH_A }) });
-  it("alreadyConnected: instância e canal conectados; repetir não mexe em connected_at", async () => {
-    gateway = () => Response.json({ instance: { state: "open" } });
-    expect(await (await qr()).json()).toEqual({ status: "conectado" });
+// Gateway simulado por rota: connectionState e connect respondem separados, e cada chamada fica registrada.
+const stateRes = (s: string) => Response.json({ instance: { instanceName: "inst-a", state: s } });
+function gw(state: string | (() => Response | null), connect: () => Response | null = () => Response.json({ base64: `data:image/png;base64,${QR}AAAAAAAAAAAAAAAA`, count: 3 })) {
+  gateway = (url) => (url.includes("/instance/connectionState/") ? (typeof state === "string" ? stateRes(state) : state()) : url.includes("/instance/connect/") ? connect() : null);
+}
+const connects = () => fetched.filter((u) => u.includes("/instance/connect/")).length;
+const states = () => fetched.filter((u) => u.includes("/instance/connectionState/")).length;
+const call = async (route: "qr" | "status", ch = CH_A) => {
+  const { GET } = route === "qr" ? await import("@/app/api/gateway/[channelId]/qr/route") : await import("@/app/api/gateway/[channelId]/status/route");
+  return GET(new Request("http://localhost/x"), { params: Promise.resolve({ channelId: ch }) });
+};
+const qr = (ch = CH_A) => call("qr", ch), status = (ch = CH_A) => call("status", ch);
+const noStore = (r: Response) => { expect(r.headers.get("cache-control")).toBe("no-store, max-age=0"); expect(r.headers.get("pragma")).toBe("no-cache"); };
+
+describe("rota /status: só consulta, nunca gera QR", () => {
+  beforeEach(async () => { (await import("@/lib/gateway/channel-access")).resetQrRateLimit(); });
+  it("conectado: sincroniza instância e canal; usa connectionState e NÃO chama connect", async () => {
+    gw("open");
+    const res = await status();
+    expect(res.status).toBe(200); noStore(res);
+    expect(await res.json()).toEqual({ status: "conectado" });
     expect(inst(CH_A).status).toBe("conectado"); expect(chan(CH_A).status).toBe("conectado");
+    expect(states()).toBe(1); expect(connects()).toBe(0);
+  });
+  it("desconectado (close): grava desconectado nos dois, sem connect", async () => {
+    seed({ status: "conectado" }, { status: "conectado" });
+    gw("close");
+    expect(await (await status()).json()).toEqual({ status: "desconectado" });
+    expect(inst(CH_A).status).toBe("desconectado"); expect(chan(CH_A).status).toBe("desconectado");
+    expect(connects()).toBe(0);
+  });
+  it("conectando: responde aguardando_qr sem alterar o banco e sem connect", async () => {
+    seed({ status: "conectado" }, { status: "conectado" });
+    gw("connecting");
+    expect(await (await status()).json()).toEqual({ status: "aguardando_qr" });
+    expect(inst(CH_A).status).toBe("conectado"); expect(chan(CH_A).status).toBe("conectado");
+    expect(connects()).toBe(0);
+  });
+  it("estado desconhecido: devolve o gravado, sem alterar nada e sem connect", async () => {
+    seed({ status: "aguardando_qr" });
+    gw("refused");
+    expect(await (await status()).json()).toEqual({ status: "aguardando_qr" });
+    expect(connects()).toBe(0);
+  });
+  it("erro do gateway: 502 com no-store, instância e canal em erro, sem vazar token, endereço nem corpo", async () => {
+    gw(() => new Response(`boom ${TOKEN} ${BASE}`, { status: 500 }));
+    const res = await status();
+    expect(res.status).toBe(502); noStore(res);
+    const text = JSON.stringify(await res.json());
+    expect(text).not.toContain(TOKEN); expect(text).not.toContain("gateway-privado");
+    expect(inst(CH_A).status).toBe("erro"); expect(chan(CH_A).status).toBe("erro");
+    expect(connects()).toBe(0);
+  });
+  it("sem login 401; canal de outra empresa e canal inexistente 404 (nada chega ao gateway); id inválido 404", async () => {
+    h.user = false; expect((await status()).status).toBe(401);
+    h.user = true;
+    expect((await status(CH_B)).status).toBe(404);
+    expect((await status("33333333-3333-4333-8333-333333333333")).status).toBe(404);
+    expect((await status("nao-e-uuid")).status).toBe(404);
+    expect(fetched).toHaveLength(0); expect(inst(CH_B).status).toBe("desconectado");
+  });
+  it("sem a permissão configuracoes: 403 e nada chega ao gateway", async () => {
+    h.perms = ["conversas"]; gw("open");
+    const res = await status();
+    expect(res.status).toBe(403); noStore(res);
+    expect(fetched).toHaveLength(0);
+  });
+  it("permissão * basta; canal que não é de gateway: 404; instância ou credencial ausente: 404/409", async () => {
+    h.perms = ["*"]; gw("open");
+    expect((await status()).status).toBe(200);
+    chan(CH_A).kind = "telegram"; expect((await status()).status).toBe(404); chan(CH_A).kind = "whatsapp_gateway";
+    h.tables.set("secrets", h.tables.get("secrets")!.filter((r) => r.name !== "bot_token")); expect((await status()).status).toBe(409);
+    h.tables.set("gateway_instances", []); expect((await status()).status).toBe(404);
+  });
+});
+
+describe("rota /qr: connect só quando necessário", () => {
+  beforeEach(async () => { (await import("@/lib/gateway/channel-access")).resetQrRateLimit(); });
+  it("já conectado: sincroniza e NÃO pede QR (connect não é chamado); repetir não mexe em connected_at", async () => {
+    gw("open");
+    const res = await qr();
+    expect(await res.json()).toEqual({ status: "conectado" }); noStore(res);
+    expect(inst(CH_A).status).toBe("conectado"); expect(chan(CH_A).status).toBe("conectado");
+    expect(connects()).toBe(0);
     const first = inst(CH_A).connected_at;
     await new Promise((r) => setTimeout(r, 5));
     await qr();
-    expect(inst(CH_A).connected_at).toBe(first);
+    expect(inst(CH_A).connected_at).toBe(first); expect(connects()).toBe(0);
   });
-  it("aguardando_qr: instância aguardando_qr, canal desconectado (nunca libera o envio); o QR só vai na resposta", async () => {
+  it("aguardando QR: devolve o QR e o count; instância aguardando_qr, canal desconectado (nunca libera o envio); o QR só vai na resposta", async () => {
     seed({ status: "conectado" }, { status: "conectado" });
-    gateway = () => Response.json({ base64: `data:image/png;base64,${QR}AAAAAAAAAAAAAAAA` });
+    gw("connecting");
     const res = await qr();
-    expect(res.headers.get("cache-control")).toContain("no-store");
-    expect((await res.json()).status).toBe("aguardando_qr");
+    noStore(res);
+    const body = await res.json();
+    expect(body).toEqual({ status: "aguardando_qr", qr: `data:image/png;base64,${QR}AAAAAAAAAAAAAAAA`, count: 3 });
     expect(inst(CH_A).status).toBe("aguardando_qr"); expect(chan(CH_A).status).toBe("desconectado");
+    expect(connects()).toBe(1);
     expect(JSON.stringify([...h.tables.values()])).not.toContain(QR); expect(allLogs()).not.toContain(QR);
   });
-  it("falha do gateway: instância erro, canal erro; sem sessão ou empresa alheia continua sem acesso", async () => {
-    gateway = () => new Response("x", { status: 500 });
-    expect((await qr()).status).toBe(502);
-    expect(inst(CH_A).status).toBe("erro"); expect(chan(CH_A).status).toBe("erro"); expect(chan(CH_B).status).toBe("desconectado");
-    h.user = false; expect((await qr()).status).toBe(401);
+  it("sem count na resposta do gateway: a resposta não traz count", async () => {
+    gw("close", () => Response.json({ base64: `data:image/png;base64,${QR}AAAAAAAAAAAAAAAA` }));
+    const body = await (await qr()).json();
+    expect(body.status).toBe("aguardando_qr"); expect("count" in body).toBe(false);
+  });
+  it("o gateway diz conectado no connect (corrida): conectado, sem QR", async () => {
+    gw("connecting", () => stateRes("open"));
+    expect(await (await qr()).json()).toEqual({ status: "conectado" });
+    expect(inst(CH_A).status).toBe("conectado"); expect(chan(CH_A).status).toBe("conectado");
+  });
+  it("erro do gateway no estado ou no connect (inclusive 200 com error:true): 502, instância e canal em erro, sem QR, token nem endereço", async () => {
+    for (const [state, connect] of [[() => null, undefined], ["close", () => new Response("x", { status: 500 })], ["close", () => Response.json({ error: true, message: `${TOKEN} ${BASE}` })]] as const) {
+      seed(); fetched = []; (await import("@/lib/gateway/channel-access")).resetQrRateLimit();
+      gw(state as never, connect as never);
+      const res = await qr();
+      expect(res.status).toBe(502); noStore(res);
+      const text = JSON.stringify(await res.json());
+      for (const s of [TOKEN, "gateway-privado", QR]) expect(text).not.toContain(s);
+      expect(inst(CH_A).status).toBe("erro"); expect(chan(CH_A).status).toBe("erro"); expect(chan(CH_B).status).toBe("desconectado");
+    }
+    expect(allLogs()).not.toContain(QR);
+  });
+  it("limite: segundo pedido de QR em seguida dá 429 com Retry-After e no-store, sem novo connect; o estado conectado não conta", async () => {
+    gw("close");
+    expect((await qr()).status).toBe(200);
+    const res = await qr();
+    expect(res.status).toBe(429); noStore(res); expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(connects()).toBe(1);
+    gw("open");
+    expect((await qr()).status).toBe(200);
+  });
+  it("sem login 401; empresa alheia, inexistente e id inválido 404; sem permissão 403; nada chega ao gateway", async () => {
+    gw("close");
+    h.user = false; expect((await qr()).status).toBe(401); h.user = true;
+    expect((await qr(CH_B)).status).toBe(404);
+    expect((await qr("33333333-3333-4333-8333-333333333333")).status).toBe(404);
+    expect((await qr("nao-e-uuid")).status).toBe(404);
+    h.perms = ["agenda"]; expect((await qr()).status).toBe(403);
+    expect(fetched).toHaveLength(0); expect(inst(CH_B).status).toBe("desconectado");
   });
 });

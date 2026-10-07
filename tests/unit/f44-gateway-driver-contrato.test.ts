@@ -76,8 +76,9 @@ describe("GatewayDriver: contrato (implementação Evolution)", () => {
 
   it("connect entrega o QR só no resultado e connectionState traduz o estado", async () => {
     const r = await d.connect(access, fakeFetch(() => reply({ base64: `data:image/png;base64,${QR_B64}` })));
-    expect(r).toEqual({ ok: true, data: { qr: `data:image/png;base64,${QR_B64}` } });
-    expect(await d.connect(access, fakeFetch(() => reply({ instance: { state: "open" } })))).toEqual({ ok: true, data: { alreadyConnected: true } });
+    expect(r).toEqual({ ok: true, data: { status: "waiting_qr", qr: `data:image/png;base64,${QR_B64}` } });
+    expect(await d.connect(access, fakeFetch(() => reply({ base64: QR_B64, count: 4 })))).toMatchObject({ ok: true, data: { status: "waiting_qr", count: 4 } });
+    expect(await d.connect(access, fakeFetch(() => reply({ instance: { state: "open" } })))).toEqual({ ok: true, data: { status: "connected" } });
     expect(await d.connectionState(access, fakeFetch(() => reply({ instance: { state: "open" } })))).toEqual({ ok: true, data: { state: "conectado" } });
   });
 
@@ -101,7 +102,7 @@ describe("GatewayDriver: fronteira (nada da Evolution fora do driver)", () => {
   });
 
   it("o núcleo, a ingestão e as rotas de webhook e QR não citam a Evolution", () => {
-    const watched = ["lib/core.ts", "lib/core-rules.ts", "lib/gateway/ingest.ts", "app/api/webhooks/gateway/route.ts", "app/api/gateway/[channelId]/qr/route.ts", "lib/channels/adapter.ts"];
+    const watched = ["lib/core.ts", "lib/core-rules.ts", "lib/gateway/ingest.ts", "app/api/webhooks/gateway/route.ts", "app/api/gateway/[channelId]/qr/route.ts", "app/api/gateway/[channelId]/status/route.ts", "lib/gateway/channel-access.ts", "lib/channels/adapter.ts"];
     for (const f of watched) {
       const code = readFileSync(join(root, f), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n").replace(/\s\/\/ .*$/gm, "").replaceAll('getGatewayDriver("evolution")', "getGatewayDriver()"); // o nome do driver só entra pelo registry
       expect(code, f).not.toMatch(/evolution|messages\.upsert/i);

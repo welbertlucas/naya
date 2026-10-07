@@ -8,6 +8,9 @@ export type GatewayAdmin = GatewayAccess & { adminKey: string }; // adminKey: s�
 export type ConnectionState = "conectado" | "conectando" | "desconectado" | "desconhecido"; // desconhecido: o gateway mandou um estado que não conhecemos (ou nenhum)
 export type DriverResult<T> = { ok: true; data: T } | { ok: false; error: string };
 export type Fetch = typeof fetch;
+// Resultado de connect, igual para qualquer gateway: já conectado, ou aguardando a leitura do QR. count (quando o gateway informa) cresce a cada QR novo:
+// quem consulta compara com o último para saber se o QR mudou. O QR (data URL png) vive só na memória da requisição.
+export type QrResult = { status: "connected" } | { status: "waiting_qr"; qr: string; count?: number };
 
 // fromMe: a conta do WhatsApp enviou (equipe pelo celular); sentAt: horário da mensagem no WhatsApp (ISO), quando informado.
 export type GatewayMessage = { instance: string; msg: Inbound; fromMe: boolean; sentAt: string | null };
@@ -23,7 +26,7 @@ export type GatewayDriver = {
   sendText(a: GatewayAccess, chatId: string, text: string, f?: Fetch): Promise<DriverResult<{ externalId: string | null }>>;
   sendVoice(a: GatewayAccess, chatId: string, audio: { data: Uint8Array; mime: string }, f?: Fetch): Promise<DriverResult<{ externalId: string | null }>>;
   downloadMedia(a: GatewayAccess, fileId: string, media?: Inbound["media"], f?: Fetch): Promise<{ data: Uint8Array; mime: string } | null>;
-  connect(a: GatewayAccess, f?: Fetch): Promise<DriverResult<{ qr: string } | { alreadyConnected: true }>>;
+  connect(a: GatewayAccess, f?: Fetch): Promise<DriverResult<QrResult>>;
   connectionState(a: GatewayAccess, f?: Fetch): Promise<DriverResult<{ state: ConnectionState }>>;
   createInstance(a: GatewayAdmin, f?: Fetch): Promise<DriverResult<{ instance: string }>>; // só script/servidor; sem fluxo de provisionamento ainda
 };
