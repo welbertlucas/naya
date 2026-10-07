@@ -105,14 +105,19 @@ export const evolutionDriver: GatewayDriver = {
     return { ok: true, data: { state: raw === "open" ? "conectado" : raw === "connecting" ? "conectando" : raw === "close" ? "desconectado" : "desconhecido" } };
   },
 
-  // Pede um QR novo. Devolve a imagem como data URL (png) só em memória; se já estiver conectada, avisa em vez de gerar.
+  // Pede um QR novo. Devolve a imagem como data URL (png) só em memória, com o count de QRs da Evolution; se já estiver conectada, avisa em vez de gerar.
   async connect(a, f = fetch) {
     if (!validAccess(a)) return { ok: false, error: "Credencial do gateway inválida" };
     const r = await http(f, "GET", `${base(a.baseUrl)}/instance/connect/${a.instance}`, a.token, undefined, { strict: true });
     if (!r.ok) return r;
     const b64 = typeof r.data.base64 === "string" ? r.data.base64.replace(/^data:image\/png;base64,/, "") : "";
-    if (/^[A-Za-z0-9+/=]{20,}$/.test(b64)) return { ok: true, data: { qr: `data:image/png;base64,${b64}` } };
-    if (obj(r.data.instance)?.state === "open") return { ok: true, data: { alreadyConnected: true } };
+    // A Evolution responde 200 com { error: true, message } quando falha; a mensagem dela não é repassada.
+    if (r.data.error === true) return { ok: false, error: "O gateway do WhatsApp recusou o pedido de conexão" };
+    if (/^[A-Za-z0-9+/=]{20,}$/.test(b64)) {
+      const n = r.data.count;
+      return { ok: true, data: { status: "waiting_qr", qr: `data:image/png;base64,${b64}`, ...(typeof n === "number" && Number.isInteger(n) && n >= 0 ? { count: n } : {}) } };
+    }
+    if (obj(r.data.instance)?.state === "open") return { ok: true, data: { status: "connected" } };
     return { ok: false, error: "O gateway ainda não gerou o QR. Tente de novo em instantes" };
   },
 
