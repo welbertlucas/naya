@@ -12,7 +12,8 @@ register("data:text/javascript," + encodeURIComponent(`export async function res
 const { encrypt } = await import("../src/lib/secrets.ts");
 const { ensaioConfig } = await import("../src/lib/f44-ensaio.ts");
 const { buildEnsaioChannel } = await import("../src/lib/f44-ensaio-prep.ts");
-const { createInstance } = await import("../src/lib/gateway/evolution-driver.ts");
+const { evolutionDriver } = await import("../src/lib/gateway/evolution.ts");
+const { createInstance } = evolutionDriver;
 
 if (fs.existsSync(new URL("../.env.local", import.meta.url))) process.loadEnvFile(new URL("../.env.local", import.meta.url));
 const fail = (msg) => { console.error(msg); process.exit(1); };

@@ -2,6 +2,7 @@
 // Formato conferido só na documentação do repositório da Evolution; os campos exatos (remoteJidAlt, source etc.) devem ser
 // confirmados na captura do ensaio. Nada do formato da Evolution sai deste arquivo.
 import type { Inbound } from "@/lib/channels/adapter";
+import type { GatewayMessage } from "@/lib/gateway/driver";
 import { normalizeBrPhone } from "@/lib/phone";
 
 type Obj = Record<string, unknown>;
@@ -26,8 +27,7 @@ const METADATA = ["messageContextInfo", "senderKeyDistributionMessage"];
 
 const digitsOf = (jid: string) => jid.split("@")[0].split(":")[0].replace(/\D/g, "");
 
-// fromMe: a conta do WhatsApp enviou (equipe pelo celular); sentAt: horário da mensagem no WhatsApp (ISO), quando informado.
-export type EvolutionMessage = { instance: string; msg: Inbound; fromMe: boolean; sentAt: string | null };
+export type EvolutionMessage = GatewayMessage;
 
 // includeFromMe (padrão: não): devolve também o que a própria conta enviou, marcado com fromMe=true. A rota de ensaio antiga NÃO usa:
 // lá o eco é descartado, porque tudo o que entra aciona a IA.

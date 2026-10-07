@@ -1,5 +1,5 @@
-import { connect } from "@/lib/gateway/evolution-driver";
-import { parseGatewayCreds } from "@/lib/channels/whatsapp-gateway";
+import { parseGatewayCreds } from "@/lib/gateway/driver";
+import { getGatewayDriver } from "@/lib/gateway/registry";
 import { decrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -35,7 +35,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ channelId:
   try { creds = secret ? parseGatewayCreds(decrypt(secret.value_enc)) : null; } catch { /* credencial ilegível: tratada abaixo */ }
   if (!creds) return reply({ error: "Credencial do gateway ausente" }, 409);
 
-  const r = await connect(creds);
+  const r = await getGatewayDriver("evolution").connect(creds);
   if (!r.ok) {
     await admin.from("gateway_instances").update({ status: "erro" }).eq("id", inst.id).eq("client_id", channel.client_id);
     return reply({ error: r.error }, 502);

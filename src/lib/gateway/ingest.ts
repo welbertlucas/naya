@@ -3,7 +3,7 @@ import type { Inbound } from "@/lib/channels/adapter";
 import { whatsappGateway } from "@/lib/channels/whatsapp-gateway";
 import { type Channel, channelAuth, findContact, storeInboundAudio } from "@/lib/core";
 import { inboundBody } from "@/lib/core-rules";
-import type { EvolutionMessage } from "@/lib/channels/evolution-gateway";
+import type { GatewayMessage } from "@/lib/gateway/driver";
 import { recognize, speechConfigured } from "@/lib/speech";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -21,7 +21,7 @@ const when = (sentAt: string | null, now = Date.now()) => {
   return Number.isFinite(t) && t > now - WEEK && t < now + 300_000 ? new Date(t).toISOString() : new Date(now).toISOString();
 };
 
-export async function recordGatewayMessage(channel: Channel, parsed: EvolutionMessage): Promise<{ result: IngestResult; conversationId: string | null }> {
+export async function recordGatewayMessage(channel: Channel, parsed: GatewayMessage): Promise<{ result: IngestResult; conversationId: string | null }> {
   const db = createAdminClient();
   const { msg, fromMe } = parsed;
   let contact: { id: string } | null;
@@ -74,7 +74,7 @@ export async function transcribeGatewayAudio(channel: Channel, msg: Inbound, con
 }
 
 // Tudo o que roda depois da resposta ao webhook: grava a mensagem e, se for áudio de cliente recém-gravado, guarda o arquivo e transcreve.
-export async function ingestGatewayEvent(channel: Channel, parsed: EvolutionMessage): Promise<IngestResult> {
+export async function ingestGatewayEvent(channel: Channel, parsed: GatewayMessage): Promise<IngestResult> {
   const { result, conversationId } = await recordGatewayMessage(channel, parsed);
   if (result === "gravada" && !parsed.fromMe && parsed.msg.kind === "audio") await transcribeGatewayAudio(channel, parsed.msg, conversationId).catch(() => undefined); // falha do áudio nunca desfaz a mensagem gravada
   return result;

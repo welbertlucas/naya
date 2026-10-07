@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseEvolutionMessage } from "@/lib/channels/evolution-gateway";
+import { parseEvolutionMessage } from "@/lib/gateway/evolution-parser";
 import { classify, compareContact, decide, normalizeInput, type Candidate } from "@/lib/contact-match-rules";
 
 // Fixtures SINTÉTICAS e anonimizadas (números 55119000000xx, "Pessoa N", textos de exemplo), no formato da documentação da

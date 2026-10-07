@@ -1,12 +1,12 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { parseEvolutionMessage } from "@/lib/channels/evolution-gateway";
 import { ingestGatewayEvent } from "@/lib/gateway/ingest";
+import { getGatewayDriver } from "@/lib/gateway/registry";
 import { decrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Webhook do gateway do WhatsApp (Evolution API), F44. Um endereço só para todas as instâncias.
-// Quem é a empresa: gateway_instance (pelo nome da instância que a Evolution informa) -> canal -> client_id. Nada do payload decide a empresa.
+// Quem é a empresa: gateway_instance (pelo nome da instância que o gateway informa) -> canal -> client_id. Nada do payload decide a empresa.
 // Segredo: cabeçalho x-naya-gateway-secret, comparado em tempo constante com o segredo do canal (secrets, 'webhook_secret', cifrado). Nunca na URL.
 // Responde na hora; a gravação (e, em áudio, a transcrição pelo Azure Speech) roda depois (after). Só messages.upsert é tratado; os outros eventos recebem 200 e são ignorados.
 // Falha de autenticação, instância desconhecida e instância de outra empresa dão a MESMA resposta (401): não revela o que existe.
@@ -34,11 +34,14 @@ export async function POST(request: Request) {
     body = j as Record<string, unknown>;
   } catch { return status(400); }
 
-  const instance = typeof body.instance === "string" && INSTANCE.test(body.instance) ? body.instance : null;
+  // Um endereço por driver: este é o da Evolution. O parser é puro (sem rede nem banco); nada dele é usado antes da conferência do segredo.
+  const driver = getGatewayDriver("evolution");
+  const webhook = driver.parseWebhook(body);
+  const instance = webhook.instance && INSTANCE.test(webhook.instance) ? webhook.instance : null;
   if (!instance) return status(401);
 
   const db = createAdminClient();
-  const { data: gi } = await db.from("gateway_instances").select("client_id, channel_id").eq("driver", "evolution").eq("instance_name", instance).maybeSingle();
+  const { data: gi } = await db.from("gateway_instances").select("client_id, channel_id").eq("driver", driver.name).eq("instance_name", instance).maybeSingle();
   if (!gi) return status(401);
   const { data: channel } = await db.from("channels").select("id, client_id, kind, external_id, active").eq("id", gi.channel_id).eq("client_id", gi.client_id).eq("kind", "whatsapp_gateway").maybeSingle();
   if (!channel || !channel.active) return status(401);
@@ -47,15 +50,15 @@ export async function POST(request: Request) {
   try { expected = decrypt(secret?.value_enc); } catch { /* ilegível: tratado como ausente */ }
   if (!expected || !sameSecret(given, expected)) return status(401);
 
-  if (String(body.event ?? "").toLowerCase().replace(/_/g, ".") !== "messages.upsert") return Response.json({ ok: true, ignored: true });
+  if (webhook.event !== "message") return Response.json({ ok: true, ignored: true });
 
   // Volume por instância (30/min): NÃO bloqueia. A Evolution pode não reenviar o evento, então descartar seria perder mensagem em silêncio.
   // Só mede (o que já foi gravado no último minuto) e registra o aviso, sem texto nem telefone, como base para a observabilidade futura.
   const { count } = await db.from("messages").select("id", { count: "exact", head: true }).eq("client_id", channel.client_id).eq("channel_id", channel.id)
-    .like("external_id", "evolution:%").gte("created_at", new Date(Date.now() - 60_000).toISOString());
+    .like("external_id", `${driver.idPrefix}%`).gte("created_at", new Date(Date.now() - 60_000).toISOString());
   if ((count ?? 0) >= MAX_PER_MINUTE) console.warn("gateway: volume acima de 30 por minuto", channel.id, count);
 
-  const parsed = parseEvolutionMessage(body, { includeFromMe: true });
+  const parsed = webhook.message;
   if (!parsed) return Response.json({ ok: true, ignored: true }); // grupo, status, reação, apagada, sem conteúdo útil...
   after(async () => {
     try {

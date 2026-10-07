@@ -1,0 +1,119 @@
+// Driver da Evolution API (F44): único lugar que conhece as rotas, o cabeçalho e o formato de resposta/webhook dela.
+// O QR é segredo: vive só na memória da requisição, nunca entra em log, erro, banco nem analytics. Erros trazem só um motivo curto ou o código HTTP
+// (nunca URL, chave, token nem corpo da resposta).
+import { type DriverResult, type Fetch, type GatewayAccess, type GatewayAdmin, type GatewayDriver } from "@/lib/gateway/driver";
+import { parseEvolutionMessage } from "@/lib/gateway/evolution-parser";
+
+const NAME = /^[A-Za-z0-9_-]{1,64}$/;
+const MAX_BODY = 1_000_000;
+const MAX_MEDIA = 10 * 1024 * 1024; // até 10 MB, como no WhatsApp oficial
+const MAX_MEDIA_RESPONSE = Math.ceil((MAX_MEDIA * 4) / 3) + 64 * 1024; // o base64 é um terço maior que o arquivo, mais o JSON em volta
+const GATEWAY_AUDIO = /ogg|mpeg|mp3|mp4|m4a|aac|amr/; // a Evolution reconverte para OGG/Opus (mensagem de voz) com o ffmpeg dela
+const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+
+// Lê o corpo da resposta e PARA ao passar do limite (não carrega um arquivo enorme na memória só para depois recusar).
+async function readLimited(res: Response, max: number): Promise<string | null> {
+  if (Number(res.headers.get("content-length") ?? 0) > max) { await res.body?.cancel().catch(() => undefined); return null; }
+  if (!res.body) return res.text();
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { await reader.cancel().catch(() => undefined); return null; }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+// Único caminho HTTP até a Evolution. strict: corpo que não é JSON vira erro (conexão); sem strict, vira "sem dados" (envio e mídia).
+async function http(f: Fetch, method: "GET" | "POST", url: string, key: string, body?: unknown, o: { maxBytes?: number; strict?: boolean } = {}): Promise<DriverResult<Record<string, unknown>>> {
+  const res = await f(url, {
+    method, headers: { apikey: key, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(20000), cache: "no-store",
+  }).catch(() => null);
+  if (!res) return { ok: false, error: "O gateway do WhatsApp não respondeu" };
+  if (!res.ok) { await res.body?.cancel().catch(() => undefined); return { ok: false, error: `Gateway do WhatsApp: HTTP ${res.status}` }; }
+  const text = await readLimited(res, o.maxBytes ?? MAX_BODY).catch(() => null);
+  if (text === null) return { ok: false, error: "Resposta do gateway do WhatsApp grande demais" };
+  try { return { ok: true, data: obj(JSON.parse(text)) ?? {} }; } catch { return o.strict ? { ok: false, error: "Resposta inválida do gateway do WhatsApp" } : { ok: true, data: {} }; }
+}
+
+const base = (u: string) => u.replace(/\/+$/, "");
+const validAccess = (a: GatewayAccess) => /^https?:\/\//.test(a.baseUrl) && NAME.test(a.instance) && a.token.length >= 16;
+const call = (f: Fetch, a: GatewayAccess, path: string, body: unknown, maxBytes?: number) => http(f, "POST", `${base(a.baseUrl)}${path}/${a.instance}`, a.token, body, { maxBytes });
+const sentId = (data: Record<string, unknown>) => {
+  const id = obj(data.key)?.id;
+  return typeof id === "string" && id ? `evolution:${id}` : null;
+};
+
+// A referência do parser (chave + audioMessage do webhook) só é usada se for da própria mensagem; qualquer outra coisa: sem referência.
+function mediaRef(ref: unknown, fileId: string): { key: Record<string, unknown>; message: { audioMessage: Record<string, unknown> } } | null {
+  const r = obj(ref), key = obj(r?.key), audio = obj(obj(r?.message)?.audioMessage);
+  return key && audio && key.id === fileId ? { key, message: { audioMessage: audio } } : null;
+}
+
+export const evolutionDriver: GatewayDriver = {
+  name: "evolution",
+  idPrefix: "evolution:",
+
+  parseWebhook(body) {
+    const b = obj(body);
+    const event = String(b?.event ?? "").toLowerCase().replace(/_/g, ".") === "messages.upsert" ? "message" : "other";
+    const instance = typeof b?.instance === "string" ? b.instance : null;
+    return { instance, event, message: event === "message" ? parseEvolutionMessage(body, { includeFromMe: true }) : null };
+  },
+
+  async sendText(a, chatId, text, f = fetch) {
+    if (!validAccess(a)) return { ok: false, error: "Credencial do gateway inválida" };
+    const r = await call(f, a, "/message/sendText", { number: chatId, text });
+    return r.ok ? { ok: true, data: { externalId: sentId(r.data) } } : r;
+  },
+
+  // Mensagem de voz: base64 puro (sem "data:").
+  async sendVoice(a, chatId, audio, f = fetch) {
+    if (!validAccess(a)) return { ok: false, error: "Credencial do gateway inválida" };
+    if (!GATEWAY_AUDIO.test(audio.mime)) return { ok: false, error: "O WhatsApp não aceita este formato de áudio" };
+    if (audio.data.byteLength === 0 || audio.data.byteLength > MAX_MEDIA) return { ok: false, error: "Áudio vazio ou grande demais para o WhatsApp" };
+    const r = await call(f, a, "/message/sendWhatsAppAudio", { number: chatId, audio: Buffer.from(audio.data).toString("base64") });
+    return r.ok ? { ok: true, data: { externalId: sentId(r.data) } } : r;
+  },
+
+  async downloadMedia(a, fileId, media, f = fetch) {
+    if (!validAccess(a)) return null;
+    const r = await call(f, a, "/chat/getBase64FromMediaMessage", { message: mediaRef(media?.ref, fileId) ?? { key: { id: fileId } } }, MAX_MEDIA_RESPONSE);
+    const b64 = r.ok && typeof r.data.base64 === "string" ? r.data.base64.replace(/^data:[^,]*,/, "") : "";
+    if (!b64 || b64.length > (MAX_MEDIA * 4) / 3 + 8) return null;
+    const mime = (r.ok && typeof r.data.mimetype === "string" ? r.data.mimetype : "audio/ogg").split(";")[0].trim();
+    return { data: new Uint8Array(Buffer.from(b64, "base64")), mime };
+  },
+
+  // Estado da conexão: "open" = conectado, "connecting" = aguardando pareamento ou reconectando, o resto = desconectado.
+  async connectionState(a, f = fetch) {
+    if (!validAccess(a)) return { ok: false, error: "Credencial do gateway inválida" };
+    const r = await http(f, "GET", `${base(a.baseUrl)}/instance/connectionState/${a.instance}`, a.token, undefined, { strict: true });
+    if (!r.ok) return r;
+    const raw = String(obj(r.data.instance)?.state ?? r.data.state ?? "");
+    return { ok: true, data: { state: raw === "open" ? "conectado" : raw === "connecting" ? "conectando" : "desconectado" } };
+  },
+
+  // Pede um QR novo. Devolve a imagem como data URL (png) só em memória; se já estiver conectada, avisa em vez de gerar.
+  async connect(a, f = fetch) {
+    if (!validAccess(a)) return { ok: false, error: "Credencial do gateway inválida" };
+    const r = await http(f, "GET", `${base(a.baseUrl)}/instance/connect/${a.instance}`, a.token, undefined, { strict: true });
+    if (!r.ok) return r;
+    const b64 = typeof r.data.base64 === "string" ? r.data.base64.replace(/^data:image\/png;base64,/, "") : "";
+    if (/^[A-Za-z0-9+/=]{20,}$/.test(b64)) return { ok: true, data: { qr: `data:image/png;base64,${b64}` } };
+    if (obj(r.data.instance)?.state === "open") return { ok: true, data: { alreadyConnected: true } };
+    return { ok: false, error: "O gateway ainda não gerou o QR. Tente de novo em instantes" };
+  },
+
+  // Cria a instância (sem QR na resposta: o QR é pedido à parte, por connect) com o token da instância escolhido pela Naya.
+  async createInstance(a: GatewayAdmin, f = fetch) {
+    if (!validAccess(a) || !a.adminKey) return { ok: false, error: "Dados da instância inválidos" };
+    const r = await http(f, "POST", `${base(a.baseUrl)}/instance/create`, a.adminKey, { instanceName: a.instance, token: a.token, qrcode: false, integration: "WHATSAPP-BAILEYS" }, { strict: true });
+    return r.ok ? { ok: true, data: { instance: a.instance } } : r;
+  },
+};

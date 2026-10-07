@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { connect, connectionState, createInstance } from "@/lib/gateway/evolution-driver";
+import { evolutionDriver } from "@/lib/gateway/evolution";
+
+const { connect, connectionState, createInstance } = evolutionDriver;
 
 const TOKEN = "token-da-instancia-de-teste-0002";
 const ADMIN = "chave-global-de-teste-0000000001";
