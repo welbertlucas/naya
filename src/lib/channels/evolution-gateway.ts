@@ -26,9 +26,12 @@ const METADATA = ["messageContextInfo", "senderKeyDistributionMessage"];
 
 const digitsOf = (jid: string) => jid.split("@")[0].split(":")[0].replace(/\D/g, "");
 
-export type EvolutionMessage = { instance: string; msg: Inbound };
+// fromMe: a conta do WhatsApp enviou (equipe pelo celular); sentAt: horário da mensagem no WhatsApp (ISO), quando informado.
+export type EvolutionMessage = { instance: string; msg: Inbound; fromMe: boolean; sentAt: string | null };
 
-export function parseEvolutionMessage(body: unknown): EvolutionMessage | null {
+// includeFromMe (padrão: não): devolve também o que a própria conta enviou, marcado com fromMe=true. A rota de ensaio antiga NÃO usa:
+// lá o eco é descartado, porque tudo o que entra aciona a IA.
+export function parseEvolutionMessage(body: unknown, opts: { includeFromMe?: boolean } = {}): EvolutionMessage | null {
   const b = obj(body);
   if (!b) return null;
   if (String(b.event ?? "").toLowerCase().replace(/_/g, ".") !== "messages.upsert") return null;
@@ -38,7 +41,8 @@ export function parseEvolutionMessage(body: unknown): EvolutionMessage | null {
   const id = str(key?.id);
   const remoteJid = str(key?.remoteJid);
   if (!instance || !data || !key || !id || !remoteJid) return null;
-  if (key.fromMe === true) return null; // eco do que a própria conta enviou (a Naya ou o celular da empresa)
+  const fromMe = key.fromMe === true; // o que a própria conta enviou (a Naya ou o celular da empresa)
+  if (fromMe && !opts.includeFromMe) return null;
 
   // Só conversa direta com pessoas: grupos, status, listas de transmissão e canais não são atendimento.
   if (/@(g\.us|broadcast|newsletter)$/.test(remoteJid) || remoteJid === "status@broadcast") return null;
@@ -77,6 +81,9 @@ export function parseEvolutionMessage(body: unknown): EvolutionMessage | null {
   else { text = caption("videoMessage") || caption("documentMessage"); } // vídeo, documento, localização, contato...
   if (kind === "texto" && !text.trim()) return null;
 
-  const name = str(data.pushName)?.trim() || null;
-  return { instance, msg: { externalId: `evolution:${id}`, from: { id: fromId, name, phone }, chatId, kind, text: text.slice(0, 4000), ...(media ? { media } : {}) } };
+  // Em fromMe o pushName é o da PRÓPRIA conta (a empresa), nunca o do cliente: não vira nome de contato.
+  const name = fromMe ? null : str(data.pushName)?.trim() || null;
+  const ts = Number(data.messageTimestamp);
+  const sentAt = Number.isFinite(ts) && ts > 0 ? new Date((ts > 1e12 ? ts : ts * 1000)).toISOString() : null;
+  return { instance, fromMe, sentAt, msg: { externalId: `evolution:${id}`, from: { id: fromId, name, phone }, chatId, kind, text: text.slice(0, 4000), ...(media ? { media } : {}) } };
 }

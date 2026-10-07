@@ -6,7 +6,7 @@ import { type AiProvider, buildInstructions, pickContext } from "@/lib/ai-prompt
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS } from "@/lib/channels/registry";
 import { CHANNEL_LABEL } from "@/lib/channels";
-import { AI_FAILED_REPLY, audioHandoff, type DeliveryStatus, INBOUND_FAILED_SUMMARY, deliveryBlockReason, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns, wantsVoiceReply } from "@/lib/core-rules";
+import { AI_FAILED_REPLY, audioHandoff, type DeliveryStatus, INBOUND_FAILED_SUMMARY, deliveryBlockReason, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, inboundBody, toTurns, wantsVoiceReply } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { refreshContactPhoto } from "@/lib/contact-photo";
 import { bookingChat } from "@/lib/booking-chat";
@@ -44,7 +44,7 @@ export async function channelAuth(channel: { id: string; external_id: string | n
   return token ? { token, account: channel.external_id } : null;
 }
 
-async function findContact(db: ReturnType<typeof createAdminClient>, clientId: string, kind: string, msg: Inbound) {
+export async function findContact(db: ReturnType<typeof createAdminClient>, clientId: string, kind: string, msg: Inbound) {
   const find = () => db.from("contact_identities").select("contact_id").eq("client_id", clientId).eq("channel_kind", kind).eq("external_id", msg.from.id).maybeSingle();
   const { data: found } = await find();
   if (found) return { id: found.contact_id as string, isNew: false };
@@ -56,6 +56,13 @@ async function findContact(db: ReturnType<typeof createAdminClient>, clientId: s
   if (!r.contact) throw new Error("não foi possível criar o contato");
   // Primeira conversa neste canal: recebe o aviso de privacidade.
   return { id: r.contact.id, isNew: r.contact.isNew || r.contact.identityAttached };
+}
+
+// Guarda o áudio do cliente na pasta PRIVADA da empresa (bucket "conversas", caminho começa pelo client_id; a equipe ouve no painel). Devolve o caminho, ou null se falhar.
+export async function storeInboundAudio(db: ReturnType<typeof createAdminClient>, clientId: string, conversationId: string, audio: { data: Uint8Array; mime: string }): Promise<string | null> {
+  const path = `${clientId}/${conversationId}/${randomUUID()}.${audio.mime.includes("mpeg") ? "mp3" : audio.mime.includes("mp4") ? "m4a" : "ogg"}`;
+  const { error } = await db.storage.from("conversas").upload(path, audio.data, { contentType: audio.mime });
+  return error ? null : path;
 }
 
 // Rastro de uma mensagem em processamento: diz se ela já foi gravada e se o cliente já recebeu alguma resposta.
@@ -98,15 +105,11 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   let audio: { data: Uint8Array; mime: string } | null = null, mediaPath: string | null = null;
   if (msg.kind === "audio" && msg.media && adapter.download) {
     audio = await adapter.download(auth, msg.media.fileId, msg.media).catch(() => null); // falha do download não derruba: cai no repasse à equipe
-    if (audio) {
-      const path = `${client.id}/${conv.id}/${randomUUID()}.${audio.mime.includes("mpeg") ? "mp3" : audio.mime.includes("mp4") ? "m4a" : "ogg"}`;
-      const { error } = await db.storage.from("conversas").upload(path, audio.data, { contentType: audio.mime });
-      if (!error) mediaPath = path;
-    }
+    if (audio) mediaPath = await storeInboundAudio(db, client.id, conv.id, audio);
   }
   const now = new Date().toISOString();
   const secs = msg.media?.seconds;
-  const body = msg.text || (msg.kind === "audio" ? `🎤 Áudio${secs ? ` (${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")})` : ""}` : msg.kind === "imagem" ? "🖼️ Imagem" : "📎 Arquivo");
+  const body = inboundBody(msg.text, msg.kind, secs);
   const { error: dup } = await db.from("messages").insert({
     client_id: client.id, conversation_id: conv.id, channel_id: channel.id, direction: "in", author: "contato", kind: msg.kind, body, media_path: mediaPath, external_id: msg.externalId, created_at: now,
   });

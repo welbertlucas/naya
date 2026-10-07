@@ -38,6 +38,10 @@ export const wantsVoiceReply = (text: string) => {
 };
 
 // Proteção de custo: mais de 6 mensagens do mesmo contato num minuto = a Naya espera (não responde a cada uma).
+// Texto que o histórico mostra para a mensagem: o próprio texto ou, sem texto, um marcador do tipo (áudio com duração, imagem, arquivo).
+export const inboundBody = (text: string, kind: "texto" | "audio" | "imagem" | "arquivo", seconds?: number) =>
+  text || (kind === "audio" ? `🎤 Áudio${seconds ? ` (${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")})` : ""}` : kind === "imagem" ? "🖼️ Imagem" : "📎 Arquivo");
+
 export const RATE_LIMIT_PER_MINUTE = 6;
 export const rateLimited = (lastMinute: number) => lastMinute > RATE_LIMIT_PER_MINUTE;
 
