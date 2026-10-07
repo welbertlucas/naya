@@ -93,9 +93,42 @@ O teste real só foi possível depois da correção manual de `channels.status`.
 - Modo teste (F16/F17): as respostas seguem `sendReply`/`decideOutbound`; em produção, com qualquer `TEST_MODE_*`, vão ao destino de teste ou são bloqueadas.
 - Testes: `tests/unit/f44-ia-gateway.test.ts`.
 
+### Validação ao vivo do T8 e correção de idioma (07/10/2026)
+Canal `ensaio2` da empresa de teste, com `channels.settings.ai_reply = true` só nesse canal. Só leituras no banco para conferir; nenhum conteúdo de mensagem além do necessário foi anotado aqui.
+
+**Parte 1: IA generativa desligada (`chat_provider = sistema`).** Texto e áudio de entrada passaram pelo núcleo e foram respondidos pelo Cérebro/menu:
+- texto: uma linha `in/contato` e uma `out/ia`, com id externo da Evolution e entrega `enviada`;
+- áudio de entrada: arquivo guardado, transcrição gravada e resposta em áudio enviada só como áudio, sem texto repetido;
+- nenhum `external_id` repetido no canal e nenhuma linha `equipe/celular` depois das respostas da Naya (o teste não mede a corrida do eco).
+
+**Parte 2: Gemini como IA principal** (`gemini-3.5-flash-lite`, chave da empresa de teste cadastrada de novo no ambiente local, porque as chaves antigas não abriam neste ambiente). A IA gerou as respostas; cada mensagem gerou uma chamada `chat` com sucesso em `ai_usage`.
+
+**Falha encontrada e corrigida** (branch `fix/ia-idioma-resposta`):
+1. `23abe69`: a ordem dada à IA mandava responder em português quando o idioma não era conhecido (`detectLanguage` cai em português por padrão). Agora o português só é ordenado com palavras típicas; sem pista, a IA acompanha o idioma da última mensagem do cliente.
+2. `e9b7456`: uma frase em francês depois de respostas em inglês herdava `language = en` (regra de "ok" e "3" em `decideReply`) e a IA recebia "Responda sempre em inglês". A ordem da IA agora vale só para a mensagem atual; a voz continua seguindo a conversa.
+3. `5a93235`: refactor da voz e testes (comportamento igual ao anterior).
+
+**Teste real em francês:** "Acceptez-vous les bitcoins ?" na mesma conversa que já tinha respostas em inglês. Antes da correção a IA respondeu em inglês; depois da correção respondeu em francês (uma chamada `chat` ok no Gemini). O `language` gravado na resposta continua `en` (herdado), porque só mudou o que é enviado à IA, não o que é gravado.
+
+**Verify** em ambiente limpo: 989 testes unitários e 389 de integração, mais typecheck, lint (0 erros; 2 avisos antigos de variável não usada em `f44-ia-gateway.test.ts`) e build.
+
+**Mecanismos de idioma (não confundir):**
+- IA generativa disponível: o provedor de chat gera a resposta diretamente no idioma do cliente, sem segunda chamada de tradução.
+- IA generativa indisponível: Cérebro e menu seguem o caminho existente; quando o Azure Translator está configurado, ele traduz a entrada para o português e a resposta de volta para o idioma do cliente.
+- `languages = outros` é a opção que liga o uso do Translator para outros idiomas. Não é o mesmo que a IA generativa responder no idioma do cliente. No ambiente local o Translator não está configurado e a opção "Qualquer outro idioma" não aparece na tela (a escolha já salva é preservada).
+
+**Limitações ainda conhecidas (não resolvidas):**
+- Áudio em francês numa conversa que antes foi em inglês pode ser transcrito errado: o Azure Speech (API de áudio curto) usa um idioma por áudio, o do último retorno da Naya ou `pt-BR`, e a IA não corrige uma transcrição errada (visto: "Aceptive version of bitcoins.").
+- A voz da resposta em idiomas fora do caminho confiável do Translator não foi validada; sem Translator a voz segue o idioma herdado da conversa ou o português.
+- O pedido de resposta em áudio só é reconhecido em frases em português.
+- Fast Transcription do Azure Speech com identificação automática de idioma é uma investigação futura, não parte desta correção. Não foi confirmado se aceita OGG/Opus, nem preço, cota grátis e região.
+- A janela do eco (`ECHO_GRACE_MS`) continua estimada, não medida.
+
+**Estado depois do teste:** a IA da empresa de teste foi devolvida para `chat_provider = sistema` pela tela de Configurações → IA, com `reply_mode`, `languages`, `voice_reply` e plano B (`google`) como estavam; `ai_reply` segue `true` na `ensaio2`; a chave do Gemini foi mantida.
+
 ### Pendências
 - A limpeza dos dados do ensaio ainda está pendente.
-- T3, T11, monitor e D08 continuam pendentes, conforme o backlog oficial (`docs/FALTA.md`, item F44). O T5 foi concluído em 06/10/2026. O T8 está implementado (seção acima), com a flag `ai_reply` desligada por padrão e ainda sem validação ao vivo.
+- T3, T11, monitor e D08 continuam pendentes, conforme o backlog oficial (`docs/FALTA.md`, item F44). O T5 foi concluído em 06/10/2026. O T8 está implementado (seção acima), com a flag `ai_reply` desligada por padrão, e foi validado ao vivo em 07/10/2026 (seção "Validação ao vivo do T8 e correção de idioma").
 
 #### Validação real do connection.update (ensaio2, 07/10/2026, UTC)
 Sem mensagem enviada (0 chamadas de envio na Evolution) e sem alteração manual no banco; só leituras e as ações abaixo.
