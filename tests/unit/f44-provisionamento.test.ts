@@ -83,7 +83,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const table = (t: string) => h.tables.get(t) ?? [];
 const run = (clientId = A, cfg = config) => provisionGatewayChannel(db, { clientId, config: cfg }, evolutionDriver);
-const secretOf = (channelId: string, name: string) => decrypt(String(table("secrets").find((s) => s.owner_id === channelId && s.name === name)?.value_enc));
+const secretOf = (channelId: string, name: string) => decrypt(String(table("secrets").find((s) => s.owner_id === channelId && s.name === name)?.value_enc)) ?? "";
 const allLogs = () => JSON.stringify([...logs.err.mock.calls, ...logs.warn.mock.calls, ...logs.log.mock.calls]);
 function expectNoSecrets(value: unknown, channelId?: string) {
   const text = typeof value === "string" ? value : JSON.stringify(value);

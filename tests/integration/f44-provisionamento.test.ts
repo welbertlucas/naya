@@ -69,7 +69,7 @@ describe("provisionamento no banco real", () => {
     expect(await count("select count(*)::int n from channels where client_id = $1 and kind = 'whatsapp_gateway'", [A.id])).toBe(1);
     expect(await count("select count(*)::int n from gateway_instances where client_id = $1 and channel_id = $2 and instance_name = $3 and status = 'desconectado'", [A.id, a.channelId, a.instanceName])).toBe(1);
     expect(await count("select count(*)::int n from secrets where client_id = $1 and owner_kind = 'channel' and owner_id = $2 and name in ('bot_token','webhook_secret')", [A.id, a.channelId])).toBe(2);
-    const creds = JSON.parse(decrypt(String((await db.query("select value_enc from secrets where owner_id = $1 and name = 'bot_token'", [a.channelId])).rows[0].value_enc)));
+    const creds = JSON.parse(decrypt(String((await db.query("select value_enc from secrets where owner_id = $1 and name = 'bot_token'", [a.channelId])).rows[0].value_enc)) ?? "");
     expect(remote.get(a.instanceName)).toBe(creds.token);
   });
   it("duas empresas: cada uma com o seu; nada da B aponta para a A", async () => {
