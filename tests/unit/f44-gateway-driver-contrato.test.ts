@@ -26,7 +26,7 @@ describe("GatewayDriver: contrato (implementação Evolution)", () => {
   });
 
   it("expõe só os métodos do contrato mínimo", () => {
-    expect(Object.keys(d).sort()).toEqual(["connect", "connectionState", "createInstance", "downloadMedia", "idPrefix", "name", "parseWebhook", "sendText", "sendVoice"]);
+    expect(Object.keys(d).sort()).toEqual(["connect", "connectionState", "createInstance", "downloadMedia", "idPrefix", "name", "parseWebhook", "sendText", "sendVoice", "setWebhook"]);
   });
 
   it("parseWebhook: mensagem, outro evento, instância ausente e lixo", () => {
@@ -65,6 +65,7 @@ describe("GatewayDriver: contrato (implementação Evolution)", () => {
     const results = [
       await d.sendText(access, "55", "oi", f), await d.sendVoice(access, "55", { data: new Uint8Array([1]), mime: "audio/ogg" }, f),
       await d.connect(access, f), await d.connectionState(access, f), await d.createInstance({ ...access, adminKey: "chave-admin-de-teste-000001" }, f),
+      await d.setWebhook(access, { url: "https://app.naya.test/api/webhooks/gateway", secret: "segredo-do-webhook-com-24-ou-mais", events: ["message"] }, f),
     ];
     for (const r of results) {
       expect(r.ok).toBe(false);
