@@ -5,7 +5,7 @@ import type { Inbound } from "@/lib/channels/adapter";
 
 export type GatewayAccess = { baseUrl: string; instance: string; token: string }; // token da INSTÂNCIA
 export type GatewayAdmin = GatewayAccess & { adminKey: string }; // adminKey: só em script/servidor, só para criar a instância
-export type ConnectionState = "conectado" | "conectando" | "desconectado";
+export type ConnectionState = "conectado" | "conectando" | "desconectado" | "desconhecido"; // desconhecido: o gateway mandou um estado que não conhecemos (ou nenhum)
 export type DriverResult<T> = { ok: true; data: T } | { ok: false; error: string };
 export type Fetch = typeof fetch;
 
@@ -13,7 +13,8 @@ export type Fetch = typeof fetch;
 export type GatewayMessage = { instance: string; msg: Inbound; fromMe: boolean; sentAt: string | null };
 // instance: nome da instância que o gateway informa (não validado); event "message" = nova mensagem; message = null quando não há o que atender
 // (grupo, status, reação, apagada, sem conteúdo útil...).
-export type GatewayWebhook = { instance: string | null; event: "message" | "other"; message: GatewayMessage | null };
+// event "connection" = mudança de conexão (connection.update): state é só um SINAL (quem confirma é connectionState); reason é o código de motivo do gateway (ex.: 401 = saiu do aparelho).
+export type GatewayWebhook = { instance: string | null; event: "message" | "connection" | "other"; message: GatewayMessage | null; connection: { state: ConnectionState; reason: number | null } | null };
 
 export type GatewayDriver = {
   name: "evolution";

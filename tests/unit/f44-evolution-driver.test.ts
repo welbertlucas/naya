@@ -81,7 +81,7 @@ describe("evolution-driver: connect (QR)", () => {
 });
 
 describe("evolution-driver: connectionState", () => {
-  it.each([["open", "conectado"], ["connecting", "conectando"], ["close", "desconectado"], ["", "desconectado"]])("estado %s vira %s", async (raw, esperado) => {
+  it.each([["open", "conectado"], ["connecting", "conectando"], ["close", "desconectado"], ["", "desconhecido"], ["novo", "desconhecido"]])("estado %s vira %s", async (raw, esperado) => {
     const { f, calls } = fake(() => json({ instance: { instanceName: "ensaio2", state: raw } }));
     expect(await connectionState(access, f)).toEqual({ ok: true, data: { state: esperado } });
     expect(calls[0].url).toBe("http://127.0.0.1:8080/instance/connectionState/ensaio2");

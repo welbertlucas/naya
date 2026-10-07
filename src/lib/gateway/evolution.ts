@@ -1,7 +1,7 @@
 // Driver da Evolution API (F44): único lugar que conhece as rotas, o cabeçalho e o formato de resposta/webhook dela.
 // O QR é segredo: vive só na memória da requisição, nunca entra em log, erro, banco nem analytics. Erros trazem só um motivo curto ou o código HTTP
 // (nunca URL, chave, token nem corpo da resposta).
-import { type DriverResult, type Fetch, type GatewayAccess, type GatewayAdmin, type GatewayDriver } from "@/lib/gateway/driver";
+import { type DriverResult, type Fetch, type GatewayAccess, type GatewayAdmin, type GatewayDriver, type GatewayWebhook } from "@/lib/gateway/driver";
 import { parseEvolutionMessage } from "@/lib/gateway/evolution-parser";
 
 const NAME = /^[A-Za-z0-9_-]{1,64}$/;
@@ -61,9 +61,15 @@ export const evolutionDriver: GatewayDriver = {
 
   parseWebhook(body) {
     const b = obj(body);
-    const event = String(b?.event ?? "").toLowerCase().replace(/_/g, ".") === "messages.upsert" ? "message" : "other";
+    const name = String(b?.event ?? "").toLowerCase().replace(/_/g, ".");
+    const event = name === "messages.upsert" ? "message" : name === "connection.update" ? "connection" : "other";
     const instance = typeof b?.instance === "string" ? b.instance : null;
-    return { instance, event, message: event === "message" ? parseEvolutionMessage(body, { includeFromMe: true }) : null };
+    let connection: GatewayWebhook["connection"] = null;
+    if (event === "connection") {
+      const data = obj(b?.data), raw = data?.state, code = Number(data?.statusReason);
+      connection = { state: raw === "open" ? "conectado" : raw === "connecting" ? "conectando" : raw === "close" ? "desconectado" : "desconhecido", reason: Number.isFinite(code) && data?.statusReason !== null && data?.statusReason !== "" ? code : null };
+    }
+    return { instance, event, message: event === "message" ? parseEvolutionMessage(body, { includeFromMe: true }) : null, connection };
   },
 
   async sendText(a, chatId, text, f = fetch) {
@@ -96,7 +102,7 @@ export const evolutionDriver: GatewayDriver = {
     const r = await http(f, "GET", `${base(a.baseUrl)}/instance/connectionState/${a.instance}`, a.token, undefined, { strict: true });
     if (!r.ok) return r;
     const raw = String(obj(r.data.instance)?.state ?? r.data.state ?? "");
-    return { ok: true, data: { state: raw === "open" ? "conectado" : raw === "connecting" ? "conectando" : "desconectado" } };
+    return { ok: true, data: { state: raw === "open" ? "conectado" : raw === "connecting" ? "conectando" : raw === "close" ? "desconectado" : "desconhecido" } };
   },
 
   // Pede um QR novo. Devolve a imagem como data URL (png) só em memória; se já estiver conectada, avisa em vez de gerar.

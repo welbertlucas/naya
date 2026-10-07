@@ -1,6 +1,5 @@
-import { parseGatewayCreds } from "@/lib/gateway/driver";
+import { loadGatewayCreds, syncGatewayStatus } from "@/lib/gateway/connection";
 import { getGatewayDriver } from "@/lib/gateway/registry";
-import { decrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,23 +26,22 @@ export async function GET(_request: Request, ctx: { params: Promise<{ channelId:
   if (!list.includes("*") && !list.includes("configuracoes")) return reply({ error: "Sem permissão" }, 403);
 
   const admin = createAdminClient();
-  const { data: inst } = await admin.from("gateway_instances").select("id, status").eq("client_id", channel.client_id).eq("channel_id", channel.id).maybeSingle();
+  const { data: inst } = await admin.from("gateway_instances").select("id").eq("client_id", channel.client_id).eq("channel_id", channel.id).maybeSingle();
   if (!inst) return reply({ error: "Este canal ainda não tem instância" }, 404);
-  const { data: secret } = await admin.from("secrets").select("value_enc").eq("client_id", channel.client_id)
-    .eq("owner_kind", "channel").eq("owner_id", channel.id).eq("name", "bot_token").maybeSingle();
-  let creds = null;
-  try { creds = secret ? parseGatewayCreds(decrypt(secret.value_enc)) : null; } catch { /* credencial ilegível: tratada abaixo */ }
+  const ref = { clientId: channel.client_id, channelId: channel.id };
+  const creds = await loadGatewayCreds(admin, ref);
   if (!creds) return reply({ error: "Credencial do gateway ausente" }, 409);
 
+  // Todo estado sai por syncGatewayStatus (instância + canal juntos).
   const r = await getGatewayDriver("evolution").connect(creds);
   if (!r.ok) {
-    await admin.from("gateway_instances").update({ status: "erro" }).eq("id", inst.id).eq("client_id", channel.client_id);
+    await syncGatewayStatus(admin, ref, "erro");
     return reply({ error: r.error }, 502);
   }
   if ("alreadyConnected" in r.data) {
-    await admin.from("gateway_instances").update({ status: "conectado", connected_at: new Date().toISOString() }).eq("id", inst.id).eq("client_id", channel.client_id);
+    await syncGatewayStatus(admin, ref, "conectado");
     return reply({ status: "conectado" });
   }
-  await admin.from("gateway_instances").update({ status: "aguardando_qr" }).eq("id", inst.id).eq("client_id", channel.client_id);
+  await syncGatewayStatus(admin, ref, "aguardando_qr");
   return reply({ status: "aguardando_qr", qr: r.data.qr });
 }

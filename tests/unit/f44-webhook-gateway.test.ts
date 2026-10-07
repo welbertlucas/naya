@@ -281,8 +281,8 @@ describe("webhook do gateway: mensagens", () => {
     for (const n of ["reacao", "apagada", "grupo", "status", "texto-vazio"]) expect((await call(req(fx(n)))).status).toBe(200);
     expect(msgs()).toHaveLength(0);
   });
-  it("evento que não é messages.upsert (conexão, QR...): 200, ignorado, nada gravado", async () => {
-    const res = await call(req(fx("conexao")));
+  it("evento que não é messages.upsert nem connection.update (QR...): 200, ignorado, nada gravado; connection.update tem testes próprios (f44-conexao-gateway)", async () => {
+    const res = await call(req({ event: "qrcode.updated", instance: "inst-a", data: {} }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, ignored: true });
     expect((await call(req({ event: "qrcode.updated", instance: "inst-a", data: { qrcode: { base64: "SEGREDO" } } }))).status).toBe(200);

@@ -37,7 +37,7 @@ describe("GatewayDriver: contrato (implementação Evolution)", () => {
     // fromMe volta marcado (a regra de gravar como equipe é da ingestão)
     const mine = d.parseWebhook({ ...upsert, data: { ...upsert.data, key: { ...upsert.data.key, fromMe: true } } });
     expect(mine.message?.fromMe).toBe(true);
-    expect(d.parseWebhook({ event: "connection.update", instance: "ensaio3", data: {} })).toEqual({ instance: "ensaio3", event: "other", message: null });
+    expect(d.parseWebhook({ event: "connection.update", instance: "ensaio3", data: {} })).toEqual({ instance: "ensaio3", event: "connection", message: null, connection: { state: "desconhecido", reason: null } });
     expect(d.parseWebhook({ event: "messages.upsert", data: {} })).toMatchObject({ instance: null, message: null });
     for (const lixo of [null, "x", 1, [], {}]) expect(d.parseWebhook(lixo)).toMatchObject({ event: "other", message: null });
   });

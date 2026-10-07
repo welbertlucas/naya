@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
+import { handleConnectionSignal } from "@/lib/gateway/connection";
 import { ingestGatewayEvent } from "@/lib/gateway/ingest";
 import { getGatewayDriver } from "@/lib/gateway/registry";
 import { decrypt } from "@/lib/secrets";
@@ -8,7 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // Webhook do gateway do WhatsApp (Evolution API), F44. Um endereço só para todas as instâncias.
 // Quem é a empresa: gateway_instance (pelo nome da instância que o gateway informa) -> canal -> client_id. Nada do payload decide a empresa.
 // Segredo: cabeçalho x-naya-gateway-secret, comparado em tempo constante com o segredo do canal (secrets, 'webhook_secret', cifrado). Nunca na URL.
-// Responde na hora; a gravação (e, em áudio, a transcrição pelo Azure Speech) roda depois (after). Só messages.upsert é tratado; os outros eventos recebem 200 e são ignorados.
+// Responde na hora; a gravação (e, em áudio, a transcrição pelo Azure Speech) roda depois (after). Tratados: messages.upsert (grava) e connection.update (sinal: confirma o estado no gateway e sincroniza instância e canal); os outros eventos recebem 200 e são ignorados.
 // Falha de autenticação, instância desconhecida e instância de outra empresa dão a MESMA resposta (401): não revela o que existe.
 export const maxDuration = 60;
 
@@ -50,6 +51,18 @@ export async function POST(request: Request) {
   try { expected = decrypt(secret?.value_enc); } catch { /* ilegível: tratado como ausente */ }
   if (!expected || !sameSecret(given, expected)) return status(401);
 
+  // connection.update: só sinal. Depois da autenticação acima; a confirmação no gateway e a gravação rodam depois da resposta.
+  if (webhook.event === "connection" && webhook.connection) {
+    const signal = webhook.connection.state, ref = { clientId: channel.client_id, channelId: channel.id };
+    after(async () => {
+      try {
+        await handleConnectionSignal(db, driver, ref, instance, signal);
+      } catch (e) {
+        console.error("gateway: falha ao sincronizar conexão", channel.id, e instanceof Error ? e.message : "erro"); // só o id do canal
+      }
+    });
+    return Response.json({ ok: true });
+  }
   if (webhook.event !== "message") return Response.json({ ok: true, ignored: true });
 
   // Volume por instância (30/min): NÃO bloqueia. A Evolution pode não reenviar o evento, então descartar seria perder mensagem em silêncio.
