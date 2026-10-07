@@ -10,8 +10,10 @@ import { company, type Company } from "./fixtures";
 let db: TestDb;
 let A: Company;
 let B: Company;
-beforeAll(async () => { db = await openDb(); A = await company(db, "A"); B = await company(db, "B"); });
-afterAll(() => db.close());
+beforeAll(async () => {
+  vi.stubEnv("NAYA_SECRET", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="); // o CI de integração não define a chave que cifra os segredos
+  db = await openDb(); A = await company(db, "A"); B = await company(db, "B"); });
+afterAll(async () => { vi.unstubAllEnvs(); await db.close(); });
 
 const ADMIN = "chave-global-do-gateway-00000001";
 const config = { baseUrl: "http://gateway-privado.local:8080", adminKey: ADMIN, webhookBase: "https://naya.test" };
