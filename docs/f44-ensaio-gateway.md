@@ -85,9 +85,17 @@ O teste real só foi possível depois da correção manual de `channels.status`.
 - **`CONNECTION_UPDATE` na Evolution:** em 07/10/2026 só a `ensaio2` foi configurada (antes enviava só `MESSAGES_UPSERT`); agora envia `MESSAGES_UPSERT` e `CONNECTION_UPDATE`, com o cabeçalho `x-naya-gateway-secret` mantido. `scripts/f44-gateway-criar-instancia.mjs` AINDA NÃO configura o webhook de instâncias novas (pendência no F47).
 - Fica para o F47: consulta periódica, monitor, alertas, falha visível na tela, `qrcode.updated`.
 
+### T8: resposta da IA pela rota de produção (07/10/2026)
+- `POST /api/webhooks/gateway` entrega ao núcleo (`handleInbound`) a mensagem do cliente só no canal com `channels.settings.ai_reply === true` (padrão: desligado; ligar por canal, começando pela `ensaio2`). Sem a flag, o comportamento é o de antes (só grava).
+- Com a flag: a rota não grava antes (o núcleo grava; gravar antes o faria devolver "repetida" e não responder) e não transcreve áudio (o núcleo baixa, guarda e transcreve). `fromMe` nunca chama o núcleo.
+- Eco da própria Naya: não há marca estrutural sem mexer em `core.ts` (o id só existe depois do envio, e o `reply()` grava a linha da IA depois). `ingestTeamMessage` (`src/lib/gateway/reply.ts`): id já gravado = nada a fazer; senão espera única de `ECHO_GRACE_MS` (2 s, estimada, a medir na ensaio2) e grava como equipe.
+- Limites conhecidos: partes extras de respostas longas (> 4096) e texto de áudio acima da legenda (> 1024) voltam como `equipe/celular`; se a Evolution devolver o id externo nulo no envio, a linha da IA fica sem id e o eco entra como `equipe/celular` (linha duplicada); se o eco vencer a espera, a linha da IA se perde. A pausa de 120 min fica de fora e precisará distinguir o eco.
+- Modo teste (F16/F17): as respostas seguem `sendReply`/`decideOutbound`; em produção, com qualquer `TEST_MODE_*`, vão ao destino de teste ou são bloqueadas.
+- Testes: `tests/unit/f44-ia-gateway.test.ts`.
+
 ### Pendências
 - A limpeza dos dados do ensaio ainda está pendente.
-- T3, T5, T8, T11, monitor e D08 continuam pendentes, conforme o backlog oficial (`docs/FALTA.md`, item F44).
+- T3, T11, monitor e D08 continuam pendentes, conforme o backlog oficial (`docs/FALTA.md`, item F44). O T5 foi concluído em 06/10/2026. O T8 está implementado (seção acima), com a flag `ai_reply` desligada por padrão e ainda sem validação ao vivo.
 
 #### Validação real do connection.update (ensaio2, 07/10/2026, UTC)
 Sem mensagem enviada (0 chamadas de envio na Evolution) e sem alteração manual no banco; só leituras e as ações abaixo.

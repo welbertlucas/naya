@@ -1,7 +1,10 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
+import { whatsappGateway } from "@/lib/channels/whatsapp-gateway";
+import { channelAuth, handleInbound } from "@/lib/core";
 import { handleConnectionSignal } from "@/lib/gateway/connection";
 import { ingestGatewayEvent } from "@/lib/gateway/ingest";
+import { aiReplyEnabled, ingestTeamMessage } from "@/lib/gateway/reply";
 import { getGatewayDriver } from "@/lib/gateway/registry";
 import { decrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -44,7 +47,7 @@ export async function POST(request: Request) {
   const db = createAdminClient();
   const { data: gi } = await db.from("gateway_instances").select("client_id, channel_id").eq("driver", driver.name).eq("instance_name", instance).maybeSingle();
   if (!gi) return status(401);
-  const { data: channel } = await db.from("channels").select("id, client_id, kind, external_id, active").eq("id", gi.channel_id).eq("client_id", gi.client_id).eq("kind", "whatsapp_gateway").maybeSingle();
+  const { data: channel } = await db.from("channels").select("id, client_id, kind, external_id, active, settings").eq("id", gi.channel_id).eq("client_id", gi.client_id).eq("kind", "whatsapp_gateway").maybeSingle();
   if (!channel || !channel.active) return status(401);
   const { data: secret } = await db.from("secrets").select("value_enc").eq("client_id", channel.client_id).eq("owner_kind", "channel").eq("owner_id", channel.id).eq("name", "webhook_secret").maybeSingle();
   let expected: string | null = null;
@@ -73,9 +76,17 @@ export async function POST(request: Request) {
 
   const parsed = webhook.message;
   if (!parsed) return Response.json({ ok: true, ignored: true }); // grupo, status, reação, apagada, sem conteúdo útil...
+  // T8: com settings.ai_reply ligado, a mensagem do CLIENTE vai ao núcleo (que grava e responde; nunca gravar antes, senão vira "repetida" e não responde)
+  // e o fromMe passa pela espera do eco. Desligado: só grava, como antes. O client_id é o da linha do canal.
+  const ai = aiReplyEnabled(channel.settings);
   after(async () => {
     try {
-      await ingestGatewayEvent(channel, parsed);
+      if (ai && !parsed.fromMe) {
+        const auth = await channelAuth(channel);
+        if (!auth) { console.error("gateway: canal sem credencial", channel.id); return; } // só o id do canal
+        await handleInbound(channel, whatsappGateway, auth, parsed.msg);
+      } else if (ai) await ingestTeamMessage(channel, parsed);
+      else await ingestGatewayEvent(channel, parsed);
     } catch (e) {
       console.error("gateway: falha ao gravar mensagem", channel.id, e instanceof Error ? e.message : "erro"); // só o id do canal: sem texto, telefone nem segredo
     }
