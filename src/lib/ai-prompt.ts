@@ -49,10 +49,13 @@ export function pickContext(chunks: { title: string; text: string }[], text: str
   return out.trim();
 }
 
-export function buildInstructions(k: Knowledge, lang: Lang | string, context: string) {
+// lang: o idioma só quando é CONHECIDO (pt/en/es, ou o código do tradutor); null/desconhecido = a IA acompanha a última mensagem do cliente.
+export function buildInstructions(k: Knowledge, lang: Lang | string | null | undefined, context: string) {
+  const named = lang ? LANG_NAME[lang as Lang] : undefined;
+  const language = named ? `Responda sempre em ${named}` : "Responda no mesmo idioma da última mensagem do cliente (em português do Brasil somente se a mensagem estiver em português)";
   return [
     `Você é ${k.assistant}, atendente virtual de ${k.company}. Atende clientes por WhatsApp, Instagram e Telegram.`,
-    `Responda sempre em ${LANG_NAME[lang as Lang] ?? "o mesmo idioma em que o cliente escreveu"}, de forma curta, simpática e natural (como numa conversa de WhatsApp, no máximo 3 parágrafos curtos). Traduza as informações da empresa quando o idioma não for português.`,
+    `${language}, de forma curta, simpática e natural (como numa conversa de WhatsApp, no máximo 3 parágrafos curtos). Traduza as informações da empresa quando o idioma não for português.`,
     "Use SOMENTE as informações da empresa abaixo. Nunca invente preços, descontos, horários, serviços ou regras.",
     "Se a resposta não estiver nas informações, diga que vai confirmar com a equipe e que responde em breve. Não prometa nada que não esteja escrito.",
     "Não confirme agendamentos você mesmo: para marcar, indique o link de agendamento (se houver) ou diga que a equipe confirma o horário.",

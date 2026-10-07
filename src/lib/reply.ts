@@ -211,6 +211,12 @@ export function detectLanguage(text: string): Lang {
   if (es > pt && es > en && es > 0) return "es";
   return "pt";
 }
+// Idioma só quando há pista (palavras típicas de pt, en ou es); sem nenhuma, null. detectLanguage cai em português por padrão, e isso não é
+// "idioma conhecido": quem monta a ordem para a IA usa esta função para não mandar responder em português uma mensagem de idioma indeterminado.
+export function knownLanguage(text: string): Lang | null {
+  const t = clean(text);
+  return (["pt", "en", "es"] as Lang[]).some((l) => (t.match(MARKERS[l]) ?? []).length > 0) ? detectLanguage(text) : null;
+}
 const I18N: Record<Exclude<Lang, "pt">, { options: Record<MenuOption, string>; hello: (a: string, c: string) => string; pick: string; unsure: string; handoff: string; ptNote: string }> = {
   en: {
     options: { agendar: "Book an appointment", precos: "Services and prices", endereco: "Address and opening hours", pagamento: "Payment methods", equipe: "Talk to our team" },

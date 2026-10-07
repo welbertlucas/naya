@@ -18,7 +18,7 @@ import { askedTimes, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
 import { ASK_EMAIL_AGAIN, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
 import { learnFromAi } from "@/lib/learning";
 import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
-import { decideReply, detectLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
+import { decideReply, detectLanguage, knownLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
 import { decrypt } from "@/lib/secrets";
 import { recognize, synthesize } from "@/lib/speech";
@@ -356,10 +356,15 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   }
 
   let text = r.text, layer: ReplyLayer = r.layer, handoff = !!r.handoff, unanswered = !!r.unanswered, aiFailed = false;
+  // Ordem da IA: idioma da MENSAGEM atual (tradutor, ou palavras típicas de pt/en/es); null = a IA acompanha o cliente. NÃO herda o idioma da conversa:
+  // r.language pode vir da última resposta da Naya (regra de "3", "ok" em decideReply), e uma frase em francês depois de respostas em inglês não é inglês.
+  const msgLang = r.langCode ?? knownLanguage(said);
+  // Voz: segue a conversa (r.language herdado vale para "ok", "3"); sem nada, a detecção de sempre.
+  const voiceLang = r.langCode ?? r.language ?? detectLanguage(said);
   if (r.layer === "ia") {
     const res = await chat({
       clientId: client.id, chain: ai.chain, conversationId: conv.id,
-      instructions: buildInstructions(ctx.knowledge, r.langCode ?? r.language ?? "pt",
+      instructions: buildInstructions(ctx.knowledge, msgLang,
         [pickContext(ctx.chunks, said, 14000, docHits(await brainHits())), memoryContext(await contactFacts(db, client.id, contact.id))].filter(Boolean).join("\n\n")),
       messages: [...history.slice(-6).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: said }],
     });
@@ -368,7 +373,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
       await learnFromAi({ clientId: client.id, question: said, answer: text, faqs: ctx.knowledge.faqs, conversationId: conv.id });
     } else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; aiFailed = true; }
   }
-  const voice = askedForVoice && ai.voiceReply ? { lang: r.langCode ?? r.language ?? (detectLanguage(said) === "pt" ? "pt" : detectLanguage(said)), gender: ai.voiceGender } : null;
+  const voice = askedForVoice && ai.voiceReply ? { lang: voiceLang, gender: ai.voiceGender } : null;
   await reply(prefix ? `${prefix}\n\n${text}` : text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) }, layer === "ia" ? null : r.ptAnswer ?? null, voice);
   if (handoff) {
     // Nível 3: vai para a equipe com um resumo (pela IA quando disponível; senão, as últimas mensagens do cliente).
