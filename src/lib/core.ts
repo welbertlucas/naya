@@ -18,7 +18,7 @@ import { askedTimes, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
 import { ASK_EMAIL_AGAIN, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
 import { learnFromAi } from "@/lib/learning";
 import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
-import { decideReply, detectLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
+import { decideReply, detectLanguage, knownLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
 import { decrypt } from "@/lib/secrets";
 import { recognize, synthesize } from "@/lib/speech";
@@ -359,7 +359,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   if (r.layer === "ia") {
     const res = await chat({
       clientId: client.id, chain: ai.chain, conversationId: conv.id,
-      instructions: buildInstructions(ctx.knowledge, r.langCode ?? r.language ?? "pt",
+      instructions: buildInstructions(ctx.knowledge, r.langCode ?? (r.language && r.language !== "pt" ? r.language : knownLanguage(said) === "pt" ? "pt" : null),
         [pickContext(ctx.chunks, said, 14000, docHits(await brainHits())), memoryContext(await contactFacts(db, client.id, contact.id))].filter(Boolean).join("\n\n")),
       messages: [...history.slice(-6).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: said }],
     });
