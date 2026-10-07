@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { parseEvolutionMessage } from "@/lib/channels/evolution-gateway";
+import { parseEvolutionMessage } from "@/lib/gateway/evolution-parser";
 import { whatsappGateway } from "@/lib/channels/whatsapp-gateway";
 import { channelAuth, handleInbound } from "@/lib/core";
 import { ensaioConfig, ensaioInstance, isEnsaioChannel, MAX_WEBHOOK_BODY } from "@/lib/f44-ensaio";

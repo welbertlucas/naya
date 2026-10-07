@@ -6,7 +6,7 @@ import { type AiProvider, buildInstructions, pickContext } from "@/lib/ai-prompt
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS } from "@/lib/channels/registry";
 import { CHANNEL_LABEL } from "@/lib/channels";
-import { AI_FAILED_REPLY, audioHandoff, type DeliveryStatus, INBOUND_FAILED_SUMMARY, deliveryBlockReason, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, toTurns, wantsVoiceReply } from "@/lib/core-rules";
+import { AI_FAILED_REPLY, audioHandoff, type DeliveryStatus, INBOUND_FAILED_SUMMARY, deliveryBlockReason, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, inboundBody, toTurns, wantsVoiceReply } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { refreshContactPhoto } from "@/lib/contact-photo";
 import { bookingChat } from "@/lib/booking-chat";
@@ -24,8 +24,8 @@ import { decrypt } from "@/lib/secrets";
 import { recognize, synthesize } from "@/lib/speech";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
-import { ensaioDirectDelivery } from "@/lib/f44-ensaio";
-import { redirectFor, testModeFromEnv } from "@/lib/test-mode";
+import { decideOutbound, sendReply, tagged } from "@/lib/reply-send";
+import { testModeFromEnv } from "@/lib/test-mode";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -44,7 +44,7 @@ export async function channelAuth(channel: { id: string; external_id: string | n
   return token ? { token, account: channel.external_id } : null;
 }
 
-async function findContact(db: ReturnType<typeof createAdminClient>, clientId: string, kind: string, msg: Inbound) {
+export async function findContact(db: ReturnType<typeof createAdminClient>, clientId: string, kind: string, msg: Inbound) {
   const find = () => db.from("contact_identities").select("contact_id").eq("client_id", clientId).eq("channel_kind", kind).eq("external_id", msg.from.id).maybeSingle();
   const { data: found } = await find();
   if (found) return { id: found.contact_id as string, isNew: false };
@@ -56,6 +56,13 @@ async function findContact(db: ReturnType<typeof createAdminClient>, clientId: s
   if (!r.contact) throw new Error("não foi possível criar o contato");
   // Primeira conversa neste canal: recebe o aviso de privacidade.
   return { id: r.contact.id, isNew: r.contact.isNew || r.contact.identityAttached };
+}
+
+// Guarda o áudio do cliente na pasta PRIVADA da empresa (bucket "conversas", caminho começa pelo client_id; a equipe ouve no painel). Devolve o caminho, ou null se falhar.
+export async function storeInboundAudio(db: ReturnType<typeof createAdminClient>, clientId: string, conversationId: string, audio: { data: Uint8Array; mime: string }): Promise<string | null> {
+  const path = `${clientId}/${conversationId}/${randomUUID()}.${audio.mime.includes("mpeg") ? "mp3" : audio.mime.includes("mp4") ? "m4a" : "ogg"}`;
+  const { error } = await db.storage.from("conversas").upload(path, audio.data, { contentType: audio.mime });
+  return error ? null : path;
 }
 
 // Rastro de uma mensagem em processamento: diz se ela já foi gravada e se o cliente já recebeu alguma resposta.
@@ -98,15 +105,11 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   let audio: { data: Uint8Array; mime: string } | null = null, mediaPath: string | null = null;
   if (msg.kind === "audio" && msg.media && adapter.download) {
     audio = await adapter.download(auth, msg.media.fileId, msg.media).catch(() => null); // falha do download não derruba: cai no repasse à equipe
-    if (audio) {
-      const path = `${client.id}/${conv.id}/${randomUUID()}.${audio.mime.includes("mpeg") ? "mp3" : audio.mime.includes("mp4") ? "m4a" : "ogg"}`;
-      const { error } = await db.storage.from("conversas").upload(path, audio.data, { contentType: audio.mime });
-      if (!error) mediaPath = path;
-    }
+    if (audio) mediaPath = await storeInboundAudio(db, client.id, conv.id, audio);
   }
   const now = new Date().toISOString();
   const secs = msg.media?.seconds;
-  const body = msg.text || (msg.kind === "audio" ? `🎤 Áudio${secs ? ` (${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")})` : ""}` : msg.kind === "imagem" ? "🖼️ Imagem" : "📎 Arquivo");
+  const body = inboundBody(msg.text, msg.kind, secs);
   const { error: dup } = await db.from("messages").insert({
     client_id: client.id, conversation_id: conv.id, channel_id: channel.id, direction: "in", author: "contato", kind: msg.kind, body, media_path: mediaPath, external_id: msg.externalId, created_at: now,
   });
@@ -124,14 +127,18 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
     const out = contact.isNew ? `${privacyNotice(client.name)}\n\n${text}` : text;
     const spoken = voice ? await synthesize({ clientId: client.id, text, lang: voice.lang, gender: voice.gender, conversationId: conv!.id }) : null;
     let mediaPath: string | null = null;
-    let sent: Awaited<ReturnType<ChannelAdapter["send"]>>;
     if (spoken) {
       const path = `${client.id}/${conv!.id}/${randomUUID()}.ogg`;
       if (!(await db.storage.from("conversas").upload(path, spoken, { contentType: "audio/ogg" })).error) mediaPath = path;
-      const fits = out.length <= 1024;
-      sent = await adapter.send(auth, msg.chatId, { text: fits ? out : "", audio: { data: spoken, mime: "audio/ogg", filename: "naya.ogg" } });
-      if (sent.ok && !fits) await adapter.send(auth, msg.chatId, { text: out });
-    } else sent = await adapter.send(auth, msg.chatId, { text: out });
+    }
+    // Modo teste (F17): a resposta segue as mesmas regras de destino/bloqueio de deliverToChannel (reply-send.ts).
+    const testMode = testModeFromEnv();
+    const [{ data: ch }, { data: who }] = testMode
+      ? await Promise.all([db.from("channels").select("settings").eq("id", channel.id).eq("client_id", client.id).maybeSingle(), db.from("contacts").select("name").eq("id", contact.id).maybeSingle()])
+      : [{ data: null }, { data: null }];
+    const sent = await sendReply(db, adapter, auth, testMode,
+      { clientId: client.id, conversationId: conv!.id, channel: { id: channel.id, kind: channel.kind, settings: ch?.settings }, to: msg.chatId, label: who?.name as string | null | undefined },
+      out, spoken ? { data: spoken, mime: "audio/ogg", filename: "naya.ogg" } : null, out.length <= 1024);
     await db.from("messages").insert({
       client_id: client.id, conversation_id: conv!.id, channel_id: channel.id, direction: "out", author: "ia", body: out,
       ...(spoken ? { kind: "audio", media_path: mediaPath, transcript: out } : {}),
@@ -451,15 +458,11 @@ export async function deliverToChannel(
     savedId = (saved?.id as number | undefined) ?? null;
   }
   // Modo teste: o envio proativo vai para o destino de teste do canal (ou é bloqueado), nunca para o contato.
-  let to = ident.external_id, out = msg;
   const label = testMode ? ((await db.from("contacts").select("name").eq("id", conv.contact_id).maybeSingle()).data?.name as string | null | undefined) : null;
   // Exceção do ensaio F44 (src/lib/f44-ensaio.ts): só no canal de ensaio da empresa de teste, fora de produção, e só para quem já escreveu.
-  const direct = testMode ? await ensaioDirectDelivery(db, channel, clientId, conversationId) : false;
-  const redirect = direct ? null : redirectFor(testMode, channel.kind, ident.external_id, label);
-  if (redirect) {
-    if (!redirect.ok) { if (savedId !== null) await db.from("messages").update({ delivery_status: "falhou" }).eq("id", savedId); return { ok: false, error: redirect.error }; }
-    to = redirect.to; out = { ...msg, text: `${redirect.tag} ${msg.text}`.trim() };
-  }
+  const decision = await decideOutbound(db, testMode, { clientId, conversationId, channel: { ...channel }, to: ident.external_id, label });
+  if (!decision.ok) { if (savedId !== null) await db.from("messages").update({ delivery_status: "falhou" }).eq("id", savedId); return { ok: false, error: decision.error }; }
+  const to = decision.to, out = decision.tag ? { ...msg, text: tagged(decision.tag, msg.text) } : msg;
   // Um erro lançado pelo canal (rede, tempo esgotado) não diz se a mensagem saiu: vira "incerto" em vez de estourar.
   const sent: SendResult = await adapter.send(auth ?? { token: "", account: channel.external_id }, to, out)
     .catch((e): SendResult => ({ ok: false, error: `O canal não confirmou o envio: ${e instanceof Error ? e.message : String(e)}`, reason: "uncertain" }));

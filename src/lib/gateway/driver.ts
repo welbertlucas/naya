@@ -1,0 +1,41 @@
+// Contrato do driver do gateway do WhatsApp (F44, T5). O núcleo, as rotas e o adaptador só conhecem isto; as rotas, o formato de resposta
+// e o formato do webhook do gateway (hoje só a Evolution API) ficam dentro da implementação do driver.
+// O QR é segredo: vive só na memória da requisição. Erros trazem só um motivo curto ou o código HTTP (nunca URL, chave, token, corpo nem QR).
+import type { Inbound } from "@/lib/channels/adapter";
+
+export type GatewayAccess = { baseUrl: string; instance: string; token: string }; // token da INSTÂNCIA
+export type GatewayAdmin = GatewayAccess & { adminKey: string }; // adminKey: só em script/servidor, só para criar a instância
+export type ConnectionState = "conectado" | "conectando" | "desconectado" | "desconhecido"; // desconhecido: o gateway mandou um estado que não conhecemos (ou nenhum)
+export type DriverResult<T> = { ok: true; data: T } | { ok: false; error: string };
+export type Fetch = typeof fetch;
+
+// fromMe: a conta do WhatsApp enviou (equipe pelo celular); sentAt: horário da mensagem no WhatsApp (ISO), quando informado.
+export type GatewayMessage = { instance: string; msg: Inbound; fromMe: boolean; sentAt: string | null };
+// instance: nome da instância que o gateway informa (não validado); event "message" = nova mensagem; message = null quando não há o que atender
+// (grupo, status, reação, apagada, sem conteúdo útil...).
+// event "connection" = mudança de conexão (connection.update): state é só um SINAL (quem confirma é connectionState); reason é o código de motivo do gateway (ex.: 401 = saiu do aparelho).
+export type GatewayWebhook = { instance: string | null; event: "message" | "connection" | "other"; message: GatewayMessage | null; connection: { state: ConnectionState; reason: number | null } | null };
+
+export type GatewayDriver = {
+  name: "evolution";
+  idPrefix: string; // prefixo do id externo das mensagens deste driver (fica gravado em messages.external_id)
+  parseWebhook(body: unknown): GatewayWebhook; // puro: sem rede, sem banco
+  sendText(a: GatewayAccess, chatId: string, text: string, f?: Fetch): Promise<DriverResult<{ externalId: string | null }>>;
+  sendVoice(a: GatewayAccess, chatId: string, audio: { data: Uint8Array; mime: string }, f?: Fetch): Promise<DriverResult<{ externalId: string | null }>>;
+  downloadMedia(a: GatewayAccess, fileId: string, media?: Inbound["media"], f?: Fetch): Promise<{ data: Uint8Array; mime: string } | null>;
+  connect(a: GatewayAccess, f?: Fetch): Promise<DriverResult<{ qr: string } | { alreadyConnected: true }>>;
+  connectionState(a: GatewayAccess, f?: Fetch): Promise<DriverResult<{ state: ConnectionState }>>;
+  createInstance(a: GatewayAdmin, f?: Fetch): Promise<DriverResult<{ instance: string }>>; // só script/servidor; sem fluxo de provisionamento ainda
+};
+
+// Credencial do canal (tabela secrets, name "bot_token", cifrada): JSON { baseUrl, instance, token }; o token é o da INSTÂNCIA.
+export function parseGatewayCreds(raw: string | null | undefined): GatewayAccess | null {
+  try {
+    const j = JSON.parse(raw ?? "") as Partial<GatewayAccess>;
+    if (typeof j.baseUrl !== "string" || typeof j.instance !== "string" || typeof j.token !== "string") return null;
+    if (!/^https?:\/\//.test(j.baseUrl) || !/^[A-Za-z0-9_-]{1,64}$/.test(j.instance) || j.token.length < 16) return null;
+    return { baseUrl: j.baseUrl.replace(/\/+$/, ""), instance: j.instance, token: j.token };
+  } catch {
+    return null;
+  }
+}

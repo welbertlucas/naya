@@ -284,7 +284,7 @@ Piloto num estúdio próprio, com **número novo**.
 
 ## 8. Checklist de riscos
 
-- [ ] Nunca usar API não oficial.
+- [ ] WhatsApp tem duas vias: oficial (Meta) e não oficial via gateway/QR. A não oficial é opção do cliente e via do piloto (F44, responsável pela implementação), com riscos próprios e aceite registrado, e nunca substitui a oficial onde esta é exigida (modelos aprovados, janela de 24h, envio em massa). Nenhum outro provedor não oficial sem decisão do dono.
 - [ ] LGPD: uma linha de aviso com link na primeira mensagem, opt-out respeitado, dados isolados por empresa, memória sem saúde, exclusão a pedido.
 - [ ] Política da Meta (2026): IA restrita ao negócio, nunca assistente genérico.
 - [ ] Limite de gasto no provedor **e** teto por empresa + limite por contato.

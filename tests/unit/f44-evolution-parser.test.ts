@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseEvolutionMessage } from "@/lib/channels/evolution-gateway";
+import { parseEvolutionMessage } from "@/lib/gateway/evolution-parser";
 import { classify, compareContact, decide, normalizeInput, type Candidate } from "@/lib/contact-match-rules";
 
 // Fixtures SINTÉTICAS e anonimizadas (números 55119000000xx, "Pessoa N", textos de exemplo), no formato da documentação da
@@ -11,7 +11,7 @@ const fx = (name: string) => JSON.parse(readFileSync(join(__dirname, "fixtures",
 describe("Evolution → formato único: o que vira mensagem", () => {
   it("texto: identidade pelo telefone padronizado, chatId com o número do jid, id externo com o nome do gateway", () => {
     expect(parseEvolutionMessage(fx("texto"))).toEqual({
-      instance: "ensaio1",
+      instance: "ensaio1", fromMe: false, sentAt: "2025-10-09T08:53:20.000Z",
       msg: { externalId: "evolution:ID0001", from: { id: "5511900000001", name: "Pessoa 1", phone: "5511900000001" }, chatId: "5511900000001", kind: "texto", text: "texto de exemplo" },
     });
   });
@@ -104,5 +104,16 @@ describe("Evolution: áudio leva a referência para o download", () => {
   });
   it("texto não tem media nem referência", () => {
     expect(parseEvolutionMessage(fx("texto"))?.msg.media).toBeUndefined();
+  });
+});
+
+describe("Evolution → formato único: fromMe (equipe pelo celular)", () => {
+  it("por padrão o eco é descartado; com includeFromMe vem marcado, sem usar o pushName como nome do contato", () => {
+    expect(parseEvolutionMessage(fx("enviada-por-nos"))).toBeNull();
+    const r = parseEvolutionMessage(fx("enviada-por-nos"), { includeFromMe: true });
+    expect(r).toMatchObject({ fromMe: true, instance: "ensaio1", msg: { externalId: "evolution:ID0015", kind: "texto", text: "texto de exemplo", from: { id: "5511900000001", name: null } } });
+  });
+  it("grupo e status continuam descartados mesmo com includeFromMe", () => {
+    for (const n of ["grupo", "status"]) expect(parseEvolutionMessage(fx(n), { includeFromMe: true })).toBeNull();
   });
 });

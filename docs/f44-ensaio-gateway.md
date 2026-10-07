@@ -65,6 +65,35 @@ Reversão da migração: SQL no cabeçalho de `supabase/migrations/2026120500000
 - NAYA_SECRET do ambiente local.
 - Qualquer melhoria não necessária ao F44.
 
+### Envio de texto pelo gateway (ensaio2, 06/10/2026)
+Validado o caminho Naya → `GatewayDriver.sendText()` → Evolution → WhatsApp, pela resposta da equipe no painel (sem rota, script nem UI nova; sem IA).
+- Data: 06/10/2026, 22:50 em Brasília (07/10 01:50 UTC). A mensagem chegou no WhatsApp de destino.
+- Persistência: mensagem 2391, `out` / `equipe` / `texto`, `delivery_status = enviada`, sem erro de entrega.
+- `external_id` com prefixo `evolution:`; nenhum `external_id` duplicado.
+- `ai_usage = 0` nas 2 horas do teste: nenhuma IA acionada.
+- Conversa em `humano`, com responsável; `last_message_at` igual ao horário do envio.
+- Testes automáticos: `tests/unit/f44-envio-gateway-ponta.test.ts`.
+
+**Pendência descoberta (não corrigida nesta fatia):** na `ensaio2`, `gateway_instances.status = conectado` e `channels.status = desconectado`.
+O envio depende só de `channels.status` (`deliverToChannel` devolve `null` se não for `conectado`; a mensagem fica só no painel, sem `external_id`).
+O teste real só foi possível depois da correção manual de `channels.status`. Nenhuma rotina sincroniza os dois estados.
+
+**Corrigido (connection.update, 06/10/2026):** `connection.update` agora é um sinal. O webhook (depois da autenticação de sempre) consulta `connectionState` na própria instância e grava o estado CONFIRMADO, via `syncGatewayStatus` (`src/lib/gateway/connection.ts`), que escreve `gateway_instances.status` (verdade) e `channels.status` (espelho) juntos, filtrando por `client_id` + canal. A rota do QR usa a mesma função.
+- `open` → `conectado`; `close` (inclusive 401) → `desconectado`; `connecting`, estado ausente ou desconhecido → não altera; `erro` nunca vem de `connection.update`. `aguardando_qr` continua do fluxo do QR e deixa o canal `desconectado`.
+- Consulta ao gateway falhou: nada muda (só um erro curto no log). `connected_at` só muda na passagem para `conectado`.
+- As duas gravações são dois updates em sequência (sem transação, para não precisar de migração); o próximo evento ou QR as reconverge.
+- **`CONNECTION_UPDATE` na Evolution:** em 07/10/2026 só a `ensaio2` foi configurada (antes enviava só `MESSAGES_UPSERT`); agora envia `MESSAGES_UPSERT` e `CONNECTION_UPDATE`, com o cabeçalho `x-naya-gateway-secret` mantido. `scripts/f44-gateway-criar-instancia.mjs` AINDA NÃO configura o webhook de instâncias novas (pendência no F47).
+- Fica para o F47: consulta periódica, monitor, alertas, falha visível na tela, `qrcode.updated`.
+
 ### Pendências
 - A limpeza dos dados do ensaio ainda está pendente.
 - T3, T5, T8, T11, monitor e D08 continuam pendentes, conforme o backlog oficial (`docs/FALTA.md`, item F44).
+
+#### Validação real do connection.update (ensaio2, 07/10/2026, UTC)
+Sem mensagem enviada (0 chamadas de envio na Evolution) e sem alteração manual no banco; só leituras e as ações abaixo.
+- 02:29:59 logout controlado (`DELETE /instance/logout/ensaio2`): HTTP 200.
+- 02:30:01 a Naya recebeu e processou o webhook (200 em 673 ms, confirmação feita depois da resposta); 02:30:11 `gateway_instances.status` e `channels.status` = `desconectado`; a Evolution confirmou `close`. `connected_at` preservado.
+- Reconexão pela rota de QR da Naya (`/api/gateway/<channelId>/qr`, página temporária `/f44-ensaio/qr`). Sequência observada: `desconectado` → `aguardando_qr` (instância; canal segue `desconectado`) → `conectado`.
+- Foram observadas DUAS tentativas de reconexão: a primeira (conectou às 02:37:58) caiu após cerca de 37 segundos (02:38:35, `desconectado`) e a segunda (02:39:10) permaneceu conectada. A causa da primeira queda não foi apurada (sem evidência suficiente).
+- Estado final: `gateway_instances.status` e `channels.status` = `conectado`, `connected_at` = 07/10 02:39:10 (posterior ao anterior, 06/10 23:53:12) e Evolution `connectionState` = `open`.
+- Log filtrado só com linhas de requisição: nenhum segredo, QR, telefone nem conteúdo de mensagem.
