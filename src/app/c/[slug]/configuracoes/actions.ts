@@ -9,6 +9,7 @@ import { parseAnswerMode, resolveAiMode } from "@/lib/ai-mode-rules";
 import { AI_PROVIDERS, type AiProvider, isProvider, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { telegramDeleteWebhook, telegramGetMe, telegramSetWebhook, validTelegramToken } from "@/lib/channels/telegram";
 import { validWhatsAppId, validWhatsAppToken, whatsappPhoneInfo, whatsappSubscribe } from "@/lib/channels/whatsapp";
+import { type ConnectResult, connectGatewayForSession } from "@/lib/gateway/connect";
 import { ownMediaUrl } from "@/lib/media";
 import { MENU_OPTIONS } from "@/lib/reply";
 import { decrypt, encrypt } from "@/lib/secrets";
@@ -386,6 +387,12 @@ export async function disconnectWhatsApp(form: FormData) {
   await admin.from("secrets").delete().eq("client_id", client.id).eq("owner_kind", "channel").eq("owner_id", channel.id);
   await admin.from("channels").update({ status: "desconectado" }).eq("id", channel.id);
   done(client.slug, "/canais", "WhatsApp desconectado. A Naya para de responder por ele; as conversas continuam guardadas.");
+}
+
+// WhatsApp pelo celular (gateway, F44): prepara canal, instância e webhook da empresa. Só o slug da tela entra; a empresa e a permissão são decididas pela sessão
+// (src/lib/gateway/connect.ts). Devolve o resultado (sem segredo) em vez de redirecionar: a tela de QR, na próxima fatia, precisa do channelId.
+export async function connectWhatsAppGateway(form: FormData): Promise<ConnectResult> {
+  return connectGatewayForSession(str(form, "slug"));
 }
 
 // Opções próprias do menu com números -----------------------------------------------------

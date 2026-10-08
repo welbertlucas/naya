@@ -130,7 +130,10 @@ export const evolutionDriver: GatewayDriver = {
     if (mine.ok) return { ok: true, data: { instance: a.instance, created: false } };
     const r = await http(f, "POST", `${base(a.baseUrl)}/instance/create`, a.adminKey, { instanceName: a.instance, token: a.token, qrcode: false, integration: "WHATSAPP-BAILEYS" }, { strict: true });
     if (r.ok) return { ok: true, data: { instance: a.instance, created: true } };
-    return { ok: false, error: r.error.endsWith("HTTP 403") ? "O nome da instância já está em uso no gateway por outra instância" : r.error };
+    if (!r.error.endsWith("HTTP 403")) return r;
+    // Nome em uso: se agora a instância responde com ESTE token, foi uma chamada simultânea nossa que a criou (reaproveita); senão é de outra instância.
+    const again = await http(f, "GET", `${base(a.baseUrl)}/instance/connectionState/${a.instance}`, a.token, undefined, { strict: true });
+    return again.ok ? { ok: true, data: { instance: a.instance, created: false } } : { ok: false, error: "O nome da instância já está em uso no gateway por outra instância" };
   },
 
   async setWebhook(a, w: GatewayWebhookConfig, f = fetch) {
