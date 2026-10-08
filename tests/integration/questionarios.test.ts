@@ -2,7 +2,7 @@
 // pendências, e garantia de que nada disso chega ao Cérebro/IA.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDb, rejects, type TestDb } from "./db";
+import { anonRows, openDb, rejects, type TestDb } from "./db";
 import { company, type Company } from "./fixtures";
 
 let db: TestDb;
@@ -55,7 +55,7 @@ describe("permissões", () => {
     expect(await ids(A.owner)).toContain(qA);
     expect((await db.as({ user: A.reception }, "select id from questionnaires")).rows).toHaveLength(0);
     expect((await db.as({ user: B.owner }, "select id from questionnaires where id = $1", [qA])).rows).toHaveLength(0);
-    expect((await db.as("anon", "select id from questionnaires")).rows).toHaveLength(0);
+    expect(await anonRows(db.as("anon", "select id from questionnaires"))).toHaveLength(0);
   });
   it("a outra empresa não altera, apaga nem cria modelo/versão na A", async () => {
     expect((await db.as({ user: B.owner }, "update questionnaires set name = 'hack' where id = $1 returning id", [qA])).rows).toHaveLength(0);
@@ -127,7 +127,7 @@ describe("respostas e aceite: acesso, imutabilidade e vínculo com a versão exa
       expect((await db.as({ user: manager }, `select id from ${t}`)).rows).toHaveLength(0); // gerencia modelos, mas não vê respostas
       expect((await db.as({ user: A.reception }, `select id from ${t}`)).rows).toHaveLength(0);
       expect((await db.as({ user: B.owner }, `select id from ${t} where client_id = $1`, [A.id])).rows).toHaveLength(0); // a B só vê o que é dela
-      expect((await db.as("anon", `select id from ${t}`)).rows).toHaveLength(0);
+      expect(await anonRows(db.as("anon", `select id from ${t}`))).toHaveLength(0);
     }
   });
   it("ninguém altera ou apaga respostas/aceites pelo painel (nem o dono)", async () => {

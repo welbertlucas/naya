@@ -105,3 +105,15 @@ export async function rejects(p: Promise<unknown>): Promise<string> {
   }
   throw new Error("O banco aceitou um comando que deveria recusar");
 }
+
+// Visitante sem login (anon): o banco só pode (a) devolver nada ou (b) recusar a execução ("permission denied for function/table",
+// por exemplo uma função de acesso do RLS). Qualquer outro erro continua sendo erro: não vira "sem dados".
+export const PERMISSION_DENIED = /permission denied for (function|table|view|schema) /;
+export async function anonRows(p: Promise<Result>): Promise<Rows> {
+  try {
+    return (await p).rows;
+  } catch (e) {
+    if (PERMISSION_DENIED.test((e as Error).message)) return [];
+    throw e;
+  }
+}

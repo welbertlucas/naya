@@ -51,14 +51,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "ai_settings": {
@@ -113,14 +113,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "ai_usage": {
@@ -175,14 +175,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "appointment_history": {
@@ -237,14 +237,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "appointments": {
@@ -299,14 +299,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "art_templates": {
@@ -361,14 +361,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "automation_runs": {
@@ -423,14 +423,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "automations": {
@@ -485,14 +485,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "booking_holds": {
@@ -547,14 +547,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "brain_chunks": {
@@ -609,14 +609,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "brain_documents": {
@@ -671,14 +671,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "brain_exams": {
@@ -733,14 +733,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "brain_history": {
@@ -795,14 +795,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "brain_items": {
@@ -857,14 +857,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "brain_pending": {
@@ -919,14 +919,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "brand_kits": {
@@ -981,14 +981,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "campaigns": {
@@ -1043,14 +1043,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "channels": {
@@ -1105,14 +1105,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "client_email_settings": {
@@ -1167,14 +1167,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "client_settings": {
@@ -1229,14 +1229,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "close_reasons": {
@@ -1291,14 +1291,14 @@
    "d": 6
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "contact_identities": {
@@ -1353,14 +1353,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "contact_memory": {
@@ -1415,14 +1415,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "contact_merge_log": {
@@ -1477,14 +1477,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "contact_resolution_log": {
@@ -1539,14 +1539,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "contacts": {
@@ -1601,14 +1601,14 @@
    "d": "ERR"
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "content_arts": {
@@ -1663,14 +1663,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "content_copies": {
@@ -1725,14 +1725,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "conversation_notes": {
@@ -1787,14 +1787,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "conversations": {
@@ -1849,14 +1849,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "crm_filters": {
@@ -1911,14 +1911,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "crm_tasks": {
@@ -1973,14 +1973,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "daily_summary_log": {
@@ -2035,14 +2035,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "departments": {
@@ -2097,14 +2097,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "email_individual_sends": {
@@ -2159,14 +2159,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "email_marketing_executions": {
@@ -2221,14 +2221,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "email_templates": {
@@ -2283,14 +2283,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "export_log": {
@@ -2345,14 +2345,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "gateway_instances": {
@@ -2469,14 +2469,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "invites": {
@@ -2531,14 +2531,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "mcp_tokens": {
@@ -2593,14 +2593,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "meeting_minutes": {
@@ -2655,14 +2655,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "members": {
@@ -2717,14 +2717,14 @@
    "d": 2
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "menu_items": {
@@ -2779,14 +2779,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "message_templates": {
@@ -2841,14 +2841,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "messages": {
@@ -2903,14 +2903,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "notification_targets": {
@@ -2965,14 +2965,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "nps_answers": {
@@ -3027,14 +3027,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "nps_invites": {
@@ -3089,14 +3089,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "nps_responses": {
@@ -3151,14 +3151,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "nps_touchpoints": {
@@ -3213,14 +3213,14 @@
    "d": 6
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "offerings": {
@@ -3275,14 +3275,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "pending_actions": {
@@ -3337,14 +3337,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "professional_offerings": {
@@ -3399,14 +3399,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "professionals": {
@@ -3461,14 +3461,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "questionnaire_acceptances": {
@@ -3523,14 +3523,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "questionnaire_answers": {
@@ -3585,14 +3585,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "questionnaire_assignments": {
@@ -3647,14 +3647,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "questionnaire_responses": {
@@ -3709,14 +3709,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "questionnaire_versions": {
@@ -3771,14 +3771,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "questionnaires": {
@@ -3833,14 +3833,14 @@
    "d": "ERR"
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "quick_replies": {
@@ -3895,14 +3895,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "referral_programs": {
@@ -3957,14 +3957,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "referral_rewards": {
@@ -4019,14 +4019,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "referrals": {
@@ -4081,14 +4081,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "referrers": {
@@ -4143,14 +4143,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "reports": {
@@ -4205,14 +4205,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "roles": {
@@ -4267,14 +4267,14 @@
    "d": 4
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "sales": {
@@ -4329,14 +4329,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "secrets": {
@@ -4453,14 +4453,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "survey_answers": {
@@ -4515,14 +4515,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "survey_invites": {
@@ -4577,14 +4577,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "survey_questions": {
@@ -4639,14 +4639,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "survey_responses": {
@@ -4701,14 +4701,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "surveys": {
@@ -4763,14 +4763,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "tags": {
@@ -4825,14 +4825,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "team_messages": {
@@ -4887,14 +4887,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "team_reads": {
@@ -4949,14 +4949,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "team_rooms": {
@@ -5011,14 +5011,14 @@
    "d": 1
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "translation_usage": {
@@ -5073,14 +5073,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  }
 }

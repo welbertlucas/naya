@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDb, type TestDb, type Who } from "./db";
+import { openDb, PERMISSION_DENIED, type TestDb, type Who } from "./db";
 import { company, type Company, staffUser } from "./fixtures";
 
 const SNAPSHOT = join(process.cwd(), "tests", "integration", "__snapshots__", "rls-visibilidade.json");
@@ -57,7 +57,9 @@ async function cell(who: Who, table: string, clientId: string): Promise<Cell> {
     try {
       const r = await db.as(who, sql);
       return count ? Number(r.rows[0].n) : r.rowCount;
-    } catch {
+    } catch (e) {
+      // Visitante: só vale como "recusado" a recusa de permissão do banco; qualquer outro erro derruba o teste.
+      if (who === "anon" && !PERMISSION_DENIED.test((e as Error).message)) throw e;
       return "ERR";
     }
   };

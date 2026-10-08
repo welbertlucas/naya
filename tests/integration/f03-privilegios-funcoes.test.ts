@@ -1,14 +1,14 @@
-// F03 (etapa 1): quem pode EXECUTAR as funções SECURITY DEFINER. Não testa o corpo das funções (outros testes fazem isso).
+// F03 (etapas 1 e final): quem pode EXECUTAR as funções SECURITY DEFINER. Não testa o corpo das funções (outros testes fazem isso).
 // Se uma função nova for criada sem revoke de PUBLIC e anon, o teste "só as 6 do RLS" falha.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDb, rejects, type TestDb } from "./db";
+import { anonRows, openDb, rejects, type TestDb } from "./db";
 import { company, type Company } from "./fixtures";
 
 let db: TestDb;
 let A: Company;
 let B: Company;
 
-// Usadas pelas políticas de RLS: ficam como estão nesta etapa (decisão à parte, depois de mapear consultas sem login).
+// Usadas pelas políticas de RLS: authenticated e service_role executam; PUBLIC e anon não (etapa final do F03).
 const RLS_HELPERS = ["access_clients", "can_access", "can_see_room", "has_perm", "is_staff", "perm_clients"];
 // Chamadas pelo app com a sessão do usuário: authenticated e service_role, nunca anon.
 const APP_FUNCTIONS: [string, string][] = [
@@ -51,7 +51,7 @@ beforeAll(async () => {
 
 afterAll(async () => db?.close());
 
-describe("Privilégios de execução (F03, etapa 1)", () => {
+describe("Privilégios de execução (F03)", () => {
   it("funções do app: authenticated e service_role executam; PUBLIC e anon não", async () => {
     for (const [n, a] of APP_FUNCTIONS) {
       expect(await publicHas(n, a), `${n} PUBLIC`).toBe(false);
@@ -70,19 +70,25 @@ describe("Privilégios de execução (F03, etapa 1)", () => {
     }
   });
 
-  it("as 6 funções do RLS não foram alteradas nesta etapa (anon e authenticated seguem executando)", async () => {
-    const rows = (
-      await db.query(
-        `select p.proname, has_function_privilege('anon', p.oid, 'execute') as anon, has_function_privilege('authenticated', p.oid, 'execute') as auth
-         from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any($1) order by 1`,
-        [RLS_HELPERS],
-      )
-    ).rows;
-    expect(rows.map((r) => r.proname)).toEqual(RLS_HELPERS);
-    for (const r of rows) expect([r.proname, r.anon, r.auth]).toEqual([r.proname, true, true]);
+  it("as 6 funções do RLS: authenticated e service_role executam; PUBLIC e anon não", async () => {
+    const sigs: [string, string][] = [
+      ["is_staff", ""],
+      ["access_clients", ""],
+      ["perm_clients", "text"],
+      ["has_perm", "uuid, text"],
+      ["can_access", "uuid"],
+      ["can_see_room", "uuid"],
+    ];
+    expect(sigs.map(([n]) => n).sort()).toEqual(RLS_HELPERS);
+    for (const [n, a] of sigs) {
+      expect(await publicHas(n, a), `${n} PUBLIC`).toBe(false);
+      expect(await can("anon", n, a), `${n} anon`).toBe(false);
+      expect(await can("authenticated", n, a), `${n} authenticated`).toBe(true);
+      expect(await can("service_role", n, a), `${n} service_role`).toBe(true);
+    }
   });
 
-  it("anon só executa as 6 do RLS: função SECURITY DEFINER nova sem revoke faz este teste falhar", async () => {
+  it("anon não executa nenhuma função SECURITY DEFINER: função nova sem revoke faz este teste falhar", async () => {
     const rows = (
       await db.query(
         `select p.proname from pg_proc p
@@ -90,7 +96,25 @@ describe("Privilégios de execução (F03, etapa 1)", () => {
          order by 1`,
       )
     ).rows;
-    expect(rows.map((r) => r.proname)).toEqual(RLS_HELPERS);
+    expect(rows.map((r) => r.proname)).toEqual([]);
+  });
+
+  it("visitante sem login é recusado nas funções do RLS e, por isso, nas consultas às tabelas protegidas", async () => {
+    expect(await rejects(db.as("anon", "select public.is_staff()"))).toMatch(/permission denied for function is_staff/);
+    expect(await rejects(db.as("anon", "select public.has_perm($1, 'conversas')", [A.id]))).toMatch(/permission denied for function has_perm/);
+    expect(await rejects(db.as("anon", "select public.can_access($1)", [A.id]))).toMatch(/permission denied for function can_access/);
+    expect(await anonRows(db.as("anon", "select id from conversations"))).toEqual([]);
+  });
+
+  it("as funções do RLS seguem funcionando para quem está logado (leitura da própria empresa e recusa da outra)", async () => {
+    expect((await db.as({ user: A.owner }, "select public.has_perm($1, 'conversas') as ok", [A.id])).rows[0].ok).toBe(true);
+    expect((await db.as({ user: A.owner }, "select public.has_perm($1, 'conversas') as ok", [B.id])).rows[0].ok).toBe(false);
+    expect((await db.as({ user: A.owner }, "select public.can_access($1) as ok", [A.id])).rows[0].ok).toBe(true);
+    expect((await db.as({ user: A.owner }, "select public.can_access($1) as ok", [B.id])).rows[0].ok).toBe(false);
+    expect((await db.as({ user: A.owner }, "select public.is_staff() as ok")).rows[0].ok).toBe(false);
+    const own = (await db.as({ user: A.owner }, "select count(*)::int as n from conversations where client_id = $1", [A.id])).rows[0].n;
+    expect(Number(own)).toBeGreaterThan(0);
+    expect((await db.as({ user: A.owner }, "select count(*)::int as n from conversations where client_id = $1", [B.id])).rows[0].n).toBe(0);
   });
 
   it("visitante sem login é recusado ao chamar as funções de escrita e de relatório", async () => {

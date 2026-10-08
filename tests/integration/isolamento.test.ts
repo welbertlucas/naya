@@ -1,7 +1,7 @@
 // Prova que uma empresa não lê, não altera e não aponta para dados de outra, em TODAS as tabelas.
 // Tabela nova sem regra de acesso, sem linha de exemplo ou sem a trava de ligação faz este teste falhar.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDb, rejects, type TestDb } from "./db";
+import { anonRows, openDb, rejects, type TestDb } from "./db";
 import { company, type Company, staffUser } from "./fixtures";
 
 let db: TestDb;
@@ -170,7 +170,7 @@ describe("Radar (visão do CRM)", () => {
   it("a visão do CRM só mostra clientes da própria empresa", async () => {
     const mine = (await db.as({ user: A.owner }, "select count(*)::int as n from contact_crm where client_id = $1", [A.id])).rows[0].n;
     const other = (await db.as({ user: A.owner }, "select count(*)::int as n from contact_crm where client_id = $1", [B.id])).rows[0].n;
-    const anon = (await db.as("anon", "select count(*)::int as n from contact_crm", [])).rows[0].n;
+    const anon = (await anonRows(db.as("anon", "select count(*)::int as n from contact_crm", [])))[0]?.n ?? 0; // vazio ou recusado pelo banco
     expect([Number(mine) > 0, other, anon]).toEqual([true, 0, 0]);
   });
 
