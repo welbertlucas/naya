@@ -38,7 +38,7 @@ declare
   promo_comments text[] := array['Adoro o professor Vinícius, só isso já vale', 'Ambiente limpo e equipe atenciosa', 'Melhor academia do bairro', 'As aulas de funcional são ótimas', 'Recepção sempre simpática', 'Voltei a treinar com prazer'];
   neutral_comments text[] := array['Poderia ter aula aos sábados', 'Gostaria de mais horários de Pilates', 'Fila no armário em horário de pico', 'Às vezes falta toalha no vestiário'];
   detractor_comments text[] := array['App trava toda vez que tento remarcar', 'Ar-condicionado da sala 2 não funciona', 'Fila enorme no armário, sempre', 'Esteira quebrada há semanas', 'Vestiário masculino sem água quente'];
-  channels text[] := array['whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'telegram', 'telegram', 'instagram'];
+  channels text[] := array['whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', 'instagram'];
   tz text := 'America/Sao_Paulo';
   today timestamptz := date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo';
   first_day timestamptz := date_trunc('month', (now() at time zone 'America/Sao_Paulo') - interval '24 months') at time zone 'America/Sao_Paulo';
@@ -168,7 +168,7 @@ begin
       continue when at > now() - interval '30 minutes';
       inv_seq := inv_seq + 1;
       inv := md5('naya-seed-nps-si-' || inv_seq)::uuid;
-      ch := (array['whatsapp', 'whatsapp', 'whatsapp', 'telegram'])[1 + floor(random() * 4)::int];
+      ch := (array['whatsapp', 'whatsapp', 'whatsapp', 'instagram'])[1 + floor(random() * 4)::int];
       insert into survey_invites (id, survey_id, client_id, contact_id, channel, created_by_name, created_at)
       values (inv, s2, c, people[1 + (inv_seq % array_length(people, 1))], ch, 'Equipe Studio Recovery', at);
       if random() < 0.55 then

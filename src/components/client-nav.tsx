@@ -76,7 +76,7 @@ export const linkTarget = (link: NavLink, perms: string[]) => (link.area ? areaS
 const PAGES: { href: string; label: string; parent: string; words?: string; perm?: string }[] = [
   { href: "", label: "Dashboard", parent: "Dashboard", words: "inicio visao geral painel de atendimento resumo numeros tempo de resposta espera atendente setor departamento ia equipe mapa de calor horario madrugada respondidas anuncios nps" },
   { href: "/equipe", label: "Chat da equipe", parent: "Chat da equipe", words: "dentro de conversas chat interno equipe colaboradores funcionarios grupo setor departamento recado mensagem interna" },
-  { href: "/conversas", label: "Conversas", parent: "Conversas", words: "whatsapp instagram telegram mensagens atendimento caixa de entrada transferir humano" },
+  { href: "/conversas", label: "Conversas", parent: "Conversas", words: "whatsapp instagram mensagens atendimento caixa de entrada transferir humano" },
   { href: "/radar", label: "Visão geral do Radar", parent: "Radar", perm: "radar", words: "com quem falar crm listas aniversariantes sumiram faltaram detratores promotores mais frequentes leads quentes filtro cerebro" },
   { href: "/radar?aba=funil", label: "Funil (Kanban)", parent: "Radar", perm: "radar", words: "funil pipeline etapas novos qualificados agendados" },
   { href: "/radar?aba=fila", label: "Fila de mensagens", parent: "Radar", perm: "radar", words: "tarefas lembretes enviar" },
@@ -110,7 +110,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/configuracoes/conversas", label: "Respostas rápidas e motivos", parent: "Configurações", words: "respostas rapidas atalho barra texto pronto motivo de encerramento finalizacao etiqueta menu com numeros numerado opcoes" },
   { href: "/configuracoes/atendimento", label: "Atendimento e agenda", parent: "Configurações", words: "horario de funcionamento agendamento online link da agenda antecedencia cancelamento horario silencioso avaliacao google" },
   { href: "/configuracoes/resumo", label: "Resumo diário", parent: "Configurações", words: "email e-mail 8h relatorio diario avisos notificacoes" },
-  { href: "/configuracoes/canais", label: "Canais", parent: "Configurações", words: "whatsapp instagram telegram site messenger conectar" },
+  { href: "/configuracoes/canais", label: "Canais", parent: "Configurações", words: "whatsapp instagram site messenger conectar" },
   { href: "/configuracoes/marca", label: "Kit da marca", parent: "Configurações", words: "logo cores fontes fotos identidade visual artes" },
   { href: "/configuracoes/ia", label: "Inteligência artificial", parent: "Configurações", words: "claude chatgpt gemini chave custo teto gasto modo sugestao" },
   { href: "/configuracoes/usuarios", label: "Usuários e permissões", parent: "Configurações", words: "acesso equipe convite perfil permissao senha login usuario" },

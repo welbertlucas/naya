@@ -16,22 +16,26 @@ describe("validateMachine", () => {
     const r = validateMachine(base());
     expect(r.ok && r.value.steps).toEqual([{ delay_minutes: 120, text: "Oi, {primeiro_nome}! Como foi {servico}?", channels: ["whatsapp"] }]);
   });
-  it("canais: pelo menos um, só WhatsApp/Telegram, sem repetição; e-mail ainda não existe (C.2)", () => {
+  it("canais: pelo menos um, só WhatsApp, sem repetição; e-mail ainda não existe (C.2); o Telegram foi encerrado e é recusado", () => {
     expect(validateMachine(base({ channels: [] })).ok).toBe(false);
     expect(validateMachine(base({ channels: ["email"] })).ok).toBe(false);
+    expect(validateMachine(base({ channels: ["telegram"] })).ok).toBe(false);
+    expect(validateMachine(base({ channels: ["whatsapp", "telegram"] })).ok).toBe(false);
     expect(validateMachine(base({ channels: ["whatsapp", "telegram", "email"] })).ok).toBe(false);
-    const both = validateMachine(base({ channels: ["whatsapp", "telegram", "whatsapp"] }));
-    expect(both.ok && both.value.channels).toEqual(["whatsapp", "telegram"]);
+    const both = validateMachine(base({ channels: ["whatsapp", "whatsapp"] }));
+    expect(both.ok && both.value.channels).toEqual(["whatsapp"]);
   });
-  it("canal por passo: cada passo escolhe o seu; a máquina fica com a união; passo sem canal usa o padrão", () => {
+  it("canal por passo: cada passo escolhe o seu; a máquina fica com a união; passo sem canal usa o padrão; Telegram em qualquer passo é recusado", () => {
     const r = validateMachine(base({ channels: undefined, steps: [
       { text: "a", delay: 0, unit: "minutos", channels: ["whatsapp"] },
-      { text: "b", delay: 1, unit: "dias", channels: ["telegram", "whatsapp", "telegram"] },
+      { text: "b", delay: 1, unit: "dias", channels: ["whatsapp", "whatsapp"] },
     ] }));
-    expect(r.ok && r.value.steps.map((st) => st.channels)).toEqual([["whatsapp"], ["whatsapp", "telegram"]]);
-    expect(r.ok && r.value.channels).toEqual(["whatsapp", "telegram"]);
-    const mixed = validateMachine(base({ channels: ["telegram"], steps: [{ text: "a", delay: 0, unit: "minutos" }, { text: "b", delay: 1, unit: "dias", channels: ["whatsapp"] }] }));
-    expect(mixed.ok && mixed.value.steps.map((st) => st.channels)).toEqual([["telegram"], ["whatsapp"]]);
+    expect(r.ok && r.value.steps.map((st) => st.channels)).toEqual([["whatsapp"], ["whatsapp"]]);
+    expect(r.ok && r.value.channels).toEqual(["whatsapp"]);
+    const mixed = validateMachine(base({ channels: ["whatsapp"], steps: [{ text: "a", delay: 0, unit: "minutos" }, { text: "b", delay: 1, unit: "dias", channels: ["whatsapp"] }] }));
+    expect(mixed.ok && mixed.value.steps.map((st) => st.channels)).toEqual([["whatsapp"], ["whatsapp"]]);
+    expect(validateMachine(base({ channels: undefined, steps: [{ text: "a", delay: 0, unit: "minutos", channels: ["telegram"] }] })).ok).toBe(false);
+    expect(validateMachine(base({ channels: ["whatsapp"], steps: [{ text: "a", delay: 0, unit: "minutos" }, { text: "b", delay: 1, unit: "dias", channels: ["whatsapp", "telegram"] }] })).ok).toBe(false);
   });
   it("canal por passo: obrigatório em cada passo; e-mail e canais desconhecidos são recusados", () => {
     const none = validateMachine(base({ channels: undefined, steps: [{ text: "a", delay: 0, unit: "minutos" }] }));
@@ -113,10 +117,10 @@ describe("teto diário, janela do WhatsApp, avisos", () => {
     expect(whatsappWindowOpen(null, now)).toBe(false);
   });
   it("aviso de mais de um canal e de atraso > 24h no WhatsApp", () => {
-    expect(machineWarnings([{ delay_minutes: 0, channels: ["whatsapp", "telegram"] }]).join(" ")).toMatch(/em cada um/);
+    expect(machineWarnings([{ delay_minutes: 0, channels: ["whatsapp", "email"] }]).join(" ")).toMatch(/em cada um/);
     expect(machineWarnings([{ delay_minutes: 0, channels: ["whatsapp"] }]).join(" ")).not.toMatch(/em cada um/);
     expect(machineWarnings([{ delay_minutes: 1500, channels: ["whatsapp"] }]).join(" ")).toMatch(/24h/);
-    expect(machineWarnings([{ delay_minutes: 1500, channels: ["telegram"] }]).join(" ")).not.toMatch(/Meta/);
+    expect(machineWarnings([{ delay_minutes: 1500, channels: ["email"] }]).join(" ")).not.toMatch(/Meta/);
   });
   it("delayLabel / splitDelay / channelReady", () => {
     expect(delayLabel(0)).toMatch(/assim que/);
@@ -124,8 +128,9 @@ describe("teto diário, janela do WhatsApp, avisos", () => {
     expect(delayLabel(90)).toBe("90 minuto(s) depois");
     expect(splitDelay(120)).toEqual({ value: 2, unit: "horas" });
     expect(splitDelay(0)).toEqual({ value: 0, unit: "minutos" });
-    expect(channelReady([{ kind: "telegram", status: "conectado" }], "telegram")).toBe(true);
-    expect(channelReady([{ kind: "telegram", status: "erro" }], "telegram")).toBe(false);
+    expect(channelReady([{ kind: "whatsapp", status: "conectado" }], "whatsapp")).toBe(true);
+    expect(channelReady([{ kind: "whatsapp", status: "erro" }], "whatsapp")).toBe(false);
+    expect(channelReady([{ kind: "telegram", status: "conectado" }], "whatsapp")).toBe(false); // o Telegram encerrado nunca deixa uma máquina "pronta"
     expect(channelReady([], "whatsapp")).toBe(false);
   });
 });

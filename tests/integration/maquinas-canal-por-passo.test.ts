@@ -27,7 +27,7 @@ let seq = 0;
 const tpl = async (c: Company) => String((await db.query("select id from email_templates where client_id = $1 and is_default", [c.id])).rows[0].id);
 const step = (over: Record<string, unknown> = {}) => ({ delay_minutes: 0, text: "Oi", channels: ["whatsapp"], ...over });
 async function machine(c: Company, over: Record<string, unknown> = {}) {
-  const m = { name: `M ${++seq}`, trigger_event: "compareceu", channels: ["whatsapp", "telegram", "email"], steps: [step()], active: false, ...over };
+  const m = { name: `M ${++seq}`, trigger_event: "compareceu", channels: ["whatsapp", "email"], steps: [step()], active: false, ...over };
   return String((await db.query(
     "insert into automations (client_id, kind, name, trigger_event, layer, channels, steps, active) values ($1, 'personalizada', $2, $3, 'depois', $4, $5, $6) returning id",
     [c.id, m.name, m.trigger_event, m.channels, JSON.stringify(m.steps), m.active],
@@ -42,27 +42,28 @@ const attended = async (c: Company) => {
 };
 
 describe("Canal por passo", () => {
-  it("cada passo sai só pelos canais que escolheu (exemplo: WhatsApp, Telegram, WhatsApp + Telegram, e-mail)", async () => {
+  it("cada passo sai só pelos canais que escolheu (exemplo: WhatsApp, e-mail, WhatsApp + e-mail)", async () => {
     const t = await tpl(A);
+    const email = (over: Record<string, unknown> = {}) => ({ delay_minutes: 0, channels: ["email"], email_template_id: t, ...over });
     const m = await machine(A, { steps: [
       step({ channels: ["whatsapp"] }),
-      step({ channels: ["telegram"], delay_minutes: 60 }),
-      step({ channels: ["whatsapp", "telegram"], delay_minutes: 120 }),
+      email({ delay_minutes: 60 }),
+      step({ channels: ["whatsapp", "email"], delay_minutes: 120, email_template_id: t }),
     ] });
     await turnOn(m);
     await attended(A);
-    expect(await runs(m)).toEqual(["0:whatsapp", "1:telegram", "2:telegram", "2:whatsapp"]);
+    expect(await runs(m)).toEqual(["0:whatsapp", "1:email", "2:email", "2:whatsapp"]);
 
-    const m2 = await machine(A, { steps: [step({ channels: ["whatsapp"] }), step({ channels: ["telegram"] }), { delay_minutes: 1440, channels: ["email"], email_template_id: t }] });
+    const m2 = await machine(A, { steps: [step({ channels: ["whatsapp"] }), step({ channels: ["whatsapp"], delay_minutes: 30 }), email({ delay_minutes: 1440 })] });
     await turnOn(m2);
     await attended(A);
-    expect(await runs(m2)).toEqual(["0:whatsapp", "1:telegram", "2:email"]);
+    expect(await runs(m2)).toEqual(["0:whatsapp", "1:whatsapp", "2:email"]);
   });
   it("máquina antiga (passos sem canal próprio) segue saindo por todos os canais da máquina", async () => {
-    const m = await machine(A, { channels: ["whatsapp", "telegram"], steps: [{ delay_minutes: 0, text: "a" }, { delay_minutes: 60, text: "b" }] });
+    const m = await machine(A, { channels: ["whatsapp"], steps: [{ delay_minutes: 0, text: "a" }, { delay_minutes: 60, text: "b" }] });
     await turnOn(m);
     await attended(A);
-    expect(await runs(m)).toEqual(["0:telegram", "0:whatsapp", "1:telegram", "1:whatsapp"]);
+    expect(await runs(m)).toEqual(["0:whatsapp", "1:whatsapp"]);
   });
   it("canal do passo fora dos canais da máquina, repetido ou desconhecido é recusado", async () => {
     expect(await rejects(machine(A, { channels: ["whatsapp"], steps: [step({ channels: ["telegram"] })] }))).toMatch(/dentro dos canais da máquina/);
@@ -119,30 +120,31 @@ describe("E-mail num passo: template da própria empresa", () => {
 describe("Editar uma máquina ligada preserva execuções e histórico", () => {
   it("trocar gatilho, canais e atraso não mexe nas execuções existentes; só os próximos eventos usam a nova configuração", async () => {
     const C = await company(db, "ED");
-    const m = await machine(C, { channels: ["whatsapp", "telegram"], steps: [step({ channels: ["whatsapp", "telegram"], delay_minutes: 30 })] });
+    const t = await tpl(C);
+    const m = await machine(C, { channels: ["whatsapp", "email"], steps: [step({ channels: ["whatsapp", "email"], delay_minutes: 30, email_template_id: t })] });
     await turnOn(m);
     await attended(C);
     const before = (await db.query("select id, step, channel, status, due_at, event_key from automation_runs where automation_id = $1 order by channel", [m])).rows;
-    expect(before.map((r) => r.channel)).toEqual(["telegram", "whatsapp"]);
+    expect(before.map((r) => r.channel)).toEqual(["email", "whatsapp"]);
     // um deles já foi enviado (histórico)
     await db.query("update automation_runs set status = 'enviado', sent_at = now() where id = $1", [before[1].id]);
     const historic = (await db.query("select * from automation_runs where id = $1", [before[1].id])).rows[0];
 
-    // edição: outro gatilho, só Telegram, atraso de 2 dias (o mesmo update que a tela faz)
-    await db.query("update automations set trigger_event = 'faltou', channels = '{telegram}', steps = $2 where id = $1", [m, JSON.stringify([step({ channels: ["telegram"], delay_minutes: 2880 })])]);
+    // edição: outro gatilho, só WhatsApp, atraso de 2 dias (o mesmo update que a tela faz)
+    await db.query("update automations set trigger_event = 'faltou', channels = '{whatsapp}', steps = $2 where id = $1", [m, JSON.stringify([step({ channels: ["whatsapp"], delay_minutes: 2880 })])]);
 
     const after = (await db.query("select id, step, channel, status, due_at, event_key from automation_runs where automation_id = $1 order by channel", [m])).rows;
     expect(after).toHaveLength(before.length); // nada foi criado, apagado ou remarcado
     expect(after.find((r) => r.id === before[0].id)).toMatchObject({ status: "agendado", due_at: before[0].due_at }); // o da fila segue na fila (o motor reavalia na hora do envio)
     expect((await db.query("select * from automation_runs where id = $1", [before[1].id])).rows[0]).toEqual(historic); // o histórico é idêntico
 
-    // próximo evento: segue a nova configuração (gatilho "faltou", só Telegram)
+    // próximo evento: segue a nova configuração (gatilho "faltou", só WhatsApp)
     await attended(C); // "compareceu" não dispara mais
     expect((await db.query("select count(*)::int as n from automation_runs where automation_id = $1", [m])).rows[0].n).toBe(before.length);
     const missed = String((await db.query("insert into appointments (client_id, contact_id, starts_at, ends_at) values ($1, $2, now() + interval '9 days', now() + interval '9 days 1 hour') returning id", [C.id, C.ids.contact])).rows[0].id);
     await db.query("update appointments set status = 'faltou' where id = $1", [missed]);
     const novos = (await db.query("select channel, due_at > now() + interval '47 hours' as longe from automation_runs where automation_id = $1 and event_key = $2", [m, missed])).rows;
-    expect(novos).toEqual([{ channel: "telegram", longe: true }]);
+    expect(novos).toEqual([{ channel: "whatsapp", longe: true }]);
   });
 });
 

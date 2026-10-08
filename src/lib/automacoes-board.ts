@@ -65,7 +65,6 @@ export function summarizeRuns(rows: { status: string; n: number | string }[]) {
 // O que cada canal faz com uma mensagem mandada pelo sistema (sem o cliente ter escrito agora).
 export type ChannelDelivery = { level: "sim" | "parcial" | "nao"; note: string };
 export const CHANNEL_DELIVERY: Record<string, ChannelDelivery> = {
-  telegram: { level: "sim", note: "Envia pelo bot conectado. O cliente precisa ter iniciado a conversa com o bot." },
   whatsapp: { level: "sim", note: "Envia pela API do WhatsApp. Fora de 24h depois da última mensagem do cliente, a Meta exige um modelo de mensagem aprovado." },
   instagram: { level: "nao", note: "Ainda não envia mensagens automáticas." },
   messenger: { level: "nao", note: "Ainda não envia mensagens automáticas." },

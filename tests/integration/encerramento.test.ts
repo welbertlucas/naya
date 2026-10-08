@@ -100,17 +100,17 @@ describe("Trigger de messages: cria/reagenda o Step 0 e cancela o Step 1", () =>
 
   it("duas conversas diferentes do mesmo contato (canais diferentes) nunca colidem", async () => {
     const channel2 = String((await db.query(
-      "insert into channels (client_id, kind, name, external_id) values ($1, 'telegram', 'Telegram', $2) returning id",
-      [A.id, `tg-${++seq}`],
+      "insert into channels (client_id, kind, name, external_id) values ($1, 'instagram', 'Instagram', $2) returning id",
+      [A.id, `ig-${++seq}`],
     )).rows[0].id);
     const convSite = await createConv(A.id, A.ids.contact, A.ids.channel);
-    const convTelegram = await createConv(A.id, A.ids.contact, channel2);
+    const convInstagram = await createConv(A.id, A.ids.contact, channel2);
     await sendIn(A.id, convSite, A.ids.channel, "2026-01-01 11:00:00-03");
-    await sendIn(A.id, convTelegram, channel2, "2026-01-01 12:00:00-03");
+    await sendIn(A.id, convInstagram, channel2, "2026-01-01 12:00:00-03");
     const [siteTask] = await taskFor(A.id, convSite, 0);
-    const [tgTask] = await taskFor(A.id, convTelegram, 0);
-    expect(siteTask.id).not.toBe(tgTask.id);
-    expect(new Date(siteTask.due_at as string).toISOString()).not.toBe(new Date(tgTask.due_at as string).toISOString());
+    const [igTask] = await taskFor(A.id, convInstagram, 0);
+    expect(siteTask.id).not.toBe(igTask.id);
+    expect(new Date(siteTask.due_at as string).toISOString()).not.toBe(new Date(igTask.due_at as string).toISOString());
   });
 
   it("isolamento: mensagem na conversa de uma empresa nunca cria tarefa pra outra", async () => {

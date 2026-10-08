@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { bookingConfig, daySlots, type Slot } from "@/lib/booking";
+import { LEGACY_CHANNEL_NOTICE, isLegacyChannel } from "@/lib/channels";
 import { cleanCpf } from "@/lib/cnpj";
 import { loadContactPool, resolveContact } from "@/lib/contact-resolve";
 import { deliverToChannel } from "@/lib/core";
@@ -70,6 +71,12 @@ export async function deleteNote(slug: string, noteId: string) {
   revalidatePath(`/c/${slug}/conversas`);
 }
 
+// A conversa é de um canal LEGADO (encerrado)? Então só consulta: a resposta da equipe não é gravada nem enviada.
+async function onLegacyChannel(supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, channelId: string): Promise<boolean> {
+  const { data } = await supabase.from("channels").select("kind").eq("id", channelId).eq("client_id", clientId).maybeSingle();
+  return isLegacyChannel(data?.kind);
+}
+
 // Resposta da equipe, com a assinatura de quem respondeu (se ligada). Sai pelo canal quando ele está conectado de verdade.
 export async function replyAsStaff(slug: string, id: string, form: FormData) {
   const text = str(form, "body").slice(0, 4000);
@@ -78,6 +85,7 @@ export async function replyAsStaff(slug: string, id: string, form: FormData) {
   const supabase = await createClient();
   const { data: conv } = await supabase.from("conversations").select("id, channel_id, status").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!conv) return;
+  if (await onLegacyChannel(supabase, client.id, conv.channel_id)) return; // canal encerrado (Telegram): conversa só para consulta, nada é gravado nem enviado
   const meta = (user.user_metadata ?? {}) as { signature?: string; full_name?: string };
   const { data: me } = await supabase.rpc("my_name", { target: client.id });
   const signature = (meta.signature || meta.full_name || (me as string | null) || "").trim();
@@ -130,6 +138,7 @@ export async function sendStaffAudio(slug: string, id: string, path: string, sec
   const supabase = await createClient();
   const { data: conv } = await supabase.from("conversations").select("id, channel_id").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!conv) return { ok: false, error: "Conversa não encontrada." };
+  if (await onLegacyChannel(supabase, client.id, conv.channel_id)) return { ok: false, error: LEGACY_CHANNEL_NOTICE };
   const secs = Math.max(0, Math.min(600, Math.round(Number(seconds) || 0)));
   const now = new Date().toISOString();
   const { data: saved, error } = await supabase.from("messages").insert({

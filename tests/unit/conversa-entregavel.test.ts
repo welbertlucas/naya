@@ -19,16 +19,20 @@ function fakeDb(rows: { id: string; kind: string; status: string; at: number }[]
 }
 
 describe("conversa entregável", () => {
-  it("pula o Instagram mais recente e usa o Telegram conectado", async () => {
-    const db = fakeDb([{ id: "ig", kind: "instagram", status: "conectado", at: 3 }, { id: "tg", kind: "telegram", status: "conectado", at: 2 }]);
-    expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "tg", kind: "telegram" });
+  it("pula o Instagram mais recente e usa o WhatsApp conectado", async () => {
+    const db = fakeDb([{ id: "ig", kind: "instagram", status: "conectado", at: 3 }, { id: "wa", kind: "whatsapp", status: "conectado", at: 2 }]);
+    expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "wa", kind: "whatsapp" });
   });
   it("só tem Instagram: cai na mais recente (o histórico explica o motivo)", async () => {
     const db = fakeDb([{ id: "ig", kind: "instagram", status: "conectado", at: 3 }]);
     expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "ig", kind: "instagram" });
   });
   it("canal desconectado não conta como entregável", async () => {
-    const db = fakeDb([{ id: "tg-off", kind: "telegram", status: "desconectado", at: 5 }, { id: "wa", kind: "whatsapp", status: "conectado", at: 1 }]);
+    const db = fakeDb([{ id: "wa-off", kind: "whatsapp", status: "desconectado", at: 5 }, { id: "gw", kind: "whatsapp_gateway", status: "conectado", at: 1 }]);
+    expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "gw", kind: "whatsapp_gateway" });
+  });
+  it("canal legado (Telegram) conectado no banco não conta: não tem adaptador e nunca é escolhido", async () => {
+    const db = fakeDb([{ id: "tg", kind: "telegram", status: "conectado", at: 9 }, { id: "wa", kind: "whatsapp", status: "conectado", at: 1 }]);
     expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "wa", kind: "whatsapp" });
   });
 });

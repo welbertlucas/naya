@@ -14,6 +14,7 @@ export interface TestDb {
   // Roda como uma pessoa logada (ou visitante) e desfaz tudo no fim.
   as(who: Who, sql: string, params?: unknown[]): Promise<Result>;
   close(): Promise<void>;
+  exec?(sql: string): Promise<unknown>; // só no PGlite: roda um script SQL inteiro (várias instruções)
 }
 
 const MIGRATIONS = join(process.cwd(), "supabase", "migrations");
@@ -59,20 +60,20 @@ async function wrapAs(q: (sql: string, params?: unknown[]) => Promise<Result>, w
   }
 }
 
-async function pglite(): Promise<TestDb> {
+async function pglite(stopBefore?: string): Promise<TestDb> {
   const { PGlite } = await import("@electric-sql/pglite");
   const { vector } = await import("@electric-sql/pglite-pgvector");
   const { btree_gist } = await import("@electric-sql/pglite/contrib/btree_gist");
   const pg = await PGlite.create({ extensions: { vector, btree_gist } });
   await pg.exec(SUPABASE_STUB);
-  for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) {
+  for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql") && (!stopBefore || n < stopBefore)).sort()) {
     await pg.exec(readFileSync(join(MIGRATIONS, f), "utf8"));
   }
   const q = async (sql: string, params?: unknown[]) => {
     const r = await pg.query<Record<string, unknown>>(sql, params);
     return { rows: r.rows, rowCount: r.affectedRows ?? r.rows.length };
   };
-  return { kind: "pglite", query: q, as: (w, s, p) => wrapAs(q, w, s, p), close: () => pg.close() };
+  return { kind: "pglite", query: q, as: (w, s, p) => wrapAs(q, w, s, p), close: () => pg.close(), exec: (sql) => pg.exec(sql) };
 }
 
 async function supabase(url: string): Promise<TestDb> {
@@ -86,6 +87,9 @@ async function supabase(url: string): Promise<TestDb> {
   };
   return { kind: "supabase", query: q, as: (w, s, p) => wrapAs(q, w, s, p), close: () => c.end() };
 }
+
+// PGlite com as migrações SÓ ATÉ ANTES de `stopBefore` (nome do arquivo): para testar uma migração sobre dados do estado anterior.
+export const openPgliteBefore = (stopBefore: string): Promise<TestDb> => pglite(stopBefore);
 
 export function openDb(): Promise<TestDb> {
   const url = process.env.TEST_DATABASE_URL;

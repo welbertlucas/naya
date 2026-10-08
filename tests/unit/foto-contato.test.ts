@@ -2,7 +2,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const { photoDue, refreshContactPhoto } = await import("@/lib/contact-photo");
-import { parseTelegram } from "@/lib/channels/telegram";
 
 const now = new Date("2026-10-10T12:00:00Z");
 describe("photoDue", () => {
@@ -55,7 +54,4 @@ describe("refreshContactPhoto", () => {
     await refreshContactPhoto(t.db, "emp", "ct", adapter({ data: new Uint8Array(1048577), mime: "image/jpeg" }), { token: "t", account: null }, "42");
     expect(t.uploads).toEqual([]);
   });
-});
-it("o parse do Telegram continua igual (a foto não muda o formato de entrada)", () => {
-  expect(parseTelegram({ message: { message_id: 1, chat: { id: 7, type: "private" }, from: { id: 7, first_name: "Ana" }, text: "oi" } })?.from).toEqual({ id: "7", name: "Ana" });
 });

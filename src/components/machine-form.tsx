@@ -133,7 +133,7 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
                   <span>O assunto, o conteúdo e o botão vêm do template. Crie ou edite em <a href={`/c/${slug}/campanhas/email-marketing`} target="_blank" rel="noreferrer" className="text-accent hover:underline">Marketing Digital → E-mail Marketing</a>.</span>
                 </label>
               )}
-              {s.channels.some((k) => k === "whatsapp" || k === "telegram") ? (
+              {s.channels.some((k) => k === "whatsapp") ? (
                 <>
                 <textarea ref={(el) => { refs.current[i] = el; }} name={`text_${n}`} rows={3} maxLength={MACHINE_LIMITS.maxText} required value={s.text}
                   onChange={(e) => set(i, { text: e.target.value })} className={inputClass} placeholder="Escreva a mensagem do cliente" />

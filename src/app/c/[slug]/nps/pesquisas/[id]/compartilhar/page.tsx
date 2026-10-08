@@ -14,7 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 const STATUS_TONE: Record<string, "brand" | "ok" | "warn" | "muted"> = { rascunho: "brand", ativa: "ok", encerrada: "warn", arquivada: "muted" };
 const STATUS_LABEL: Record<string, string> = { rascunho: "Rascunho", ativa: "Ativa", encerrada: "Encerrada", arquivada: "Arquivada" };
 // Canais que a fila mensagem_ia consegue entregar sozinha (deliverToChannel na conversa do contato). O chat do
-const PUSH_CHANNELS = ["whatsapp", "telegram", "instagram"];
+const PUSH_CHANNELS = ["whatsapp", "instagram"];
 
 // Compartilhamento da pesquisa. Link público/QR/pôster só funcionam numa pesquisa anônima (o token da própria
 // pesquisa não aceita resposta direta no modo identificado — ver /p/[token]). Envio para audiência vale pros

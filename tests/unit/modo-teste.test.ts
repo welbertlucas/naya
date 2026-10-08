@@ -9,18 +9,18 @@ describe("modo teste: produção", () => {
     expect(testModeFromEnv({ ...PROD, TEST_MODE_EMAIL: "  " })).toBeNull();
     expect(redirectFor(null, "email", "ana@x.com")).toBeNull();
   });
-  it("só o e-mail liga: Telegram e WhatsApp ficam sem destino e são bloqueados", () => {
+  it("só o e-mail liga: o Telegram (canal encerrado) e o WhatsApp ficam sem destino e são bloqueados", () => {
     const m = testModeFromEnv({ ...PROD, TEST_MODE_EMAIL: "eu@x.com" })!;
     expect(redirectFor(m, "email", "ana@x.com", "Ana")).toEqual({ ok: true, to: "eu@x.com", tag: "[teste → Ana]" });
     expect(redirectFor(m, "telegram", "999")?.ok).toBe(false);
     expect(redirectFor(m, "whatsapp", "5511")?.ok).toBe(false);
   });
-  it("só o Telegram liga o modo, e o e-mail é bloqueado", () => {
-    const m = testModeFromEnv({ ...PROD, TEST_MODE_TELEGRAM_CHAT: "123" })!;
-    expect(redirectFor(m, "telegram", "999")).toEqual({ ok: true, to: "123", tag: "[teste → 999]" });
-    expect(redirectFor(m, "email", "ana@x.com")?.ok).toBe(false);
+  it("TEST_MODE_TELEGRAM_CHAT não existe mais: é ignorada e não liga o modo em produção", () => {
+    expect(testModeFromEnv({ ...PROD, TEST_MODE_TELEGRAM_CHAT: "123" })).toBeNull();
+    const m = testModeFromEnv({ ...PROD, TEST_MODE_EMAIL: "eu@x.com", TEST_MODE_TELEGRAM_CHAT: "123" })!;
+    expect(redirectFor(m, "telegram", "999")?.ok).toBe(false); // nem com a variável: canal encerrado nunca recebe destino de teste
   });
-  it("só o WhatsApp liga o modo, e o Telegram é bloqueado", () => {
+  it("só o WhatsApp liga o modo, e o Telegram continua bloqueado", () => {
     const m = testModeFromEnv({ ...PROD, TEST_MODE_WHATSAPP: "5511999" })!;
     expect(redirectFor(m, "whatsapp", "5500")).toEqual({ ok: true, to: "5511999", tag: "[teste → 5500]" });
     expect(redirectFor(m, "telegram", "999")?.ok).toBe(false);
@@ -36,16 +36,15 @@ describe("modo teste: fora de produção", () => {
     });
   }
   it("cada canal com destino vai ao destino; os sem destino (ex.: Instagram) continuam bloqueados", () => {
-    const m = testModeFromEnv({ TEST_MODE_EMAIL: "eu@x.com", TEST_MODE_TELEGRAM_CHAT: "123", TEST_MODE_WHATSAPP: "55" })!;
+    const m = testModeFromEnv({ TEST_MODE_EMAIL: "eu@x.com", TEST_MODE_WHATSAPP: "55" })!;
     expect(redirectFor(m, "email", "a")?.ok).toBe(true);
-    expect(redirectFor(m, "telegram", "a")?.ok).toBe(true);
     expect(redirectFor(m, "whatsapp", "a")?.ok).toBe(true);
     expect(redirectFor(m, "instagram", "a")?.ok).toBe(false);
   });
 });
 
 describe("modo teste: log", () => {
-  const SECRETS = { TEST_MODE_EMAIL: "segredo-email@x.com", TEST_MODE_TELEGRAM_CHAT: "777888999", TEST_MODE_WHATSAPP: "5511900001111" };
+  const SECRETS = { TEST_MODE_EMAIL: "segredo-email@x.com", TEST_MODE_WHATSAPP: "5511900001111" };
   let spy: ReturnType<typeof vi.spyOn>;
   beforeEach(() => { resetTestModeLog(); spy = vi.spyOn(console, "info").mockImplementation(() => {}); });
   afterEach(() => { spy.mockRestore(); vi.unstubAllEnvs(); });

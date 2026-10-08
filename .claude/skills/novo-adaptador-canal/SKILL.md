@@ -1,13 +1,13 @@
 ---
 name: novo-adaptador-canal
-description: Checklist para criar ou alterar um adaptador de canal (Telegram, site, WhatsApp, Instagram, Messenger) da Naya sem mexer no núcleo. Use ao implementar webhooks, envio de mensagens ou capacidades de um canal.
+description: Checklist para criar ou alterar um adaptador de canal (site, WhatsApp, Instagram, Messenger) da Naya sem mexer no núcleo. Use ao implementar webhooks, envio de mensagens ou capacidades de um canal.
 ---
 
 # Novo adaptador de canal
 
 Objetivo: o canal novo funciona **sem nenhuma mudança no núcleo**. Se o núcleo parecer precisar mudar, pare e proponha um ajuste na interface do adaptador ao dono antes de codar.
 
-Código dos canais: `src/lib/channels`; rotas em `src/app/api/webhooks` e `src/app/api/chat`. Regras da Meta e do Telegram: confira a documentação atual antes de codar.
+Código dos canais: `src/lib/channels`; rotas em `src/app/api/webhooks` e `src/app/api/chat`. Regras da Meta: confira a documentação atual antes de codar. O Telegram foi encerrado (08/10/2026) e não deve ser reimplementado; ele só existe como canal legado, somente leitura (`isLegacyChannel` em `src/lib/channels.ts`).
 
 ## Checklist
 
