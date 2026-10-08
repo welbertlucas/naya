@@ -30,7 +30,7 @@ afterAll(async () => db?.close());
 const STEP = { delay_minutes: 0, text: "Oi, {primeiro_nome}!" };
 let seq = 0;
 async function machine(c: Company, over: Record<string, unknown> = {}, as?: { user: string }) {
-  const m = { name: `Máquina ${++seq}`, trigger_event: "compareceu", layer: "depois", channels: ["whatsapp", "telegram"], steps: [STEP], active: false, ...over };
+  const m = { name: `Máquina ${++seq}`, trigger_event: "compareceu", layer: "depois", channels: ["whatsapp"], steps: [STEP], active: false, ...over };
   const sql = "insert into automations (client_id, kind, name, trigger_event, layer, channels, steps, active) values ($1, 'personalizada', $2, $3, $4, $5, $6, $7) returning id";
   const params = [c.id, m.name, m.trigger_event, m.layer, m.channels, JSON.stringify(m.steps), m.active];
   return String((await (as ? db.as(as, sql, params) : db.query(sql, params))).rows[0].id);
@@ -46,7 +46,7 @@ const newAppt = async (c: Company, status = "marcado") =>
 
 describe("Criação e permissões (RLS)", () => {
   it("Gerente cria uma máquina personalizada, desligada", async () => {
-    const sql = "insert into automations (client_id, kind, name, trigger_event, layer, channels, steps) values ($1, 'personalizada', 'Da sessão', 'faltou', 'depois', '{telegram}', $2) returning kind, active, managed, archived_at";
+    const sql = "insert into automations (client_id, kind, name, trigger_event, layer, channels, steps) values ($1, 'personalizada', 'Da sessão', 'faltou', 'depois', '{whatsapp}', $2) returning kind, active, managed, archived_at";
     const row = (await db.as({ user: managerA }, sql, [A.id, JSON.stringify([STEP])])).rows[0];
     expect(row).toMatchObject({ kind: "personalizada", active: false, managed: false, archived_at: null });
   });
@@ -58,8 +58,8 @@ describe("Criação e permissões (RLS)", () => {
   });
   it("a sessão não cria já ligada, nem de sistema, nem arquivada", async () => {
     expect(await rejects(machine(A, { active: true }, { user: managerA }))).toMatch(/row-level security|violates/i);
-    expect(await rejects(db.as({ user: managerA }, "insert into automations (client_id, kind, name, trigger_event, layer, channels, steps, managed) values ($1, 'personalizada', 'x', 'faltou', 'depois', '{telegram}', $2, true)", [A.id, JSON.stringify([STEP])]))).toMatch(/row-level security|violates/i);
-    expect(await rejects(db.as({ user: managerA }, "insert into automations (client_id, kind, name, trigger_event, layer, channels, steps, archived_at) values ($1, 'personalizada', 'y', 'faltou', 'depois', '{telegram}', $2, now())", [A.id, JSON.stringify([STEP])]))).toMatch(/row-level security|violates/i);
+    expect(await rejects(db.as({ user: managerA }, "insert into automations (client_id, kind, name, trigger_event, layer, channels, steps, managed) values ($1, 'personalizada', 'x', 'faltou', 'depois', '{whatsapp}', $2, true)", [A.id, JSON.stringify([STEP])]))).toMatch(/row-level security|violates/i);
+    expect(await rejects(db.as({ user: managerA }, "insert into automations (client_id, kind, name, trigger_event, layer, channels, steps, archived_at) values ($1, 'personalizada', 'y', 'faltou', 'depois', '{whatsapp}', $2, now())", [A.id, JSON.stringify([STEP])]))).toMatch(/row-level security|violates/i);
   });
   it("a sessão não apaga máquina (nem personalizada, nem de sistema); apagar a empresa continua funcionando", async () => {
     const id = await machine(A);
@@ -81,7 +81,7 @@ describe("Constraints, limites e imutabilidade", () => {
     expect(await rejects(machine(A, { channels: [] }))).toMatch(/check|violates/i);
     expect(await rejects(machine(A, { channels: ["email"] }))).toMatch(/cada passo precisa dos seus canais/); // e-mail exige canal por passo (ver maquinas-canal-por-passo.test.ts)
     expect(await rejects(machine(A, { channels: ["sms"] }))).toMatch(/check|violates/i);
-    expect(await rejects(machine(A, { channels: ["whatsapp", "telegram", "whatsapp"] }))).toMatch(/repetir|check|violates/i);
+    expect(await rejects(machine(A, { channels: ["whatsapp", "whatsapp"] }))).toMatch(/repetir|check|violates/i);
     expect(await rejects(machine(A, { trigger_event: "aniversario" }))).toMatch(/check|violates/i);
     expect(await rejects(machine(A, { layer: "xyz" }))).toMatch(/check|violates/i);
     expect(await rejects(db.query("insert into automations (client_id, kind, name, steps) values ($1, 'personalizada', 'sem nada', $2)", [A.id, JSON.stringify([STEP])]))).toMatch(/check|violates/i);
@@ -119,7 +119,7 @@ describe("Constraints, limites e imutabilidade", () => {
   it("kind é imutável (em qualquer automação); arquivada não liga; nome único entre as não arquivadas", async () => {
     const id = await machine(A);
     expect(await rejects(db.query("update automations set kind = 'lembrete' where id = $1", [id]))).toMatch(/tipo|check|violates/i);
-    expect(await rejects(db.query("update automations set kind = 'personalizada', trigger_event = 'faltou', layer = 'depois', channels = '{telegram}' where client_id = $1 and kind = 'reativacao'", [A.id]))).toMatch(/tipo/i);
+    expect(await rejects(db.query("update automations set kind = 'personalizada', trigger_event = 'faltou', layer = 'depois', channels = '{whatsapp}' where client_id = $1 and kind = 'reativacao'", [A.id]))).toMatch(/tipo/i);
     await db.query("update automations set archived_at = now() where id = $1", [id]);
     expect(await rejects(turnOn(id))).toMatch(/arquivada/);
     const name = `Único ${++seq}`;
@@ -132,18 +132,16 @@ describe("Constraints, limites e imutabilidade", () => {
 });
 
 describe("Gatilhos: uma execução por passo × canal, só para máquina ligada, não arquivada e do gatilho certo", () => {
-  it("agendamento criado: 2 passos × 2 canais = 4 execuções, mesmo due_at por passo, com atraso", async () => {
+  it("agendamento criado: 2 passos × 1 canal = 2 execuções, com o atraso de cada passo", async () => {
     const m = await machine(A, { trigger_event: "agendamento_criado", steps: [{ delay_minutes: 0, text: "a" }, { delay_minutes: 60, text: "b" }] });
     await turnOn(m);
     const appt = await newAppt(A);
     const runs = await runsOf(m);
-    expect(runs).toHaveLength(4);
-    expect(runs.map((r) => `${r.step}:${r.channel}`)).toEqual(["0:telegram", "0:whatsapp", "1:telegram", "1:whatsapp"]);
+    expect(runs).toHaveLength(2);
+    expect(runs.map((r) => `${r.step}:${r.channel}`)).toEqual(["0:whatsapp", "1:whatsapp"]);
     expect(runs.every((r) => r.status === "agendado" && r.event_key === appt && r.appointment_id === appt && r.contact_id === A.ids.contact)).toBe(true);
-    const due = (step: number) => runs.filter((r) => r.step === step).map((r) => new Date(String(r.due_at)).getTime());
-    expect(due(0)[0]).toBe(due(0)[1]);
-    expect(due(1)[0]).toBe(due(1)[1]);
-    expect(due(1)[0] - due(0)[0]).toBeGreaterThanOrEqual(59 * 60000);
+    const due = (step: number) => new Date(String(runs.find((r) => r.step === step)!.due_at)).getTime();
+    expect(due(1) - due(0)).toBeGreaterThanOrEqual(59 * 60000);
   });
   it("desligada, arquivada ou de outro gatilho: não cria nada", async () => {
     const off = await machine(A, { trigger_event: "agendamento_criado" });
@@ -157,7 +155,7 @@ describe("Gatilhos: uma execução por passo × canal, só para máquina ligada,
   });
   it("compareceu / faltou / cancelou: só na mudança de status, cada uma na sua máquina; repetir não duplica", async () => {
     const ms: Record<string, string> = {};
-    for (const ev of ["compareceu", "faltou", "cancelou"]) { ms[ev] = await machine(A, { trigger_event: ev, channels: ["telegram"] }); await turnOn(ms[ev]); }
+    for (const ev of ["compareceu", "faltou", "cancelou"]) { ms[ev] = await machine(A, { trigger_event: ev, channels: ["whatsapp"] }); await turnOn(ms[ev]); }
     const appt = await newAppt(A);
     for (const id of Object.values(ms)) expect(await runsOf(id)).toHaveLength(0); // criar não dispara estes
     await db.query("update appointments set status = 'compareceu' where id = $1", [appt]);
@@ -173,9 +171,9 @@ describe("Gatilhos: uma execução por passo × canal, só para máquina ligada,
     const a3 = await newAppt(A);
     await db.query("update appointments set status = 'cancelado' where id = $1", [a3]);
     expect(await runsOf(ms.cancelou)).toHaveLength(1);
-    expect((await runsOf(ms.cancelou))[0]).toMatchObject({ channel: "telegram", event_key: a3, appointment_id: a3 });
+    expect((await runsOf(ms.cancelou))[0]).toMatchObject({ channel: "whatsapp", event_key: a3, appointment_id: a3 });
   });
-  it("conversa encerrada: uma execução por canal, ligada à conversa", async () => {
+  it("conversa encerrada: uma execução por passo e canal, ligada à conversa", async () => {
     const m = await machine(A, { trigger_event: "conversa_encerrada" });
     await turnOn(m);
     const conv = String((await db.query("insert into conversations (client_id, contact_id, channel_id) values ($1, $2, $3) returning id", [A.id, A.ids.contact, A.ids.channel])).rows[0].id);
@@ -183,7 +181,7 @@ describe("Gatilhos: uma execução por passo × canal, só para máquina ligada,
     expect(await runsOf(m)).toHaveLength(0);
     await db.query("update conversations set status = 'encerrada' where id = $1", [conv]);
     const runs = await runsOf(m);
-    expect(runs).toHaveLength(2);
+    expect(runs).toHaveLength(1);
     expect(runs.every((r) => r.conversation_id === conv && r.event_key === conv && r.appointment_id === null)).toBe(true);
   });
   it("máquinas de sistema seguem como antes: o lembrete continua criando a sua execução, sem channel/event_key, ao lado da personalizada", async () => {
@@ -208,14 +206,14 @@ describe("Gatilhos: uma execução por passo × canal, só para máquina ligada,
     const appt = await newAppt(A);
     expect(appt).toBeTruthy();
     expect(await runsOf(m)).toHaveLength(0);
-    expect(await runsOf(healthy)).toHaveLength(2); // a máquina com problema não impede as outras da empresa
+    expect(await runsOf(healthy)).toHaveLength(1); // a máquina com problema não impede as outras da empresa
     await db.query("update automations set active = false, steps = $2 where id = $1", [m, JSON.stringify([STEP])]); // conserta e desliga: não atrapalha os testes seguintes
   });
 });
 
 describe("Arquivar e restaurar", () => {
   it("arquivar cancela só o futuro (agendado) e preserva todo o histórico; restaurar volta desligada", async () => {
-    const m = await machine(A, { trigger_event: "agendamento_criado", channels: ["telegram"] });
+    const m = await machine(A, { trigger_event: "agendamento_criado", channels: ["whatsapp"] });
     await turnOn(m);
     const a1 = await newAppt(A);
     const a2 = await newAppt(A);
@@ -249,7 +247,7 @@ describe("Isolamento entre empresas", () => {
     expect((await db.as({ user: managerB }, "update automations set active = false where id = $1 returning id", [m])).rows).toHaveLength(0);
     expect((await db.as({ user: managerB }, "update automations set archived_at = now() where id = $1 returning id", [m])).rows).toHaveLength(0);
     expect((await db.as({ user: managerB }, "update automation_runs set status = 'cancelado' where automation_id = $1 returning id", [m])).rows).toHaveLength(0);
-    expect(await rejects(db.as({ user: managerB }, "insert into automations (client_id, kind, name, trigger_event, layer, channels, steps) values ($1, 'personalizada', 'invasão', 'faltou', 'depois', '{telegram}', $2)", [A.id, JSON.stringify([STEP])]))).toMatch(/row-level security|violates/i);
+    expect(await rejects(db.as({ user: managerB }, "insert into automations (client_id, kind, name, trigger_event, layer, channels, steps) values ($1, 'personalizada', 'invasão', 'faltou', 'depois', '{whatsapp}', $2)", [A.id, JSON.stringify([STEP])]))).toMatch(/row-level security|violates/i);
     expect((await db.query("select active, archived_at from automations where id = $1", [m])).rows[0]).toMatchObject({ active: true, archived_at: null });
   });
   it("evento de A nunca cria execução para máquina de B, e o limite de 20 é por empresa", async () => {
@@ -258,13 +256,13 @@ describe("Isolamento entre empresas", () => {
     await newAppt(A);
     expect(await runsOf(mb)).toHaveLength(0);
     await newAppt(B);
-    expect(await runsOf(mb)).toHaveLength(2);
+    expect(await runsOf(mb)).toHaveLength(1);
     expect((await runsOf(mb)).every((r) => r.client_id === B.id)).toBe(true);
   });
   it("não é possível ligar uma execução a contato/agendamento de outra empresa (chave composta)", async () => {
     const m = await machine(A);
     expect(await rejects(db.query(
-      "insert into automation_runs (client_id, automation_id, contact_id, step, due_at, channel, event_key) values ($1, $2, $3, 0, now(), 'telegram', 'k')", [A.id, m, B.ids.contact],
+      "insert into automation_runs (client_id, automation_id, contact_id, step, due_at, channel, event_key) values ($1, $2, $3, 0, now(), 'whatsapp', 'k')", [A.id, m, B.ids.contact],
     ))).toMatch(/foreign key|violates/i);
   });
 });

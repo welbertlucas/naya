@@ -183,7 +183,7 @@ describe("Máquina de E-mail Marketing", () => {
     await db.query("update automations set active = false where id = $1", [ids[0]]);
     await turnOn(extra);
     // personalizadas de chat têm o limite delas (não somam)
-    await db.query("insert into automations (client_id, kind, name, trigger_event, layer, channels, steps, active) values ($1, 'personalizada', 'chat', 'faltou', 'depois', '{telegram}', $2, true)", [C.id, JSON.stringify([{ delay_minutes: 0, text: "a" }])]);
+    await db.query("insert into automations (client_id, kind, name, trigger_event, layer, channels, steps, active) values ($1, 'personalizada', 'chat', 'faltou', 'depois', '{whatsapp}', $2, true)", [C.id, JSON.stringify([{ delay_minutes: 0, text: "a" }])]);
     const arq = await machine(A);
     await db.query("update automations set archived_at = now() where id = $1", [arq]);
     expect(await rejects(turnOn(arq))).toMatch(/arquivada/);
@@ -223,11 +223,11 @@ describe("Execuções e fila de e-mail", () => {
     const mail = await emailRun(C, m, e);
     const later = await emailRun(C, m, e, { contact: (await db.query("insert into contacts (client_id, name, email) values ($1, 'F', 'f@x.com') returning id", [C.id])).rows[0].id, due: "now() + interval '1 day'" });
     // um envio de chat vencido (máquina personalizada) e um de sistema vencido
-    const chat = (await db.query("insert into automations (client_id, kind, name, trigger_event, layer, channels, steps) values ($1, 'personalizada', 'c', 'faltou', 'depois', '{telegram}', $2) returning id", [C.id, JSON.stringify([{ delay_minutes: 0, text: "a" }])])).rows[0].id;
-    await db.query("insert into automation_runs (client_id, automation_id, contact_id, step, due_at, channel, event_key) values ($1, $2, $3, 0, now(), 'telegram', 'k')", [C.id, chat, C.ids.contact]);
+    const chat = (await db.query("insert into automations (client_id, kind, name, trigger_event, layer, channels, steps) values ($1, 'personalizada', 'c', 'faltou', 'depois', '{whatsapp}', $2) returning id", [C.id, JSON.stringify([{ delay_minutes: 0, text: "a" }])])).rows[0].id;
+    await db.query("insert into automation_runs (client_id, automation_id, contact_id, step, due_at, channel, event_key) values ($1, $2, $3, 0, now(), 'whatsapp', 'k')", [C.id, chat, C.ids.contact]);
     const common = (await db.query("select id, channel from claim_automation_runs(1000)")).rows;
     expect(common.filter((r) => r.channel === "email" || [mail, later].includes(String(r.id)))).toHaveLength(0); // nenhum e-mail
-    expect(common.some((r) => r.channel === "telegram")).toBe(true); // mas o envio de chat vencido foi pego
+    expect(common.some((r) => r.channel === "whatsapp")).toBe(true); // mas o envio de chat vencido foi pego
     const claimedMail = (await db.query("select id, status, channel from claim_email_marketing_runs(1000)")).rows;
     expect(claimedMail.every((r) => r.channel === "email")).toBe(true);
     expect(claimedMail.map((r) => String(r.id))).toContain(mail);
