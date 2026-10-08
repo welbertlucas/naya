@@ -1,7 +1,7 @@
 // Driver da Evolution API (F44): único lugar que conhece as rotas, o cabeçalho e o formato de resposta/webhook dela.
 // O QR é segredo: vive só na memória da requisição, nunca entra em log, erro, banco nem analytics. Erros trazem só um motivo curto ou o código HTTP
 // (nunca URL, chave, token nem corpo da resposta).
-import { type DriverResult, type Fetch, type GatewayAccess, type GatewayAdmin, type GatewayDriver, type GatewayWebhook } from "@/lib/gateway/driver";
+import { type DriverResult, type Fetch, type GatewayAccess, type GatewayAdmin, type GatewayDriver, type GatewayWebhook, type GatewayWebhookConfig } from "@/lib/gateway/driver";
 import { parseEvolutionMessage } from "@/lib/gateway/evolution-parser";
 
 const NAME = /^[A-Za-z0-9_-]{1,64}$/;
@@ -122,9 +122,23 @@ export const evolutionDriver: GatewayDriver = {
   },
 
   // Cria a instância (sem QR na resposta: o QR é pedido à parte, por connect) com o token da instância escolhido pela Naya.
+  // Idempotente: antes de criar, confere se a instância já existe com ESTE token (connectionState); se sim, reaproveita. Se o nome existe com outro token,
+  // a Evolution recusa a criação (403) e o erro diz só que o nome está em uso.
   async createInstance(a: GatewayAdmin, f = fetch) {
     if (!validAccess(a) || !a.adminKey) return { ok: false, error: "Dados da instância inválidos" };
+    const mine = await http(f, "GET", `${base(a.baseUrl)}/instance/connectionState/${a.instance}`, a.token, undefined, { strict: true });
+    if (mine.ok) return { ok: true, data: { instance: a.instance, created: false } };
     const r = await http(f, "POST", `${base(a.baseUrl)}/instance/create`, a.adminKey, { instanceName: a.instance, token: a.token, qrcode: false, integration: "WHATSAPP-BAILEYS" }, { strict: true });
-    return r.ok ? { ok: true, data: { instance: a.instance } } : r;
+    if (r.ok) return { ok: true, data: { instance: a.instance, created: true } };
+    return { ok: false, error: r.error.endsWith("HTTP 403") ? "O nome da instância já está em uso no gateway por outra instância" : r.error };
+  },
+
+  async setWebhook(a, w: GatewayWebhookConfig, f = fetch) {
+    if (!validAccess(a)) return { ok: false, error: "Credencial do gateway inválida" };
+    if (!/^https?:\/\//.test(w.url) || w.secret.length < 24 || w.events.length === 0) return { ok: false, error: "Dados do webhook inválidos" };
+    const names = { message: "MESSAGES_UPSERT", connection: "CONNECTION_UPDATE" } as const;
+    const events = [...new Set(w.events.map((e) => names[e]))];
+    const r = await call(f, a, "/webhook/set", { webhook: { enabled: true, url: w.url, headers: { "x-naya-gateway-secret": w.secret }, byEvents: false, base64: false, events } });
+    return r.ok ? { ok: true, data: { configured: true } } : r;
   },
 };

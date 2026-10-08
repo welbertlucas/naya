@@ -19,6 +19,9 @@ export type GatewayMessage = { instance: string; msg: Inbound; fromMe: boolean; 
 // event "connection" = mudança de conexão (connection.update): state é só um SINAL (quem confirma é connectionState); reason é o código de motivo do gateway (ex.: 401 = saiu do aparelho).
 export type GatewayWebhook = { instance: string | null; event: "message" | "connection" | "other"; message: GatewayMessage | null; connection: { state: ConnectionState; reason: number | null } | null };
 
+// Webhook que o gateway chama na Naya. secret vai num cabeçalho (nunca na URL); events são nomes da Naya, o driver traduz para os do gateway.
+export type GatewayWebhookConfig = { url: string; secret: string; events: ("message" | "connection")[] };
+
 export type GatewayDriver = {
   name: "evolution";
   idPrefix: string; // prefixo do id externo das mensagens deste driver (fica gravado em messages.external_id)
@@ -28,7 +31,10 @@ export type GatewayDriver = {
   downloadMedia(a: GatewayAccess, fileId: string, media?: Inbound["media"], f?: Fetch): Promise<{ data: Uint8Array; mime: string } | null>;
   connect(a: GatewayAccess, f?: Fetch): Promise<DriverResult<QrResult>>;
   connectionState(a: GatewayAccess, f?: Fetch): Promise<DriverResult<{ state: ConnectionState }>>;
-  createInstance(a: GatewayAdmin, f?: Fetch): Promise<DriverResult<{ instance: string }>>; // só script/servidor; sem fluxo de provisionamento ainda
+  // Só servidor. Idempotente: se a instância já existe E o token da instância confere, devolve created:false (reaproveita); nome em uso por outra instância é erro.
+  createInstance(a: GatewayAdmin, f?: Fetch): Promise<DriverResult<{ instance: string; created: boolean }>>;
+  // Configura (ou sobrescreve) o webhook da instância; repetir com os mesmos dados é seguro.
+  setWebhook(a: GatewayAccess, w: GatewayWebhookConfig, f?: Fetch): Promise<DriverResult<{ configured: true }>>;
 };
 
 // Credencial do canal (tabela secrets, name "bot_token", cifrada): JSON { baseUrl, instance, token }; o token é o da INSTÂNCIA.

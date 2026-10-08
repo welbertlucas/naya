@@ -23,23 +23,73 @@ function fake(handler: (c: Call) => Response | null) {
 const spies = () => (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => undefined));
 afterEach(() => vi.restoreAllMocks());
 
+const probe = (c: Call) => c.url.includes("/instance/connectionState/");
+const WH = { url: "https://app.naya.test/api/webhooks/gateway", secret: "segredo-do-webhook-com-24-ou-mais", events: ["connection", "message"] as ("connection" | "message")[] };
 describe("evolution-driver: createInstance", () => {
-  it("cria com a chave global, o token escolhido e sem pedir QR", async () => {
-    const { f, calls } = fake(() => json({ instance: { instanceName: "ensaio2" } }, 201));
+  it("instância nova: confere (404), cria com a chave global, o token escolhido e sem pedir QR", async () => {
+    const { f, calls } = fake((c) => (probe(c) ? json({ message: "não existe" }, 404) : json({ instance: { instanceName: "ensaio2" } }, 201)));
     const r = await createInstance({ ...access, adminKey: ADMIN }, f);
-    expect(r).toEqual({ ok: true, data: { instance: "ensaio2" } });
-    expect(calls[0].url).toBe("http://127.0.0.1:8080/instance/create");
-    expect((calls[0].init.headers as Record<string, string>).apikey).toBe(ADMIN);
-    expect(JSON.parse(String(calls[0].init.body))).toEqual({ instanceName: "ensaio2", token: TOKEN, qrcode: false, integration: "WHATSAPP-BAILEYS" });
+    expect(r).toEqual({ ok: true, data: { instance: "ensaio2", created: true } });
+    expect(calls[0].url).toBe("http://127.0.0.1:8080/instance/connectionState/ensaio2");
+    expect((calls[0].init.headers as Record<string, string>).apikey).toBe(TOKEN); // a conferência usa o token da INSTÂNCIA, nunca a chave global
+    expect(calls[1].url).toBe("http://127.0.0.1:8080/instance/create");
+    expect((calls[1].init.headers as Record<string, string>).apikey).toBe(ADMIN);
+    expect(JSON.parse(String(calls[1].init.body))).toEqual({ instanceName: "ensaio2", token: TOKEN, qrcode: false, integration: "WHATSAPP-BAILEYS" });
+  });
+  it("instância que já existe com este token: reaproveita, sem criar e sem usar a chave global", async () => {
+    const { f, calls } = fake(() => json({ instance: { instanceName: "ensaio2", state: "open" } }));
+    expect(await createInstance({ ...access, adminKey: ADMIN }, f)).toEqual({ ok: true, data: { instance: "ensaio2", created: false } });
+    expect(calls).toHaveLength(1);
+    expect(JSON.stringify(calls.map((c) => c.init.headers))).not.toContain(ADMIN);
+  });
+  it("nome em uso por OUTRA instância (403 na criação): erro curto, sem chave nem corpo", async () => {
+    const { f } = fake((c) => (probe(c) ? json({}, 401) : json({ message: [`This name "ensaio2" is already in use. ${ADMIN}`] }, 403)));
+    const r = await createInstance({ ...access, adminKey: ADMIN }, f);
+    expect(r).toEqual({ ok: false, error: "O nome da instância já está em uso no gateway por outra instância" });
+    expect(JSON.stringify(r)).not.toContain(ADMIN);
   });
   it("recusa nome ou token inválidos sem chamar a rede e erro HTTP não vaza chave nem corpo", async () => {
     const a = fake(() => json({}));
     expect((await createInstance({ ...access, instance: "../x", adminKey: ADMIN }, a.f)).ok).toBe(false);
     expect((await createInstance({ ...access, token: "curto", adminKey: ADMIN }, a.f)).ok).toBe(false);
+    expect((await createInstance({ ...access, adminKey: "" }, a.f)).ok).toBe(false);
     expect(a.calls).toHaveLength(0);
-    const b = fake(() => json({ message: `segredo ${ADMIN}` }, 403));
-    const r = await createInstance({ ...access, adminKey: ADMIN }, b.f);
-    expect(r).toEqual({ ok: false, error: "Gateway do WhatsApp: HTTP 403" });
+    for (const down of [null, "500"]) {
+      const b = fake((c) => (probe(c) ? json({}, 404) : down === null ? null : json({ message: `segredo ${ADMIN}` }, 500)));
+      const r = await createInstance({ ...access, adminKey: ADMIN }, b.f);
+      expect(r.ok).toBe(false); expect(JSON.stringify(r)).not.toContain(ADMIN);
+    }
+  });
+});
+
+describe("evolution-driver: setWebhook", () => {
+  it("manda o webhook da instância com o token dela, o segredo no cabeçalho (não na URL) e só os dois eventos", async () => {
+    const { f, calls } = fake(() => json({ webhook: {} }, 201));
+    expect(await evolutionDriver.setWebhook(access, WH, f)).toEqual({ ok: true, data: { configured: true } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("http://127.0.0.1:8080/webhook/set/ensaio2");
+    expect(calls[0].init.method).toBe("POST");
+    expect((calls[0].init.headers as Record<string, string>).apikey).toBe(TOKEN);
+    const body = JSON.parse(String(calls[0].init.body));
+    expect(body).toEqual({ webhook: { enabled: true, url: WH.url, headers: { "x-naya-gateway-secret": WH.secret }, byEvents: false, base64: false, events: ["CONNECTION_UPDATE", "MESSAGES_UPSERT"] } });
+    expect(WH.url).not.toContain(WH.secret);
+  });
+  it("repetir é seguro (mesmo pedido, sem erro); webhook já configurado não falha", async () => {
+    const { f, calls } = fake(() => json({ webhook: { enabled: true } }, 201));
+    expect((await evolutionDriver.setWebhook(access, WH, f)).ok).toBe(true);
+    expect((await evolutionDriver.setWebhook(access, WH, f)).ok).toBe(true);
+    expect(calls[0].init.body).toBe(calls[1].init.body);
+  });
+  it("dados inválidos não chamam a rede; falhas viram erro curto sem segredo, URL nem corpo", async () => {
+    const a = fake(() => json({}));
+    for (const bad of [{ ...WH, url: "ftp://x" }, { ...WH, secret: "curto" }, { ...WH, events: [] }]) expect((await evolutionDriver.setWebhook(access, bad, a.f)).ok).toBe(false);
+    expect((await evolutionDriver.setWebhook({ ...access, token: "x" }, WH, a.f)).ok).toBe(false);
+    expect(a.calls).toHaveLength(0);
+    for (const h of [() => null, () => json({ message: `${WH.secret} ${TOKEN} ${WH.url}` }, 400), () => json({}, 401)]) {
+      const r = await evolutionDriver.setWebhook(access, WH, fake(h).f);
+      expect(r.ok).toBe(false);
+      for (const secret of [WH.secret, TOKEN, "app.naya.test"]) expect(JSON.stringify(r)).not.toContain(secret);
+    }
   });
 });
 
