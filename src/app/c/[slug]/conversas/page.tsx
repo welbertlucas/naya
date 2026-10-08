@@ -26,10 +26,13 @@ const CHANNELS = ["whatsapp", "instagram", "telegram"];
 const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
 
 type Row = {
-  id: string; status: string; assignee: string | null; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string;
+  id: string; status: string; assignee: string | null; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string | null;
   contacts: { name: string | null; photo_path: string | null; tags: string[]; source: string | null; temperature: string | null; ads: { name: string } | null } | null;
   channels: { kind: string } | null;
 };
+// Contato excluído (LGPD): a conversa fica como histórico, sem contato. Aparece assim em toda a tela.
+const DELETED_CONTACT = "Contato excluído";
+
 type Msg = { id: number; conversation_id: string; direction: string; author: string; author_user: string | null; body: string; created_at: string; delivery_status: string; kind: string; media_path: string | null; transcript: string | null; translation: string | null; payload: { lang_code?: string; language?: string; delivery_error?: string } | null };
 type Note = { id: string; conversation_id: string; user_id: string | null; author_name: string | null; body: string; created_at: string };
 
@@ -66,7 +69,8 @@ export default async function Conversations({ params, searchParams }: PageProps<
   // Números da barra de filtros (contagem geral, sem levar em conta busca/etiqueta em uso agora).
   const counts: Record<string, number> = { todas: cTodas, minhas: cMinhas, espera: waiting.length, humano: cHumano, ia: cIa, encerrada: cEncerrada };
 
-  let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey!inner(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(240);
+  const etiqueta = typeof sp.etiqueta === "string" ? sp.etiqueta.slice(0, 30) : "";
+  let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey" + (etiqueta ? "!inner" : "") + "(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(240);
   if (canal) q = q.eq("channels.kind", canal);
   // Busca única por protocolo, nome, telefone ou CPF (os dois últimos comparados só pelos números). O PostgREST não
   // filtra uma tabela relacionada (contacts.name) dentro de um "or"; por isso acha os contatos antes, à parte.
@@ -81,7 +85,6 @@ export default async function Conversations({ params, searchParams }: PageProps<
     const parts = [`protocol.ilike.%${safe}%`, ...(ids.length ? [`contact_id.in.(${ids.join(",")})`] : [])];
     q = q.or(parts.join(","));
   }
-  const etiqueta = typeof sp.etiqueta === "string" ? sp.etiqueta.slice(0, 30) : "";
   if (etiqueta) q = q.contains("contacts.tags", [etiqueta]);
   if (["ia", "humano", "encerrada"].includes(status)) q = q.eq("status", status);
   // Minhas: as que eu assumi (ou respondi) e ainda não foram encerradas.
@@ -89,8 +92,9 @@ export default async function Conversations({ params, searchParams }: PageProps<
   if (status === "espera") q = q.in("id", waitingIds.size ? [...waitingIds] : ["00000000-0000-0000-0000-000000000000"]);
   const { data } = await q;
   // Uma linha por contato: a conversa mais recente (a lista vem ordenada). O histórico dos atendimentos anteriores abre junto, no próprio chat.
+  const keyOf = (r: { id: string; contact_id: string | null }) => r.contact_id ?? `sem-contato:${r.id}`;
   const seenContacts = new Set<string>();
-  const rows = ((data ?? []) as unknown as Row[]).filter((r) => (seenContacts.has(r.contact_id) ? false : (seenContacts.add(r.contact_id), true))).slice(0, 80);
+  const rows = ((data ?? []) as unknown as Row[]).filter((r) => (seenContacts.has(keyOf(r)) ? false : (seenContacts.add(keyOf(r)), true))).slice(0, 80);
   // Prévia da última mensagem de cada conversa (nome + hora em cima, prévia embaixo, como no WhatsApp Web).
   const { data: previewRows } = rows.length ? await supabase.rpc("conversation_previews", { ids: rows.map((r) => r.id) }) : { data: [] };
   const previews = new Map((previewRows ?? []).map((p: { conversation_id: string; preview: string; is_out: boolean }) => [p.conversation_id, p]));
@@ -102,9 +106,9 @@ export default async function Conversations({ params, searchParams }: PageProps<
     : { data: null };
   // Abriu uma conversa antiga (link do perfil do contato)? Mostra o contato pela conversa mais recente dele, com o histórico todo.
   const base0Conv = (selected ?? (sel as unknown as Row | null));
-  const conv = base0Conv ? rows.find((r) => r.contact_id === base0Conv.contact_id) ?? base0Conv : null;
+  const conv = base0Conv ? rows.find((r) => keyOf(r) === keyOf(base0Conv)) ?? base0Conv : null;
   // Todos os atendimentos do contato (mais antigo primeiro): as mensagens deles formam um histórico só.
-  const { data: threadData } = conv
+  const { data: threadData } = conv && conv.contact_id
     ? await supabase.from("conversations").select("id, protocol, channels:channels!conversations_channel_id_fkey(kind)").eq("client_id", client.id).eq("contact_id", conv.contact_id).order("created_at")
     : { data: [] };
   const thread = (threadData ?? []) as unknown as { id: string; protocol: string | null; channels: { kind: string } | null }[];
@@ -116,8 +120,8 @@ export default async function Conversations({ params, searchParams }: PageProps<
         supabase.from("quick_replies").select("shortcut, title, body, image_url").eq("client_id", client.id).order("shortcut"),
         supabase.from("close_reasons").select("name").eq("client_id", client.id).eq("active", true).order("sort"),
         supabase.rpc("my_name", { target: client.id }),
-        contactSummary(conv.contact_id),
-        supabase.rpc("contact_journey", { contact: conv.contact_id }),
+        conv.contact_id ? contactSummary(conv.contact_id) : Promise.resolve(null),
+        conv.contact_id ? supabase.rpc("contact_journey", { contact: conv.contact_id }) : Promise.resolve({ data: null }),
       ])
     : [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }, null, { data: null }];
   const journey = (journeyData ?? []) as { step: string; at: string }[];
@@ -234,7 +238,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex items-start justify-between gap-2">
                         {/* Sem "truncate": o nome do contato nunca é cortado, mesmo que quebre em duas linhas. */}
-                        <span className="min-w-0 flex-1 break-words font-medium">{r.contacts?.name ? firstName(r.contacts.name) : "Sem nome"}</span>
+                        <span className="min-w-0 flex-1 break-words font-medium">{r.contact_id === null ? DELETED_CONTACT : r.contacts?.name ? firstName(r.contacts.name) : "Sem nome"}</span>
                         <span className="shrink-0 text-xs text-muted">{formatDay(r.last_message_at)} {formatTime(r.last_message_at)}</span>
                       </span>
                       <span className="flex items-center gap-1.5">
@@ -263,8 +267,12 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 <Link href={link({ c: null })} className="text-sm text-accent lg:hidden">←</Link>
                 <Avatar name={conv.contacts?.name ?? "?"} size="size-9 text-xs" src={photoOf(conv.contacts)} />
                 {/* Nome completo aqui (sem "truncate"): na lista mostra só o primeiro nome, mas aberto o chat pode mostrar tudo. */}
-                <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="min-w-0 flex-1 break-words font-display text-base font-semibold leading-tight hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
-                {canReply && (
+                {conv.contact_id ? (
+                  <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="min-w-0 flex-1 break-words font-display text-base font-semibold leading-tight hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
+                ) : (
+                  <span className="min-w-0 flex-1 break-words font-display text-base font-semibold leading-tight text-muted">{DELETED_CONTACT}</span>
+                )}
+                {canReply && conv.contact_id && (
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                     {conv.status !== "humano" && <form action={assumeConversation.bind(null, slug, conv.id)}><button className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs hover:bg-ground">Assumir</button></form>}
                     {conv.status === "humano" && <form action={returnToAi.bind(null, slug, conv.id)}><button className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs hover:bg-ground">Devolver p/ IA</button></form>}
@@ -283,8 +291,12 @@ export default async function Conversations({ params, searchParams }: PageProps<
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-12 text-xs text-muted">
                 <span>{channelName(conv.channels?.kind ?? "")} · {whoStatus(conv)}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</span>
                 {conv.protocol && <span className="flex items-center gap-1">· Protocolo <b className="font-mono text-ink">{conv.protocol}</b> <CopyButton text={conv.protocol} label="copiar" /></span>}
-                <ConversationTags key={conv.contact_id} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.tags ?? []} suggestions={tags.map((t) => t.tag)} canEdit={canReply} />
-                <TemperatureSelect key={`${conv.contact_id}-temp`} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.temperature ?? null} canEdit={canReply} />
+                {conv.contact_id ? (
+                  <>
+                    <ConversationTags key={conv.contact_id} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.tags ?? []} suggestions={tags.map((t) => t.tag)} canEdit={canReply} />
+                    <TemperatureSelect key={`${conv.contact_id}-temp`} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.temperature ?? null} canEdit={canReply} />
+                  </>
+                ) : <span>· Histórico preservado: o contato foi excluído e não recebe mais mensagens.</span>}
               </div>
             </header>
             {conv.summary && <p className="mx-5 mt-4 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn"><strong>Resumo para a equipe:</strong> {conv.summary}</p>}
@@ -344,7 +356,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
               <li><ScrollToBottom scrollKey={conv.id} /></li>
             </ol>
             {isLegacyChannel(conv.channels?.kind) && <p className="px-4 pb-4 text-xs text-muted">{LEGACY_CHANNEL_NOTICE}</p>}
-            {canReply && conv.status !== "encerrada" && !isLegacyChannel(conv.channels?.kind) && (
+            {conv.contact_id && canReply && conv.status !== "encerrada" && !isLegacyChannel(conv.channels?.kind) && (
               <ConversationComposer
                 reply={replyAsStaff.bind(null, slug, conv.id)} note={addNote.bind(null, slug, conv.id)}
                 audio={sendStaffAudio.bind(null, slug, conv.id)} clientId={client.id} conversationId={conv.id}
@@ -369,9 +381,9 @@ export default async function Conversations({ params, searchParams }: PageProps<
               <p className="text-xs font-medium uppercase tracking-wide text-muted">Contato</p>
               <div className="mt-2 flex items-center gap-2.5">
                 <Avatar name={conv.contacts?.name ?? "?"} size="size-10 text-sm" src={photoOf(conv.contacts)} />
-                <span className="min-w-0 flex-1 break-words font-display text-base font-semibold">{conv.contacts?.name ?? "Sem nome"}</span>
+                <span className="min-w-0 flex-1 break-words font-display text-base font-semibold">{conv.contact_id === null ? DELETED_CONTACT : conv.contacts?.name ?? "Sem nome"}</span>
               </div>
-              <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="mt-1.5 inline-block text-xs text-accent hover:underline">Ver perfil completo →</Link>
+              {conv.contact_id && <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="mt-1.5 inline-block text-xs text-accent hover:underline">Ver perfil completo →</Link>}
             </div>
             <dl className="flex flex-col gap-2 text-sm">
               <div className="flex justify-between gap-2"><dt className="text-muted">Canal</dt><dd className="text-right">{channelName(conv.channels?.kind ?? "") ?? "—"}</dd></div>
