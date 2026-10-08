@@ -4,7 +4,7 @@
 
 do $$
 declare
-  c uuid; wa uuid; ig uuid; tg uuid;
+  c uuid; wa uuid; ig uuid;
   pros uuid[]; ana uuid; bru uuid; car uuid;
   o_limp uuid; o_peel uuid; o_dren uuid; o_mass uuid; o_sobr uuid; o_aval uuid;
   ad1 uuid; ad2 uuid;
@@ -26,7 +26,7 @@ declare
     array['contato|Queria fazer um pacote de 10 massagens, tem desconto?','ia|Que legal! Para pacotes, a nossa equipe monta uma proposta especial. Vou chamar alguém para falar com você.','sistema|Transferido para a equipe. Resumo: quer pacote de 10 massagens e pergunta sobre desconto.','equipe|Oi, {n}, aqui é a Juliana! Para 10 sessões fazemos R$ 1.350 (10% de desconto). Posso reservar?','contato|Pode sim!','equipe|Reservado! Te espero na primeira sessão. 💜'],
     array['contato|Que horas vocês abrem no sábado?','ia|No sábado atendemos das 9h às 14h. De segunda a sexta, das 9h às 19h. 😊','contato|Obrigada!','','','']
   ];
-  kinds text[] := array['whatsapp','instagram','telegram'];
+  kinds text[] := array['whatsapp','instagram'];
   chans uuid[];
   eligible uuid[] := '{}';
   offers uuid[]; prices numeric[];
@@ -95,8 +95,7 @@ begin
 
   insert into channels (client_id, kind, name, external_id, status) values (c, 'whatsapp', 'WhatsApp (exemplo)', 'demo-wa-' || c, 'conectado') returning id into wa;
   insert into channels (client_id, kind, name, external_id, status) values (c, 'instagram', '@studioexemplo', 'demo-ig-' || c, 'conectado') returning id into ig;
-  insert into channels (client_id, kind, name, external_id, status) values (c, 'telegram', 'Telegram (exemplo)', 'demo-tg-' || c, 'conectado') returning id into tg;
-  chans := array[wa, ig, tg];
+  chans := array[wa, ig];
 
   insert into professionals (client_id, name, role) values (c, 'Ana', 'Esteticista') returning id into ana;
   insert into professionals (client_id, name, role) values (c, 'Bruna', 'Massoterapeuta') returning id into bru;
@@ -166,7 +165,7 @@ begin
   for i in 1..array_length(names, 1) loop
     first := split_part(names[i], ' ', 1);
     t := ((i - 1) % 8) + 1;
-    ch := (((i - 1) / 8) + (i - 1)) % 4 + 1;
+    ch := (((i - 1) / 8) + (i - 1)) % 2 + 1;
     kind := kinds[ch];
     ad := case when t = 5 or i % 7 = 0 then ad1 when i % 6 = 0 then ad2 else null end;
     created := now() - make_interval(hours => (i * 26 + 5));
@@ -180,7 +179,7 @@ begin
       ad, case when t = 5 then '{interessado}'::text[] else '{}' end, created, kind, last_at, created)
     returning id into ct;
     insert into contact_identities (client_id, contact_id, channel_kind, external_id)
-    values (c, ct, kind, case kind when 'whatsapp' then phone when 'instagram' then '@' || lower(translate(first, 'áéíóúâêôãõç', 'aeiouaeoaoc')) || i else 'tg-' || (700000 + i) end);
+    values (c, ct, kind, case kind when 'whatsapp' then phone when 'instagram' then '@' || lower(translate(first, 'áéíóúâêôãõç', 'aeiouaeoaoc')) || i else 'ext-' || (700000 + i) end);
 
     insert into conversations (client_id, contact_id, channel_id, status, handoff_at, summary, window_expires_at, last_message_at, created_at)
     values (c, ct, chans[ch],
