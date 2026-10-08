@@ -5,46 +5,7 @@ import { evolutionDriver } from "@/lib/gateway/evolution";
 import { gatewayProvisionConfig, provisionGatewayChannel, type ProvisionConfig } from "@/lib/gateway/provision";
 import { decrypt, encrypt } from "@/lib/secrets";
 
-type Row = Record<string, unknown>;
-const h = vi.hoisted(() => ({ tables: new Map<string, Row[]>(), fail: null as string | null }));
-
-// Chaves únicas do schema: channels(kind, external_id); gateway_instances(channel_id) e (driver, instance_name); secrets(client_id, owner_kind, owner_id, name).
-const UNIQUE: Record<string, string[][]> = {
-  channels: [["kind", "external_id"]], gateway_instances: [["channel_id"], ["driver", "instance_name"]], secrets: [["client_id", "owner_kind", "owner_id", "name"]],
-};
-const clash = (table: string, rows: Row[], row: Row, skip?: Row) => (UNIQUE[table] ?? []).some((cols) => rows.some((r) => r !== skip && cols.every((c) => r[c] === row[c])));
-
-function builder(table: string) {
-  const rows = () => (h.tables.get(table) ?? h.tables.set(table, []).get(table)!);
-  const st = { op: "select", payload: null as Row | null, onConflict: "", filters: [] as ((r: Row) => boolean)[], order: "" };
-  const run = (): { hit: Row[]; error: { code: string } | null } => {
-    if (h.fail === `${table}:${st.op}`) return { hit: [], error: { code: "XX000" } };
-    if (st.op === "insert") {
-      if (clash(table, rows(), st.payload!)) return { hit: [], error: { code: "23505" } };
-      rows().push({ created_at: new Date(rows().length + 1).toISOString(), ...st.payload! }); return { hit: [], error: null };
-    }
-    if (st.op === "upsert") {
-      const cols = st.onConflict.split(",");
-      const cur = rows().find((r) => cols.every((c) => r[c] === st.payload![c]));
-      if (cur) Object.assign(cur, st.payload); else rows().push({ ...st.payload! });
-      return { hit: [], error: null };
-    }
-    const hit = rows().filter((r) => st.filters.every((f) => f(r)));
-    if (st.order) hit.sort((a, b) => String(a[st.order]).localeCompare(String(b[st.order])));
-    return { hit: hit.map((r) => ({ ...r })), error: null };
-  };
-  const q: Record<string, unknown> = {
-    select: () => q, insert: (p: Row) => { st.op = "insert"; st.payload = p; return q; },
-    upsert: (p: Row, o: { onConflict: string }) => { st.op = "upsert"; st.payload = p; st.onConflict = o.onConflict; return q; },
-    eq: (c: string, v: unknown) => { st.filters.push((r) => r[c] === v); return q; },
-    in: (c: string, v: unknown[]) => { st.filters.push((r) => v.includes(r[c])); return q; },
-    order: (c: string) => { st.order = c; return q; },
-    maybeSingle: async () => { const { hit, error } = run(); return { data: hit[0] ?? null, error }; },
-    then: (ok: (v: unknown) => unknown) => { const { hit, error } = run(); return Promise.resolve({ data: hit, error }).then(ok); },
-  };
-  return q;
-}
-const db = { from: builder } as never;
+import { builder, db, h } from "./_fake-gateway-db";
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const ADMIN = "chave-global-do-gateway-00000001", BASE = "http://gateway-privado.local:8080", HOOK = "https://naya.test";
@@ -119,7 +80,7 @@ describe("provisionamento: primeira execução", () => {
     const r = await run();
     expect(r.ok).toBe(true); if (!r.ok) return;
     expect(table("channels")).toHaveLength(1);
-    expect(table("channels")[0]).toMatchObject({ id: r.channelId, client_id: A, kind: "whatsapp_gateway", status: "desconectado", active: true, external_id: `gw-${r.channelId}` });
+    expect(table("channels")[0]).toMatchObject({ id: r.channelId, client_id: A, kind: "whatsapp_gateway", status: "desconectado", active: true, external_id: `gw-${A}` });
     expect(table("gateway_instances")).toEqual([expect.objectContaining({ client_id: A, channel_id: r.channelId, driver: "evolution", instance_name: `naya-${r.channelId}`, status: "desconectado" })]);
     expect(table("secrets").map((s) => [s.client_id, s.owner_kind, s.owner_id, s.name]).sort()).toEqual([[A, "channel", r.channelId, "bot_token"], [A, "channel", r.channelId, "webhook_secret"]]);
     const creds = JSON.parse(secretOf(r.channelId, "bot_token"));
@@ -259,6 +220,41 @@ describe("provisionamento: falhas ficam recuperáveis, sem apagar nada", () => {
       expect(calls).toHaveLength(0); expect(row.value_enc).toBe(bad);
     }
     row.value_enc = good;
+  });
+});
+
+describe("provisionamento: chamadas simultâneas (duplo clique)", () => {
+  it("duas chamadas ao mesmo tempo: um canal, uma instância, um par de credenciais, uma instância no gateway, o mesmo token", async () => {
+    const [a, b] = await Promise.all([run(), run()]);
+    expect(a.ok && b.ok).toBe(true);
+    if (!a.ok || !b.ok) return;
+    expect(a.channelId).toBe(b.channelId);
+    expect(table("channels")).toHaveLength(1); expect(table("gateway_instances")).toHaveLength(1); expect(table("secrets")).toHaveLength(2);
+    expect(remote.size).toBe(1);
+    expect(remote.get(a.instanceName)!.token).toBe(JSON.parse(secretOf(a.channelId, "bot_token")).token); // o gateway ficou com o token que o banco guardou
+    expect(remote.get(a.instanceName)!.webhook).not.toBeNull();
+    expect([a.instanceCreated, b.instanceCreated].filter(Boolean)).toHaveLength(1); // só uma criou
+  });
+  it("cinco chamadas ao mesmo tempo, e duas empresas em paralelo: nada duplica nem se mistura", async () => {
+    const all = await Promise.all([run(A), run(A), run(A), run(B), run(B), run(A), run(B)]);
+    expect(all.every((r) => r.ok)).toBe(true);
+    expect(table("channels").filter((c) => c.client_id === A)).toHaveLength(1);
+    expect(table("channels").filter((c) => c.client_id === B)).toHaveLength(1);
+    expect(table("gateway_instances")).toHaveLength(2); expect(table("secrets")).toHaveLength(4); expect(remote.size).toBe(2);
+  });
+  it("perder a corrida do canal (23505) reaproveita o canal do vencedor em vez de falhar", async () => {
+    const ch = "11111111-1111-4111-8111-111111111111";
+    const original = h.tables;
+    // o vencedor grava o canal depois da nossa primeira leitura e antes do nosso insert
+    const racing = { from: (t: string) => {
+      const q = builder(t) as Record<string, (...a: unknown[]) => unknown>;
+      if (t === "channels") { const ins = q.insert; q.insert = (...a: unknown[]) => { h.tables.set("channels", [{ id: ch, client_id: A, kind: "whatsapp_gateway", external_id: `gw-${A}`, settings: {}, created_at: "0" }]); return ins(...a); }; }
+      return q;
+    } } as never;
+    const r = await provisionGatewayChannel(racing, { clientId: A, config }, evolutionDriver);
+    expect(original).toBe(h.tables);
+    expect(r).toMatchObject({ ok: true, channelId: ch });
+    expect(table("channels")).toHaveLength(1);
   });
 });
 

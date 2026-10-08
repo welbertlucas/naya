@@ -22,14 +22,14 @@ function adapter(): never {
   const ident = (s: string) => { if (!/^[a-z_]+$/.test(s)) throw new Error("identificador inválido"); return `"${s}"`; };
   const val = (v: unknown) => (v && typeof v === "object" ? JSON.stringify(v) : v);
   const from = (table: string) => {
-    const st = { op: "select", payload: {} as Record<string, unknown>, conflict: "", where: [] as string[], params: [] as unknown[], order: "" };
+    const st = { op: "select", payload: {} as Record<string, unknown>, conflict: "", ignore: false, where: [] as string[], params: [] as unknown[], order: "" };
     const add = (col: string, op: string, v: unknown) => { st.params.push(v); st.where.push(`${ident(col)} ${op} $${st.params.length}`); };
     const exec = async () => {
       if (st.op === "insert" || st.op === "upsert") {
         const cols = Object.keys(st.payload), params = cols.map((c) => val(st.payload[c]));
         const upd = cols.filter((c) => !st.conflict.split(",").includes(c)).map((c) => `${ident(c)} = excluded.${ident(c)}`).join(", ");
         const sql = `insert into ${ident(table)} (${cols.map(ident).join(", ")}) values (${cols.map((_, i) => `$${i + 1}`).join(", ")})`
-          + (st.op === "upsert" ? ` on conflict (${st.conflict.split(",").map(ident).join(", ")}) do update set ${upd}` : "");
+          + (st.op === "upsert" ? ` on conflict (${st.conflict.split(",").map(ident).join(", ")}) ${st.ignore ? "do nothing" : `do update set ${upd}`}` : "");
         try { await db.query(sql, params); return { data: [], error: null }; } catch (e) { return { data: [], error: { code: String((e as { code?: string }).code ?? "XX000") } }; }
       }
       const sql = `select * from ${ident(table)}${st.where.length ? ` where ${st.where.join(" and ")}` : ""}${st.order ? ` order by ${ident(st.order)}` : ""}`;
@@ -37,7 +37,7 @@ function adapter(): never {
     };
     const q: Record<string, unknown> = {
       select: () => q, insert: (p: Record<string, unknown>) => { st.op = "insert"; st.payload = p; return q; },
-      upsert: (p: Record<string, unknown>, o: { onConflict: string }) => { st.op = "upsert"; st.payload = p; st.conflict = o.onConflict; return q; },
+      upsert: (p: Record<string, unknown>, o: { onConflict: string; ignoreDuplicates?: boolean }) => { st.op = "upsert"; st.payload = p; st.conflict = o.onConflict; st.ignore = !!o.ignoreDuplicates; return q; },
       eq: (c: string, v: unknown) => { add(c, "=", v); return q; },
       in: (c: string, v: unknown[]) => { st.params.push(v); st.where.push(`${ident(c)} = any($${st.params.length})`); return q; },
       order: (c: string) => { st.order = c; return q; },
@@ -82,6 +82,15 @@ describe("provisionamento no banco real", () => {
     expect(await count("select count(*)::int n from secrets where client_id = $1 and owner_id = $2", [B.id, a.channelId])).toBe(0);
     expect(await count("select count(*)::int n from secrets where client_id = $1 and owner_id = $2", [A.id, b.channelId])).toBe(0);
   });
+  it("duas chamadas simultâneas na empresa C: as restrições do banco deixam um só canal, uma instância e um par de credenciais", async () => {
+    const C = await company(db, "C");
+    const [x, y] = await Promise.all([run(C), run(C)]);
+    expect(x.ok && y.ok).toBe(true);
+    expect(await count("select count(*)::int n from channels where client_id = $1 and kind = 'whatsapp_gateway'", [C.id])).toBe(1);
+    expect(await count("select count(*)::int n from gateway_instances where client_id = $1 and instance_name like 'naya-%'", [C.id])).toBe(1); // a empresa de fixture já traz uma instância própria
+    expect(await count("select count(*)::int n from secrets where client_id = $1 and owner_kind = 'channel' and name in ('bot_token','webhook_secret') and owner_id in (select channel_id from gateway_instances where instance_name like 'naya-%')", [C.id])).toBe(2);
+    expect(remote.size).toBe(1);
+  });
   it("RLS: cada dono lê só a instância da própria empresa; ninguém lê as credenciais pela sessão", async () => {
     const n = async (user: string, sql: string, p: unknown[]) => Number((await db.as({ user }, sql, p)).rows[0].n);
     expect(await n(A.owner, "select count(*)::int n from gateway_instances where client_id = $1", [A.id])).toBeGreaterThan(0);
@@ -95,6 +104,6 @@ describe("provisionamento no banco real", () => {
   it("o canal criado é do tipo gateway, sem janela de conexão aberta (desconectado) e com external_id único por canal", async () => {
     const rows = (await db.query("select kind, status, external_id, id from channels where client_id = $1 and kind = 'whatsapp_gateway'", [A.id])).rows;
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ kind: "whatsapp_gateway", status: "desconectado", external_id: `gw-${rows[0].id}` });
+    expect(rows[0]).toMatchObject({ kind: "whatsapp_gateway", status: "desconectado", external_id: `gw-${A.id}` });
   });
 });

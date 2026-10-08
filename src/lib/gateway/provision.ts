@@ -60,48 +60,64 @@ export async function provisionGatewayChannel(
   if (!client) return fail("empresa", "Empresa não encontrada");
 
   // 1. Canal: o da empresa que já existe (o mais antigo que não seja de ensaio) ou um novo. Canal de ensaio nunca é reaproveitado aqui.
-  const { data: existing, error: listErr } = await db.from("channels").select("id, settings, created_at").eq("client_id", clientId).eq("kind", "whatsapp_gateway").order("created_at");
-  if (listErr) return fail("canal", "Não foi possível ler os canais");
-  let channelId = (existing ?? []).find((c) => !isEnsaio(c.settings))?.id as string | undefined;
+  // O external_id do canal novo é fixo POR EMPRESA (gw-<empresa>): a unicidade (kind, external_id) do banco impede dois canais de gateway criados por chamadas
+  // simultâneas; quem perde a corrida recebe 23505 e passa a usar o canal do vencedor.
+  const findChannel = async () => {
+    const { data, error } = await db.from("channels").select("id, settings, created_at").eq("client_id", clientId).eq("kind", "whatsapp_gateway").order("created_at");
+    return { id: (data ?? []).find((c) => !isEnsaio(c.settings))?.id as string | undefined, error };
+  };
+  const found = await findChannel();
+  if (found.error) return fail("canal", "Não foi possível ler os canais");
+  let channelId = found.id;
   if (!channelId) {
-    channelId = randomUUID();
-    const { error } = await db.from("channels").insert({ id: channelId, client_id: clientId, kind: "whatsapp_gateway", name: "WhatsApp pelo celular", external_id: `gw-${channelId}`, status: "desconectado", active: true, settings: {} });
-    if (error) return fail("canal", "Não foi possível criar o canal");
+    const fresh = randomUUID();
+    const { error } = await db.from("channels").insert({ id: fresh, client_id: clientId, kind: "whatsapp_gateway", name: "WhatsApp pelo celular", external_id: `gw-${clientId}`, status: "desconectado", active: true, settings: {} });
+    if (!error) channelId = fresh;
+    else if (error.code === "23505") channelId = (await findChannel()).id;
+    if (!channelId) return fail("canal", "Não foi possível criar o canal");
   }
 
   // 2. gateway_instances (fonte da verdade da conexão). O nome da instância é derivado do canal: uma nova tentativa acha a mesma instância.
-  const { data: gi } = await db.from("gateway_instances").select("id, instance_name").eq("client_id", clientId).eq("channel_id", channelId).maybeSingle();
-  let instanceName = gi?.instance_name as string | undefined;
-  if (!gi) {
-    instanceName = `naya-${channelId}`;
-    const { error } = await db.from("gateway_instances").insert({ client_id: clientId, channel_id: channelId, driver: driver.name, instance_name: instanceName, status: "desconectado" });
-    if (error) return fail("instancia", "Não foi possível registrar a instância", channelId);
+  const readInstance = () => db.from("gateway_instances").select("id, instance_name").eq("client_id", clientId).eq("channel_id", channelId).maybeSingle();
+  let instanceName = (await readInstance()).data?.instance_name as string | undefined;
+  if (!instanceName) {
+    const wanted = `naya-${channelId}`;
+    const { error } = await db.from("gateway_instances").insert({ client_id: clientId, channel_id: channelId, driver: driver.name, instance_name: wanted, status: "desconectado" });
+    if (error && error.code !== "23505") return fail("instancia", "Não foi possível registrar a instância", channelId);
+    instanceName = error ? ((await readInstance()).data?.instance_name as string | undefined) : wanted; // 23505: outra chamada registrou primeiro (channel_id é único)
   }
   if (!instanceName) return fail("instancia", "Instância sem nome", channelId);
 
   // 3. Credenciais, gravadas ANTES de criar a instância no gateway (senão uma falha deixaria uma instância cujo token ninguém conhece).
   // Já existem: reaproveita (o token é o da instância que o gateway já conhece). Só o endereço do gateway acompanha a configuração atual.
-  const { data: rows } = await db.from("secrets").select("name, value_enc").eq("client_id", clientId).eq("owner_kind", "channel").eq("owner_id", channelId).in("name", ["bot_token", "webhook_secret"]);
-  const saved = new Map((rows ?? []).map((r) => [r.name as string, r.value_enc as string]));
-  const put = (name: string, value: string) => db.from("secrets").upsert(
+  const put = (name: string, value: string, onlyIfAbsent = false) => db.from("secrets").upsert(
     { client_id: clientId, owner_kind: "channel", owner_id: channelId, name, value_enc: encrypt(value), updated_at: new Date().toISOString() },
-    { onConflict: "client_id,owner_kind,owner_id,name" },
+    { onConflict: "client_id,owner_kind,owner_id,name", ignoreDuplicates: onlyIfAbsent },
   );
+  const stored = async (name: string) => {
+    const { data } = await db.from("secrets").select("value_enc").eq("client_id", clientId).eq("owner_kind", "channel").eq("owner_id", channelId).eq("name", name).maybeSingle();
+    return data ? decrypt(data.value_enc as string) : null;
+  };
+  // Grava só se ainda não existe e SEMPRE usa o valor que ficou no banco: duas chamadas simultâneas acabam com o mesmo token e o mesmo segredo.
+  const ensure = async (name: string, candidate: string) => {
+    const mine = await stored(name);
+    if (mine !== null) return mine;
+    if ((await put(name, candidate, true)).error) return null;
+    return stored(name);
+  };
   let creds;
   try {
-    if (saved.has("bot_token")) {
-      creds = parseGatewayCreds(decrypt(saved.get("bot_token")));
-      if (!creds || creds.instance !== instanceName) return fail("credencial", "A credencial gravada do canal não confere com a instância", channelId);
-      if (creds.baseUrl !== config.baseUrl) {
-        creds = { ...creds, baseUrl: config.baseUrl };
-        if ((await put("bot_token", JSON.stringify(creds))).error) return fail("credencial", "Não foi possível gravar a credencial", channelId);
-      }
-    } else {
-      creds = { baseUrl: config.baseUrl, instance: instanceName, token: randomBytes(24).toString("hex") };
+    const rawCreds = await ensure("bot_token", JSON.stringify({ baseUrl: config.baseUrl, instance: instanceName, token: randomBytes(24).toString("hex") }));
+    if (rawCreds === null) return fail("credencial", "Não foi possível gravar a credencial", channelId);
+    creds = parseGatewayCreds(rawCreds);
+    if (!creds || creds.instance !== instanceName) return fail("credencial", "A credencial gravada do canal não confere com a instância", channelId);
+    if (creds.baseUrl !== config.baseUrl) { // o endereço do gateway mudou: acompanha a configuração atual, mantendo o token
+      creds = { ...creds, baseUrl: config.baseUrl };
       if ((await put("bot_token", JSON.stringify(creds))).error) return fail("credencial", "Não foi possível gravar a credencial", channelId);
     }
-    let webhookSecret = saved.has("webhook_secret") ? decrypt(saved.get("webhook_secret")) : null;
-    if (!webhookSecret || webhookSecret.length < 24) {
+    let webhookSecret = await ensure("webhook_secret", randomBytes(32).toString("base64url"));
+    if (webhookSecret === null) return fail("credencial", "Não foi possível gravar o segredo do webhook", channelId);
+    if (webhookSecret.length < 24) { // segredo curto demais (gravado por fora): troca por um forte
       webhookSecret = randomBytes(32).toString("base64url");
       if ((await put("webhook_secret", webhookSecret)).error) return fail("credencial", "Não foi possível gravar o segredo do webhook", channelId);
     }
