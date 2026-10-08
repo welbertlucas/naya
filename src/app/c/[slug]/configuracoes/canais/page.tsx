@@ -1,10 +1,12 @@
-import { connectTelegram, connectWhatsApp, connectWhatsAppGateway, disconnectTelegram, disconnectWhatsApp } from "../actions";
+import { connectTelegram, connectWhatsApp, connectWhatsAppGateway, disconnectTelegram, disconnectWhatsAppGateway, disconnectWhatsApp } from "../actions";
 import { GatewayChannelCard, pickGatewayCard } from "@/components/gateway-channel-card";
 import { CopyButton } from "@/components/copy-button";
 import { ChannelBadge, Field, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { whatsappVerifyToken } from "@/lib/channels/whatsapp";
 import { getClientBySlug } from "@/lib/data";
+import { loadGatewayPhone } from "@/lib/gateway/phone";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 const HOW: Record<string, string> = {
@@ -42,8 +44,10 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
   const { data } = await supabase.from("channels").select("id, kind, name, status, active, external_id, settings").eq("client_id", client.id).order("created_at");
-  const { data: gwInstances } = await supabase.from("gateway_instances").select("channel_id, status").eq("client_id", client.id);
+  const { data: gwInstances } = await supabase.from("gateway_instances").select("channel_id, status, connected_at").eq("client_id", client.id);
   const gatewayCard = pickGatewayCard(data ?? [], gwInstances ?? []);
+  // Número da sessão conectada: pergunta ao próprio gateway, só quando a linha veio pela sessão (RLS) e está conectada; sem número, a tela não mostra nada.
+  const gatewayPhone = gatewayCard?.status === "conectado" ? await loadGatewayPhone(createAdminClient(), { clientId: client.id, channelId: gatewayCard.id }) : null;
   const byKind = new Map((data ?? []).map((c) => [c.kind, c]));
   // Telegram de verdade (bot conectado pelo token), e não o canal de exemplo.
   const tg = (data ?? []).filter((c) => c.kind === "telegram" && c.external_id?.startsWith("tg-")).at(-1) ?? null;
@@ -135,7 +139,7 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
             </details>
           );
         })}
-        <GatewayChannelCard slug={slug} card={gatewayCard} connect={connectWhatsAppGateway} />
+        <GatewayChannelCard slug={slug} card={gatewayCard} phone={gatewayPhone} connect={connectWhatsAppGateway} disconnect={disconnectWhatsAppGateway} />
       </div>
     </div>
   );

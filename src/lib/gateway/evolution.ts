@@ -1,7 +1,7 @@
 // Driver da Evolution API (F44): único lugar que conhece as rotas, o cabeçalho e o formato de resposta/webhook dela.
 // O QR é segredo: vive só na memória da requisição, nunca entra em log, erro, banco nem analytics. Erros trazem só um motivo curto ou o código HTTP
 // (nunca URL, chave, token nem corpo da resposta).
-import { type DriverResult, type Fetch, type GatewayAccess, type GatewayAdmin, type GatewayDriver, type GatewayWebhook, type GatewayWebhookConfig } from "@/lib/gateway/driver";
+import { type DriverResult, type Fetch, type GatewayAccess, type GatewayAdmin, type GatewayConnectionInfo, type GatewayDriver, type GatewayWebhook, type GatewayWebhookConfig } from "@/lib/gateway/driver";
 import { parseEvolutionMessage } from "@/lib/gateway/evolution-parser";
 
 const NAME = /^[A-Za-z0-9_-]{1,64}$/;
@@ -29,16 +29,16 @@ async function readLimited(res: Response, max: number): Promise<string | null> {
 }
 
 // Único caminho HTTP até a Evolution. strict: corpo que não é JSON vira erro (conexão); sem strict, vira "sem dados" (envio e mídia).
-async function http(f: Fetch, method: "GET" | "POST", url: string, key: string, body?: unknown, o: { maxBytes?: number; strict?: boolean } = {}): Promise<DriverResult<Record<string, unknown>>> {
+async function http(f: Fetch, method: "GET" | "POST" | "DELETE", url: string, key: string, body?: unknown, o: { maxBytes?: number; strict?: boolean; timeoutMs?: number } = {}): Promise<DriverResult<Record<string, unknown>>> {
   const res = await f(url, {
     method, headers: { apikey: key, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(20000), cache: "no-store",
+    signal: AbortSignal.timeout(o.timeoutMs ?? 20000), cache: "no-store",
   }).catch(() => null);
   if (!res) return { ok: false, error: "O gateway do WhatsApp não respondeu" };
   if (!res.ok) { await res.body?.cancel().catch(() => undefined); return { ok: false, error: `Gateway do WhatsApp: HTTP ${res.status}` }; }
   const text = await readLimited(res, o.maxBytes ?? MAX_BODY).catch(() => null);
   if (text === null) return { ok: false, error: "Resposta do gateway do WhatsApp grande demais" };
-  try { return { ok: true, data: obj(JSON.parse(text)) ?? {} }; } catch { return o.strict ? { ok: false, error: "Resposta inválida do gateway do WhatsApp" } : { ok: true, data: {} }; }
+  try { const j = JSON.parse(text); return { ok: true, data: Array.isArray(j) ? { items: j } : obj(j) ?? {} }; } catch { return o.strict ? { ok: false, error: "Resposta inválida do gateway do WhatsApp" } : { ok: true, data: {} }; }
 }
 
 const base = (u: string) => u.replace(/\/+$/, "");
@@ -54,6 +54,14 @@ function mediaRef(ref: unknown, fileId: string): { key: Record<string, unknown>;
   const r = obj(ref), key = obj(r?.key), audio = obj(obj(r?.message)?.audioMessage);
   return key && audio && key.id === fileId ? { key, message: { audioMessage: audio } } : null;
 }
+
+const stateName = (raw: string) => (raw === "open" ? "conectado" : raw === "connecting" ? "conectando" : raw === "close" ? "desconectado" : "desconhecido") as "conectado" | "conectando" | "desconectado" | "desconhecido";
+async function stateOf(f: Fetch, a: GatewayAccess) {
+  const r = await http(f, "GET", `${base(a.baseUrl)}/instance/connectionState/${a.instance}`, a.token, undefined, { strict: true });
+  return r.ok ? ({ ok: true, data: { state: stateName(String(obj(r.data.instance)?.state ?? r.data.state ?? "")) } } as const) : r;
+}
+// JID do próprio número (ex.: 5511999990000@s.whatsapp.net, às vezes com :dispositivo) -> só os dígitos; qualquer outro formato (grupo, lid...) não vale.
+const phoneFrom = (jid: unknown) => (typeof jid === "string" ? /^(\d{8,15})(?::\d+)?@s\.whatsapp\.net$/.exec(jid)?.[1] ?? null : null);
 
 export const evolutionDriver: GatewayDriver = {
   name: "evolution",
@@ -99,10 +107,28 @@ export const evolutionDriver: GatewayDriver = {
   // Estado da conexão: "open" = conectado, "connecting" = aguardando pareamento ou reconectando, o resto = desconectado.
   async connectionState(a, f = fetch) {
     if (!validAccess(a)) return { ok: false, error: "Credencial do gateway inválida" };
-    const r = await http(f, "GET", `${base(a.baseUrl)}/instance/connectionState/${a.instance}`, a.token, undefined, { strict: true });
+    return stateOf(f, a);
+  },
+
+  // Logout de verdade no WhatsApp (DELETE /instance/logout): a Evolution desvincula o aparelho e limpa a sessão, mas a instância e o token continuam (reconectar = connect de novo).
+  // Se ela recusar porque já não está conectada (400), confere o estado: desconectado vale como sucesso.
+  async logout(a, f = fetch) {
+    if (!validAccess(a)) return { ok: false, error: "Credencial do gateway inválida" };
+    const r = await http(f, "DELETE", `${base(a.baseUrl)}/instance/logout/${a.instance}`, a.token);
+    if (r.ok) return { ok: true, data: { alreadyDisconnected: false } };
+    const s = await stateOf(f, a);
+    return s.ok && s.data.state === "desconectado" ? { ok: true, data: { alreadyDisconnected: true } } : r;
+  },
+
+  // Número da sessão: ownerJid da instância (a Evolution grava quando a conexão abre). Com o token da instância, fetchInstances só devolve a própria. Resposta com o resto
+  // dos dados da instância (inclusive o token): daqui sai somente o número.
+  async connectionInfo(a, f = fetch): Promise<DriverResult<GatewayConnectionInfo>> {
+    if (!validAccess(a)) return { ok: false, error: "Credencial do gateway inválida" };
+    const r = await http(f, "GET", `${base(a.baseUrl)}/instance/fetchInstances?instanceName=${encodeURIComponent(a.instance)}`, a.token, undefined, { strict: true, timeoutMs: 4000 });
     if (!r.ok) return r;
-    const raw = String(obj(r.data.instance)?.state ?? r.data.state ?? "");
-    return { ok: true, data: { state: raw === "open" ? "conectado" : raw === "connecting" ? "conectando" : raw === "close" ? "desconectado" : "desconhecido" } };
+    const items = Array.isArray(r.data.items) ? r.data.items : [r.data];
+    const mine = items.map(obj).find((i) => i && (i.name === a.instance || obj(i.instance)?.instanceName === a.instance));
+    return { ok: true, data: { phone: phoneFrom(mine?.ownerJid) } };
   },
 
   // Pede um QR novo. Devolve a imagem como data URL (png) só em memória, com o count de QRs da Evolution; se já estiver conectada, avisa em vez de gerar.

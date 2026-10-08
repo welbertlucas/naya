@@ -1,35 +1,63 @@
 import { GatewayConnectButton, RISK_NOTICE, type ConnectAction } from "@/components/gateway-connect-dialog";
+import { GatewayDisconnectButton, type DisconnectAction } from "@/components/gateway-disconnect-button";
 import { ChannelBadge, Pill } from "@/components/ui";
 
 // Card "WhatsApp Gateway" (F44), separado do WhatsApp oficial. Mostra só o estado e a ação; nada de credencial, segredo ou endereço do gateway.
 export type GatewayStatus = "desconectado" | "aguardando_qr" | "conectado" | "erro";
 type ChannelRow = { id: string; kind: string; name: string; status: string; settings?: unknown };
-type InstanceRow = { channel_id: string; status: string };
+type InstanceRow = { channel_id: string; status: string; connected_at?: string | null };
+export type GatewayCardData = { id: string; status: GatewayStatus; connectedAt: string | null };
 
-const LABEL: Record<GatewayStatus, string> = { desconectado: "Desconectado", aguardando_qr: "Aguardando conexão", conectado: "Conectado", erro: "Com erro" };
-const TONE: Record<GatewayStatus, "ok" | "bad" | "muted"> = { desconectado: "muted", aguardando_qr: "muted", conectado: "ok", erro: "bad" };
+const LABEL: Record<GatewayStatus, string> = { desconectado: "Desconectado", aguardando_qr: "Aguardando conexão", conectado: "WhatsApp conectado", erro: "Com erro" };
+const TONE: Record<GatewayStatus, "ok" | "bad" | "warn"> = { desconectado: "bad", aguardando_qr: "warn", conectado: "ok", erro: "bad" };
+const DOT: Record<GatewayStatus, string> = { desconectado: "bg-bad", aguardando_qr: "bg-warn", conectado: "bg-ok", erro: "bg-bad" };
 const isEnsaio = (s: unknown) => !!s && typeof s === "object" && (s as Record<string, unknown>).f44_ensaio === true;
 
 // O canal do card: o mais antigo whatsapp_gateway que não é de ensaio (a mesma regra do provisionamento). O estado vem de gateway_instances (fonte da verdade);
 // sem linha, cai no espelho do canal. O canal oficial (kind "whatsapp") nunca entra aqui.
-export function pickGatewayCard(channels: ChannelRow[], instances: InstanceRow[]): { id: string; status: GatewayStatus } | null {
+export function pickGatewayCard(channels: ChannelRow[], instances: InstanceRow[]): GatewayCardData | null {
   const c = channels.filter((x) => x.kind === "whatsapp_gateway" && !isEnsaio(x.settings))[0];
   if (!c) return null;
-  const raw = instances.find((i) => i.channel_id === c.id)?.status ?? c.status;
-  return { id: c.id, status: (raw in LABEL ? raw : "desconectado") as GatewayStatus };
+  const inst = instances.find((i) => i.channel_id === c.id);
+  const raw = inst?.status ?? c.status;
+  return { id: c.id, status: (raw in LABEL ? raw : "desconectado") as GatewayStatus, connectedAt: inst?.connected_at ?? null };
 }
 
-export function GatewayChannelCard({ slug, card, connect }: { slug: string; card: { id: string; status: GatewayStatus } | null; connect: ConnectAction }) {
+// "Conectado agora" (até 2 min) ou "Conectado desde 07/10 22:24" (horário de Brasília).
+export function connectedSince(iso: string | null, now = Date.now()): string | null {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return null;
+  if (now - t < 2 * 60_000) return "Conectado agora";
+  const d = new Date(t).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+  return `Conectado desde ${d}`;
+}
+
+export function GatewayChannelCard({ slug, card, phone = null, connect, disconnect, now }: {
+  slug: string; card: GatewayCardData | null; phone?: string | null; connect: ConnectAction; disconnect: DisconnectAction; now?: number;
+}) {
+  const status: GatewayStatus = card?.status ?? "desconectado";
+  const since = status === "conectado" ? connectedSince(card?.connectedAt ?? null, now) : null;
   return (
-    <details open={card?.status !== "conectado"} data-channel="whatsapp_gateway" className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3.5">
+    <details open={status !== "conectado"} data-channel="whatsapp_gateway" data-status={status} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3.5">
       <summary className="flex cursor-pointer flex-wrap items-center gap-3">
         <span className="font-display text-base font-semibold">WhatsApp Gateway</span>
         <ChannelBadge kind="whatsapp_gateway" />
-        {card ? <Pill tone={TONE[card.status]}>{LABEL[card.status]}</Pill> : <Pill>Não conectado</Pill>}
+        <Pill tone={TONE[status]}><span aria-hidden className={`mr-1.5 inline-block size-2 rounded-full ${DOT[status]}`} />{LABEL[status]}</Pill>
       </summary>
       <p className="text-sm text-muted">Conecte um WhatsApp usando um aparelho celular.</p>
-      <p className="text-xs text-muted">{RISK_NOTICE}</p>
-      {card?.status !== "conectado" && <GatewayConnectButton slug={slug} connect={connect} label={card ? "Reconectar" : "Conectar WhatsApp"} />}
+      {status === "conectado" && card ? (
+        <div className="flex flex-col gap-2">
+          {phone && <p className="text-sm"><span className="text-muted">Número:</span> <span className="font-medium">{phone}</span></p>}
+          {since && <p className="text-sm text-muted">{since}</p>}
+          <GatewayDisconnectButton channelId={card.id} disconnect={disconnect} />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {status === "aguardando_qr" && <p className="text-sm">Escaneie o QR Code com o WhatsApp.</p>}
+          <p className="text-xs text-muted">{RISK_NOTICE}</p>
+          <GatewayConnectButton slug={slug} connect={connect} label={status === "aguardando_qr" ? "Mostrar QR Code" : status === "erro" ? "Reconectar" : "Conectar WhatsApp"} />
+        </div>
+      )}
     </details>
   );
 }

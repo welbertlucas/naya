@@ -10,7 +10,7 @@ export const gatewayReply = (body: Record<string, unknown>, status = 200, extra:
 
 export type GatewayChannelAccess =
   | { ok: false; res: Response }
-  | { ok: true; db: ReturnType<typeof createAdminClient>; ref: { clientId: string; channelId: string }; creds: GatewayAccess; status: string };
+  | { ok: true; db: ReturnType<typeof createAdminClient>; ref: { clientId: string; channelId: string }; creds: GatewayAccess; status: string; ensaio: boolean };
 
 export async function authorizeGatewayChannel(channelId: string): Promise<GatewayChannelAccess> {
   const fail = (body: Record<string, unknown>, status: number) => ({ ok: false as const, res: gatewayReply(body, status) });
@@ -21,7 +21,7 @@ export async function authorizeGatewayChannel(channelId: string): Promise<Gatewa
   if (!auth.user) return fail({ error: "Entre na sua conta" }, 401);
 
   // Pela sessão: se o canal não for de uma empresa do usuário, a regra de acesso do banco devolve nada.
-  const { data: channel } = await supabase.from("channels").select("id, client_id, kind").eq("id", channelId).maybeSingle();
+  const { data: channel } = await supabase.from("channels").select("id, client_id, kind, settings").eq("id", channelId).maybeSingle();
   if (!channel || channel.kind !== "whatsapp_gateway") return fail({ error: "Canal não encontrado" }, 404);
   const { data: perms } = await supabase.rpc("my_perms", { target: channel.client_id });
   const list = (perms as string[] | null) ?? [];
@@ -33,7 +33,7 @@ export async function authorizeGatewayChannel(channelId: string): Promise<Gatewa
   const ref = { clientId: channel.client_id, channelId: channel.id };
   const creds = await loadGatewayCreds(db, ref);
   if (!creds) return fail({ error: "Credencial do gateway ausente" }, 409);
-  return { ok: true, db, ref, creds, status: inst.status };
+  return { ok: true, db, ref, creds, status: inst.status, ensaio: channel.settings?.f44_ensaio === true };
 }
 
 // Limite simples por canal para pedir QR (connect): no máximo 1 a cada 5 s. Em memória do processo: vale por instância do servidor, sem tabela nem Redis
