@@ -5,13 +5,13 @@
 Plano completo, fases e decisões: `PLANO_NAYA.md`. `PLANO_NAYA.md` e `NAYA_CONNECT.md` (124 KB) são grandes: nunca leia inteiros; leia só a seção necessária (grep pelo título).
 
 ## Produto
-Atendente de IA omnicanal (WhatsApp, Instagram, Telegram; depois Messenger) para negócios de serviço (academias, estúdios, clínicas, estéticas, salões, pousadas). Vende, agenda, faz follow-up e presta contas ao dono por e-mail. Marca própria **Naya.ia** (não usar a marca Motriz.ia). Domínio futuro: nayaia.ai.
+Atendente de IA omnicanal (WhatsApp, Instagram; depois Messenger) para negócios de serviço (academias, estúdios, clínicas, estéticas, salões, pousadas). Vende, agenda, faz follow-up e presta contas ao dono por e-mail. Marca própria **Naya.ia** (não usar a marca Motriz.ia). Domínio futuro: nayaia.ai.
 
 ## Stack
 - Next.js (App Router) na Vercel, região São Paulo. Esta versão do Next.js pode diferir do que você conhece: consulte `node_modules/next/dist/docs/` antes de escrever código.
 - Supabase (São Paulo): Postgres, Auth, RLS, Storage, pgvector, pg_cron + pg_net.
 - IA pelo AI SDK da Vercel (Claude, ChatGPT, Gemini), modelos pequenos por padrão.
-- WhatsApp Cloud API e Instagram API direto da Meta; Telegram Bot API; WhatsApp não oficial via gateway/QR (F44, ver "Regras"). Google Chat, ClickUp Chat e Discord foram descartados (a equipe conversa no Chat da equipe da Naya; avisos por e-mail e notificação).
+- WhatsApp Cloud API e Instagram API direto da Meta; WhatsApp não oficial via gateway/QR (F44, ver "Regras"). Google Chat, ClickUp Chat, Discord e Telegram foram descartados (o Telegram foi encerrado em 08/10/2026: o histórico fica só para consulta, sem envio nem nova conexão) (a equipe conversa no Chat da equipe da Naya; avisos por e-mail e notificação).
 - E-mail pelo Resend. Agenda própria da Naya é a fonte de verdade operacional — sem integração com Google Agenda (descartada, ver PLANO_NAYA.md).
 - Testes com Vitest; verificação automática no GitHub Actions. Testes de banco sem Docker local: PGlite (Postgres em processo, com as migrações e as regras de acesso) no computador e Supabase completo (`supabase start`) no GitHub Actions.
 
@@ -28,7 +28,7 @@ Atendente de IA omnicanal (WhatsApp, Instagram, Telegram; depois Messenger) para
 - Antes de alterar, leia a estrutura do repositório e explique o plano em até 10 linhas.
 - O dono do projeto não é programador: explique cada passo em português simples e diga exatamente o que clicar ou copiar em sites externos.
 - **Isolamento entre empresas:** toda tabela tem `client_id` e RLS por empresa; toda tabela e rota nova precisa de teste que prove que uma empresa não lê dados de outra.
-- **Segredos** (tokens da Meta, Telegram, Google, chaves de IA) criptografados, numa tabela que só o servidor lê, nunca enviados ao navegador. Nunca peça chaves no chat: use `! npx vercel env add` ou edição local do `.env.local`.
+- **Segredos** (tokens da Meta, Google, chaves de IA) criptografados, numa tabela que só o servidor lê, nunca enviados ao navegador. Nunca peça chaves no chat: use `! npx vercel env add` ou edição local do `.env.local`.
 - **WhatsApp tem duas vias.** (a) Oficial: Cloud API da Meta (canal `whatsapp`). (b) Não oficial: gateway/QR Code (canal `whatsapp_gateway`), opção do cliente e via do piloto; quem a implementa é a F44 (hoje só existe o ensaio local; ver `docs/FALTA.md`). A via (b) tem riscos próprios (banimento do número, violação dos termos do WhatsApp, instabilidade, sem suporte), exige aceite registrado do cliente e chip dedicado (nunca o número principal do negócio). Ela NUNCA entra sozinha no lugar da oficial onde a oficial é exigida (modelos aprovados, janela de 24h, envio em massa). O gateway fica sempre atrás da interface de driver: nada do formato dele no núcleo nem no banco. O QR é segredo (`no-store`, nunca em banco, log ou analytics). Nunca instalar pacotes "anti-ban" nem de origem duvidosa. Outro provedor não oficial (WAHA, Z-API etc.) só com decisão do dono.
 - LGPD: aviso de privacidade curto na primeira mensagem, registro de permissão de contato, opt-out, memória do cliente sem dados de saúde e apagável.
 - Nomes de tabelas e código em inglês (como no Motriz); textos de interface em português do Brasil, sem jargão técnico.
