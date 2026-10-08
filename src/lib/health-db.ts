@@ -1,4 +1,4 @@
-// F07-A: verificação de saúde do banco para o monitor externo (UptimeRobot e similares). Regras:
+// F07-A: verificação de saúde do banco para o monitor externo (UptimeRobot e similares); o F07-B reaproveita o mesmo verificador no /api/health/worker. Regras:
 // - resposta mínima: nada de erro interno, tabela, host, projeto, tempo de consulta ou dado de empresa;
 // - cache em memória (CACHE_MS) para o monitor não virar uma consulta ao banco a cada chamada;
 // - limite por IP em memória (RATE_MAX por RATE_WINDOW_MS) contra uso abusivo do endpoint público.
@@ -13,7 +13,7 @@ export const RATE_MAX = 12;
 export const PING_TIMEOUT_MS = 5_000;
 const MAX_TRACKED_IPS = 500; // teto de memória do limitador
 
-export type HealthReply = { status: 200 | 429 | 503; body: { ok: boolean; db?: "ok" | "error" }; retryAfter?: number };
+export type HealthReply = { status: 200 | 429 | 503; body: { ok: boolean; db?: "ok" | "error"; worker?: "ok" | "error" }; retryAfter?: number };
 
 export type HealthDeps = {
   /** Consulta mínima ao banco. true = respondeu certo. Pode lançar ou devolver false = falha. */
@@ -21,6 +21,8 @@ export type HealthDeps = {
   now?: () => number;
   /** Só para o log do servidor; nunca vai na resposta. */
   log?: (message: string) => void;
+  /** Nome do campo no JSON da resposta. Padrão "db" (/api/health/db); /api/health/worker usa "worker". */
+  field?: "db" | "worker";
 };
 
 // IP do cliente. Na Vercel, x-forwarded-for, x-real-ip e x-vercel-forwarded-for trazem o IP público do cliente e a Vercel sobrescreve o
@@ -58,7 +60,7 @@ export function createHealthChecker(deps: HealthDeps) {
       const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("tempo esgotado")), PING_TIMEOUT_MS); });
       return (await Promise.race([deps.ping(), timeout])) === true;
     } catch (e) {
-      deps.log?.(`health/db: falha na consulta (${e instanceof Error ? e.message : "erro"})`.slice(0, 300));
+      deps.log?.(`health/${deps.field ?? "db"}: falha na consulta (${e instanceof Error ? e.message : "erro"})`.slice(0, 300));
       return false;
     } finally {
       if (timer) clearTimeout(timer);
@@ -74,7 +76,8 @@ export function createHealthChecker(deps: HealthDeps) {
       const ok = await inFlight;
       cached = { at: now(), ok };
     }
-    return cached.ok ? { status: 200, body: { ok: true, db: "ok" } } : { status: 503, body: { ok: false, db: "error" } };
+    const field = deps.field ?? "db";
+    return cached.ok ? { status: 200, body: { ok: true, [field]: "ok" } } : { status: 503, body: { ok: false, [field]: "error" } };
   }
 
   return { check, reset: () => { buckets.clear(); cached = null; inFlight = null; } };

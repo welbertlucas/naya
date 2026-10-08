@@ -5,10 +5,11 @@ const PUBLIC_PATHS = ["/login", "/auth", "/api/health", "/convite", "/indicacao"
 
 // Verificação de saúde do banco para o monitor externo: não usa sessão, então nem monta o cliente do Supabase (caminho exato, sem prefixo).
 export const HEALTH_DB_PATH = "/api/health/db";
+export const HEALTH_WORKER_PATH = "/api/health/worker"; // batimento do automations-worker (F07-B): idem, sem sessão
 
 // Renova a sessão a cada navegação e manda para o login quem não está logado.
 export async function proxy(request: NextRequest) {
-  if (request.nextUrl.pathname === HEALTH_DB_PATH) return NextResponse.next();
+  if (request.nextUrl.pathname === HEALTH_DB_PATH || request.nextUrl.pathname === HEALTH_WORKER_PATH) return NextResponse.next();
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
