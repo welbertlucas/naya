@@ -82,7 +82,7 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="weather_enabled" defaultChecked={s.weather_enabled} /> Mostrar a previsão do tempo no topo (usa a cidade da empresa)</label>
         </Card>
 
-        <Card title="Agendamento online" note="página, WhatsApp, Telegram e site">
+        <Card title="Agendamento online" note="página, WhatsApp e site">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="booking_enabled" defaultChecked={s.booking_enabled} /> Ligar a página de agendamento online</label>
           <p className="text-sm text-muted">Usa os dias, horários, serviços e profissionais daqui. Quem escolhe um horário segura ele por 5 minutos enquanto preenche os dados, para ninguém marcar o mesmo.</p>
           <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -90,7 +90,7 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
             <CopyButton text={link} />
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="booking_needs_approval" defaultChecked={s.booking_needs_approval ?? true} /> Só confirmar depois que a equipe aprovar</label>
-          <p className="text-xs text-muted">Vale para a página, o WhatsApp, o Telegram e o site: o horário já fica reservado na hora (ninguém mais consegue marcar em cima), mas fica &quot;Aguardando aprovação&quot; na Agenda até alguém da equipe aprovar ou recusar. Desmarcado, a Naya confirma sozinha na hora.</p>
+          <p className="text-xs text-muted">Vale para a página, o WhatsApp e o site: o horário já fica reservado na hora (ninguém mais consegue marcar em cima), mas fica &quot;Aguardando aprovação&quot; na Agenda até alguém da equipe aprovar ou recusar. Desmarcado, a Naya confirma sozinha na hora.</p>
         </Card>
 
         <Card title="Avaliação no Google" note="pedida depois de uma nota alta na pesquisa">

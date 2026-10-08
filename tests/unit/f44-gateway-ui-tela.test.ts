@@ -163,9 +163,9 @@ describe("segurança e regressão", () => {
     expect(src).not.toMatch(/provisionGatewayChannel|createInstance|setWebhook|from "@\/app\/c\//);
     expect(src).toContain("connect: ConnectAction");
   });
-  it("a página de Canais mantém os quatro cartões de sempre e acrescenta o do gateway à parte", () => {
+  it("a página de Canais mantém os cartões de WhatsApp, Instagram e Messenger (sem Telegram) e acrescenta o do gateway à parte", () => {
     const page = read("src/app/c/[slug]/configuracoes/canais/page.tsx");
-    expect(page).toContain('["whatsapp", "instagram", "telegram", "messenger"].map');
+    expect(page).toContain('["whatsapp", "instagram", "messenger"].map');
     expect(page).toContain("<GatewayChannelCard");
     expect(page).toContain("disconnectWhatsApp"); // o desconectar do oficial segue igual
     expect(page).toContain('c.kind === "whatsapp" && /^\\d+$/.test(c.external_id ?? "")'); // a regra do oficial não mudou

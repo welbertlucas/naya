@@ -14,11 +14,11 @@ export const MACHINE_LIMITS = {
 } as const;
 
 // Canais das máquinas de chat. O e-mail NÃO é canal de passo aqui: ele é das máquinas de E-mail Marketing (kind próprio).
-export const MACHINE_CHANNELS = ["whatsapp", "telegram"] as const;
+export const MACHINE_CHANNELS = ["whatsapp"] as const;
 export type MachineChannel = (typeof MACHINE_CHANNELS)[number];
 export const isMachineChannel = (v: string): v is MachineChannel => (MACHINE_CHANNELS as readonly string[]).includes(v);
 // Canais que um PASSO pode usar: os de chat mais o e-mail (que usa um template da empresa, em vez do texto do chat).
-export const STEP_CHANNELS = ["whatsapp", "telegram", "email"] as const;
+export const STEP_CHANNELS = ["whatsapp", "email"] as const;
 export type StepChannel = (typeof STEP_CHANNELS)[number];
 export const isStepChannel = (v: string): v is StepChannel => (STEP_CHANNELS as readonly string[]).includes(v);
 export const isChatChannel = (v: string): v is MachineChannel => isMachineChannel(v);
@@ -51,7 +51,7 @@ export type MachineTrigger = keyof typeof MACHINE_TRIGGERS;
 export const isMachineTrigger = (v: string): v is MachineTrigger => v in MACHINE_TRIGGERS;
 
 // "channels" ausente (máquinas da C.1) = o passo sai por todos os canais da máquina.
-// "text" é do chat (WhatsApp/Telegram); passo só de e-mail usa o template (email_template_id), sem texto.
+// "text" é do chat (WhatsApp); passo só de e-mail usa o template (email_template_id), sem texto.
 export type MachineStep = { delay_minutes: number; text?: string; channels?: StepChannel[]; email_template_id?: string };
 
 const UNIT_MINUTES: Record<string, number> = { minutos: 1, horas: 60, dias: 1440 };
@@ -97,7 +97,7 @@ export function validateMachine(input: MachineInput): { ok: true; value: Machine
   if (!(MACHINE_LAYERS as readonly string[]).includes(input.layer)) return { ok: false, error: "Escolha a camada da máquina." };
   if (!isMachineTrigger(input.trigger)) return { ok: false, error: "Escolha quando a máquina começa." };
   const fallback = [...new Set(input.channels ?? [])];
-  if (fallback.some((c) => !isStepChannel(c))) return { ok: false, error: "Canal de envio inválido. Use WhatsApp, Telegram ou E-mail." };
+  if (fallback.some((c) => !isStepChannel(c))) return { ok: false, error: "Canal de envio inválido. Use WhatsApp ou E-mail." };
   // Passo "preenchido" = tem texto de chat ou é de e-mail com template. Os em branco (passos 2 e 3 não usados) são ignorados.
   const picks = input.steps.map((s) => [...new Set(s.channels ?? fallback)]);
   const filled = input.steps.map((s, i) => ({ s, picked: picks[i] })).filter(({ s, picked }) => s.text.trim() || (picked.includes("email") && s.email_template_id));
@@ -105,12 +105,12 @@ export function validateMachine(input: MachineInput): { ok: true; value: Machine
   if (filled.length > MACHINE_LIMITS.maxSteps) return { ok: false, error: `Uma máquina tem no máximo ${MACHINE_LIMITS.maxSteps} passos.` };
   const steps: (MachineStep & { channels: StepChannel[] })[] = [];
   for (const [i, { s, picked }] of filled.entries()) {
-    if (picked.some((c) => !isStepChannel(c))) return { ok: false, error: `Passo ${i + 1}: canal de envio inválido. Use WhatsApp, Telegram ou E-mail.` };
-    if (!picked.length) return { ok: false, error: `Passo ${i + 1}: marque por onde a mensagem sai (WhatsApp, Telegram ou E-mail).` };
+    if (picked.some((c) => !isStepChannel(c))) return { ok: false, error: `Passo ${i + 1}: canal de envio inválido. Use WhatsApp ou E-mail.` };
+    if (!picked.length) return { ok: false, error: `Passo ${i + 1}: marque por onde a mensagem sai (WhatsApp ou E-mail).` };
     const chat = picked.some(isChatChannel), email = picked.includes("email");
     const text = s.text.trim();
     if (chat) {
-      if (!text) return { ok: false, error: `Passo ${i + 1}: escreva a mensagem do chat (WhatsApp/Telegram).` };
+      if (!text) return { ok: false, error: `Passo ${i + 1}: escreva a mensagem do chat (WhatsApp).` };
       if (text.length > MACHINE_LIMITS.maxText) return { ok: false, error: `A mensagem do passo ${i + 1} pode ter até ${MACHINE_LIMITS.maxText} caracteres.` };
       const unknown = unknownVariables(text, input.trigger);
       if (unknown.length) return { ok: false, error: `Passo ${i + 1}: ${unknown.map((k) => `{${k}}`).join(", ")} não existe para este gatilho. Use os botões “Inserir”.` };

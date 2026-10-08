@@ -7,8 +7,8 @@ import type { TestMode } from "@/lib/test-mode";
 
 const TEST = "11111111-1111-4111-8111-111111111111";
 const DEST = "5511999990000";
-const MODE: TestMode = { email: null, telegram: "tg-teste", whatsapp: DEST };
-const NO_DEST: TestMode = { email: null, telegram: null, whatsapp: null };
+const MODE: TestMode = { email: null, whatsapp: DEST };
+const NO_DEST: TestMode = { email: null, whatsapp: null };
 const VOICE = { data: new Uint8Array([1, 2, 3]), mime: "audio/ogg", filename: "naya.ogg" };
 
 let inbound = 1;
@@ -18,7 +18,7 @@ const adapter = { kind: "x", capabilities: { maxText: 4000, buttons: false, audi
   send: async (_a: unknown, to: string, m: { text: string; audio?: unknown }) => { calls.push({ to, text: m.text, audio: !!m.audio }); return { ok: true as const, externalId: "e1" }; },
   typing: async () => undefined, parse: () => null } as unknown as ChannelAdapter;
 const auth = { token: "t", account: null };
-const target = (kind = "telegram", settings: unknown = {}): OutboundTarget => ({ clientId: TEST, conversationId: "c1", channel: { id: "canal", kind, settings }, to: "contato-real", label: "Ana" });
+const target = (kind = "instagram", settings: unknown = {}): OutboundTarget => ({ clientId: TEST, conversationId: "c1", channel: { id: "canal", kind, settings }, to: "contato-real", label: "Ana" });
 const ensaioEnv = (over: Record<string, string> = {}) => {
   const e = { VERCEL_ENV: "development", F44_ENSAIO: "1", F44_ENSAIO_CLIENT_ID: TEST, F44_ENSAIO_SECRET: "segredo-de-teste-com-mais-de-24-caracteres", ...over };
   for (const [k, v] of Object.entries(e)) vi.stubEnv(k, v);
@@ -28,12 +28,12 @@ afterEach(() => { calls.length = 0; inbound = 1; vi.unstubAllEnvs(); });
 
 describe("F17: resposta da IA sob o modo teste", () => {
   it("canal comum: vai ao destino de teste com a etiqueta [teste → nome]", async () => {
-    const r = await sendReply(db, adapter, auth, MODE, target("telegram"), "Oi!", null, true);
+    const r = await sendReply(db, adapter, auth, MODE, target("whatsapp"), "Oi!", null, true);
     expect(r.ok).toBe(true);
-    expect(calls).toEqual([{ to: "tg-teste", text: "[teste → Ana] Oi!", audio: false }]);
+    expect(calls).toEqual([{ to: DEST, text: "[teste → Ana] Oi!", audio: false }]);
   });
   it("sem destino de teste: bloqueia e não chama adapter.send", async () => {
-    const r = await sendReply(db, adapter, auth, NO_DEST, target("telegram"), "Oi!", null, true);
+    const r = await sendReply(db, adapter, auth, NO_DEST, target("whatsapp"), "Oi!", null, true);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/Modo teste: sem destino/);
     expect(calls).toHaveLength(0);
@@ -59,7 +59,7 @@ describe("F17: resposta da IA sob o modo teste", () => {
     expect(calls[0].to).toBe(DEST);
   });
   it("modo teste desligado: comportamento atual (direto, sem etiqueta)", async () => {
-    await sendReply(db, adapter, auth, null, target("telegram"), "Oi!", null, true);
+    await sendReply(db, adapter, auth, null, target("whatsapp"), "Oi!", null, true);
     expect(calls).toEqual([{ to: "contato-real", text: "Oi!", audio: false }]);
   });
   it("áudio que cabe na legenda: um envio, ao destino de teste, com etiqueta", async () => {

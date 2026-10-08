@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { telegram } from "@/lib/channels/telegram";
 import { whatsapp } from "@/lib/channels/whatsapp";
 
-// Regressão da interface: download(auth, fileId, media?) ganhou o 3º parâmetro; Telegram e WhatsApp oficial seguem iguais e ignoram o ref.
+// Regressão da interface: download(auth, fileId, media?) ganhou o 3º parâmetro; o WhatsApp oficial segue igual e ignora o ref.
 const REF = { segredo: "SEGREDO-REF-0001" };
 const media = { fileId: "F1", mime: "audio/ogg", ref: REF };
 afterEach(() => vi.unstubAllGlobals());
@@ -14,19 +13,7 @@ function stub(handler: (url: string) => Response) {
   return { urls, bodies };
 }
 
-describe("download: Telegram e WhatsApp oficial não mudam com o 3º parâmetro", () => {
-  it("Telegram: mesmo resultado com e sem media, e o ref não vai a lugar nenhum", async () => {
-    const seen = stub((url) => url.includes("getFile")
-      ? new Response(JSON.stringify({ ok: true, result: { file_path: "voice/a.oga", file_size: 3 } }), { status: 200 })
-      : new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
-    const auth = { token: "123456:ABCDEF", account: null };
-    const a = await telegram.download!(auth, "F1");
-    const b = await telegram.download!(auth, "F1", media);
-    expect(b).toEqual(a);
-    expect(b?.mime).toBe("audio/ogg");
-    expect([...b!.data]).toEqual([1, 2, 3]);
-    expect([...seen.urls, ...seen.bodies].join(" ")).not.toContain("SEGREDO-REF");
-  });
+describe("download: o WhatsApp oficial não muda com o 3º parâmetro", () => {
   it("WhatsApp oficial: mesmo resultado com e sem media, e o ref não vai a lugar nenhum", async () => {
     const seen = stub((url) => url.includes("/MEDIA1")
       ? new Response(JSON.stringify({ url: "https://exemplo.invalid/arquivo", mime_type: "audio/ogg; codecs=opus", file_size: 3 }), { status: 200 })
