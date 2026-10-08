@@ -3,7 +3,7 @@
 // criado — e nunca pode ser executada duas vezes. Isso é regra de acesso do banco (RLS), por isso testado
 // aqui, contra um Postgres de verdade, e não só com um "banco" simulado em memória.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDb, rejects, type TestDb } from "./db";
+import { anonRows, openDb, rejects, type TestDb } from "./db";
 import { company, type Company } from "./fixtures";
 
 let db: TestDb;
@@ -101,7 +101,7 @@ describe("Confirmação de pedidos da IA (pending_actions)", () => {
 
   it("visitante sem login não confirma nada", async () => {
     const id = await create(A.id, { kind: "desmarcar", label: "x", appointmentId: A.ids.appointment });
-    expect((await claim("anon", id, A.id)).rowCount).toBe(0);
+    expect(await anonRows(claim("anon", id, A.id))).toHaveLength(0);
   });
 
   it("confirmar registra o decided_by_user_id de quem confirmou de verdade", async () => {

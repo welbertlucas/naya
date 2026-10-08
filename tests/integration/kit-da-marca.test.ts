@@ -2,7 +2,7 @@
 // 'configuracoes' controlando a escrita dentro da própria empresa. As telas e a action (configuracoes/marca)
 // usam a sessão da pessoa, então o que se testa aqui é a camada de banco de que elas dependem.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDb, rejects, type TestDb } from "./db";
+import { anonRows, openDb, rejects, type TestDb } from "./db";
 import { company, type Company } from "./fixtures";
 
 let db: TestDb;
@@ -32,7 +32,7 @@ describe("Kit da marca: tabela brand_kits", () => {
   });
 
   it("visitante (sem login) não lê nenhum kit", async () => {
-    expect((await db.as("anon", "select client_id from brand_kits")).rows).toHaveLength(0);
+    expect(await anonRows(db.as("anon", "select client_id from brand_kits"))).toHaveLength(0);
   });
 
   it("a empresa B não altera nem apaga o kit da empresa A", async () => {

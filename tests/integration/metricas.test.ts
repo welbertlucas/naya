@@ -1,6 +1,6 @@
 // Funções de métricas: números certos e nada de outra empresa.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDb, type TestDb } from "./db";
+import { openDb, PERMISSION_DENIED, rejects, type TestDb } from "./db";
 import { company, type Company } from "./fixtures";
 
 let db: TestDb;
@@ -165,8 +165,8 @@ describe("Métricas do painel", () => {
     ]) expect((await db.as({ user: B.owner }, sql, [A.id])).rows, sql).toEqual([]);
     const m = (await db.as({ user: B.owner }, "select public.brain_maturity($1) as m", [A.id])).rows[0].m as { score: number };
     expect(m.score).toBe(0);
-    const v = (await db.as("anon", "select public.panel_summary($1, $2, $3) as s", [A.id, FROM, TO])).rows[0].s as Record<string, unknown>;
-    expect(v.conversations).toBe(0);
+    // Visitante sem login: o banco recusa a execução da função de acesso (antes devolvia zeros).
+    expect(await rejects(db.as("anon", "select public.panel_summary($1, $2, $3) as s", [A.id, FROM, TO]))).toMatch(PERMISSION_DENIED);
   });
 });
 
@@ -194,8 +194,8 @@ describe("Painel da equipe Naya", () => {
     const owner = (await db.as({ user: A.owner }, "select staff_overview(now() - interval '30 days', now() + interval '1 day') as o")).rows[0].o as { clients: unknown[]; totals: { clients: number } };
     expect(owner.clients).toEqual([]);
     expect(Number(owner.totals.clients)).toBe(0);
-    const anon = (await db.as("anon", "select staff_overview(now() - interval '30 days', now()) as o")).rows[0].o as { clients: unknown[] };
-    expect(anon.clients).toEqual([]);
+    // Visitante sem login: as funções de acesso do RLS deixaram de ser executáveis por anon, então a função é recusada (antes devolvia lista vazia).
+    expect(await rejects(db.as("anon", "select staff_overview(now() - interval '30 days', now()) as o"))).toMatch(/permission denied for function (is_staff|can_access|has_perm)/);
   });
 });
 
