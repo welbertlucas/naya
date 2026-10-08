@@ -439,6 +439,7 @@ export async function deliverToChannel(
   const channel = conv?.channels as unknown as { id: string; kind: string; status: string; external_id: string | null; settings: unknown } | null;
   const adapter = channel ? ADAPTERS[channel.kind] : undefined;
   if (!conv || !channel || !adapter || channel.status !== "conectado") return null; // canal de exemplo ou ainda sem conexão
+  if (!conv.contact_id) return null; // contato excluído (LGPD): a conversa é só histórico e não recebe envio
   const testMode = testModeFromEnv();
   const [{ data: ident }, ownAuth] = await Promise.all([
     db.from("contact_identities").select("external_id").eq("client_id", clientId).eq("contact_id", conv.contact_id).eq("channel_kind", channel.kind)

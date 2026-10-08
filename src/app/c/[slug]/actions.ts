@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { bookingConfig, daySlots, type Slot } from "@/lib/booking";
 import { LEGACY_CHANNEL_NOTICE, isLegacyChannel } from "@/lib/channels";
 import { cleanCpf } from "@/lib/cnpj";
+import { CONTACT_PHOTO_BUCKET, deleteContactAndFiles } from "@/lib/contact-deletion";
 import { loadContactPool, resolveContact } from "@/lib/contact-resolve";
 import { deliverToChannel } from "@/lib/core";
 import { fromCsv } from "@/lib/csv";
@@ -186,6 +187,24 @@ export async function setConversationTags(slug: string, contactId: string, tags:
   if (error) return { ok: false };
   revalidatePath(`/c/${slug}/conversas`);
   return { ok: true, tags: (data as string[] | null) ?? [] };
+}
+
+// Exclusão de contato (LGPD, F08): só com a permissão excluir_contatos e digitando EXCLUIR. O banco apaga numa transação (delete_contact) e
+// preserva as conversas; depois o servidor remove a foto do Storage. Não existe outro caminho de exclusão de contato.
+export async function deleteContact(slug: string, contactId: string, confirmation: string): Promise<{ ok: false; message: string }> {
+  const client = await getClientBySlug(slug);
+  if (!hasPerm(await myPerms(client.id), "excluir_contatos")) return { ok: false, message: "Você não tem permissão para excluir contatos." };
+  if (confirmation.trim().toUpperCase() !== "EXCLUIR") return { ok: false, message: "Digite EXCLUIR para confirmar." };
+  const session = await createClient();
+  const admin = createAdminClient();
+  const r = await deleteContactAndFiles({
+    rpc: async (id) => { const { data, error } = await session.rpc("delete_contact", { target: id }); return { data, error }; },
+    removeFiles: async (paths) => { const { error } = await admin.storage.from(CONTACT_PHOTO_BUCKET).remove(paths); return { error }; },
+    saveResult: async (logId, result) => { await admin.from("contact_deletion_log").update({ result }).eq("id", logId).eq("client_id", client.id); },
+  }, client.id, contactId);
+  if (!r.ok) return r;
+  revalidatePath(`/c/${slug}`, "layout");
+  redirect(`/c/${slug}/contatos?aviso=${encodeURIComponent(r.notice)}`);
 }
 
 export async function deleteMemory(slug: string, contactId: string, id: string) {

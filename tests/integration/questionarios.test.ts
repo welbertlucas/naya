@@ -315,8 +315,8 @@ describe("Questionários ficam fora do Cérebro e da IA", () => {
   it("nenhuma função do banco ligada ao Cérebro, à busca, ao aprendizado ou às métricas usa tabelas de questionário", async () => {
     const r = await db.query("select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f' and pg_get_functiondef(p.oid) ilike '%questionnaire%' order by 1");
     const names = r.rows.map((x) => x.proname as string);
-    // só as funções do próprio módulo (e a consulta de proteção + a fusão segura de cadastros, que arquiva quem tem histórico protegido) conhecem as tabelas de questionário
-    expect(names.sort()).toEqual(["contact_has_protected_history", "contact_merge_scan", "create_required_pendencies", "merge_contacts_core", "publish_questionnaire_draft", "questionnaire_assignment_guard", "questionnaire_immutable", "questionnaire_version_guard"]);
+    // só as funções do próprio módulo (e a consulta de proteção + a fusão segura de cadastros, que arquiva quem tem histórico protegido + a exclusão de contato, que apaga as respostas dele) conhecem as tabelas de questionário
+    expect(names.sort()).toEqual(["contact_has_protected_history", "contact_merge_scan", "create_required_pendencies", "delete_contact", "merge_contacts_core", "publish_questionnaire_draft", "questionnaire_assignment_guard", "questionnaire_immutable", "questionnaire_version_guard"]);
   });
   it("as tabelas do Cérebro não têm nenhuma ligação com as de questionário", async () => {
     const r = await db.query(`select conrelid::regclass::text as tabela, confrelid::regclass::text as destino from pg_constraint

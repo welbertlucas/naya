@@ -3,7 +3,8 @@ import { emailSender } from "@/lib/questionnaire-sender";
 import { ContactQuestionnaires, type ContactAssignment } from "@/components/contact-questionnaires";
 import { notFound } from "next/navigation";
 import { Fragment } from "react";
-import { createNpsInvite, deleteMemory, updateContactProfile } from "../../actions";
+import { createNpsInvite, deleteContact, deleteMemory, updateContactProfile } from "../../actions";
+import { DeleteContactForm } from "@/components/delete-contact-form";
 import { CopyButton } from "@/components/copy-button";
 import { AddressFields } from "@/components/address-fields";
 import { NpsBadge } from "@/components/nps-badge";
@@ -55,7 +56,8 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
   const ad = (c.ads as unknown as { name: string | null } | null)?.name;
   const merged = c.merged_into as string | null;
   const { data: mergedInto } = merged ? await supabase.from("contacts").select("id, name").eq("id", merged).eq("client_id", client.id).maybeSingle() : { data: null };
-  const canEdit = hasPerm(perms, "clientes") && !merged; // cadastro mesclado fica só para consulta (histórico preservado)
+  const canEdit = hasPerm(perms, "clientes") && !merged;
+  const canDelete = hasPerm(perms, "excluir_contatos") && !merged; // só pelo cadastro ativo: o mesclado é excluído junto com ele // cadastro mesclado fica só para consulta (histórico preservado)
   const canEmail = hasPerm(perms, "automacoes") && !merged;
   const { data: emailSends } = canEmail
     ? await supabase.from("email_individual_sends").select("id, to_email, subject, status, error, created_at, sent_by_name").eq("contact_id", id).eq("kind", "individual").order("created_at", { ascending: false }).limit(10)
@@ -242,6 +244,16 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
             {(nps ?? []).map((n, i) => <Fragment key={i}><dt className="text-muted">Nota {n.score} · {formatDay(n.created_at)}</dt><dd>{n.comment ? `“${n.comment}”` : "Sem comentário"}</dd></Fragment>)}
           </dl>
         </Card>
+
+        {canDelete && (
+          <Card title="Excluir contato (LGPD)" note="Não dá para desfazer.">
+            <p className="mb-3 text-sm text-muted">
+              Apaga o cadastro e os dados ligados a este contato: agendamentos, tarefas, satisfação, pesquisas, questionários, indicações, memória da IA e a foto.
+              As conversas, as mensagens e as notas continuam no histórico, identificadas como “Contato excluído”.
+            </p>
+            <DeleteContactForm action={deleteContact.bind(null, slug, id)} />
+          </Card>
+        )}
       </div>
     </>
   );

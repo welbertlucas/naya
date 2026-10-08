@@ -34,7 +34,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/c/[slug]/exp
       .select("protocol, status, close_reason, closed_by_name, summary, created_at, last_message_at, closed_at, handoff_at, contacts:contacts!conversations_contact_id_fkey(name, phone), channels:channels!conversations_channel_id_fkey(kind)")
       .eq("client_id", client.id).gte("last_message_at", from).order("last_message_at", { ascending: false }).limit(20000);
     table = [EXPORT_COLUMNS.conversas as unknown as string[],
-      ...(data ?? []).map((r) => [r.protocol, rel(r.contacts)?.name, phone(rel(r.contacts)?.phone ?? null), CHANNEL_LABEL[rel(r.channels)?.kind] ?? "", CONVERSATION_STATUS[r.status] ?? r.status, r.handoff_at ? "Sim" : "Não", r.close_reason, r.closed_by_name, dt(r.created_at), dt(r.last_message_at), dt(r.closed_at), r.summary])];
+      ...(data ?? []).map((r) => [r.protocol, rel(r.contacts)?.name ?? "Contato excluído", phone(rel(r.contacts)?.phone ?? null), CHANNEL_LABEL[rel(r.channels)?.kind] ?? "", CONVERSATION_STATUS[r.status] ?? r.status, r.handoff_at ? "Sim" : "Não", r.close_reason, r.closed_by_name, dt(r.created_at), dt(r.last_message_at), dt(r.closed_at), r.summary])];
   } else if (tipo === "agendamentos") {
     const { data } = await supabase.from("appointments")
       .select("starts_at, status, source, contacts:contacts!appointments_contact_id_fkey(name, phone), offerings:offerings!appointments_offering_id_fkey(name), professionals:professionals!appointments_professional_id_fkey(name)")
