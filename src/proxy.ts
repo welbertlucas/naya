@@ -3,8 +3,12 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC_PATHS = ["/login", "/auth", "/api/health", "/convite", "/indicacao", "/minhas-indicacoes", "/arte/", "/agendar", "/pesquisa", "/q/", "/privacidade", "/sair-email", "/api/email/descadastro"];
 
+// Verificação de saúde do banco para o monitor externo: não usa sessão, então nem monta o cliente do Supabase (caminho exato, sem prefixo).
+export const HEALTH_DB_PATH = "/api/health/db";
+
 // Renova a sessão a cada navegação e manda para o login quem não está logado.
 export async function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname === HEALTH_DB_PATH) return NextResponse.next();
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
