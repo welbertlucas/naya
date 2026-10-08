@@ -19,6 +19,9 @@ export type GatewayMessage = { instance: string; msg: Inbound; fromMe: boolean; 
 // event "connection" = mudança de conexão (connection.update): state é só um SINAL (quem confirma é connectionState); reason é o código de motivo do gateway (ex.: 401 = saiu do aparelho).
 export type GatewayWebhook = { instance: string | null; event: "message" | "connection" | "other"; message: GatewayMessage | null; connection: { state: ConnectionState; reason: number | null } | null };
 
+// Dados da sessão conectada. phone: só dígitos (com DDI) do número que o PRÓPRIO gateway informa; null se ainda não há (nunca derivado de outra coisa).
+export type GatewayConnectionInfo = { phone: string | null };
+
 // Webhook que o gateway chama na Naya. secret vai num cabeçalho (nunca na URL); events são nomes da Naya, o driver traduz para os do gateway.
 export type GatewayWebhookConfig = { url: string; secret: string; events: ("message" | "connection")[] };
 
@@ -33,6 +36,11 @@ export type GatewayDriver = {
   connectionState(a: GatewayAccess, f?: Fetch): Promise<DriverResult<{ state: ConnectionState }>>;
   // Só servidor. Idempotente: se a instância já existe E o token da instância confere, devolve created:false (reaproveita); nome em uso por outra instância é erro.
   createInstance(a: GatewayAdmin, f?: Fetch): Promise<DriverResult<{ instance: string; created: boolean }>>;
+  // Desconecta a sessão do WhatsApp (logout no gateway) SEM apagar a instância nem as credenciais: dá para reconectar depois pelo QR (connect), com o mesmo nome.
+  // Já desconectada: ok com alreadyDisconnected. O estado novo chega depois pelo connection.update (e por connectionState); quem grava é syncGatewayStatus.
+  logout(a: GatewayAccess, f?: Fetch): Promise<DriverResult<{ alreadyDisconnected: boolean }>>;
+  // Número da sessão conectada, como o gateway informa (consulta, sem efeito na sessão).
+  connectionInfo(a: GatewayAccess, f?: Fetch): Promise<DriverResult<GatewayConnectionInfo>>;
   // Configura (ou sobrescreve) o webhook da instância; repetir com os mesmos dados é seguro.
   setWebhook(a: GatewayAccess, w: GatewayWebhookConfig, f?: Fetch): Promise<DriverResult<{ configured: true }>>;
 };

@@ -153,3 +153,67 @@ describe("evolution-driver: connectionState", () => {
     expect(await connectionState(access, fake(() => json({}, 404)).f)).toEqual({ ok: false, error: "Gateway do WhatsApp: HTTP 404" });
   });
 });
+
+describe("evolution-driver: logout", () => {
+  const state = (st: string) => json({ instance: { instanceName: "ensaio2", state: st } });
+  it("DELETE /instance/logout da instância certa, com o token da instância (nunca a chave global), sem corpo", async () => {
+    const { f, calls } = fake(() => json({ status: "SUCCESS", error: false, response: { message: "Instance logged out" } }));
+    expect(await evolutionDriver.logout(access, f)).toEqual({ ok: true, data: { alreadyDisconnected: false } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("http://127.0.0.1:8080/instance/logout/ensaio2"); expect(calls[0].init.method).toBe("DELETE");
+    expect((calls[0].init.headers as Record<string, string>).apikey).toBe(TOKEN); expect(calls[0].init.body).toBeUndefined(); expect(calls[0].init.cache).toBe("no-store");
+  });
+  it("nunca apaga a instância nem chama outra rota destrutiva (só o logout)", async () => {
+    const { f, calls } = fake(() => json({}));
+    await evolutionDriver.logout(access, f);
+    expect(calls.map((c) => `${c.init.method} ${new URL(c.url).pathname}`)).toEqual(["DELETE /instance/logout/ensaio2"]);
+    expect(calls.some((c) => /instance\/delete|instance\/create/.test(c.url))).toBe(false);
+  });
+  it("a Evolution recusa porque já não está conectada (400) e o estado confirma close: sucesso, alreadyDisconnected", async () => {
+    const { f } = fake((c) => (c.init.method === "DELETE" ? json({ message: "instance is not connected" }, 400) : state("close")));
+    expect(await evolutionDriver.logout(access, f)).toEqual({ ok: true, data: { alreadyDisconnected: true } });
+  });
+  it("recusa mas a instância está conectada, ou o estado não responde: erro curto, sem token nem corpo", async () => {
+    for (const second of [() => state("open"), () => null, () => json({}, 500)]) {
+      const { f } = fake((c) => (c.init.method === "DELETE" ? json({ message: `erro ${TOKEN}` }, 500) : second()));
+      const r = await evolutionDriver.logout(access, f);
+      expect(r).toEqual({ ok: false, error: "Gateway do WhatsApp: HTTP 500" }); expect(JSON.stringify(r)).not.toContain(TOKEN);
+    }
+  });
+  it("rede caída no logout: erro curto; credencial inválida não chama a rede", async () => {
+    expect((await evolutionDriver.logout(access, fake(() => null).f)).ok).toBe(false);
+    const a = fake(() => json({}));
+    expect((await evolutionDriver.logout({ ...access, token: "x" }, a.f)).ok).toBe(false); expect((await evolutionDriver.logout({ ...access, instance: "../x" }, a.f)).ok).toBe(false);
+    expect(a.calls).toHaveLength(0);
+  });
+});
+
+describe("evolution-driver: connectionInfo (número da sessão)", () => {
+  const row = (extra: Record<string, unknown>) => json([{ name: "ensaio2", token: TOKEN, ownerJid: "5511912345678@s.whatsapp.net", connectionStatus: "open", ...extra }]);
+  it("GET fetchInstances da própria instância com o token dela; devolve só os dígitos do ownerJid", async () => {
+    const { f, calls } = fake(() => row({}));
+    const r = await evolutionDriver.connectionInfo(access, f);
+    expect(r).toEqual({ ok: true, data: { phone: "5511912345678" } });
+    expect(calls[0].url).toBe("http://127.0.0.1:8080/instance/fetchInstances?instanceName=ensaio2"); expect(calls[0].init.method).toBe("GET");
+    expect((calls[0].init.headers as Record<string, string>).apikey).toBe(TOKEN);
+    expect(JSON.stringify(r)).not.toContain(TOKEN); // a resposta traz o token da instância: daqui só sai o número
+  });
+  it("aceita o JID com sufixo de dispositivo; formatos duvidosos (grupo, lid, texto, vazio, ausente) viram null, nunca um número inventado", async () => {
+    expect(await evolutionDriver.connectionInfo(access, fake(() => row({ ownerJid: "5511912345678:12@s.whatsapp.net" })).f)).toEqual({ ok: true, data: { phone: "5511912345678" } });
+    for (const ownerJid of ["123456@g.us", "abc@lid", "5511912345678", "", null, undefined, 5511912345678, "12@s.whatsapp.net"]) {
+      expect(await evolutionDriver.connectionInfo(access, fake(() => row({ ownerJid })).f), String(ownerJid)).toEqual({ ok: true, data: { phone: null } });
+    }
+  });
+  it("ignora instâncias de outro nome (não pega o número de outra)", async () => {
+    const { f } = fake(() => json([{ name: "outra", ownerJid: "5511999990000@s.whatsapp.net" }]));
+    expect(await evolutionDriver.connectionInfo(access, f)).toEqual({ ok: true, data: { phone: null } });
+  });
+  it("erro HTTP, rede ou JSON inválido: erro curto sem vazar; credencial inválida não chama a rede", async () => {
+    for (const h of [() => null, () => json({ message: TOKEN }, 401), () => new Response("não é json " + TOKEN)]) {
+      const r = await evolutionDriver.connectionInfo(access, fake(h).f);
+      expect(r.ok).toBe(false); expect(JSON.stringify(r)).not.toContain(TOKEN);
+    }
+    const a = fake(() => json([]));
+    expect((await evolutionDriver.connectionInfo({ ...access, token: "x" }, a.f)).ok).toBe(false); expect(a.calls).toHaveLength(0);
+  });
+});

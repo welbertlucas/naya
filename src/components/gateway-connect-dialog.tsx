@@ -10,6 +10,9 @@ import type { ConnectResult } from "@/lib/gateway/connect";
 export const RISK_NOTICE = "Esta conexão usa o WhatsApp pelo celular e não é a integração oficial da Meta. O WhatsApp pode limitar ou bloquear a conta. Recomendamos usar um número dedicado.";
 export const STEPS = ["Abra o WhatsApp no celular.", "Vá em “Aparelhos conectados”.", "Toque em “Conectar aparelho”.", "Escaneie o QR Code."];
 
+// A Evolution gera o QR em verde (QRCODE_COLOR padrão). Só na apresentação: cinza + contraste forte levam o escuro a preto e mantêm o fundo branco; o PNG recebido não muda.
+export const QR_BLACK = { filter: "grayscale(1) contrast(10)" } as const;
+
 export type ConnectAction = (form: FormData) => Promise<ConnectResult>;
 
 // Parte visual pura (sem hooks): recebe o estado e devolve a tela.
@@ -37,18 +40,30 @@ export function GatewayConnectView({ view, onClose, onRenew, onRetry }: { view: 
             <button type="button" onClick={onClose} className={`${buttonClass} self-start`}>Fechar</button>
           </div>
         )}
-        {view.kind === "qr" && (
+        {view.kind === "qr" && view.stale && (
           <div className="flex flex-col gap-3">
+            <p role="status" className="text-sm font-medium">QR Code expirado</p>
+            <p className="text-xs text-muted">Este código não vale mais. Gere um novo e escaneie de novo.</p>
+            {view.notice && <p role="alert" className="text-sm text-bad">{view.notice}</p>}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={onRenew} disabled={view.busy} className={buttonClass}>Gerar novo QR</button>
+              <button type="button" onClick={onClose} className={ghostButtonClass}>Fechar</button>
+            </div>
+          </div>
+        )}
+        {view.kind === "qr" && !view.stale && (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm font-medium">Escaneie o QR Code com o WhatsApp</p>
             <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">{STEPS.map((s) => <li key={s}>{s}</li>)}</ol>
             <div className="flex justify-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={view.qr} alt="QR Code para conectar o WhatsApp" width={256} height={256} className="rounded bg-white p-2" />
+              <img src={view.qr} alt="QR Code para conectar o WhatsApp" width={256} height={256} className="rounded bg-white p-2" style={QR_BLACK} />
             </div>
-            <p role="status" className="text-center text-sm">Aguardando leitura…</p>
-            <p className="text-center text-xs text-muted">{view.stale ? "O código pode ter expirado. Gere um novo." : "O código muda de tempos em tempos; escaneie o que está na tela."}</p>
+            <p role="status" className="text-center text-sm">Aguardando conexão…</p>
+            <p className="text-center text-xs text-muted">O código muda de tempos em tempos; escaneie o que está na tela.</p>
             {view.notice && <p role="alert" className="text-sm text-bad">{view.notice}</p>}
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={onRenew} disabled={view.busy} className={ghostButtonClass}>Gerar novo código</button>
+              <button type="button" onClick={onRenew} disabled={view.busy} className={ghostButtonClass}>Gerar novo QR</button>
               <button type="button" onClick={onClose} className={ghostButtonClass}>Fechar</button>
             </div>
           </div>
