@@ -10,7 +10,7 @@ import { Avatar, ChannelBadge, Empty, GlobeIcon, LockIcon, Pill } from "@/compon
 import { TeamChatMenu } from "@/components/team-chat-menu";
 import { RefreshButton } from "@/components/refresh-button";
 import { ScrollToBottom } from "@/components/scroll-to-bottom";
-import { CHANNEL_LABEL, CONVERSATION_STATUS, channelName } from "@/lib/channels";
+import { CHANNEL_LABEL, CONVERSATION_STATUS, LEGACY_CHANNEL_NOTICE, channelName, isLegacyChannel } from "@/lib/channels";
 import { conversationLang, languageName } from "@/lib/conversation-lang";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatTime } from "@/lib/format";
@@ -343,7 +343,8 @@ export default async function Conversations({ params, searchParams }: PageProps<
               })}
               <li><ScrollToBottom scrollKey={conv.id} /></li>
             </ol>
-            {canReply && conv.status !== "encerrada" && (
+            {isLegacyChannel(conv.channels?.kind) && <p className="px-4 pb-4 text-xs text-muted">{LEGACY_CHANNEL_NOTICE}</p>}
+            {canReply && conv.status !== "encerrada" && !isLegacyChannel(conv.channels?.kind) && (
               <ConversationComposer
                 reply={replyAsStaff.bind(null, slug, conv.id)} note={addNote.bind(null, slug, conv.id)}
                 audio={sendStaffAudio.bind(null, slug, conv.id)} clientId={client.id} conversationId={conv.id}
