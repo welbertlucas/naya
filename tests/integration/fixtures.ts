@@ -86,6 +86,11 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   await db.query("insert into contact_resolution_log (client_id, origin, action, classe, contact_id) values ($1, 'canal', 'criado', 'novo', $2)", [c, ids.contact]);
   await db.query("insert into contact_merge_log (client_id, survivor_id, duplicate_id, mode, snapshot) values ($1, $2, $3, 'apagado', '{}')", [c, ids.contact, randomUUID()]);
   await db.query("insert into export_log (client_id, user_id, user_name, dataset, scope, record_count, fields) values ($1, $2, 'Dona', 'contatos', 'todos', 1, '{name}')", [c, owner]);
+  // Auditoria de exclusão de contato (F08): só identificador técnico e contagens, sem dado pessoal.
+  // (testes que montam o banco só até uma migração antiga, como o do Telegram, ainda não têm a tabela)
+  if ((await db.query("select to_regclass('public.contact_deletion_log') as t")).rows[0].t) {
+    await db.query("insert into contact_deletion_log (client_id, contact_id, deleted_by_user_id, deleted_by_name, result) values ($1, $2, $3, 'Dona', '{}')", [c, randomUUID(), owner]);
+  }
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
   await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);

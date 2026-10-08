@@ -1301,6 +1301,68 @@
    "d": "ERR"
   }
  },
+ "contact_deletion_log": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "visitante → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "visitante → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  }
+ },
  "contact_identities": {
   "dono A → empresa A": {
    "s": 1,
@@ -1558,32 +1620,32 @@
   "dono A → empresa B": {
    "s": 0,
    "u": 0,
-   "d": 0
+   "d": "ERR"
   },
   "recepção A → empresa A": {
    "s": 2,
    "u": 0,
-   "d": 0
+   "d": "ERR"
   },
   "recepção A → empresa B": {
    "s": 0,
    "u": 0,
-   "d": 0
+   "d": "ERR"
   },
   "sem permissões A → empresa A": {
    "s": 2,
    "u": 0,
-   "d": 0
+   "d": "ERR"
   },
   "sem permissões A → empresa B": {
    "s": 0,
    "u": 0,
-   "d": 0
+   "d": "ERR"
   },
   "dono B → empresa A": {
    "s": 0,
    "u": 0,
-   "d": 0
+   "d": "ERR"
   },
   "dono B → empresa B": {
    "s": 2,

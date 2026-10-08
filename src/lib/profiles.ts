@@ -17,11 +17,12 @@ export const PERMISSIONS: { key: string; label: string }[] = [
   { key: "configuracoes", label: "Configurações" },
   { key: "equipe", label: "Usuários e permissões" },
   { key: "exportar_dados", label: "Exportar dados (baixar planilhas de contatos e relatórios)" },
+  { key: "excluir_contatos", label: "Excluir contatos (LGPD: apaga o contato e os dados dele; o histórico das conversas fica)" },
 ];
 export const ALL_PERMS = PERMISSIONS.map((p) => p.key);
 
 export const PROFILE_PRESETS: { name: string; description: string; perms: string[] }[] = [
-  { name: "Gerente", description: "Cuida da operação: vê e mexe em tudo, menos usuários.", perms: ALL_PERMS.filter((p) => p !== "equipe" && p !== "questionarios_respostas" && p !== "exportar_dados") }, // respostas de questionários (dados de saúde) e exportação de dados (LGPD: tira dados em massa do sistema) só por escolha explícita
+  { name: "Gerente", description: "Cuida da operação: vê e mexe em tudo, menos usuários.", perms: ALL_PERMS.filter((p) => p !== "equipe" && p !== "questionarios_respostas" && p !== "exportar_dados" && p !== "excluir_contatos") }, // respostas de questionários (dados de saúde) e exportação de dados (LGPD: tira dados em massa do sistema) só por escolha explícita (idem excluir_contatos: apagar um contato é irreversível)
   { name: "Atendente", description: "Atende, agenda e acompanha os clientes.", perms: ["conversas", "radar", "agenda", "clientes", "nps"] },
   { name: "Recepção", description: "Conversas, agenda e satisfação.", perms: ["conversas", "agenda", "nps"] },
   { name: "Profissional", description: "Quem atende: a agenda e a ficha dos clientes.", perms: ["agenda", "clientes"] },
@@ -31,7 +32,7 @@ export const PROFILE_PRESETS: { name: string; description: string; perms: string
 export const PERM_GROUPS: { title: string; keys: string[] }[] = [
   { title: "Atendimento", keys: ["conversas", "radar", "agenda", "clientes", "nps", "questionarios", "questionarios_respostas"] },
   { title: "Marketing e resultados", keys: ["campanhas", "relatorios"] },
-  { title: "Gestão", keys: ["cerebro", "conectores", "catalogo", "automacoes", "configuracoes", "equipe", "exportar_dados"] },
+  { title: "Gestão", keys: ["cerebro", "conectores", "catalogo", "automacoes", "configuracoes", "equipe", "exportar_dados", "excluir_contatos"] },
 ];
 
 export const SEGMENTS: { key: string; label: string }[] = [
