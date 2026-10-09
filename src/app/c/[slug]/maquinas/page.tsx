@@ -67,18 +67,19 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
       </span>
     );
   };
-  // Cartão: o corpo todo abre a máquina; "Editar" é um segundo link, à direita, que leva direto ao formulário.
+  // Cartão: o corpo todo abre a máquina; "Editar" é um segundo link, no canto, que leva direto ao formulário.
+  // O estado (ligada/desligada) e o interruptor ficam no rodapé do cartão, longe do "Editar".
   const card = (o: { key: string; href: string; edit?: string; toggle?: "system" | "email"; id?: string; active: boolean; status?: string; name: string; desc: string; meta?: ReactNode; stats: ReactNode }) => (
-    <div key={o.key} className={`relative rounded-xl border bg-surface shadow-sm hover:border-accent ${o.active ? "border-accent/40" : "border-line"}`}>
-      <Link href={o.href} className="flex flex-col gap-1 px-3 py-2.5 text-sm">
-        <span className="flex items-center justify-between">{state(o.active, o.status)}</span>
-        <span className="font-medium leading-snug">{o.name}</span>
+    <div key={o.key} className={`relative flex flex-col rounded-xl border bg-surface shadow-sm hover:border-accent ${o.active ? "border-accent/40" : "border-line"}`}>
+      <Link href={o.href} className="flex flex-1 flex-col gap-1 px-3 pb-2.5 pt-2.5 text-sm">
+        <span className={`font-medium leading-snug ${o.edit ? "pr-12" : ""}`}>{o.name}</span>
         <span className="line-clamp-2 text-xs text-muted">{o.desc}</span>
         {o.meta}
         <span className="mt-0.5">{o.stats}</span>
       </Link>
-      <div className="absolute right-3 top-2 flex items-center gap-2.5">
-        {o.edit && <Link href={o.edit} className="text-xs font-medium text-accent hover:underline">Editar</Link>}
+      {o.edit && <Link href={o.edit} className="absolute right-3 top-2.5 text-xs font-medium text-accent hover:underline">Editar</Link>}
+      <div className={`flex items-center justify-between border-t px-3 py-2 ${o.active ? "border-accent/20" : "border-line"}`}>
+        {state(o.active, o.status)}
         {o.toggle && o.id && (
           <form action={o.toggle === "email" ? toggleEmailMachine : toggleAutomation}>
             <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={o.id} />

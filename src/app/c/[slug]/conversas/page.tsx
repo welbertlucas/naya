@@ -368,7 +368,6 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 translateTo={translatorConfigured() ? { default: lang && lang !== "auto" ? lang : null, defaultName: lang && lang !== "auto" ? languageName(lang) : null } : null}
               />
             )}
-            {client.demo && <p className="px-4 pb-4 text-xs text-muted">Na empresa de exemplo, a resposta fica só no painel. Com os canais conectados, ela vai direto para o cliente.</p>}
           </section>
         ) : (
           <div className="hidden place-items-center rounded-2xl border border-dashed border-line p-10 text-center text-muted lg:grid">Escolha uma conversa.</div>

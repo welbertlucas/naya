@@ -26,7 +26,7 @@ export default async function SettingsLayout({ children, params }: LayoutProps<"
   return (
     <div className="flex flex-col gap-5">
       <PageHeader eyebrow={client.name} title="Configurações" />
-      <div className="flex flex-col gap-5 lg:flex-row lg:gap-8">
+      <div className="flex flex-col gap-5">
         <SettingsNav base={`/c/${slug}/configuracoes`} groups={groups} />
         <div className="flex min-w-0 flex-1 flex-col gap-5">{children}</div>
       </div>

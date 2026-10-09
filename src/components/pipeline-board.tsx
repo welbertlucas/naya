@@ -9,7 +9,8 @@ import { formatDay, formatInt } from "@/lib/format";
 export type PipelineCard = { id: string; name: string | null; channel: string; temperature: "quente" | "morno" | "frio"; nps_score: number | null; last_activity: string | null; visits: number };
 export type PipelineColumn = { key: string; label: string; count: number; rows: PipelineCard[] };
 
-const TEMP: Record<string, string> = { quente: "bg-bad-soft text-bad", morno: "bg-warn-soft text-warn", frio: "bg-accent-soft text-accent-ink" };
+// Temperatura como bolinha (o nome completo fica no título): sobra espaço para o nome do contato na coluna estreita.
+const DOT: Record<string, string> = { quente: "bg-bad", morno: "bg-warn", frio: "bg-accent" };
 
 // Pipeline com arrastar-e-soltar entre colunas (a Naya também move sozinha; isso é só para a equipe corrigir na hora).
 export function PipelineBoard({ slug, columns: initial, canEdit }: { slug: string; columns: PipelineColumn[]; canEdit: boolean }) {
@@ -34,11 +35,19 @@ export function PipelineBoard({ slug, columns: initial, canEdit }: { slug: strin
     start(async () => { const r = await setContactTemperature(slug, id, temperature); if (!r.ok) setColumns(prev); });
   };
 
+  const total = columns.reduce((n, c) => n + c.count, 0);
   return (
-    <div className="grid grid-flow-col auto-cols-[minmax(240px,1fr)] gap-3 overflow-x-auto pb-2">
+    <div className="flex flex-col gap-3">
+    {/* Visão do funil num relance: largura de cada etapa proporcional ao número de contatos. */}
+    {total > 0 && (
+      <div className="flex h-2 overflow-hidden rounded-full bg-ground" role="img" aria-label={columns.map((c) => `${c.label}: ${c.count}`).join(", ")}>
+        {columns.map((c, i) => c.count > 0 && <span key={c.key} title={`${c.label}: ${formatInt(c.count)}`} style={{ width: `${(c.count / total) * 100}%`, opacity: 1 - i * 0.14 }} className="bg-accent" />)}
+      </div>
+    )}
+    <div className="grid grid-flow-col auto-cols-[minmax(165px,1fr)] gap-2.5 overflow-x-auto pb-2">
       {columns.map((c) => (
         <section key={c.key} onDragOver={(e) => canEdit && e.preventDefault()} onDrop={(e) => { if (!canEdit) return; e.preventDefault(); const id = e.dataTransfer.getData("text/plain"); if (dragging) move(id, dragging, c.key); setDragging(null); }}
-          className={`flex flex-col gap-2 rounded-xl border p-3 ${dragging && dragging !== c.key ? "border-accent/50 bg-accent-soft/30" : "border-line bg-surface"}`}>
+          className={`flex min-w-0 flex-col gap-1.5 rounded-xl border p-2.5 ${dragging && dragging !== c.key ? "border-accent/50 bg-accent-soft/30" : "border-line bg-surface"}`}>
           <h2 className="flex justify-between text-sm font-semibold">{c.label} <span className="font-normal text-muted">{formatInt(c.count)}</span></h2>
           {c.rows.map((r) => (
             <details key={r.id} draggable={canEdit} onDragStart={(e) => { e.dataTransfer.setData("text/plain", r.id); setDragging(c.key); }} onDragEnd={() => setDragging(null)}
@@ -47,7 +56,7 @@ export function PipelineBoard({ slug, columns: initial, canEdit }: { slug: strin
                 <span className="truncate text-sm font-medium">{r.name ?? "Sem nome"}</span>
                 <span className="flex shrink-0 gap-1">
                   <NpsBadge score={r.nps_score} compact />
-                  <span className={`rounded-full px-1.5 text-[11px] ${TEMP[r.temperature]}`}>{r.temperature}</span>
+                  <span title={`Temperatura: ${r.temperature}`} aria-label={`Temperatura: ${r.temperature}`} className={`size-2 self-center rounded-full ${DOT[r.temperature]}`} />
                 </span>
               </summary>
               <div className="mt-1.5 flex flex-col gap-1.5">
@@ -70,6 +79,7 @@ export function PipelineBoard({ slug, columns: initial, canEdit }: { slug: strin
           {c.count > c.rows.length && <span className="text-xs text-muted">e mais {formatInt(c.count - c.rows.length)}</span>}
         </section>
       ))}
+    </div>
     </div>
   );
 }

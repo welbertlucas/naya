@@ -5,8 +5,8 @@ import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { AREAS, areaSections, childIsActive, hasAny, type AreaKey } from "@/lib/nav-areas";
 
-// Coluna de seções de uma área (Radar, Cérebro da IA, Marketing Digital, Satisfação) — o mesmo desenho de Configurações:
-// no computador, uma coluna ao lado do conteúdo (com títulos de grupo); no celular, uma faixa de abas rolável. Cada seção só aparece
+// Faixa de abas das seções de uma área (Radar, Cérebro da IA, Marketing Digital, Satisfação) — o mesmo desenho de Configurações:
+// uma linha de abas acima do conteúdo (rola de lado em tela estreita), com um traço separando os grupos. Cada seção só aparece
 // para quem tem a permissão dela.
 export function AreaNav({ area, slug, perms }: { area: AreaKey; slug: string; perms: string[] }) {
   const pathname = usePathname();
@@ -14,24 +14,28 @@ export function AreaNav({ area, slug, perms }: { area: AreaKey; slug: string; pe
   const base = `/c/${slug}`;
   const all = areaSections(area);
   const groups = AREAS[area].groups.map((g) => ({ ...g, items: g.items.filter((i) => hasAny(perms, i.perm)) })).filter((g) => g.items.length);
-  const titled = groups.length > 1;
   return (
-    <nav aria-label={`Seções de ${AREAS[area].label}`} className="flex gap-1 overflow-x-auto border-b border-line print:hidden lg:sticky lg:top-20 lg:w-52 lg:shrink-0 lg:flex-col lg:gap-5 lg:self-start lg:overflow-visible lg:border-b-0">
+    <nav aria-label={`Seções de ${AREAS[area].label}`} className="flex items-center gap-1 overflow-x-auto border-b border-line print:hidden">
       {groups.map((g, gi) => (
-        <div key={g.title ?? gi} className="flex gap-1 lg:flex-col">
-          {titled && g.title && <p className="hidden px-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted lg:block">{g.title}</p>}
+        <div key={g.title ?? gi} role="group" aria-label={g.title} className={`flex shrink-0 items-center gap-1 ${gi > 0 ? "ml-2 border-l border-line pl-3" : ""}`}>
           {g.items.map((it) => {
             const active = childIsActive(all, it, pathname, base, aba);
-            return (
-              <Link key={it.href} href={base + it.href} aria-current={active ? "page" : undefined}
-                className={`whitespace-nowrap px-3 py-2 text-sm lg:rounded-lg ${active ? "border-b-2 border-accent font-semibold lg:border-b-0 lg:bg-accent-soft lg:text-accent-ink" : "text-muted hover:text-ink lg:hover:bg-ground"}`}>
-                {it.label}
-              </Link>
-            );
+            return <TabLink key={it.href} href={base + it.href} active={active} label={it.label} />;
           })}
         </div>
       ))}
     </nav>
+  );
+}
+
+// Aba da faixa de seções (usada por Área e por Configurações): sublinhado na seção atual, nada de coluna lateral
+// tomando largura do conteúdo.
+export function TabLink({ href, active, label }: { href: string; active: boolean; label: string }) {
+  return (
+    <Link href={href} aria-current={active ? "page" : undefined}
+      className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm transition-colors ${active ? "border-accent font-semibold text-accent-ink" : "border-transparent text-muted hover:border-line hover:text-ink"}`}>
+      {label}
+    </Link>
   );
 }
 
@@ -43,10 +47,8 @@ export function AreaShell({ area, slug, perms, header, fullWidthOn, children }: 
   return (
     <div className="flex flex-col gap-5">
       {header}
-      <div className="flex flex-col gap-5 lg:flex-row lg:gap-8">
-        {!full && <AreaNav area={area} slug={slug} perms={perms} />}
-        <div className="flex min-w-0 flex-1 flex-col gap-5">{children}</div>
-      </div>
+      {!full && <AreaNav area={area} slug={slug} perms={perms} />}
+      <div className="flex min-w-0 flex-col gap-5">{children}</div>
     </div>
   );
 }
