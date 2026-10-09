@@ -40,3 +40,24 @@ describe("conversations.unread_at", () => {
     expect((await db.query("select status, assignee from conversations where id = $1", [A.ids.conversation])).rows[0]).toEqual(before);
   });
 });
+
+// Filtro "Não lidas": a mesma consulta da tela (unread_at preenchido), feita no banco e limitada pela regra de acesso.
+describe("filtro Não lidas", () => {
+  const listUnread = async (user: string) =>
+    (await db.as({ user }, "select id from conversations where unread_at is not null order by id")).rows.map((r) => String(r.id));
+
+  it("lista só as marcadas, só da própria empresa, e a contagem bate com a lista", async () => {
+    await db.query("update conversations set unread_at = null where id in ($1, $2)", [A.ids.conversation, B.ids.conversation]);
+    expect(await listUnread(A.owner)).toEqual([]);
+    await db.query("update conversations set unread_at = now() where id in ($1, $2)", [A.ids.conversation, B.ids.conversation]);
+    expect(await listUnread(A.owner)).toEqual([A.ids.conversation]);
+    expect(await listUnread(B.reception)).toEqual([B.ids.conversation]);
+    const count = (await db.as({ user: A.owner }, "select count(*)::int as n from conversations where client_id = $1 and unread_at is not null", [A.id])).rows[0].n;
+    expect(count).toBe(1);
+  });
+  it("abrir (limpar) tira a conversa do filtro sem afetar a outra empresa", async () => {
+    await db.query("update conversations set unread_at = null where client_id = $1 and contact_id = (select contact_id from conversations where id = $2)", [A.id, A.ids.conversation]);
+    expect(await listUnread(A.owner)).toEqual([]);
+    expect(await listUnread(B.owner)).toEqual([B.ids.conversation]);
+  });
+});

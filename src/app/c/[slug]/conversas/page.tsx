@@ -20,7 +20,7 @@ import { createClient } from "@/lib/supabase/server";
 import { translatorConfigured } from "@/lib/translate";
 
 const STATUS_FILTERS = [
-  { key: "todas", label: "Todas" }, { key: "minhas", label: "Minhas conversas" }, { key: "espera", label: "Esperando" },
+  { key: "todas", label: "Todas" }, { key: "nao_lidas", label: "Não lidas" }, { key: "minhas", label: "Minhas conversas" }, { key: "espera", label: "Esperando" },
   { key: "humano", label: "Com a equipe" }, { key: "ia", label: "Com a IA" }, { key: "encerrada", label: "Encerradas" },
 ];
 const CHANNELS = ["whatsapp", "instagram", "telegram"];
@@ -45,14 +45,23 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
   const user = await getUser();
+  // Abrir a conversa a marca como lida (e as outras do mesmo contato). Fica antes das consultas da lista e dos contadores, para o filtro
+  // "Não lidas" já sair sem ela. Sem permissão ou com erro, nada muda e a marca continua aparecendo (a regra de acesso do banco decide).
+  const openId = typeof sp.c === "string" && /^[0-9a-f-]{36}$/i.test(sp.c) ? sp.c : null;
+  if (openId) {
+    const { data: oc } = await supabase.from("conversations").select("contact_id").eq("id", openId).eq("client_id", client.id).maybeSingle();
+    const clear = supabase.from("conversations").update({ unread_at: null }).eq("client_id", client.id).not("unread_at", "is", null);
+    await (oc?.contact_id ? clear.eq("contact_id", oc.contact_id) : clear.eq("id", openId));
+  }
   const base0 = () => supabase.from("conversations").select("id", { count: "exact", head: true }).eq("client_id", client.id);
-  const [perms, waiting, tags, cTodas, cIa, cHumano, cEncerrada, cMinhas, members] = await Promise.all([
+  const [perms, waiting, tags, cTodas, cIa, cHumano, cEncerrada, cMinhas, cNaoLidas, members] = await Promise.all([
     myPerms(client.id), waitingReply(client.id), tagsInUse(client.id),
     base0().then((r) => r.count ?? 0),
     base0().eq("status", "ia").then((r) => r.count ?? 0),
     base0().eq("status", "humano").then((r) => r.count ?? 0),
     base0().eq("status", "encerrada").then((r) => r.count ?? 0),
     base0().eq("assignee", user.id).neq("status", "encerrada").then((r) => r.count ?? 0),
+    base0().not("unread_at", "is", null).then((r) => r.count ?? 0),
     supabase.from("members").select("user_id, name").eq("client_id", client.id).then((r) => r.data ?? []),
   ]);
   const waitingIds = new Set(waiting.map((w) => w.conversation_id));
@@ -68,7 +77,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const nameByUser = new Map(members.map((m) => [m.user_id, m.name]));
   const whoStatus = (r: { status: string; assignee: string | null }) => (r.status === "humano" ? (nameByUser.get(r.assignee ?? "") ?? "Equipe") : CONVERSATION_STATUS[r.status]);
   // Números da barra de filtros (contagem geral, sem levar em conta busca/etiqueta em uso agora).
-  const counts: Record<string, number> = { todas: cTodas, minhas: cMinhas, espera: waiting.length, humano: cHumano, ia: cIa, encerrada: cEncerrada };
+  const counts: Record<string, number> = { todas: cTodas, nao_lidas: cNaoLidas, minhas: cMinhas, espera: waiting.length, humano: cHumano, ia: cIa, encerrada: cEncerrada };
 
   const etiqueta = typeof sp.etiqueta === "string" ? sp.etiqueta.slice(0, 30) : "";
   let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, unread_at, contact_id, contacts:contacts!conversations_contact_id_fkey" + (etiqueta ? "!inner" : "") + "(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(240);
@@ -89,6 +98,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   if (etiqueta) q = q.contains("contacts.tags", [etiqueta]);
   if (["ia", "humano", "encerrada"].includes(status)) q = q.eq("status", status);
   // Minhas: as que eu assumi (ou respondi) e ainda não foram encerradas.
+  if (status === "nao_lidas") q = q.not("unread_at", "is", null);
   if (status === "minhas") q = q.eq("assignee", user.id).neq("status", "encerrada");
   if (status === "espera") q = q.in("id", waitingIds.size ? [...waitingIds] : ["00000000-0000-0000-0000-000000000000"]);
   const { data } = await q;
@@ -127,12 +137,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
     : [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }, null, { data: null }];
   const journey = (journeyData ?? []) as { step: string; at: string }[];
   const canReply = hasPerm(perms, "conversas");
-  // Abrir a conversa a marca como lida. Se a atualização falhar, a marca continua (não some sem ter sido salva).
   const unreadIds = new Set(rows.filter((r) => r.unread_at).map((r) => r.id));
-  if (conv?.unread_at && canReply) {
-    const { data: cleared } = await supabase.from("conversations").update({ unread_at: null }).eq("id", conv.id).eq("client_id", client.id).select("id");
-    if (cleared?.length) unreadIds.delete(conv.id);
-  }
   // Conversa em outro idioma: a equipe vê o português e pode responder com tradução automática.
   const current = ((msgs ?? []) as Msg[]).filter((m) => m.conversation_id === conv?.id); // tradução vale só para o atendimento atual
   const lang = conv ? conversationLang(current) : null;
