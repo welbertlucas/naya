@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { checkBackend } from "@/lib/env-guard";
 
 const PUBLIC_PATHS = ["/login", "/auth", "/api/health", "/convite", "/indicacao", "/minhas-indicacoes", "/arte/", "/agendar", "/pesquisa", "/q/", "/privacidade", "/sair-email", "/api/email/descadastro"];
 
@@ -10,6 +11,12 @@ export const HEALTH_WORKER_PATH = "/api/health/worker"; // batimento do automati
 // Renova a sessão a cada navegação e manda para o login quem não está logado.
 export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === HEALTH_DB_PATH || request.nextUrl.pathname === HEALTH_WORKER_PATH) return NextResponse.next();
+  // F18: Preview/Development apontando para banco remoto não liberado: nada é servido (nem login).
+  const guard = checkBackend();
+  if (!guard.ok) {
+    console.error(`Ambiente bloqueado (F18): ${guard.reason}`);
+    return new NextResponse("Ambiente bloqueado: este ambiente não pode usar o banco configurado.", { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
