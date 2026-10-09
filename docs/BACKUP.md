@@ -30,5 +30,12 @@ Restaure sempre em um banco vazio/descartável (Supabase local, outro projeto), 
 CONFIRMO_RESTAURAR=sim scripts/restaurar-backup.sh naya-....dump.age naya-backup.key postgresql://...destino
 ```
 
-Requer `age` e `pg_restore` 17. Teste feito em 09/10/2026 com Postgres 17 em Docker: dump cifrado, restauração em
-banco vazio, 1000/1000 linhas conferidas. **Falta o teste com o banco real**: repita o passo acima com o primeiro artefato de produção.
+Requer `age` e `pg_restore` 17 (sem `pg_restore` no computador, rode-o dentro do contêiner: `age -d -i chave arquivo | docker exec -i <contêiner> pg_restore ...`, que também não deixa o dump em texto claro no disco).
+
+**Restauração real validada em 09/10/2026** com o artefato de produção (run 37941549519): contêiner local com a imagem do Supabase Postgres 17.6, banco descartável, `pg_restore --no-owner --no-privileges --exit-on-error` com código 0 e 92 métricas (tabelas, RLS, políticas, funções, migrações, `auth.users` e linhas de cada tabela de `public`) iguais às da produção.
+
+Cuidados aprendidos no ensaio:
+- O dump traz o `pg_cron`, que só se cria no banco de `cron.database_name` (no Supabase, `postgres`). No destino de teste, ajuste antes: `alter system set cron.database_name = '<banco-de-teste>'` e reinicie o contêiner.
+- O `--exit-on-error` não é transacional: se uma tentativa falhar, apague e recrie o banco de teste antes de repetir.
+- Depois de restaurar, confira as contagens com consultas só de leitura contra a produção; a diferença de poucas linhas é normal se o banco mudou depois do backup.
+- Sem a `NAYA_SECRET` de produção, os segredos cifrados da tabela `secrets` ficam ilegíveis. Guarde-a no gerenciador de senhas com o nome explícito `NAYA_SECRET — PRODUÇÃO` (não confundir com a chave de desenvolvimento).
