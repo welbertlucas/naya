@@ -1,0 +1,41 @@
+name: Backup
+
+# F06: pg_dump do banco de produção, cifrado com age (chave pública) e guardado como artefato do workflow.
+# Só a chave PÚBLICA fica no GitHub; a chave privada fica fora do repo (ver docs/BACKUP.md).
+on:
+  schedule:
+    - cron: "17 6 * * *" # todo dia, 06:17 UTC (03:17 em Brasília)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  dump:
+    name: pg_dump cifrado
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar pg_dump 17 e age
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 age
+      - name: Gerar dump cifrado
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+        run: scripts/backup.sh "naya-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backup-banco
+          path: naya-*.dump.age
+          retention-days: 30
+          if-no-files-found: error
