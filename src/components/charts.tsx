@@ -114,8 +114,9 @@ export function BarList({ items, format = (v: number) => String(v) }: { items: S
 }
 
 // Barras a partir do zero, para a direita (positivo) ou para a esquerda (negativo). Ex.: saldo de horas.
-export function DivergingBars({ items, format }: { items: { label: string; value: number }[]; format: (v: number) => string }) {
-  const max = Math.max(1, ...items.map((i) => Math.abs(i.value)));
+// `max`: fundo de escala fixo (ex.: 100 para o NPS); sem ele, a maior barra preenche o lado.
+export function DivergingBars({ items, format, max: fixedMax }: { items: { label: string; value: number }[]; format: (v: number) => string; max?: number }) {
+  const max = fixedMax ?? Math.max(1, ...items.map((i) => Math.abs(i.value)));
   if (!items.length) return <p className="text-sm text-muted">Sem dados.</p>;
   return (
     <ul className="flex flex-col gap-2 text-sm">
