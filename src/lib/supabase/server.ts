@@ -1,8 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { assertSafeBackend } from "@/lib/env-guard";
 
 // Cliente com a sessão de quem está logado. Respeita as regras de acesso (RLS).
 export async function createClient() {
+  assertSafeBackend();
   const cookieStore = await cookies();
 
   return createServerClient(
