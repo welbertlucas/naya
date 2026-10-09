@@ -23,13 +23,16 @@ export async function authorize(token: string) {
   ]);
   if (!member && !staff) return null;
   const role = member?.roles as unknown as { is_owner: boolean; perms: string[] } | null;
-  const all = !!staff || !!role?.is_owner;
+  // F23-C: equipe Naya SEM vínculo com a empresa só consulta (nenhuma ferramenta de escrita, nem pedido). Quem tem vínculo,
+  // inclusive da equipe Naya, segue o perfil dele; "ver tudo" vale só para o Dono ou, sem vínculo, para a consulta.
+  const staffOnly = !member && !!staff;
+  const all = staffOnly || !!role?.is_owner;
   const can = (perm: string | null) => perm === null || all || (role?.perms ?? []).includes(perm);
   if (!can("conectores")) return null; // sem a permissão "Naya via MCP", o endereço para de funcionar
 
   await admin.from("mcp_tokens").update({ last_used_at: new Date().toISOString() }).eq("id", row.id);
   const ctx: Ctx = { supabase: admin as unknown as Ctx["supabase"], client };
   const requester = { userId: row.user_id, name: row.user_name };
-  const tools = Object.fromEntries(Object.entries(toolSpecs(ctx, "mcp", [], requester)).filter(([, t]) => can(t.perm)));
+  const tools = Object.fromEntries(Object.entries(toolSpecs(ctx, "mcp", [], requester)).filter(([, t]) => can(t.perm) && !(staffOnly && t.write)));
   return { client, tools };
 }

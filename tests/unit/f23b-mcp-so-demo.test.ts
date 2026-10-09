@@ -100,8 +100,6 @@ describe("authorize (uso do token)", () => {
     expect(names(await authorize(TOKEN))).toEqual(["agendar", "desmarcar", "resumo"]);
     h.tables = { mcp_tokens: row(demoClient), members: member([], true), naya_staff: { data: null } }; // dono: tudo
     expect(names(await authorize(TOKEN))).toEqual(["agendar", "buscar_contato", "desmarcar", "resumo"]);
-    h.tables = { mcp_tokens: row(demoClient), members: { data: null }, naya_staff: { data: { user_id: "u1" } } }; // equipe Naya (comportamento atual, fora desta PR)
-    expect(names(await authorize(TOKEN))).toEqual(["agendar", "buscar_contato", "desmarcar", "resumo"]);
   });
 
   it.each([
@@ -182,5 +180,75 @@ describe("createMcpToken (criação do endereço)", () => {
     s.perms = ["conectores"]; s.count = 10;
     expect((await createMcpToken(null, form()))?.error).toMatch(/10 conexões/);
     expect(h.inserts).toEqual([]);
+  });
+});
+
+// F23-C: equipe Naya sem vínculo com a empresa só consulta; com vínculo, segue o perfil.
+describe("naya_staff no MCP (F23-C)", () => {
+  const staff = { data: { user_id: "u1" } };
+  const READ = ["buscar_contato", "resumo"];
+  const ALL = ["agendar", "buscar_contato", "desmarcar", "resumo"];
+
+  it("staff sem vínculo: as ferramentas de leitura continuam disponíveis e agendar/desmarcar NÃO são disponibilizadas", async () => {
+    h.tables = { mcp_tokens: row(demoClient), members: { data: null }, naya_staff: staff };
+    const a = await authorize(TOKEN);
+    expect(a).not.toBeNull();
+    expect(names(a)).toEqual(READ);
+    expect(a?.tools.agendar).toBeUndefined();
+    expect(a?.tools.desmarcar).toBeUndefined();
+  });
+
+  it("a restrição vale pela marca de escrita da ferramenta, não pelo nome (ferramenta de escrita nova também some)", async () => {
+    h.tables = { mcp_tokens: row(demoClient), members: { data: null }, naya_staff: staff };
+    const a = await authorize(TOKEN);
+    expect(Object.values(a!.tools).some((t) => (t as { write?: boolean }).write)).toBe(false);
+  });
+
+  it("staff com vínculo e perfil sem agenda: segue o perfil (sem agenda), mesmo sendo da equipe Naya", async () => {
+    h.tables = { mcp_tokens: row(demoClient), members: member(["conectores", "clientes"]), naya_staff: staff };
+    expect(names(await authorize(TOKEN))).toEqual(READ);
+  });
+
+  it("staff com vínculo e perfil com agenda: recebe as ferramentas de agenda do perfil", async () => {
+    h.tables = { mcp_tokens: row(demoClient), members: member(["conectores", "agenda"]), naya_staff: staff };
+    expect(names(await authorize(TOKEN))).toEqual(["agendar", "desmarcar", "resumo"]);
+  });
+
+  it("staff com vínculo e perfil SEM a permissão conectores: nega (a equipe Naya não ganha acesso além do perfil)", async () => {
+    h.tables = { mcp_tokens: row(demoClient), members: member(["agenda", "clientes"]), naya_staff: staff };
+    expect(await authorize(TOKEN)).toBeNull();
+  });
+
+  it("staff que também é Dono: comportamento existente preservado (tudo)", async () => {
+    h.tables = { mcp_tokens: row(demoClient), members: member([], true), naya_staff: staff };
+    expect(names(await authorize(TOKEN))).toEqual(ALL);
+  });
+
+  it("membro sem permissão de agenda não recebe ferramentas de agenda; membro com agenda recebe", async () => {
+    h.tables = { mcp_tokens: row(demoClient), members: member(["conectores", "clientes"]), naya_staff: { data: null } };
+    expect(names(await authorize(TOKEN))).toEqual(READ);
+    h.tables = { mcp_tokens: row(demoClient), members: member(["conectores", "agenda"]), naya_staff: { data: null } };
+    expect(names(await authorize(TOKEN))).toEqual(["agendar", "desmarcar", "resumo"]);
+  });
+
+  it("sem vínculo e sem ser da equipe: nega (a ausência de vínculo não concede nada)", async () => {
+    h.tables = { mcp_tokens: row(demoClient), members: { data: null }, naya_staff: { data: null } };
+    expect(await authorize(TOKEN)).toBeNull();
+  });
+
+  it("a proteção da F23-B segue valendo: staff sem vínculo ou com vínculo, empresa real nega; token revogado nega", async () => {
+    h.tables = { mcp_tokens: row({ ...demoClient, demo: false }), members: { data: null }, naya_staff: staff };
+    expect(await authorize(TOKEN)).toBeNull();
+    h.tables = { mcp_tokens: row({ ...demoClient, demo: false }), members: member([], true), naya_staff: staff };
+    expect(await authorize(TOKEN)).toBeNull();
+    h.tables = { mcp_tokens: row(demoClient, { revoked_at: "2026-10-01T00:00:00Z" }), members: { data: null }, naya_staff: staff };
+    expect(await authorize(TOKEN)).toBeNull();
+  });
+
+  it("o last_used_at e o modo mcp continuam como antes para staff sem vínculo", async () => {
+    h.tables = { mcp_tokens: row(demoClient), members: { data: null }, naya_staff: staff };
+    await authorize(TOKEN);
+    expect(h.toolsMode).toEqual(["mcp"]);
+    expect(h.updates).toEqual([{ table: "mcp_tokens" }]);
   });
 });
