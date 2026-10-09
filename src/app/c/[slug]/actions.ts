@@ -15,6 +15,7 @@ import { learnFromStaff } from "@/lib/learning";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { ownMediaUrl } from "@/lib/media";
 import { setConversationUnread, type UnreadResult } from "@/lib/conversation-unread";
+import { PIPELINE_PAGE, listRows } from "@/lib/radar";
 import { openWhatsappConversation, sendReplyViaConversation } from "@/lib/nps-reply-data";
 import { decidePendingAction } from "@/lib/pending-actions";
 import { translate } from "@/lib/translate";
@@ -603,6 +604,18 @@ const STAGES = ["novo", "follow_up", "qualificado", "agendado", "cliente", "perd
 const TEMPS = ["quente", "morno", "frio"];
 
 // Mover um card no Pipeline do Radar na mão (arrastar entre colunas). "" volta para a etapa automática.
+// Funil: próxima página de contatos de uma etapa (a tela carrega só as primeiras; o resto vem sob demanda, com as regras de acesso de quem está logado).
+export async function loadPipelineStage(slug: string, stage: string, offset: number) {
+  const client = await getClientBySlug(slug);
+  if (!hasPerm(await myPerms(client.id), "radar") || !STAGES.includes(stage) || !Number.isInteger(offset) || offset < 0) return { ok: false as const, error: "Não foi possível carregar mais contatos." };
+  try {
+    const rows = await listRows(client.id, (q) => q.eq("pipeline_stage", stage), ["last_activity", false], PIPELINE_PAGE, undefined, offset);
+    return { ok: true as const, rows: rows.map((r) => ({ id: r.id, name: r.name, channel: r.channel, temperature: r.temperature, nps_score: r.nps_score, last_activity: r.last_activity, visits: r.visits })) };
+  } catch {
+    return { ok: false as const, error: "Não foi possível carregar mais contatos." };
+  }
+}
+
 export async function setPipelineStage(slug: string, contactId: string, stage: string) {
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "clientes")) return { ok: false as const };

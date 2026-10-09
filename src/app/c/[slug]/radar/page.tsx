@@ -13,6 +13,7 @@ import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt } from "@/lib/format";
 import {
   applyConditions, type Conditions, countList, type CrmRow, describeConditions, listRows, PIPELINE, SMART_LISTS,
+  PIPELINE_FIRST,
 } from "@/lib/radar";
 const CHANNELS = Object.fromEntries(["whatsapp", "instagram", "telegram"].map((k) => [k, { label: CHANNEL_LABEL[k] }]));
 import { createClient } from "@/lib/supabase/server";
@@ -276,7 +277,8 @@ async function Pipeline({ slug, clientId, perms }: { slug: string; clientId: str
       key,
       label: v.label,
       count: await countList(clientId, (q) => q.eq("pipeline_stage", key)),
-      rows: await listRows(clientId, (q) => q.eq("pipeline_stage", key), ["last_activity", false], 8),
+      rows: (await listRows(clientId, (q) => q.eq("pipeline_stage", key), ["last_activity", false], PIPELINE_FIRST))
+        .map((r) => ({ id: r.id, name: r.name, channel: r.channel, temperature: r.temperature, nps_score: r.nps_score, last_activity: r.last_activity, visits: r.visits })),
     })),
   );
   return <PipelineBoard slug={slug} columns={columns} canEdit={hasPerm(perms, "clientes")} />;

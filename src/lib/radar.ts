@@ -222,8 +222,11 @@ export async function countList(clientId: string, apply: (q: Query) => Query, db
   return (count as number | null) ?? 0;
 }
 
-export async function listRows(clientId: string, apply: (q: Query) => Query, order: [string, boolean] = ["last_activity", false], limit = 100, db?: Db) {
+// `offset` pagina por posição (Funil: "carregar mais"); o desempate por id mantém a ordem estável entre as páginas.
+export const PIPELINE_FIRST = 10;
+export const PIPELINE_PAGE = 20;
+export async function listRows(clientId: string, apply: (q: Query) => Query, order: [string, boolean] = ["last_activity", false], limit = 100, db?: Db, offset = 0) {
   const { q } = await base(clientId, false, db);
-  const { data } = await apply(q).order(order[0], { ascending: order[1], nullsFirst: false }).limit(limit);
+  const { data } = await apply(q).order(order[0], { ascending: order[1], nullsFirst: false }).order("id").range(offset, offset + limit - 1);
   return ((data ?? []) as CrmRow[]).map((r) => ({ ...r, visits: Number(r.visits) }));
 }
