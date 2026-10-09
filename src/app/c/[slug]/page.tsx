@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { CHART_PRIMARY, PieChart, StackedBars } from "@/components/charts";
-import { Card, Empty, Kpi, PageHeader } from "@/components/ui";
+import { BarList, CHART_PRIMARY, Gauge, PieChart, SplitBar, Sparkline, StackedBars } from "@/components/charts";
+import { Card, Delta, Empty, PageHeader } from "@/components/ui";
 import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug } from "@/lib/data";
 import { formatDuration, formatInt } from "@/lib/format";
-import { afterHours, alerts, change, closeReasons, messageHeatmap, panelCompare, replyLayers, type ServiceRow, serviceDashboard, waitingReply } from "@/lib/metrics";
+import { afterHours, alerts, change, closeReasons, messageHeatmap, npsReport, panelCompare, replyLayers, type ServiceRow, serviceDashboard, waitingReply } from "@/lib/metrics";
 import { PERIODS, panelPeriod } from "@/lib/period";
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
@@ -18,10 +18,10 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
   const { periodo } = await searchParams;
   const client = await getClientBySlug(slug);
   const period = panelPeriod(typeof periodo === "string" ? periodo : undefined);
-  const [{ current: s, previous: p }, d, heat, off, layers, waiting, reasons, a] = await Promise.all([
+  const [{ current: s, previous: p }, d, heat, off, layers, waiting, reasons, a, nps] = await Promise.all([
     panelCompare(client.id, period.from, period.to), serviceDashboard(client.id, period.from, period.to), messageHeatmap(client.id, period.from, period.to),
     afterHours(client.id, period.from, period.to), replyLayers(client.id, period.from, period.to),
-    waitingReply(client.id), closeReasons(client.id, period.from, period.to), alerts(client.id),
+    waitingReply(client.id), closeReasons(client.id, period.from, period.to), alerts(client.id), npsReport(client.id, period.from, period.to),
   ]);
   const max = Math.max(1, ...heat.map((h) => h.inbound));
   const cell = (dow: number, hour: number) => heat.find((h) => h.dow === dow && h.hour === hour);
@@ -57,27 +57,52 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
         </Link>
       )}
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Atendimento</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-          <Kpi label="Conversas" value={formatInt(s.conversations)} delta={change(s.conversations, p.conversations)} hint={`${formatInt(d.answered)} respondidas (${pct(d.answered_rate)})`} />
-          <Kpi label="Resolvidas só pela IA" value={pct(s.ai_only_rate)} hint={`${formatInt(s.ai_only)} de ${formatInt(s.conversations)} · equipe ${share(d.by_team, d.by_ai + d.by_team)}`} />
-          <Kpi label="1ª resposta da IA" value={formatDuration(d.avg_first_response_ai_s)} hint="tempo médio" />
-          <Kpi label="Espera pela equipe" value={formatDuration(d.avg_wait_team_s)} hint={`${formatInt(s.handoffs)} transferência(s)`} />
-          <Kpi label="Atendimento da equipe" value={formatDuration(d.avg_handling_s)} hint="da transferência ao encerramento" />
-          <Kpi label="Fora do horário" value={formatInt(off.inbound)} hint={`${pct(off.answered_ai_rate)} respondidas pela IA`} />
-        </div>
-      </section>
+      {/* Resumo visual: satisfação, quanto a IA resolve sozinha e o caminho da agenda. */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card title="Satisfação (NPS)" note={`${formatInt(s.nps_responses)} respostas`} className="gap-3">
+          <div className="flex flex-col items-center gap-1">
+            <Gauge value={s.nps} min={-100} max={100} caption="de -100 a 100" tone={s.nps === null ? undefined : s.nps < 0 ? "var(--color-bad)" : s.nps < 50 ? "var(--color-warn)" : "var(--color-ok)"} />
+            <Delta value={change(s.nps, p.nps)} />
+          </div>
+          <SplitBar format={formatInt} parts={[
+            { label: "Promotores", value: nps.promoters, color: "var(--color-ok)" },
+            { label: "Neutros", value: nps.passives, color: "var(--color-warn)" },
+            { label: "Detratores", value: nps.detractors, color: "var(--color-bad)" },
+          ]} />
+          <Sparkline label="Evolução do NPS no período" points={nps.series.map((t) => ({ label: t.m, value: t.nps }))} />
+          <p className="text-xs text-muted">IA <b className="text-ink">{d.nps_ai ?? "—"}</b> · equipe <b className="text-ink">{d.nps_team ?? "—"}</b></p>
+        </Card>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Agenda e clientes</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-          <Kpi label="Agendamentos" value={formatInt(s.booked)} delta={change(s.booked, p.booked)} hint={`IA ${share(d.booked_ai, d.booked_ai + d.booked_team + d.booked_online)} · equipe ${share(d.booked_team, d.booked_ai + d.booked_team + d.booked_online)} · online ${share(d.booked_online, d.booked_ai + d.booked_team + d.booked_online)}`} />
-          <Kpi label="Comparecimento" value={pct(s.attendance_rate)} hint={`${formatInt(s.attended)} compareceram`} />
-          <Kpi label="Faltas" value={formatInt(s.no_show)} delta={change(s.no_show, p.no_show)} invert />
-          <Kpi label="Novos contatos" value={formatInt(s.new_contacts)} delta={change(s.new_contacts, p.new_contacts)} />
-          <Kpi label="NPS" value={s.nps === null ? "—" : String(s.nps)} hint={`${formatInt(s.nps_responses)} respostas · IA ${d.nps_ai ?? "—"} · equipe ${d.nps_team ?? "—"}`} />
-        </div>
+        <Card title="Atendimento" note={`${formatInt(s.conversations)} conversas`} className="gap-3">
+          <div className="flex flex-col items-center gap-1">
+            <Gauge value={s.ai_only_rate === null ? null : Math.round(s.ai_only_rate * 100)} display={pct(s.ai_only_rate)} caption="resolvidas só pela IA" />
+            <span className="flex items-center gap-1.5 text-xs text-muted">conversas <Delta value={change(s.conversations, p.conversations)} /></span>
+          </div>
+          <SplitBar format={formatInt} parts={[
+            { label: "Só pela IA", value: s.ai_only, color: CHART_PRIMARY },
+            { label: "Com a equipe", value: Math.max(0, s.conversations - s.ai_only), color: "var(--color-accent)" },
+          ]} />
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-3 text-sm">
+            <div><dt className="text-xs text-muted">1ª resposta da IA</dt><dd className="font-semibold">{formatDuration(d.avg_first_response_ai_s)}</dd></div>
+            <div><dt className="text-xs text-muted">Espera pela equipe</dt><dd className="font-semibold">{formatDuration(d.avg_wait_team_s)}</dd></div>
+            <div><dt className="text-xs text-muted">Atendimento da equipe</dt><dd className="font-semibold">{formatDuration(d.avg_handling_s)}</dd></div>
+            <div><dt className="text-xs text-muted">Respondidas</dt><dd className="font-semibold">{pct(d.answered_rate)}</dd></div>
+          </dl>
+        </Card>
+
+        <Card title="Agenda e clientes" note={`${formatInt(s.booked)} agendamentos`} className="gap-3">
+          <div className="flex flex-col items-center gap-1">
+            <Gauge value={s.attendance_rate === null ? null : Math.round(s.attendance_rate * 100)} display={pct(s.attendance_rate)} caption="comparecimento" />
+            <span className="flex items-center gap-1.5 text-xs text-muted">agendamentos <Delta value={change(s.booked, p.booked)} /></span>
+          </div>
+          <BarList format={formatInt} items={[
+            { label: "Agendamentos", value: s.booked, color: CHART_PRIMARY },
+            { label: "Compareceram", value: s.attended, color: "var(--color-ok)" },
+            { label: "Faltas", value: s.no_show, color: "var(--color-bad)" },
+            { label: "Cancelados", value: s.canceled, color: "var(--color-warn)" },
+          ]} />
+          <p className="text-xs text-muted">Novos contatos <b className="text-ink">{formatInt(s.new_contacts)}</b> <Delta value={change(s.new_contacts, p.new_contacts)} /> · fora do horário <b className="text-ink">{formatInt(off.inbound)}</b> ({pct(off.answered_ai_rate)} pela IA)</p>
+        </Card>
       </section>
 
       <Card title="Naya (IA) × equipe" note="quem fez o quê no período">

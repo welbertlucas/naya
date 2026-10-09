@@ -14,6 +14,7 @@ import { normKey } from "@/lib/export-columns";
 import { learnFromStaff } from "@/lib/learning";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { ownMediaUrl } from "@/lib/media";
+import { setConversationUnread, type UnreadResult } from "@/lib/conversation-unread";
 import { openWhatsappConversation, sendReplyViaConversation } from "@/lib/nps-reply-data";
 import { decidePendingAction } from "@/lib/pending-actions";
 import { translate } from "@/lib/translate";
@@ -39,6 +40,14 @@ export async function assumeConversation(slug: string, id: string) {
   const [user, client] = await Promise.all([getUser(), getClientBySlug(slug)]);
   await (await createClient()).from("conversations").update({ status: "humano", assignee: user.id, handoff_at: new Date().toISOString() }).eq("id", id).eq("client_id", client.id);
   revalidatePath(`/c/${slug}`, "layout");
+}
+
+// Marcar como não lida (ou voltar a lida). Devolve o resultado para a tela mostrar o erro, sem sucesso falso.
+export async function markConversationUnread(slug: string, id: string, unread: boolean): Promise<UnreadResult> {
+  const client = await getClientBySlug(slug);
+  const r = await setConversationUnread(await createClient(), client.id, id, unread);
+  if (r.ok) revalidatePath(`/c/${slug}`, "layout");
+  return r;
 }
 
 export async function returnToAi(slug: string, id: string) {

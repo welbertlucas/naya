@@ -246,3 +246,60 @@ export function FunnelChart({ items }: { items: { label: string; value: number }
     </ol>
   );
 }
+
+// Medidor em arco (meia-lua): valor de `min` a `max`, com o número no centro. A cor segue a faixa (`tone`).
+export function Gauge({ value, min = 0, max = 100, display, caption, tone = "var(--color-icon)" }: { value: number | null; min?: number; max?: number; display?: string; caption?: string; tone?: string }) {
+  const R = 78, W = 16, CX = 100, CY = 96;
+  const f = value === null ? 0 : Math.min(1, Math.max(0, (value - min) / (max - min || 1)));
+  const pt = (frac: number) => `${(CX + R * Math.cos(Math.PI + frac * Math.PI)).toFixed(2)} ${(CY + R * Math.sin(Math.PI + frac * Math.PI)).toFixed(2)}`;
+  const arc = (frac: number) => `M ${pt(0)} A ${R} ${R} 0 0 1 ${pt(frac)}`;
+  return (
+    <svg viewBox="0 0 200 118" className="w-full max-w-[260px]" role="img" aria-label={caption ? `${caption}: ${display ?? value ?? "sem dados"}` : undefined}>
+      <path d={arc(0.9999)} fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth={W} strokeLinecap="round" />
+      {f > 0.001 && <path d={arc(f)} fill="none" style={{ stroke: tone }} strokeWidth={W} strokeLinecap="round" />}
+      <text x={CX} y={CY - 14} className="fill-current font-display text-[32px] font-bold" textAnchor="middle">{display ?? (value === null ? "—" : String(value))}</text>
+      {caption && <text x={CX} y={CY + 6} className="fill-current text-[11px] opacity-60" textAnchor="middle">{caption}</text>}
+      <text x={CX - R} y={CY + 18} className="fill-current text-[9px] opacity-40" textAnchor="middle">{min}</text>
+      <text x={CX + R} y={CY + 18} className="fill-current text-[9px] opacity-40" textAnchor="middle">{max}</text>
+    </svg>
+  );
+}
+
+// Barra única dividida em partes (ex.: promotores / neutros / detratores), com legenda embaixo.
+export function SplitBar({ parts, format = (v: number) => String(v) }: { parts: { label: string; value: number; color: string }[]; format?: (v: number) => string }) {
+  const total = parts.reduce((s, p) => s + p.value, 0);
+  if (!total) return <p className="text-sm text-muted">Sem dados no período.</p>;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex h-3 overflow-hidden rounded-full bg-ground" role="img" aria-label={parts.map((p) => `${p.label}: ${format(p.value)}`).join(", ")}>
+        {parts.map((p) => p.value > 0 && <span key={p.label} title={`${p.label}: ${format(p.value)}`} style={{ width: `${(p.value / total) * 100}%`, background: p.color }} />)}
+      </div>
+      <ul className="grid grid-cols-3 gap-2 text-xs">
+        {parts.map((p) => (
+          <li key={p.label} className="flex flex-col">
+            <span className="flex items-center gap-1.5 text-muted"><span className="size-2 rounded-sm" style={{ background: p.color }} aria-hidden />{p.label}</span>
+            <span className="text-sm font-semibold tabular-nums">{Math.round((p.value / total) * 100)}% <span className="text-xs font-normal text-muted">({format(p.value)})</span></span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// Mini-linha de evolução (aceita valores negativos). Sem eixos: serve para ver a tendência de relance.
+export function Sparkline({ points, label }: { points: { label: string; value: number }[]; label: string }) {
+  if (points.length < 2) return null;
+  const W = 240, H = 44, pad = 4;
+  const vs = points.map((p) => p.value);
+  const lo = Math.min(...vs), hi = Math.max(...vs);
+  const x = (i: number) => (i / (points.length - 1)) * (W - pad * 2) + pad;
+  const y = (v: number) => H - pad - ((v - lo) / (hi - lo || 1)) * (H - pad * 2);
+  const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-11 w-full text-accent" preserveAspectRatio="none" role="img" aria-label={label}>
+      <polygon points={`${x(0)},${H - pad} ${line} ${x(points.length - 1)},${H - pad}`} fill="currentColor" fillOpacity="0.1" />
+      <polyline points={line} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <circle cx={x(points.length - 1)} cy={y(vs[vs.length - 1])} r="3" fill="currentColor"><title>{`${points[points.length - 1].label}: ${vs[vs.length - 1]}`}</title></circle>
+    </svg>
+  );
+}

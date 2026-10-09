@@ -78,7 +78,10 @@ export default async function Connectors({ params }: PageProps<"/c/[slug]/conect
         </p>
       </details>
 
-      <Card title="Conexões ativas" note="cada endereço funciona até ser revogado ou a pessoa sair da empresa">
+      {/* Fechado por padrão, como os outros blocos da tela; abre só no clique. */}
+      <details className="rounded-2xl border border-line bg-surface p-5">
+        <summary className="cursor-pointer font-display text-lg font-semibold">Conexões ativas <span className="ml-1 text-xs font-normal text-muted">{active.length > 0 ? `${active.length} · ` : ""}cada endereço funciona até ser revogado ou a pessoa sair da empresa</span></summary>
+        <div className="mt-4 flex flex-col gap-4">
         <div className={active.length > 0 ? "border-b border-line pb-4" : ""}>
           {/* Sempre visível: dá para gerar mais de um endereço (um por IA, ex.: um para o Claude e outro para o ChatGPT). */}
           <span className="mb-2 block text-sm font-medium">Gerar nova conexão</span>
@@ -117,7 +120,8 @@ export default async function Connectors({ params }: PageProps<"/c/[slug]/conect
           </ul>
         )}
         {revoked.length > 0 && <p className="mt-3 text-xs text-muted">Revogadas recentemente: {revoked.map((t) => t.name).join(", ")}.</p>}
-      </Card>
+        </div>
+      </details>
 
       <Card title="Como conectar" note="passo a passo">
         <div className="flex flex-col gap-2">

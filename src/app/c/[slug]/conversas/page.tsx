@@ -8,6 +8,7 @@ import { tagsInUse } from "@/lib/campaigns";
 import { CopyButton } from "@/components/copy-button";
 import { Avatar, ChannelBadge, Empty, GlobeIcon, LockIcon, Pill } from "@/components/ui";
 import { TeamChatMenu } from "@/components/team-chat-menu";
+import { UnreadButton } from "@/components/unread-button";
 import { RefreshButton } from "@/components/refresh-button";
 import { ScrollToBottom } from "@/components/scroll-to-bottom";
 import { CHANNEL_LABEL, CONVERSATION_STATUS, LEGACY_CHANNEL_NOTICE, channelName, isLegacyChannel } from "@/lib/channels";
@@ -26,7 +27,7 @@ const CHANNELS = ["whatsapp", "instagram", "telegram"];
 const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
 
 type Row = {
-  id: string; status: string; assignee: string | null; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; contact_id: string | null;
+  id: string; status: string; assignee: string | null; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; unread_at: string | null; contact_id: string | null;
   contacts: { name: string | null; photo_path: string | null; tags: string[]; source: string | null; temperature: string | null; ads: { name: string } | null } | null;
   channels: { kind: string } | null;
 };
@@ -70,7 +71,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const counts: Record<string, number> = { todas: cTodas, minhas: cMinhas, espera: waiting.length, humano: cHumano, ia: cIa, encerrada: cEncerrada };
 
   const etiqueta = typeof sp.etiqueta === "string" ? sp.etiqueta.slice(0, 30) : "";
-  let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey" + (etiqueta ? "!inner" : "") + "(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(240);
+  let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, unread_at, contact_id, contacts:contacts!conversations_contact_id_fkey" + (etiqueta ? "!inner" : "") + "(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(240);
   if (canal) q = q.eq("channels.kind", canal);
   // Busca única por protocolo, nome, telefone ou CPF (os dois últimos comparados só pelos números). O PostgREST não
   // filtra uma tabela relacionada (contacts.name) dentro de um "or"; por isso acha os contatos antes, à parte.
@@ -102,7 +103,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const selectedId = typeof sp.c === "string" ? sp.c : null;
   const selected = selectedId ? rows.find((r) => r.id === selectedId) ?? null : null;
   const { data: sel } = selectedId && !selected
-    ? await supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
+    ? await supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, unread_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
     : { data: null };
   // Abriu uma conversa antiga (link do perfil do contato)? Mostra o contato pela conversa mais recente dele, com o histórico todo.
   const base0Conv = (selected ?? (sel as unknown as Row | null));
@@ -126,6 +127,12 @@ export default async function Conversations({ params, searchParams }: PageProps<
     : [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }, null, { data: null }];
   const journey = (journeyData ?? []) as { step: string; at: string }[];
   const canReply = hasPerm(perms, "conversas");
+  // Abrir a conversa a marca como lida. Se a atualização falhar, a marca continua (não some sem ter sido salva).
+  const unreadIds = new Set(rows.filter((r) => r.unread_at).map((r) => r.id));
+  if (conv?.unread_at && canReply) {
+    const { data: cleared } = await supabase.from("conversations").update({ unread_at: null }).eq("id", conv.id).eq("client_id", client.id).select("id");
+    if (cleared?.length) unreadIds.delete(conv.id);
+  }
   // Conversa em outro idioma: a equipe vê o português e pode responder com tradução automática.
   const current = ((msgs ?? []) as Msg[]).filter((m) => m.conversation_id === conv?.id); // tradução vale só para o atendimento atual
   const lang = conv ? conversationLang(current) : null;
@@ -231,14 +238,14 @@ export default async function Conversations({ params, searchParams }: PageProps<
             {rows.map((r) => {
               const p = previews.get(r.id) as { preview: string; is_out: boolean } | undefined;
               return (
-                <li key={r.id} className="border-b border-line last:border-0">
+                <li key={r.id} className="group relative border-b border-line last:border-0">
                   {/* Como no WhatsApp Web: nome + hora em cima, canal + prévia da última mensagem + status embaixo. */}
                   <Link href={link({ c: r.id })} className={`flex items-start gap-3 px-3 py-2.5 ${r.id === conv?.id ? "bg-[#f0f2f5]" : "hover:bg-[#f5f6f6]"}`}>
                     <Avatar name={r.contacts?.name ?? "?"} src={photoOf(r.contacts)} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex items-start justify-between gap-2">
                         {/* Sem "truncate": o nome do contato nunca é cortado, mesmo que quebre em duas linhas. */}
-                        <span className="min-w-0 flex-1 break-words font-medium">{r.contact_id === null ? DELETED_CONTACT : r.contacts?.name ? firstName(r.contacts.name) : "Sem nome"}</span>
+                        <span className={`min-w-0 flex-1 break-words ${unreadIds.has(r.id) ? "font-bold" : "font-medium"}`}>{unreadIds.has(r.id) && <span className="mr-1.5 inline-block size-2 rounded-full bg-[var(--color-icon)] align-middle" title="Não lida" role="img" aria-label="Não lida" />}{r.contact_id === null ? DELETED_CONTACT : r.contacts?.name ? firstName(r.contacts.name) : "Sem nome"}</span>
                         <span className="shrink-0 text-xs text-muted">{formatDay(r.last_message_at)} {formatTime(r.last_message_at)}</span>
                       </span>
                       <span className="flex items-center gap-1.5">
@@ -253,6 +260,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                       )}
                     </span>
                   </Link>
+                  {canReply && r.id !== conv?.id && <UnreadButton slug={slug} id={r.id} unread={unreadIds.has(r.id)} variant="row" />}
                 </li>
               );
             })}
@@ -268,12 +276,13 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 <Avatar name={conv.contacts?.name ?? "?"} size="size-9 text-xs" src={photoOf(conv.contacts)} />
                 {/* Nome completo aqui (sem "truncate"): na lista mostra só o primeiro nome, mas aberto o chat pode mostrar tudo. */}
                 {conv.contact_id ? (
-                  <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="min-w-0 flex-1 break-words font-display text-base font-semibold leading-tight hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
+                  <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="min-w-[7rem] flex-1 break-words font-display text-base font-semibold leading-tight hover:text-accent">{conv.contacts?.name ?? "Sem nome"}</Link>
                 ) : (
                   <span className="min-w-0 flex-1 break-words font-display text-base font-semibold leading-tight text-muted">{DELETED_CONTACT}</span>
                 )}
                 {canReply && conv.contact_id && (
-                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+                    {canReply && <UnreadButton slug={slug} id={conv.id} unread={false} goTo={link({ c: null })} variant="header" />}
                     {conv.status !== "humano" && <form action={assumeConversation.bind(null, slug, conv.id)}><button className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs hover:bg-ground">Assumir</button></form>}
                     {conv.status === "humano" && <form action={returnToAi.bind(null, slug, conv.id)}><button className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs hover:bg-ground">Devolver p/ IA</button></form>}
                     {conv.status !== "encerrada" && (
@@ -368,7 +377,6 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 translateTo={translatorConfigured() ? { default: lang && lang !== "auto" ? lang : null, defaultName: lang && lang !== "auto" ? languageName(lang) : null } : null}
               />
             )}
-            {client.demo && <p className="px-4 pb-4 text-xs text-muted">Na empresa de exemplo, a resposta fica só no painel. Com os canais conectados, ela vai direto para o cliente.</p>}
           </section>
         ) : (
           <div className="hidden place-items-center rounded-2xl border border-dashed border-line p-10 text-center text-muted lg:grid">Escolha uma conversa.</div>
