@@ -337,9 +337,9 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 if (t.kind === "note") {
                   const n = t.n;
                   return (
-                    <li key={`n${n.id}`} className="flex max-w-[85%] flex-col gap-1 self-center rounded-xl border border-warn/40 bg-warn-soft px-4 py-2 text-sm">
+                    <li key={`n${n.id}`} className="flex min-w-0 max-w-[85%] flex-col gap-1 self-center rounded-xl border border-warn/40 bg-warn-soft px-4 py-2 text-sm">
                       <span className="flex items-center gap-1 text-xs font-semibold text-warn"><LockIcon size={12} /> Nota interna · {n.author_name ?? "Equipe"} · {formatTime(n.created_at)}</span>
-                      <p className="whitespace-pre-wrap">{n.body}</p>
+                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{n.body}</p>
                       {n.user_id === user.id && <form action={deleteNote.bind(null, slug, n.id)} className="self-end"><button className="text-[11px] text-muted hover:text-bad">apagar</button></form>}
                     </li>
                   );
@@ -348,8 +348,8 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 return m.author === "sistema" ? (
                   <li key={m.id} className="self-center rounded-full bg-white/90 px-3 py-1 text-xs text-muted shadow-sm">{m.body}</li>
                 ) : (
-                  <li key={m.id} className={`flex max-w-[75%] flex-col gap-1.5 ${m.direction === "in" ? "self-start" : "self-end items-end"}`}>
-                    <span className={`whitespace-pre-wrap rounded-lg px-3 py-2 text-base leading-relaxed shadow-sm ${m.direction === "in" ? "rounded-tl-none bg-white text-[#111b21]" : "rounded-tr-none bg-[#d9fdd3] text-[#111b21]"}`}>
+                  <li key={m.id} className={`flex min-w-0 max-w-[75%] flex-col gap-1.5 ${m.direction === "in" ? "self-start" : "self-end items-end"}`}>
+                    <span className={`whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg px-3 py-2 text-base leading-relaxed shadow-sm ${m.direction === "in" ? "rounded-tl-none bg-white text-[#111b21]" : "rounded-tr-none bg-[#d9fdd3] text-[#111b21]"}`}>
                       {m.kind === "audio" && m.media_path && audioUrl.get(m.media_path) ? (
                         <span className="flex flex-col gap-1"><audio src={audioUrl.get(m.media_path) ?? undefined} controls preload="none" className="h-9 max-w-[280px]" />{m.transcript && <span className="text-sm opacity-80">“{m.transcript}”</span>}</span>
                       ) : m.kind === "imagem" && m.media_path?.startsWith("https://") ? (
@@ -360,7 +360,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                         </span>
                       ) : m.body.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}
                     </span>
-                    {m.translation && <span className="flex max-w-full items-start gap-1.5 whitespace-pre-wrap rounded-xl border border-dashed border-line bg-white/70 px-3 py-2 text-sm text-muted"><GlobeIcon size={13} /> {m.translation.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>}
+                    {m.translation && <span className="flex max-w-full items-start gap-1.5 whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl border border-dashed border-line bg-white/70 px-3 py-2 text-sm text-muted"><GlobeIcon size={13} /> {m.translation.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>}
                     <span className="text-xs text-muted">{m.author === "equipe" ? (nameByUser.get(m.author_user ?? "") ?? "Equipe") : ""} {formatTime(m.created_at)}{m.direction === "out" && <DeliveryMark status={m.delivery_status} error={m.payload?.delivery_error} />}</span>
                   </li>
                 );
