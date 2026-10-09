@@ -1,8 +1,5 @@
-import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { Ctx } from "@/lib/assistant";
-import { toolSpecs } from "@/lib/assistant-ai";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { authorize } from "@/lib/mcp-auth";
 
 // Conector MCP (Model Context Protocol) da Naya, no transporte HTTP "streamable" sem sessão:
 // cada POST traz uma mensagem JSON-RPC e recebe a resposta em JSON (como no Motriz).
@@ -14,33 +11,6 @@ const SUPPORTED = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 type RpcRequest = { jsonrpc: "2.0"; id?: string | number | null; method: string; params?: Record<string, unknown> };
 const reply = (id: RpcRequest["id"], result: unknown) => ({ jsonrpc: "2.0", id: id ?? null, result });
 const failure = (id: RpcRequest["id"], code: number, message: string) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
-
-async function authorize(token: string) {
-  if (!/^ny_[0-9a-f]{48}$/.test(token)) return null;
-  const admin = createAdminClient();
-  const { data: row } = await admin.from("mcp_tokens").select("id, client_id, user_id, user_name, revoked_at, clients:clients!mcp_tokens_client_id_fkey(id, slug, name)")
-    .eq("token_hash", createHash("sha256").update(token).digest("hex")).maybeSingle();
-  if (!row || row.revoked_at) return null;
-  const client = row.clients as unknown as { id: string; slug: string; name: string };
-
-  // A pessoa ainda precisa estar na empresa e ter a permissão "Naya via MCP" (senão o endereço para de funcionar).
-  // As ferramentas seguem as permissões do perfil dela.
-  const [{ data: member }, { data: staff }] = await Promise.all([
-    admin.from("members").select("roles:roles!members_role_id_fkey(is_owner, perms)").eq("client_id", client.id).eq("user_id", row.user_id).maybeSingle(),
-    admin.from("naya_staff").select("user_id").eq("user_id", row.user_id).maybeSingle(),
-  ]);
-  if (!member && !staff) return null;
-  const role = member?.roles as unknown as { is_owner: boolean; perms: string[] } | null;
-  const all = !!staff || !!role?.is_owner;
-  const can = (perm: string | null) => perm === null || all || (role?.perms ?? []).includes(perm);
-  if (!can("conectores")) return null; // sem a permissão "Naya via MCP", o endereço para de funcionar
-
-  await admin.from("mcp_tokens").update({ last_used_at: new Date().toISOString() }).eq("id", row.id);
-  const ctx: Ctx = { supabase: admin as unknown as Ctx["supabase"], client };
-  const requester = { userId: row.user_id, name: row.user_name };
-  const tools = Object.fromEntries(Object.entries(toolSpecs(ctx, "mcp", [], requester)).filter(([, t]) => can(t.perm)));
-  return { client, tools };
-}
 
 async function handle(msg: RpcRequest, auth: NonNullable<Awaited<ReturnType<typeof authorize>>>) {
   switch (msg.method) {

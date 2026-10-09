@@ -14,10 +14,11 @@ export async function createMcpToken(_prev: McpState, form: FormData): Promise<M
   const name = String(form.get("name") ?? "").trim().slice(0, 60) || "Minha IA";
   const supabase = await createClient();
   const [{ data: client }, { data: auth }] = await Promise.all([
-    supabase.from("clients").select("id").eq("slug", slug).maybeSingle(),
+    supabase.from("clients").select("id, demo").eq("slug", slug).maybeSingle(),
     supabase.auth.getUser(),
   ]);
   if (!client || !auth.user) return { error: "Sem acesso a esta empresa." };
+  if (client.demo !== true) return { error: "O conector MCP ainda está em fase de piloto e só está disponível para empresas de demonstração. Ele será liberado para empresas reais quando tiver login seguro." };
   const { data: perms } = await supabase.rpc("my_perms", { target: client.id });
   const list = (perms as string[] | null) ?? [];
   if (!list.includes("*") && !list.includes("conectores")) return { error: "Seu perfil não tem a permissão “Naya via MCP”. Peça ao dono em Configurações → Usuários e permissões." };
