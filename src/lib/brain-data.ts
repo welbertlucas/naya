@@ -1,7 +1,6 @@
 import "server-only";
-import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
 import { SECTIONS } from "@/lib/brain";
+import { getPinned, resolvePublic } from "@/lib/safe-fetch";
 import { createClient } from "@/lib/supabase/server";
 
 // Cérebro da IA no servidor (como no Motriz): junta questionário, perguntas aprovadas, documentos e o catálogo.
@@ -79,39 +78,23 @@ export async function extractText(bytes: ArrayBuffer, name: string) {
 
 const clean = (s: string) => s.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 
-// Só endereços públicos (bloqueia rede interna e IPs diretos).
-async function publicUrl(raw: string): Promise<URL | string> {
-  let url: URL;
-  try { url = new URL(raw.trim().startsWith("http") ? raw.trim() : `https://${raw.trim()}`); } catch { return "Endereço inválido."; }
-  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return "Use um endereço http(s) comum.";
-  const host = url.hostname;
-  if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") || isIP(host)) return "Use o endereço público do site (com domínio).";
-  try {
-    const addrs = await lookup(host, { all: true });
-    const priv = (a: string) => /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i.test(a);
-    if (!addrs.length || addrs.some((a) => priv(a.address))) return "Esse endereço não é público.";
-  } catch {
-    return "Não encontrei esse site.";
-  }
-  return url;
-}
-
-// Texto de uma página do site da empresa (segue até 3 redirecionamentos, conferindo cada um).
+// Texto de uma página do site da empresa (segue até 3 redirecionamentos, conferindo cada um). Cada salto resolve o DNS
+// uma vez, confere todos os endereços e conecta só neles (safe-fetch.ts): sem DNS rebinding e sem rede interna.
 export async function fetchSiteText(raw: string): Promise<{ title: string; text: string } | { error: string }> {
-  let target = await publicUrl(raw);
+  let target = await resolvePublic(raw);
   try {
     for (let hop = 0; hop < 4; hop++) {
       if (typeof target === "string") return { error: target };
-      const res = await fetch(target, { redirect: "manual", signal: AbortSignal.timeout(10000), headers: { "User-Agent": "NayaBot/1.0 (+https://www.naya.ia.br)" } });
-      if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
-        target = await publicUrl(new URL(res.headers.get("location")!, target).toString());
+      const res = await getPinned(target.url, target.addrs, { timeoutMs: 10000, maxBytes: 2_000_000, headers: { "User-Agent": "NayaBot/1.0 (+https://www.naya.ia.br)" } });
+      if (res.status >= 300 && res.status < 400 && res.location) {
+        target = await resolvePublic(new URL(res.location, target.url).toString());
         continue;
       }
-      if (!res.ok) return { error: `O site respondeu com erro ${res.status}.` };
-      const type = res.headers.get("content-type") ?? "";
+      if (res.status < 200 || res.status > 299) return { error: `O site respondeu com erro ${res.status}.` };
+      const type = res.contentType;
       if (!type.includes("text/html") && !type.includes("text/plain")) return { error: "Esse endereço não é uma página de texto." };
-      const html = (await res.text()).slice(0, 2_000_000);
-      const title = html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]?.trim() || target.hostname;
+      const html = res.body;
+      const title = html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]?.trim() || target.url.hostname;
       const text = clean(
         html
           .replace(/<(script|style|noscript|svg|nav|footer)[\s\S]*?<\/\1>/gi, " ")
