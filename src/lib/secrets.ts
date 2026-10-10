@@ -41,11 +41,17 @@ function readKeys(): Buffer[] {
 export const keyId = (k: Buffer) => createHash("sha256").update("naya-kid-v1").update(k).digest("hex").slice(0, 12);
 export const v2Aad = (kid: string) => Buffer.from(`naya:v2:${kid}`);
 
+// Grava sempre v2 (v2.kid.iv.tag.dados) com a NAYA_SECRET atual: o kid é o da chave que cifrou e entra como AAD do GCM. Todos os caminhos que gravam
+// em public.secrets (configurações de IA e canal, provisionamento do gateway, scripts do ensaio) passam por esta função. Os registros v1 que já existem
+// NÃO são tocados: continuam abrindo na leitura e só mudam quando alguém os regravar ou numa recifragem (que não existe ainda).
 export function encrypt(plain: string) {
+  const k = key();
+  const kid = keyId(k);
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key(), iv);
+  const cipher = createCipheriv("aes-256-gcm", k, iv);
+  cipher.setAAD(v2Aad(kid));
   const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
-  return ["v1", iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(".");
+  return ["v2", kid, iv.toString("base64"), cipher.getAuthTag().toString("base64"), data.toString("base64")].join(".");
 }
 
 function open(k: Buffer, iv: string, tag: string, data: string, aad?: Buffer) {
@@ -56,7 +62,7 @@ function open(k: Buffer, iv: string, tag: string, data: string, aad?: Buffer) {
 }
 
 // Lê v1 (v1.iv.tag.dados, sem identificador: tenta cada chave disponível e vale a que autenticar) e v2 (v2.kid.iv.tag.dados: tenta só a chave
-// de mesmo kid, com o kid autenticado). Nenhuma versão é gravada além da v1 por enquanto. Versão desconhecida continua devolvendo null.
+// de mesmo kid, com o kid autenticado). A escrita é v2; v1 só existe nos registros antigos. Versão desconhecida continua devolvendo null.
 export function decrypt(sealed: string | null | undefined) {
   if (!sealed) return null;
   const parts = sealed.split(".");

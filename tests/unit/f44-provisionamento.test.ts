@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { evolutionDriver } from "@/lib/gateway/evolution";
 import { gatewayProvisionConfig, provisionGatewayChannel, type ProvisionConfig } from "@/lib/gateway/provision";
+import { createCipheriv, randomBytes } from "node:crypto";
 import { decrypt, encrypt } from "@/lib/secrets";
 
 import { builder, db, h } from "./_fake-gateway-db";
@@ -202,6 +203,25 @@ describe("provisionamento: falhas ficam recuperáveis, sem apagar nada", () => {
       expect((await run()).ok, fail).toBe(true);
       expect(table("channels"), fail).toHaveLength(1); expect(table("gateway_instances"), fail).toHaveLength(1); expect(remote.size, fail).toBe(1);
     }
+  });
+  it("credenciais novas são gravadas em v2; reprovisionar não regrava, e um v1 legado é reaproveitado sem ser reescrito", async () => {
+    const r = await run(); if (!r.ok) throw new Error("falhou");
+    const rows = table("secrets").filter((x) => x.owner_id === r.channelId);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(String(row.value_enc)).toMatch(/^v2\.[0-9a-f]{12}\./);
+    const before = rows.map((x) => x.value_enc);
+    expect((await run()).ok).toBe(true);
+    expect(table("secrets").filter((x) => x.owner_id === r.channelId).map((x) => x.value_enc)).toEqual(before); // idempotente: nada regravado
+    // Registro antigo (v1) com as mesmas credenciais: continua valendo e não é convertido pelo provisionamento.
+    const bot = table("secrets").find((x) => x.owner_id === r.channelId && x.name === "bot_token")!;
+    const plain = secretOf(r.channelId, "bot_token");
+    const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", Buffer.from(process.env.NAYA_SECRET!, "base64"), iv);
+    const data = Buffer.concat([c.update(plain, "utf8"), c.final()]);
+    const legacy = ["v1", iv.toString("base64"), c.getAuthTag().toString("base64"), data.toString("base64")].join(".");
+    bot.value_enc = legacy;
+    expect((await run()).ok).toBe(true);
+    expect(bot.value_enc).toBe(legacy);
+    expect(secretOf(r.channelId, "bot_token")).toBe(plain);
   });
   it("nome da instância em uso por OUTRA instância no gateway: erro claro, nada é sobrescrito", async () => {
     const first = await run(); if (!first.ok) throw new Error("falhou");

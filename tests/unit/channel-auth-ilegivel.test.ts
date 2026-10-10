@@ -54,7 +54,7 @@ describe("channelAuth", () => {
   it("adulterada ou malformada: null, nunca credencial", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const parts = encrypt("token").split(".");
-    parts[3] = Buffer.from("outra coisa").toString("base64");
+    parts[4] = Buffer.from("outra coisa").toString("base64");
     for (const bad of [parts.join("."), "v1.x", "v2.zz.a.b.c"]) {
       row = { value_enc: bad };
       expect(await channelAuth(CH)).toBeNull();
@@ -86,7 +86,7 @@ describe("channelCredential: estados distintos", () => {
   });
   it("existe, mas não abre (outra chave, adulterada, malformada, versão desconhecida): unreadable", async () => {
     quiet();
-    const tampered = encrypt("token").split("."); tampered[3] = Buffer.from("outra coisa").toString("base64");
+    const tampered = encrypt("token").split("."); tampered[4] = Buffer.from("outra coisa").toString("base64");
     for (const bad of [sealWith(randomBytes(32), "x"), tampered.join("."), "v1.x", "v2.zz.a.b.c", "v9.a.b.c"]) {
       row = { value_enc: bad };
       expect(await channelCredential(CH)).toEqual({ status: "unreadable" });
