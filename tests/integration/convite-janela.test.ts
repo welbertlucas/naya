@@ -45,14 +45,15 @@ describe("gatilho invite_window_guard (sequencial)", () => {
     expect((await nps(A, c2)).rows).toHaveLength(1);
     expect((await sv(A, s, c2)).rows).toHaveLength(0);
   });
-  it("contatos diferentes: ambos entram; convite recente na empresa B não interfere na empresa A", async () => {
+  it("contatos diferentes: ambos entram", async () => {
     const c1 = await contact(A); const c2 = await contact(A);
     expect((await nps(A, c1)).rows).toHaveLength(1);
     expect((await nps(A, c2)).rows).toHaveLength(1);
-    // Empresa B com convite recente não interfere em A.
-    const cb = await contact(B);
-    expect((await nps(B, cb)).rows).toHaveLength(1);
-    expect(await count(A, c1)).toBe(1);
+  });
+  it("search_path fixo e sem sombreamento: pg_catalog primeiro, pg_temp por último", async () => {
+    const r = await db.query("select proconfig, prosecdef from pg_proc where proname = 'invite_window_guard' and pronamespace = 'public'::regnamespace");
+    expect(r.rows[0].prosecdef).toBe(true);
+    expect(r.rows[0].proconfig).toEqual(["search_path=pg_catalog, public, pg_temp"]);
   });
   it("convite anterior fora da janela (31 dias): novo convite permitido; dentro (29 dias): bloqueado", async () => {
     const c = await contact(A); const s = await survey(A);

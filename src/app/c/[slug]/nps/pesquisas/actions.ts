@@ -13,6 +13,9 @@ import { contactVars, renderTemplate } from "@/lib/templates";
 // Ações do módulo Pesquisas (extensão do NPS). Permissão "nps" — a mesma do relatório de NPS (o banco também
 // confere via RLS). Nunca lê/repassa client_id do formulário: todo update é sempre .eq("client_id", client.id).
 
+// Convites por transação na audiência (ver sendToAudience).
+const INVITE_INSERT_CHUNK = 100;
+
 const str = (form: FormData, key: string, max = 2000) => String(form.get(key) ?? "").trim().slice(0, max);
 
 async function context(form: FormData) {
@@ -267,12 +270,22 @@ export async function sendToAudience(form: FormData) {
   // Ordem fixa por contato: dois lotes simultâneos pegam as travas do banco na mesma ordem (sem impasse).
   const rows = fresh.filter((r) => !inWindow.has(r.id)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   if (!rows.length) toShare(client.slug, id, fresh.length ? `Nenhum convite enviado: ${fresh.length} contato(s) ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.` : everyone.length ? "Todos desse público já receberam esta pesquisa." : "Ninguém nesse público agora.");
-  const { data: invites, error: inviteError } = await supabase.from("survey_invites").insert(
-    rows.map((r) => ({ survey_id: id, client_id: client.id, contact_id: r.id, channel: r.channel, created_by_name: who })),
-  ).select("id, contact_id, token");
-  if (inviteError || !invites) toShare(client.slug, id, "Não foi possível preparar os convites.");
+  // Blocos de INVITE_INSERT_CHUNK convites por transação: o gatilho do banco segura uma trava por contato até o fim
+  // da transação, então um lote de 2.000 numa só chamada ocuparia 2.000 travas. Cada bloco confirma os seus convites
+  // ANTES do próximo; nenhuma mensagem é enfileirada antes de todos os blocos (e só para convites realmente criados).
+  const invites: { id: string; contact_id: string; token: string }[] = [];
+  let inviteError = false;
+  for (let i = 0; i < rows.length; i += INVITE_INSERT_CHUNK) {
+    const { data, error: chunkError } = await supabase.from("survey_invites").insert(
+      rows.slice(i, i + INVITE_INSERT_CHUNK).map((r) => ({ survey_id: id, client_id: client.id, contact_id: r.id, channel: r.channel, created_by_name: who })),
+    ).select("id, contact_id, token");
+    if (chunkError || !data) { inviteError = true; break; }
+    invites.push(...(data as typeof invites));
+  }
+  // Falha no meio: os convites de blocos anteriores já foram confirmados, então seguem para a fila (nenhum fica sem mensagem).
+  if (inviteError && !invites.length) toShare(client.slug, id, "Não foi possível preparar os convites.");
   // O banco descarta, sem erro, o convite de quem entrou na janela entre a checagem e o insert (outra operação ao mesmo tempo).
-  const skipped = fresh.length - invites.length;
+  const skipped = fresh.length - invites.length; // inclui, num erro parcial, os blocos não processados
   if (!invites.length) toShare(client.slug, id, `Nenhum convite enviado: ${skipped} contato(s) ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.`);
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
   const vars = await contactVars(client.id, invites.map((r) => r.contact_id as string));
@@ -281,5 +294,5 @@ export async function sendToAudience(form: FormData) {
     message: renderTemplate("Oi {primeiro_nome}! Queremos muito ouvir sua opinião, pode responder aqui: {link}", { ...(vars.get(inv.contact_id) ?? {}), link: `${site}/p/${inv.token}` }),
     created_by_name: who,
   })));
-  toShare(client.slug, id, error ? "Convites criados, mas não foi possível colocar na fila de envio." : `${invites.length} convite(s) na fila de envio.${skipped ? ` ${skipped} ignorado(s): ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.` : ""}`);
+  toShare(client.slug, id, error ? "Convites criados, mas não foi possível colocar na fila de envio." : `${invites.length} convite(s) na fila de envio.${inviteError ? " Parte do público não foi processada por um erro; envie de novo para completar." : skipped ? ` ${skipped} ignorado(s): ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.` : ""}`);
 }

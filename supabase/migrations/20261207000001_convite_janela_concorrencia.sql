@@ -9,7 +9,8 @@
 --     personalizada concorrem entre si. A trava solta sozinha no fim da transação.
 --  3. Com a trava, procura convite do mesmo contato e empresa nos 30 dias anteriores, nas duas tabelas. Existindo,
 --     devolve NULL: o insert é descartado SEM erro (quem chamou vê zero linhas inseridas). Senão, devolve NEW.
--- SECURITY DEFINER com search_path fixo: a consulta enxerga as duas tabelas inteiras (a RLS esconderia survey_invites
+-- SECURITY DEFINER com search_path fixo (pg_catalog primeiro, pg_temp por último, e tabelas qualificadas com public.:
+-- objetos temporários não sombreiam nada): a consulta enxerga as duas tabelas inteiras (a RLS esconderia survey_invites
 -- de quem só tem a permissão 'conversas'). A função só devolve NEW ou NULL; não expõe nenhum dado.
 -- Convites já gravados NÃO são alterados. Idempotente.
 
@@ -17,12 +18,12 @@ create index if not exists nps_invites_contact_recent_idx on public.nps_invites 
 create index if not exists survey_invites_contact_recent_idx on public.survey_invites (client_id, contact_id, created_at desc) where contact_id is not null;
 
 create or replace function public.invite_window_guard()
-returns trigger language plpgsql security definer set search_path = public as $$
+returns trigger language plpgsql security definer set search_path = pg_catalog, public, pg_temp as $$
 begin
   if new.contact_id is null or new.created_at < now() - interval '1 day' then return new; end if;
   perform pg_advisory_xact_lock(hashtext('convite_pesquisa:' || new.client_id::text || ':' || new.contact_id::text));
-  if exists (select 1 from nps_invites where client_id = new.client_id and contact_id = new.contact_id and created_at >= new.created_at - interval '30 days')
-     or exists (select 1 from survey_invites where client_id = new.client_id and contact_id = new.contact_id and created_at >= new.created_at - interval '30 days') then
+  if exists (select 1 from public.nps_invites where client_id = new.client_id and contact_id = new.contact_id and created_at >= new.created_at - interval '30 days')
+     or exists (select 1 from public.survey_invites where client_id = new.client_id and contact_id = new.contact_id and created_at >= new.created_at - interval '30 days') then
     return null;
   end if;
   return new;
