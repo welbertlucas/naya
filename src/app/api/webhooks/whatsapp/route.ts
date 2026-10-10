@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { parseWhatsApp, validWhatsAppSignature, whatsapp, whatsappVerifyToken } from "@/lib/channels/whatsapp";
+import { parseWhatsApp, validWhatsAppSignature, whatsapp, whatsappVerifyTokens } from "@/lib/channels/whatsapp";
 import { channelAuth, handleInbound, recordDelivery } from "@/lib/core";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -13,8 +13,9 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
 // Cadastro do webhook na Meta: ela manda a senha de verificação e espera o "challenge" de volta.
 export async function GET(request: Request) {
   const q = new URL(request.url).searchParams;
-  const expected = whatsappVerifyToken();
-  if (q.get("hub.mode") !== "subscribe" || !expected || !same(q.get("hub.verify_token") ?? "", expected)) return new Response(null, { status: 403 });
+  const given = q.get("hub.verify_token") ?? "";
+  const ok = whatsappVerifyTokens().map((expected) => same(given, expected)).some(Boolean); // percorre todas: sem parar na primeira
+  if (q.get("hub.mode") !== "subscribe" || !ok) return new Response(null, { status: 403 });
   return new Response(q.get("hub.challenge") ?? "", { headers: { "content-type": "text/plain" } });
 }
 

@@ -20,7 +20,7 @@ import { learnFromAi } from "@/lib/learning";
 import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
 import { decideReply, detectLanguage, knownLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
-import { decrypt } from "@/lib/secrets";
+import { decrypt, UndecryptableSecretError } from "@/lib/secrets";
 import { recognize, synthesize } from "@/lib/speech";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
@@ -40,7 +40,15 @@ export type Channel = { id: string; client_id: string; kind: string; external_id
 export async function channelAuth(channel: { id: string; external_id: string | null }): Promise<ChannelAuth | null> {
   const { data } = await createAdminClient().from("secrets").select("value_enc")
     .eq("owner_kind", "channel").eq("owner_id", channel.id).eq("name", "bot_token").maybeSingle();
-  const token = decrypt(data?.value_enc);
+  let token: string | null;
+  try {
+    token = decrypt(data?.value_enc);
+  } catch (e) {
+    // Credencial que este ambiente não abre (outra NAYA_SECRET, texto adulterado): o canal fica sem credencial, igual a "não configurado",
+    // em vez de derrubar o webhook ou o envio com uma exceção. Nunca vira credencial válida. Registra só o id do canal. Falta de NAYA_SECRET segue sendo erro.
+    if (e instanceof UndecryptableSecretError) { console.error("canal: credencial ilegível", channel.id); return null; }
+    throw e;
+  }
   return token ? { token, account: channel.external_id } : null;
 }
 
