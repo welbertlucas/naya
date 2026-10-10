@@ -177,7 +177,7 @@ describe("evolution-driver: logout", () => {
     for (const second of [() => state("open"), () => null, () => json({}, 500)]) {
       const { f } = fake((c) => (c.init.method === "DELETE" ? json({ message: `erro ${TOKEN}` }, 500) : second()));
       const r = await evolutionDriver.logout(access, f);
-      expect(r).toEqual({ ok: false, error: "Gateway do WhatsApp: HTTP 500" }); expect(JSON.stringify(r)).not.toContain(TOKEN);
+      expect(r).toEqual({ ok: false, error: "Gateway do WhatsApp: HTTP 500", reason: "transient" }); expect(JSON.stringify(r)).not.toContain(TOKEN);
     }
   });
   it("rede caída no logout: erro curto; credencial inválida não chama a rede", async () => {

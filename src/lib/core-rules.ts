@@ -22,6 +22,11 @@ export function audioHandoff(f: { downloaded: boolean; stored: boolean }): { rep
 }
 // Falha interna depois que a mensagem do cliente já tinha sido gravada (nada se perde: ela está na conversa).
 export const INBOUND_FAILED_SUMMARY = "⚠️ Falha ao processar a última mensagem do cliente: a Naya não conseguiu responder. A mensagem está na conversa; leia e responda.";
+// A resposta da Naya não saiu pelo canal (gateway fora do ar, sessão caída, recusa do canal): a conversa vai para a equipe, que lê e responde.
+// "uncertain" (tempo esgotado): a resposta pode ter chegado, então nunca é reenviada sozinha; a equipe confere na conversa.
+export const replyNotDeliveredSummary = (reason?: "window" | "transient" | "uncertain") => reason === "uncertain"
+  ? "⚠️ Não foi possível confirmar se a resposta da Naya chegou ao cliente (o canal não respondeu a tempo). Ela não foi reenviada: confira a conversa e responda se for preciso."
+  : "⚠️ A resposta da Naya não foi entregue ao cliente (o canal recusou ou está indisponível). A mensagem do cliente está na conversa; leia e responda.";
 export const NOT_TEXT_REPLY = "Por enquanto eu entendo só mensagens de texto. Pode escrever para mim? 🙂";
 export const AI_FAILED_REPLY = "Vou confirmar isso com a equipe e já te respondo por aqui. 😊";
 

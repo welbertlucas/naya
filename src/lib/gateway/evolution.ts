@@ -34,8 +34,8 @@ async function http(f: Fetch, method: "GET" | "POST" | "DELETE", url: string, ke
     method, headers: { apikey: key, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(o.timeoutMs ?? 20000), cache: "no-store",
   }).catch(() => null);
-  if (!res) return { ok: false, error: "O gateway do WhatsApp não respondeu" };
-  if (!res.ok) { await res.body?.cancel().catch(() => undefined); return { ok: false, error: `Gateway do WhatsApp: HTTP ${res.status}` }; }
+  if (!res) return { ok: false, error: "O gateway do WhatsApp não respondeu", reason: "uncertain" }; // pode ter chegado ao gateway: nunca reenviar sozinho
+  if (!res.ok) { await res.body?.cancel().catch(() => undefined); return { ok: false, error: `Gateway do WhatsApp: HTTP ${res.status}`, ...(res.status === 429 || res.status >= 500 ? { reason: "transient" as const } : {}) }; }
   const text = await readLimited(res, o.maxBytes ?? MAX_BODY).catch(() => null);
   if (text === null) return { ok: false, error: "Resposta do gateway do WhatsApp grande demais" };
   try { const j = JSON.parse(text); return { ok: true, data: Array.isArray(j) ? { items: j } : obj(j) ?? {} }; } catch { return o.strict ? { ok: false, error: "Resposta inválida do gateway do WhatsApp" } : { ok: true, data: {} }; }
