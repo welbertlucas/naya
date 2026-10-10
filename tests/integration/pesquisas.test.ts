@@ -114,7 +114,7 @@ describe("Chaves compostas por tenant (add_tenant_keys)", () => {
     const temp = await company(db, "CC");
     const survey = (await db.query("insert into surveys (client_id, name) values ($1, 'Temporária') returning id", [temp.id])).rows[0].id;
     const question = (await db.query("insert into survey_questions (survey_id, client_id, type, text) values ($1, $2, 'texto_aberto', 'x') returning id", [survey, temp.id])).rows[0].id;
-    const invite = (await db.query("insert into survey_invites (survey_id, client_id, contact_id) values ($1, $2, $3) returning id", [survey, temp.id, temp.ids.contact])).rows[0].id;
+    const invite = (await db.query("insert into survey_invites (survey_id, client_id, contact_id, created_at) values ($1, $2, $3, now() - interval '90 days') returning id", [survey, temp.id, temp.ids.contact])).rows[0].id;
     const response = (await db.query("insert into survey_responses (survey_id, client_id, invite_id) values ($1, $2, $3) returning id", [survey, temp.id, invite])).rows[0].id;
     await db.query("insert into survey_answers (response_id, question_id, client_id, value) values ($1, $2, $3, '{\"text\":\"oi\"}')", [response, question, temp.id]);
 
@@ -160,7 +160,7 @@ describe("Deduplicação de resposta anônima (survey_responses_dedupe_idx)", ()
 describe("Convite identificado: uma resposta por convite (claim atômico, mesmo padrão de nps_invites)", () => {
   it("duas 'tentativas' reivindicando o mesmo convite ao mesmo tempo: só uma ganha", async () => {
     const survey = (await db.query("insert into surveys (client_id, name) values ($1, 'Convite único') returning id", [A.id])).rows[0].id;
-    const invite = (await db.query("insert into survey_invites (survey_id, client_id, contact_id) values ($1, $2, $3) returning id", [survey, A.id, A.ids.contact])).rows[0].id;
+    const invite = (await db.query("insert into survey_invites (survey_id, client_id, contact_id, created_at) values ($1, $2, $3, now() - interval '90 days') returning id", [survey, A.id, A.ids.contact])).rows[0].id;
     const claim = () => db.query("update survey_invites set answered_at = now() where id = $1 and answered_at is null returning id", [invite]);
     const [r1, r2] = await Promise.all([claim(), claim()]);
     const claimed = [...r1.rows, ...r2.rows];
@@ -247,7 +247,7 @@ describe("survey_responses_feed(): lista única de respostas pra 'Responder a Pe
     const survey = (await db.query("insert into surveys (client_id, name) values ($1, 'Feed 1') returning id", [A.id])).rows[0].id;
     const qNps = (await db.query("insert into survey_questions (survey_id, client_id, type, text, sort) values ($1, $2, 'nps', 'Nota?', 0) returning id", [survey, A.id])).rows[0].id;
     const qTexto = (await db.query("insert into survey_questions (survey_id, client_id, type, text, sort) values ($1, $2, 'texto_aberto', 'Comentário?', 1) returning id", [survey, A.id])).rows[0].id;
-    const invite = (await db.query("insert into survey_invites (survey_id, client_id, contact_id) values ($1, $2, $3) returning id", [survey, A.id, A.ids.contact])).rows[0].id;
+    const invite = (await db.query("insert into survey_invites (survey_id, client_id, contact_id, created_at) values ($1, $2, $3, now() - interval '90 days') returning id", [survey, A.id, A.ids.contact])).rows[0].id;
     const response = (await db.query("insert into survey_responses (survey_id, client_id, invite_id, conversation_id) values ($1, $2, $3, $4) returning id", [survey, A.id, invite, A.ids.conversation])).rows[0].id;
     await db.query("insert into survey_answers (response_id, question_id, client_id, value) values ($1, $2, $3, '{\"score\": 4}')", [response, qNps, A.id]);
     await db.query("insert into survey_answers (response_id, question_id, client_id, value) values ($1, $2, $3, '{\"text\": \"App trava direto\"}')", [response, qTexto, A.id]);
@@ -319,7 +319,7 @@ describe("survey_responses_page(): Respostas do NPS paginadas no banco", () => {
     const qTexto = (await db.query("insert into survey_questions (survey_id, client_id, type, text, sort) values ($1, $2, 'texto_aberto', 'Comentário?', 1) returning id", [surveyId, A.id])).rows[0].id;
     const qAnon = (await db.query("insert into survey_questions (survey_id, client_id, type, text, sort) values ($1, $2, 'nps', 'Nota?', 0) returning id", [anonId, A.id])).rows[0].id;
     for (let i = 0; i < 12; i++) {
-      const invite = (await db.query("insert into survey_invites (survey_id, client_id, contact_id) values ($1, $2, $3) returning id", [surveyId, A.id, A.ids.contact])).rows[0].id;
+      const invite = (await db.query("insert into survey_invites (survey_id, client_id, contact_id, created_at) values ($1, $2, $3, now() - interval '90 days') returning id", [surveyId, A.id, A.ids.contact])).rows[0].id;
       const r = (await db.query(
         "insert into survey_responses (survey_id, client_id, invite_id, created_at, replied_at, reply_text, reply_channel) values ($1, $2, $3, now() - ($4 || ' minutes')::interval, $5, $6, $7) returning id",
         [surveyId, A.id, invite, String(i + 1), i % 4 === 0 ? new Date().toISOString() : null, i % 4 === 0 ? "Obrigado!" : null, i % 4 === 0 ? "fila" : null],

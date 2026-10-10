@@ -190,7 +190,9 @@ export async function createNpsInvite(slug: string, contactId: string) {
   const { data, error } = await supabase.from("nps_invites").insert({
     client_id: client.id, contact_id: contactId, appointment_id: appt?.id ?? null, professional_id: appt?.professional_id ?? null,
     conversation_id: conv?.id ?? null, channel: (conv?.channels as unknown as { kind: string } | null)?.kind ?? null, created_by_name: (me as string | null) ?? "Equipe",
-  }).select("token").single();
+  }).select("token").maybeSingle();
+  // Sem erro e sem linha: o banco descartou o convite (outra pesquisa entrou na janela de 30 dias ao mesmo tempo).
+  if (!error && !data) redirect(`/c/${slug}/contatos/${contactId}?aviso=${encodeURIComponent(INVITE_WINDOW_MESSAGE)}`);
   redirect(`/c/${slug}/contatos/${contactId}?${error || !data ? `aviso=${encodeURIComponent("Não foi possível criar o link da pesquisa.")}` : `pesquisa=${data.token}`}`);
 }
 

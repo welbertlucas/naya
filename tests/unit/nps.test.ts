@@ -11,7 +11,7 @@ type Config = {
   appointment: { id: string; professional_id: string | null } | null; // 'compareceu' mais recente
   conversation: { channels: { kind: string } } | null;
   settings: { quiet_start: string; quiet_end: string; booking_days: number[]; booking_open: string; booking_close: string } | null;
-  insertedToken: string;
+  insertedToken: string | null; // null = o banco descartou o insert (janela de 30 dias, corrida)
   runs: unknown[];
 };
 let cfg: Config;
@@ -49,7 +49,8 @@ vi.mock("@/lib/supabase/admin", () => ({
             ...readChain(data),
             insert: (row: Record<string, unknown>) => {
               inserts.push({ table, row });
-              return { select: () => ({ single: async () => ({ data: { token: cfg.insertedToken }, error: null }) }) };
+              const result = async () => ({ data: cfg.insertedToken ? { token: cfg.insertedToken } : null, error: null });
+              return { select: () => ({ single: result, maybeSingle: result }) };
             },
           };
         }
@@ -124,6 +125,15 @@ describe("NPS automático pós-encerramento", () => {
     const r = await processDueAutomations();
     expect(r.sent).toBe(1);
     expect(inserts).toHaveLength(1);
+  });
+
+  it("o banco descartou o insert (outra operação criou o convite ao mesmo tempo): pula, sem enviar nada", async () => {
+    cfg = base(); cfg.insertedToken = null; inserts.length = 0; delivered.length = 0; updates.length = 0;
+    const r = await processDueAutomations();
+    expect(r).toMatchObject({ skipped: 1, sent: 0, failed: 0 });
+    expect(delivered).toHaveLength(0);
+    expect(updates.at(-1)!.patch).toMatchObject({ status: "pulado" });
+    expect(String(updates.at(-1)!.patch.reason)).toMatch(/30 dias/);
   });
 
   it("automação desligada: não envia", async () => {

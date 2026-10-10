@@ -25,6 +25,7 @@ const INTERNAL_FUNCTIONS: [string, string][] = [
   ["contacts_tags_canonical", ""],
   ["conversation_notes_author", ""],
   ["conversations_protocol", ""],
+  ["invite_window_guard", ""],
   ["nps_touchpoints_defaults", ""],
   ["referral_reward_text", "text, numeric, uuid, text"],
   ["team_messages_author", ""],

@@ -264,15 +264,18 @@ export async function sendToAudience(form: FormData) {
   // Janela de 30 dias: quem recebeu QUALQUER convite de pesquisa recentemente é ignorado; os demais seguem.
   const inWindow = await contactsInsideInviteWindow(supabase, client.id, fresh.map((r) => r.id)).catch(() => null);
   if (!inWindow) toShare(client.slug, id, "Não foi possível conferir o intervalo entre pesquisas. Tente de novo.");
-  const rows = fresh.filter((r) => !inWindow.has(r.id));
-  const skipped = fresh.length - rows.length;
-  if (!rows.length) toShare(client.slug, id, skipped ? `Nenhum convite enviado: ${skipped} contato(s) ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.` : everyone.length ? "Todos desse público já receberam esta pesquisa." : "Ninguém nesse público agora.");
+  // Ordem fixa por contato: dois lotes simultâneos pegam as travas do banco na mesma ordem (sem impasse).
+  const rows = fresh.filter((r) => !inWindow.has(r.id)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  if (!rows.length) toShare(client.slug, id, fresh.length ? `Nenhum convite enviado: ${fresh.length} contato(s) ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.` : everyone.length ? "Todos desse público já receberam esta pesquisa." : "Ninguém nesse público agora.");
   const { data: invites, error: inviteError } = await supabase.from("survey_invites").insert(
     rows.map((r) => ({ survey_id: id, client_id: client.id, contact_id: r.id, channel: r.channel, created_by_name: who })),
   ).select("id, contact_id, token");
   if (inviteError || !invites) toShare(client.slug, id, "Não foi possível preparar os convites.");
+  // O banco descarta, sem erro, o convite de quem entrou na janela entre a checagem e o insert (outra operação ao mesmo tempo).
+  const skipped = fresh.length - invites.length;
+  if (!invites.length) toShare(client.slug, id, `Nenhum convite enviado: ${skipped} contato(s) ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.`);
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
-  const vars = await contactVars(client.id, rows.map((r) => r.id));
+  const vars = await contactVars(client.id, invites.map((r) => r.contact_id as string));
   const { error } = await supabase.from("crm_tasks").insert(invites.map((inv) => ({
     client_id: client.id, contact_id: inv.contact_id, kind: "mensagem_ia", reason: `Pesquisa: ${survey.name}`,
     message: renderTemplate("Oi {primeiro_nome}! Queremos muito ouvir sua opinião, pode responder aqui: {link}", { ...(vars.get(inv.contact_id) ?? {}), link: `${site}/p/${inv.token}` }),
