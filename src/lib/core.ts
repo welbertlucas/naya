@@ -20,7 +20,7 @@ import { learnFromAi } from "@/lib/learning";
 import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
 import { decideReply, detectLanguage, knownLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
-import { decrypt } from "@/lib/secrets";
+import { decrypt, UndecryptableSecretError } from "@/lib/secrets";
 import { recognize, synthesize } from "@/lib/speech";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
@@ -37,11 +37,31 @@ type Db = Awaited<ReturnType<typeof createClient>>;
 export type Channel = { id: string; client_id: string; kind: string; external_id: string | null };
 
 // Token do canal (criptografado no banco) + a conta no canal (no WhatsApp, o Phone Number ID).
-export async function channelAuth(channel: { id: string; external_id: string | null }): Promise<ChannelAuth | null> {
+// Três estados, que não são equivalentes: "missing" (canal sem credencial gravada), "unreadable" (existe, mas este ambiente não consegue abrir:
+// outra NAYA_SECRET, texto adulterado, versão ou chave desconhecida) e "ok". Nunca devolve credencial para o que não autenticou.
+export type ChannelCredential = { status: "ok"; auth: ChannelAuth } | { status: "missing" } | { status: "unreadable" };
+
+export async function channelCredential(channel: { id: string; external_id: string | null }): Promise<ChannelCredential> {
   const { data } = await createAdminClient().from("secrets").select("value_enc")
     .eq("owner_kind", "channel").eq("owner_id", channel.id).eq("name", "bot_token").maybeSingle();
-  const token = decrypt(data?.value_enc);
-  return token ? { token, account: channel.external_id } : null;
+  const sealed = data?.value_enc;
+  if (!sealed) return { status: "missing" };
+  let token: string | null;
+  try {
+    token = decrypt(sealed);
+  } catch (e) {
+    // Registra só o id do canal: nada de texto cifrado, chave ou token. Falta de NAYA_SECRET (erro de configuração) segue lançando.
+    if (e instanceof UndecryptableSecretError) { console.error("canal: credencial ilegível", channel.id); return { status: "unreadable" }; }
+    throw e;
+  }
+  if (token === null) { console.error("canal: credencial ilegível", channel.id); return { status: "unreadable" }; } // versão desconhecida
+  return token ? { status: "ok", auth: { token, account: channel.external_id } } : { status: "missing" };
+}
+
+// Para quem só precisa saber se há credencial utilizável (envio, ingestão, ensaio): ausente e ilegível dão null, como antes.
+export async function channelAuth(channel: { id: string; external_id: string | null }): Promise<ChannelAuth | null> {
+  const c = await channelCredential(channel);
+  return c.status === "ok" ? c.auth : null;
 }
 
 export async function findContact(db: ReturnType<typeof createAdminClient>, clientId: string, kind: string, msg: Inbound) {

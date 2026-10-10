@@ -4,6 +4,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { type ChannelAdapter, type ChannelAuth, type Inbound, type SendFailure, splitText } from "@/lib/channels/adapter";
 import type { DeliveryStatus } from "@/lib/core-rules";
+import { linkSigningSecret, linkVerifySecrets } from "@/lib/link-secret";
 import { normalizeBrPhone } from "@/lib/phone";
 
 const GRAPH = "https://graph.facebook.com/v25.0";
@@ -101,11 +102,15 @@ export function validWhatsAppSignature(raw: Uint8Array | string, header: string 
   return got.length === want.length && timingSafeEqual(Buffer.from(got), Buffer.from(want));
 }
 
-// Senha que a Meta manda uma vez ao cadastrar o webhook. Derivada de NAYA_SECRET: não precisa de outra variável.
+// Senha que a Meta manda uma vez ao cadastrar o webhook. Derivada da chave de link (NAYA_LINK_SECRET, ou NAYA_SECRET): não precisa de outra variável.
+const verifyTokenFor = (raw: string) => createHmac("sha256", raw).update("naya-whatsapp-webhook").digest("hex").slice(0, 32);
+// A que a tela mostra ao dono para cadastrar na Meta.
 export function whatsappVerifyToken() {
-  const raw = process.env.NAYA_SECRET;
-  return raw ? createHmac("sha256", raw).update("naya-whatsapp-webhook").digest("hex").slice(0, 32) : null;
+  const raw = linkSigningSecret();
+  return raw ? verifyTokenFor(raw) : null;
 }
+// As que o webhook aceita ao ser verificado: a atual e a derivada da NAYA_SECRET, para o cadastro antigo seguir valendo na transição.
+export const whatsappVerifyTokens = () => linkVerifySecrets().map(verifyTokenFor);
 
 // Envio ----------------------------------------------------------------------------------------
 // O WhatsApp aceita áudio em OGG/Opus, MP3, M4A/AAC e AMR; o webm do gravador do Chrome não.

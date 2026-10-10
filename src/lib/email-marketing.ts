@@ -9,6 +9,7 @@ import {
 } from "@/lib/email-marketing-rules";
 import { unsubscribeOneClickUrl, unsubscribeUrl } from "@/lib/email-unsubscribe";
 import { dailyCapReached as machineDailyCapReached, isMachineTrigger, MAX_SEND_ATTEMPTS, triggerStillHolds } from "@/lib/maquinas-rules";
+import { linkSigningSecret } from "@/lib/link-secret";
 import { dayStart } from "@/lib/period";
 import { applyConditions, listRows, countList } from "@/lib/radar";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -41,7 +42,7 @@ export async function getSender(db: Db, clientId: string): Promise<SenderRow | n
 export const EMAIL_SERVICE_OFF = "Serviço de e-mail ainda não ligado. Você já pode criar templates e montar máquinas; o envio libera quando a Naya concluir a configuração do e-mail.";
 export function emailServiceProblem(policy: SenderPolicy = senderPolicy()): string | null {
   const ready = !!process.env.RESEND_API_KEY && policy.allowed.length > 0 && parseAllowedDomains(process.env.EMAIL_SHARED_DOMAIN).length > 0
-    && policy.shared.length > 0 && !!process.env.NAYA_SECRET && !!process.env.NEXT_PUBLIC_SITE_URL;
+    && policy.shared.length > 0 && !!linkSigningSecret() && !!process.env.NEXT_PUBLIC_SITE_URL;
   return ready ? null : EMAIL_SERVICE_OFF;
 }
 // Por que a empresa ainda não pode enviar (null = pode). Conferido ao ligar e a cada envio.
