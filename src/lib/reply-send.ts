@@ -16,15 +16,21 @@ export async function decideOutbound(db: SupabaseClient, testMode: TestMode | nu
   return redirect.ok ? { ok: true, to: redirect.to, tag: redirect.tag } : { ok: false, error: redirect.error };
 }
 
+// blocked: o modo teste (ou a falta de destino de teste) impediu o envio de propósito; não é falha de entrega.
+export type ReplyResult = SendResult | { ok: false; error: string; blocked: true };
+
+// A equipe assume só quando o envio falhou de verdade (não o bloqueio de propósito do modo teste) e o cliente ainda não recebeu resposta nesta mensagem.
+export const needsHandoffAfterSend = (sent: ReplyResult, answered: boolean) => !sent.ok && !("blocked" in sent) && !answered;
+
 export const tagged = (tag: string | null, text: string) => (tag ? `${tag} ${text}`.trim() : text);
 
 // Envio da resposta da IA: texto, ou áudio com a legenda (e o texto à parte quando não cabe na legenda). Bloqueado = nada é enviado.
 export async function sendReply(
   db: SupabaseClient, adapter: ChannelAdapter, auth: ChannelAuth, testMode: TestMode | null,
   target: OutboundTarget, out: string, voice: { data: Uint8Array; mime: string; filename: string } | null, fitsCaption: boolean,
-): Promise<SendResult> {
+): Promise<ReplyResult> {
   const d = await decideOutbound(db, testMode, target);
-  if (!d.ok) return { ok: false, error: d.error };
+  if (!d.ok) return { ok: false, error: d.error, blocked: true };
   const text = (t: string): Outbound => ({ text: tagged(d.tag, t) });
   if (!voice) return adapter.send(auth, d.to, text(out));
   const sent = await adapter.send(auth, d.to, { ...text(fitsCaption ? out : ""), audio: voice });

@@ -6,7 +6,7 @@ import { type AiProvider, buildInstructions, pickContext } from "@/lib/ai-prompt
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS } from "@/lib/channels/registry";
 import { CHANNEL_LABEL } from "@/lib/channels";
-import { AI_FAILED_REPLY, audioHandoff, type DeliveryStatus, INBOUND_FAILED_SUMMARY, deliveryBlockReason, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, inboundBody, toTurns, wantsVoiceReply } from "@/lib/core-rules";
+import { AI_FAILED_REPLY, audioHandoff, replyNotDeliveredSummary, type DeliveryStatus, INBOUND_FAILED_SUMMARY, deliveryBlockReason, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, inboundBody, toTurns, wantsVoiceReply } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { refreshContactPhoto } from "@/lib/contact-photo";
 import { bookingChat } from "@/lib/booking-chat";
@@ -24,7 +24,7 @@ import { decrypt, UndecryptableSecretError } from "@/lib/secrets";
 import { recognize, synthesize } from "@/lib/speech";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
-import { decideOutbound, sendReply, tagged } from "@/lib/reply-send";
+import { decideOutbound, needsHandoffAfterSend, sendReply, tagged } from "@/lib/reply-send";
 import { testModeFromEnv } from "@/lib/test-mode";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
@@ -102,6 +102,16 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   }
 }
 
+// A resposta da Naya não saiu (falha definitiva ou temporária do canal) ou não se sabe se saiu (uncertain): a conversa vai para a equipe, uma vez só
+// (.eq("status", "ia") evita transferir de novo) e sem reenvio automático. Devolve o resumo gravado, ou null se a conversa já não estava com a IA.
+export async function escalateUndeliveredReply(clientId: string, conversationId: string, reason?: "window" | "transient" | "uncertain") {
+  const summary = replyNotDeliveredSummary(reason);
+  const { data } = await createAdminClient().from("conversations")
+    .update({ status: "humano", handoff_at: new Date().toISOString(), summary })
+    .eq("id", conversationId).eq("client_id", clientId).eq("status", "ia").select("id");
+  return (data ?? []).length > 0 ? summary : null;
+}
+
 export async function escalateFailedInbound(clientId: string, conversationId: string) {
   await createAdminClient().from("conversations")
     .update({ status: "humano", handoff_at: new Date().toISOString(), summary: INBOUND_FAILED_SUMMARY })
@@ -142,6 +152,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
 
   // "voice": só quando a mensagem ATUAL pede resposta em áudio (wantsVoiceReply) e a empresa liberou voz: vai mensagem de voz com o texto na legenda.
   // Receber áudio não liga a voz, e o pedido não persiste para as próximas mensagens.
+  let deliveryNote: string | null = null; // resumo da falha de entrega, para o resumo do repasse à equipe mais abaixo não apagá-lo
   const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string; lang_code?: string; ask?: "nome" | "telefone" | "email"; pending?: string; booking?: BookingAsk; reschedule?: RescheduleAsk } = {}, translation: string | null = null,
     voice: { lang: string | null; gender: string } | null = null) => {
     const out = contact.isNew ? `${privacyNotice(client.name)}\n\n${text}` : text;
@@ -166,6 +177,8 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
     });
     await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv!.id);
     if (sent.ok) trace.answered = true;
+    // Envio que falhou (não o bloqueio de propósito do modo teste) e o cliente ainda sem nenhuma resposta nesta mensagem: a equipe assume.
+    else if (needsHandoffAfterSend(sent, trace.answered)) deliveryNote = await escalateUndeliveredReply(client.id, conv!.id, "reason" in sent ? sent.reason : undefined) ?? deliveryNote;
   };
 
   if (isOptOut(body)) {
@@ -407,7 +420,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
       });
       if (res.ok && res.text.trim()) summary = `${handoffSummary(reason, []).trim()} ${res.text.trim().slice(0, 600)}`;
     }
-    await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString(), summary }).eq("id", conv.id);
+    await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString(), summary: deliveryNote ? `${deliveryNote} ${summary}` : summary }).eq("id", conv.id);
   }
   if (unanswered) await db.from("brain_pending").insert({ client_id: client.id, kind: "sem_resposta", question: said.slice(0, 500), conversation_id: conv.id });
   await embedPendingChunks(client.id, 16); // trechos ainda sem vetor (ex.: antes da chave existir), aos poucos

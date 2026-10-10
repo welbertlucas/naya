@@ -64,7 +64,7 @@ describe("whatsapp_gateway: envio", () => {
     expect(r).toEqual({ ok: false, error: "Gateway do WhatsApp: HTTP 401" });
     stubFetch(() => null);
     const r2 = await whatsappGateway.send(auth, "55", { text: "x" });
-    expect(r2).toEqual({ ok: false, error: "O gateway do WhatsApp não respondeu" });
+    expect(r2).toEqual({ ok: false, error: "O gateway do WhatsApp não respondeu", reason: "uncertain" });
     for (const r3 of [r, r2]) expect(JSON.stringify(r3)).not.toMatch(new RegExp(`${TOKEN}|127\\.0\\.0\\.1|segredo`));
   });
   it("credencial inválida: não chama a rede", async () => {
@@ -191,7 +191,7 @@ describe("whatsapp_gateway: áudio de saída (mensagem de voz)", () => {
   });
   it("falha do áudio + falha do texto: falha, com só o código HTTP", async () => {
     stubFetch(() => json({ message: ["x"] }, 500));
-    expect(await whatsappGateway.send(auth, "55", { text: "Claro!", audio: voz })).toEqual({ ok: false, error: "Gateway do WhatsApp: HTTP 500" });
+    expect(await whatsappGateway.send(auth, "55", { text: "Claro!", audio: voz })).toEqual({ ok: false, error: "Gateway do WhatsApp: HTTP 500", reason: "transient" });
   });
   it("falha do áudio sem texto: falha (não há o que enviar no lugar)", async () => {
     const calls = stubFetch(() => json({ message: ["x"] }, 400));

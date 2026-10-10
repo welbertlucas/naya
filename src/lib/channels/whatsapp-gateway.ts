@@ -28,12 +28,12 @@ export const whatsappGateway: ChannelAdapter = {
     if (msg.audio) {
       const a = await driver.sendVoice(creds, chatId, msg.audio);
       if (a.ok) return { ok: true, externalId: a.data.externalId }; // áudio entregue: não repete a resposta em texto
-      if (!text) return { ok: false, error: a.error }; // sem texto para cair de volta: falha de verdade
+      if (!text) return { ok: false, error: a.error, ...(a.reason ? { reason: a.reason } : {}) }; // sem texto para cair de volta: falha de verdade
       // com texto: o áudio falhou, mas o texto abaixo vai no lugar (a resposta conta como entregue se ele sair)
     }
     for (const part of text ? splitText(text, 4096) : []) {
       const r = await driver.sendText(creds, chatId, part);
-      if (!r.ok) return { ok: false, error: r.error };
+      if (!r.ok) return { ok: false, error: r.error, ...(r.reason ? { reason: r.reason } : {}) };
       if (first === null && r.data.externalId) first = r.data.externalId;
     }
     return { ok: true, externalId: first };

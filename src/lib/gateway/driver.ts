@@ -1,12 +1,13 @@
 // Contrato do driver do gateway do WhatsApp (F44, T5). O núcleo, as rotas e o adaptador só conhecem isto; as rotas, o formato de resposta
 // e o formato do webhook do gateway (hoje só a Evolution API) ficam dentro da implementação do driver.
 // O QR é segredo: vive só na memória da requisição. Erros trazem só um motivo curto ou o código HTTP (nunca URL, chave, token, corpo nem QR).
-import type { Inbound } from "@/lib/channels/adapter";
+import type { Inbound, SendFailure } from "@/lib/channels/adapter";
 
 export type GatewayAccess = { baseUrl: string; instance: string; token: string }; // token da INSTÂNCIA
 export type GatewayAdmin = GatewayAccess & { adminKey: string }; // adminKey: só em script/servidor, só para criar a instância
 export type ConnectionState = "conectado" | "conectando" | "desconectado" | "desconhecido"; // desconhecido: o gateway mandou um estado que não conhecemos (ou nenhum)
-export type DriverResult<T> = { ok: true; data: T } | { ok: false; error: string };
+// reason (só nos envios): mesma classificação do canal da Meta (adapter.ts, SendFailure). Sem reason = falha definitiva.
+export type DriverResult<T> = { ok: true; data: T } | { ok: false; error: string; reason?: SendFailure };
 export type Fetch = typeof fetch;
 // Resultado de connect, igual para qualquer gateway: já conectado, ou aguardando a leitura do QR. count (quando o gateway informa) cresce a cada QR novo:
 // quem consulta compara com o último para saber se o QR mudou. O QR (data URL png) vive só na memória da requisição.
