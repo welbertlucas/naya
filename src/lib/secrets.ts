@@ -41,6 +41,9 @@ function readKeys(): Buffer[] {
 export const keyId = (k: Buffer) => createHash("sha256").update("naya-kid-v1").update(k).digest("hex").slice(0, 12);
 export const v2Aad = (kid: string) => Buffer.from(`naya:v2:${kid}`);
 
+// kid da NAYA_SECRET atual (para saber se um registro já está na chave atual). Erro de configuração se ela faltar ou estiver errada.
+export const currentKeyId = () => keyId(key());
+
 // Grava sempre v2 (v2.kid.iv.tag.dados) com a NAYA_SECRET atual: o kid é o da chave que cifrou e entra como AAD do GCM. Todos os caminhos que gravam
 // em public.secrets (configurações de IA e canal, provisionamento do gateway, scripts do ensaio) passam por esta função. Os registros v1 que já existem
 // NÃO são tocados: continuam abrindo na leitura e só mudam quando alguém os regravar ou numa recifragem (que não existe ainda).
