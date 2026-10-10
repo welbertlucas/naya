@@ -5,6 +5,7 @@ import { CopyButton } from "@/components/copy-button";
 import { Card, ChannelBadge, NoAccess, Notice, PageHeader, PersonIcon, Pill, RocketIcon, ghostButtonClass } from "@/components/ui";
 import { audienceFromForm, type Audience } from "@/lib/campaign-audience";
 import { audienceRows, tagsInUse } from "@/lib/campaigns";
+import { contactsInsideInviteWindow, INVITE_WINDOW_DAYS } from "@/lib/invite-window";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { qrDataUrl } from "@/lib/qr";
 import { countList, SMART_LISTS } from "@/lib/radar";
@@ -163,13 +164,16 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
         supabase.from("survey_invites").select("contact_id").eq("survey_id", id).not("contact_id", "is", null).limit(10000),
       ]);
       const invited = new Set((invitedRows ?? []).map((r) => r.contact_id));
-      const pending = rows.filter((r) => !invited.has(r.id)).length;
+      const fresh = rows.filter((r) => !invited.has(r.id));
+      const inWindow = await contactsInsideInviteWindow(supabase, client.id, fresh.map((r) => r.id)).catch(() => new Set<string>());
+      const pending = fresh.filter((r) => !inWindow.has(r.id)).length;
       return (
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-sm">
             <PersonIcon size={14} /> <b>{label}</b> <span className="text-muted">· {rows.length} contato(s)</span>
           </div>
-          {rows.length > pending && <p className="text-xs text-muted">{rows.length - pending} já receberam esta pesquisa e ficam de fora.</p>}
+          {rows.length > fresh.length && <p className="text-xs text-muted">{rows.length - fresh.length} já receberam esta pesquisa e ficam de fora.</p>}
+          {fresh.length > pending && <p className="text-xs text-muted">{fresh.length - pending} ainda dentro do intervalo de {INVITE_WINDOW_DAYS} dias desde a última pesquisa e ficam de fora.</p>}
           <div className="flex flex-wrap gap-2">
             <Link href={base} className={ghostButtonClass}>Trocar audiência</Link>
             <form action={sendToAudience}>

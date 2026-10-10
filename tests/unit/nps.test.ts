@@ -28,6 +28,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       c.maybeSingle = async () => ({ data, error: null });
       return c;
     };
+    const windowChain = (rows: unknown[]) => ({ select: () => ({ eq: () => ({ in: () => ({ gte: async () => ({ data: rows, error: null }) }) }) }) });
     let npsInvitesCall = 0;
     return {
       from: (table: string) => {
@@ -41,7 +42,9 @@ vi.mock("@/lib/supabase/admin", () => ({
         }
         if (table === "nps_invites") {
           npsInvitesCall++;
-          const data = npsInvitesCall === 1 ? cfg.recentInvite : cfg.existingInvite;
+          // 1ª leitura = janela de 30 dias (invite-window.ts: select/eq/in/gte, devolve lista); a 2ª = convite da conversa.
+          if (npsInvitesCall === 1) return windowChain(cfg.recentInvite ? [{ contact_id: "contato-1" }] : []);
+          const data = cfg.existingInvite;
           return {
             ...readChain(data),
             insert: (row: Record<string, unknown>) => {
@@ -50,6 +53,7 @@ vi.mock("@/lib/supabase/admin", () => ({
             },
           };
         }
+        if (table === "survey_invites") return windowChain([]);
         if (table === "automation_runs") {
           return { update: (patch: Record<string, unknown>) => { updates.push({ table, patch }); return { eq: async () => ({ data: null, error: null }) }; } };
         }
