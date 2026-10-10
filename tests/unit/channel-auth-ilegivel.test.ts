@@ -9,7 +9,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }) }) }) }) }),
 }));
 
-import { channelAuth } from "@/lib/core";
+import { channelAuth, channelCredential } from "@/lib/core";
 import { encrypt } from "@/lib/secrets";
 
 const CH = { id: "canal-1", external_id: "phone-1" };
@@ -68,5 +68,41 @@ describe("channelAuth", () => {
     row = { value_enc: encrypt("token") };
     delete process.env.NAYA_SECRET;
     await expect(channelAuth(CH)).rejects.toThrow("NAYA_SECRET não configurado");
+  });
+});
+
+// Ausente e ilegível NÃO são o mesmo estado (o webhook do WhatsApp pede nova entrega só no segundo).
+describe("channelCredential: estados distintos", () => {
+  const quiet = () => vi.spyOn(console, "error").mockImplementation(() => undefined);
+  it("sem credencial gravada (linha ausente ou vazia): missing", async () => {
+    row = null;
+    expect(await channelCredential(CH)).toEqual({ status: "missing" });
+    row = { value_enc: "" };
+    expect(await channelCredential(CH)).toEqual({ status: "missing" });
+  });
+  it("credencial válida: ok, com o token", async () => {
+    row = { value_enc: encrypt("token-do-canal") };
+    expect(await channelCredential(CH)).toEqual({ status: "ok", auth: { token: "token-do-canal", account: "phone-1" } });
+  });
+  it("existe, mas não abre (outra chave, adulterada, malformada, versão desconhecida): unreadable", async () => {
+    quiet();
+    const tampered = encrypt("token").split("."); tampered[3] = Buffer.from("outra coisa").toString("base64");
+    for (const bad of [sealWith(randomBytes(32), "x"), tampered.join("."), "v1.x", "v2.zz.a.b.c", "v9.a.b.c"]) {
+      row = { value_enc: bad };
+      expect(await channelCredential(CH)).toEqual({ status: "unreadable" });
+    }
+  });
+  it("a chave anterior abre o que era da chave antiga (ok), e sem ela é unreadable", async () => {
+    quiet();
+    const old = randomBytes(32);
+    row = { value_enc: sealWith(old, "token-antigo") };
+    expect(await channelCredential(CH)).toEqual({ status: "unreadable" });
+    process.env.NAYA_SECRET_PREVIOUS = old.toString("base64");
+    expect(await channelCredential(CH)).toEqual({ status: "ok", auth: { token: "token-antigo", account: "phone-1" } });
+  });
+  it("sem NAYA_SECRET continua sendo erro de configuração, não 'missing' nem 'unreadable'", async () => {
+    row = { value_enc: encrypt("token") };
+    delete process.env.NAYA_SECRET;
+    await expect(channelCredential(CH)).rejects.toThrow("NAYA_SECRET não configurado");
   });
 });

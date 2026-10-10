@@ -90,3 +90,35 @@ describe("Senha de verificação do webhook da WhatsApp", () => {
     expect(whatsappVerifyTokens()).toEqual([derive("chave-de-link-nova"), derive("segredo-naya-antigo")]);
   });
 });
+
+// Transição passo a passo: antes (só NAYA_SECRET) -> NAYA_LINK_SECRET = valor antigo e NAYA_SECRET nova -> chave de link realmente nova.
+describe("Transição das chaves dos links, por etapa", () => {
+  const OLD = "chave-antiga-da-naya", NEW = "chave-nova-da-naya", LINK_NEW = "chave-de-link-independente";
+  const derive = (raw: string) => createHmac("sha256", raw).update("naya-whatsapp-webhook").digest("hex").slice(0, 32);
+  it("as três etapas", () => {
+    // Etapa 0: como é hoje. Só NAYA_SECRET.
+    process.env.NAYA_SECRET = OLD; delete process.env.NAYA_LINK_SECRET;
+    const artOld = tokenOf(artPublicUrl(ART, "feed")), unsubOld = tokenOf(unsubscribeUrl(CONTACT)), waOld = whatsappVerifyToken();
+    expect(artOld).toBe(legacy(OLD, `arte:${ART}:feed`));
+    expect(waOld).toBe(derive(OLD));
+
+    // Etapa 1: NAYA_LINK_SECRET recebe o valor antigo e só então a NAYA_SECRET vira outra.
+    process.env.NAYA_LINK_SECRET = OLD; process.env.NAYA_SECRET = NEW;
+    expect(validArtSignature(ART, "feed", artOld)).toBe(true); // link emitido antes continua válido
+    expect(validUnsubscribeToken(CONTACT, unsubOld)).toBe(true);
+    expect(whatsappVerifyTokens()).toContain(waOld); // cadastro da Meta continua aceito
+    expect(tokenOf(artPublicUrl(ART, "feed"))).toBe(artOld); // novas assinaturas usam a chave de link (a antiga), não a NAYA_SECRET nova
+    expect(tokenOf(unsubscribeUrl(CONTACT))).toBe(unsubOld);
+    expect(whatsappVerifyToken()).toBe(waOld);
+    expect(tokenOf(artPublicUrl(ART, "feed"))).not.toBe(legacy(NEW, `arte:${ART}:feed`));
+
+    // Etapa 2: chave de link independente. Novas assinaturas usam ela; o que foi emitido com a antiga só vale enquanto a NAYA_SECRET for a antiga.
+    process.env.NAYA_LINK_SECRET = LINK_NEW;
+    expect(tokenOf(artPublicUrl(ART, "feed"))).toBe(legacy(LINK_NEW, `arte:${ART}:feed`));
+    expect(whatsappVerifyToken()).toBe(derive(LINK_NEW));
+    expect(validArtSignature(ART, "feed", tokenOf(artPublicUrl(ART, "feed")))).toBe(true);
+    expect(validArtSignature(ART, "feed", artOld)).toBe(false); // a antiga já não é aceita: é a decisão de "quando soltar a chave antiga"
+    process.env.NAYA_SECRET = OLD; // ...e voltaria a valer se a NAYA_SECRET fosse a antiga (fallback)
+    expect(validArtSignature(ART, "feed", artOld)).toBe(true);
+  });
+});

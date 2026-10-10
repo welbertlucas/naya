@@ -96,6 +96,24 @@ describe("Segredos: chave anterior e formato v2 (só leitura)", () => {
     expect(() => decrypt("v2.a.b")).toThrow(UndecryptableSecretError);
     expect(() => decrypt("v1.a.b")).toThrow(UndecryptableSecretError);
   });
+  it("v2: alterar o iv ou a tag também é recusado, e v2 cifrado SEM o kid como AAD não é aceito", () => {
+    const parts = seal(rawA, "segredo", "v2").split(".");
+    for (const i of [2, 3]) {
+      const t = [...parts];
+      const buf = Buffer.from(t[i], "base64"); buf[0] ^= 0xff; t[i] = buf.toString("base64");
+      expect(() => decrypt(t.join("."))).toThrow(UndecryptableSecretError);
+    }
+    const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", rawA, iv); // sem setAAD
+    const data = Buffer.concat([c.update("x", "utf8"), c.final()]);
+    expect(() => decrypt(["v2", keyId(rawA), iv.toString("base64"), c.getAuthTag().toString("base64"), data.toString("base64")].join("."))).toThrow(UndecryptableSecretError);
+  });
+  it("o que a chave anterior escreveria em v2 só abre se o kid (autenticado) for o dela", () => {
+    process.env.NAYA_SECRET_PREVIOUS = KEY_B;
+    const sealed = seal(rawB, "do-passado", "v2");
+    expect(decrypt(sealed)).toBe("do-passado");
+    const forged = sealed.split("."); forged[1] = keyId(rawA); // aponta para a chave atual: a tag não confere
+    expect(() => decrypt(forged.join("."))).toThrow(UndecryptableSecretError);
+  });
   it("versão desconhecida continua devolvendo null; vazio também", () => {
     expect(decrypt("v9.a.b.c")).toBeNull();
     expect(decrypt("")).toBeNull();

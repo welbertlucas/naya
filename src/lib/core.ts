@@ -37,19 +37,31 @@ type Db = Awaited<ReturnType<typeof createClient>>;
 export type Channel = { id: string; client_id: string; kind: string; external_id: string | null };
 
 // Token do canal (criptografado no banco) + a conta no canal (no WhatsApp, o Phone Number ID).
-export async function channelAuth(channel: { id: string; external_id: string | null }): Promise<ChannelAuth | null> {
+// Três estados, que não são equivalentes: "missing" (canal sem credencial gravada), "unreadable" (existe, mas este ambiente não consegue abrir:
+// outra NAYA_SECRET, texto adulterado, versão ou chave desconhecida) e "ok". Nunca devolve credencial para o que não autenticou.
+export type ChannelCredential = { status: "ok"; auth: ChannelAuth } | { status: "missing" } | { status: "unreadable" };
+
+export async function channelCredential(channel: { id: string; external_id: string | null }): Promise<ChannelCredential> {
   const { data } = await createAdminClient().from("secrets").select("value_enc")
     .eq("owner_kind", "channel").eq("owner_id", channel.id).eq("name", "bot_token").maybeSingle();
+  const sealed = data?.value_enc;
+  if (!sealed) return { status: "missing" };
   let token: string | null;
   try {
-    token = decrypt(data?.value_enc);
+    token = decrypt(sealed);
   } catch (e) {
-    // Credencial que este ambiente não abre (outra NAYA_SECRET, texto adulterado): o canal fica sem credencial, igual a "não configurado",
-    // em vez de derrubar o webhook ou o envio com uma exceção. Nunca vira credencial válida. Registra só o id do canal. Falta de NAYA_SECRET segue sendo erro.
-    if (e instanceof UndecryptableSecretError) { console.error("canal: credencial ilegível", channel.id); return null; }
+    // Registra só o id do canal: nada de texto cifrado, chave ou token. Falta de NAYA_SECRET (erro de configuração) segue lançando.
+    if (e instanceof UndecryptableSecretError) { console.error("canal: credencial ilegível", channel.id); return { status: "unreadable" }; }
     throw e;
   }
-  return token ? { token, account: channel.external_id } : null;
+  if (token === null) { console.error("canal: credencial ilegível", channel.id); return { status: "unreadable" }; } // versão desconhecida
+  return token ? { status: "ok", auth: { token, account: channel.external_id } } : { status: "missing" };
+}
+
+// Para quem só precisa saber se há credencial utilizável (envio, ingestão, ensaio): ausente e ilegível dão null, como antes.
+export async function channelAuth(channel: { id: string; external_id: string | null }): Promise<ChannelAuth | null> {
+  const c = await channelCredential(channel);
+  return c.status === "ok" ? c.auth : null;
 }
 
 export async function findContact(db: ReturnType<typeof createAdminClient>, clientId: string, kind: string, msg: Inbound) {
