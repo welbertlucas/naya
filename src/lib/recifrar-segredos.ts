@@ -5,6 +5,8 @@ import { currentKeyId, decrypt, encrypt, UndecryptableSecretError } from "@/lib/
 // Supabase); por isso dá para testar tudo sem banco. NUNCA devolve nem registra value_enc, texto original, chaves ou mensagens de erro do banco:
 // só contagens, ids de linha e categoria (owner_kind/name).
 //
+// DUAS FASES. Fase 1 (sempre, só leitura): pré-valida TODOS os registros; qualquer vazio, ilegível, adulterado ou desconhecido aborta antes da primeira
+// gravação (zero escritas). Fase 2 (só com apply): relê cada linha, revalida o valor efetivamente lido e grava com UPDATE condicional a ele.
 // Regras: lotes pequenos por id; abre com a chave atual ou a NAYA_SECRET_PREVIOUS (decrypt já tenta as duas); recifra com a atual e confere que o novo
 // valor abre e dá o mesmo texto ANTES de gravar; grava só com condição (id + valor lido), então uma edição concorrente nunca é sobrescrita;
 // updated_at NÃO é enviado (a coluna não tem gatilho: fica como estava, sem simular edição do usuário). Idempotente: o que já está v2 com a chave atual
@@ -33,6 +35,8 @@ export type Report = {
   modo: "dry-run" | "apply";
   total_inicial: number;
   vistos: number;
+  /** linhas aprovadas na pré-validação (fase 1, só leitura, antes de qualquer gravação). */
+  pre_validados: number;
   ja_atuais: number;
   /** dry-run: quantos seriam recifrados. apply: quantos foram gravados. */
   recifrados: number;
@@ -81,7 +85,7 @@ export async function recifrarSegredos(store: RecryptStore, opts: Options = {}, 
   const batch = Math.min(Math.max(Math.trunc(opts.batchSize ?? 25), 1), 100);
   const log = opts.log ?? (() => undefined);
   const kid = deps.currentKeyId(); // lança se a NAYA_SECRET atual faltar ou estiver inválida: nada começa
-  const rep: Report = { modo: apply ? "apply" : "dry-run", total_inicial: 0, vistos: 0, ja_atuais: 0, recifrados: 0, conflitos: 0, removidos_durante: 0, pendentes: null, divergencia_contagem: false, falhas: [], ok: false };
+  const rep: Report = { modo: apply ? "apply" : "dry-run", total_inicial: 0, vistos: 0, pre_validados: 0, ja_atuais: 0, recifrados: 0, conflitos: 0, removidos_durante: 0, pendentes: null, divergencia_contagem: false, falhas: [], ok: false };
   const fail = (row: SecretRow | null, motivo: FailureReason, codigo?: string | null) => {
     rep.falhas.push({ id: row?.id ?? null, categoria: row ? categoria(row) : null, motivo, ...(codigo ? { codigo } : {}) });
     log(`FALHA id=${row?.id ?? "-"} categoria=${row ? categoria(row) : "-"} motivo=${motivo}${codigo ? ` codigo=${codigo}` : ""}`);
@@ -91,6 +95,11 @@ export async function recifrarSegredos(store: RecryptStore, opts: Options = {}, 
   try {
     rep.total_inicial = await store.count();
     log(`modo=${rep.modo} total=${rep.total_inicial} lote=${batch}`);
+
+    // FASE 1: pré-validação, SOMENTE LEITURA, de TODOS os registros antes de qualquer gravação. Cada linha tem de ter formato suportado e abrir com a
+    // chave atual ou a anterior (e a recifragem tem de se validar). Qualquer vazio, ilegível, adulterado ou desconhecido aborta aqui: zero escritas.
+    // Só guarda contagens e os ids das linhas a recifrar; o texto aberto e o valor novo são descartados na hora.
+    const precisam = new Set<string>();
     let after: string | null = null;
     for (;;) {
       const rows = await store.page(after, batch);
@@ -98,29 +107,55 @@ export async function recifrarSegredos(store: RecryptStore, opts: Options = {}, 
       for (const row of rows) {
         after = row.id;
         rep.vistos++;
-        let p = plan(row, kid, deps);
-        if (p.kind === "falha") { fail(row, p.motivo); return finish(); }
-        if (p.kind === "atual") { rep.ja_atuais++; continue; }
-        if (!apply) { rep.recifrados++; continue; }
-        let wrote = await store.swap(row.id, row.value_enc, p.next);
-        if (!wrote) {
-          // Mudou entre a leitura e a gravação. Relê UMA vez e reavalia; nunca sobrescreve a versão de quem escreveu no meio.
-          const fresh = await store.get(row.id);
-          if (!fresh) { rep.removidos_durante++; continue; }
-          p = plan(fresh, kid, deps);
-          if (p.kind === "falha") { fail(fresh, p.motivo); return finish(); }
-          if (p.kind === "atual") { rep.conflitos++; continue; }
-          wrote = await store.swap(fresh.id, fresh.value_enc, p.next);
-          if (!wrote) { fail(fresh, "mudou_durante"); return finish(); }
-          rep.conflitos++;
-        }
-        rep.recifrados++;
+        const p = plan(row, kid, deps);
+        if (p.kind === "falha") { fail(row, p.motivo); log("pre-validacao reprovada: nenhuma gravacao foi feita"); return finish(); }
+        if (p.kind === "atual") rep.ja_atuais++;
+        else precisam.add(row.id);
       }
-      log(`lote processado vistos=${rep.vistos} ja_atuais=${rep.ja_atuais} recifrados=${rep.recifrados} conflitos=${rep.conflitos}`);
+    }
+    rep.pre_validados = rep.vistos;
+    if (rep.vistos !== rep.total_inicial) { // linhas entraram ou saíram durante a leitura: não grava em cima de uma base que mudou
+      rep.divergencia_contagem = true;
+      log(`DIVERGENCIA de contagem na pre-validacao inicial=${rep.total_inicial} vistos=${rep.vistos}: nenhuma gravacao foi feita`);
+      return finish();
+    }
+    log(`pre-validacao ok vistos=${rep.vistos} ja_atuais=${rep.ja_atuais} a_recifrar=${precisam.size}`);
+    if (!apply) { rep.recifrados = precisam.size; } else {
+      // FASE 2: grava. Relê cada linha e REVALIDA o valor efetivamente lido antes do UPDATE (que só vale se o valor ainda for esse). Nunca sobrescreve
+      // uma versão mudada por outro processo; o que mudou depois da fase 1 é reavaliado ou vira falha.
+      let cursor: string | null = null;
+      for (;;) {
+        const rows = await store.page(cursor, batch);
+        if (!rows.length) break;
+        for (const row of rows) {
+          cursor = row.id;
+          let p = plan(row, kid, deps);
+          if (p.kind === "falha") { fail(row, p.motivo); return finish(); }
+          if (!precisam.has(row.id)) {
+            if (p.kind === "recifrar") rep.divergencia_contagem = true; // linha nova ou alterada para v1 depois da fase 1: não grava, pede nova rodada
+            continue;
+          }
+          if (p.kind === "atual") { rep.conflitos++; continue; } // alguém já regravou na chave atual: preservado
+          let wrote = await store.swap(row.id, row.value_enc, p.next);
+          if (!wrote) {
+            // Mudou entre a leitura e a gravação. Relê UMA vez e reavalia; nunca sobrescreve a versão de quem escreveu no meio.
+            const fresh = await store.get(row.id);
+            if (!fresh) { rep.removidos_durante++; continue; }
+            p = plan(fresh, kid, deps);
+            if (p.kind === "falha") { fail(fresh, p.motivo); return finish(); }
+            if (p.kind === "atual") { rep.conflitos++; continue; }
+            wrote = await store.swap(fresh.id, fresh.value_enc, p.next);
+            if (!wrote) { fail(fresh, "mudou_durante"); return finish(); }
+            rep.conflitos++;
+          }
+          rep.recifrados++;
+        }
+        log(`lote gravado recifrados=${rep.recifrados} conflitos=${rep.conflitos}`);
+      }
     }
     // Reconciliação: o que foi visto tem de ser o que existia no começo e no fim.
     const totalFinal = await store.count();
-    rep.divergencia_contagem = rep.vistos + rep.removidos_durante !== rep.total_inicial || totalFinal !== rep.total_inicial;
+    rep.divergencia_contagem = rep.divergencia_contagem || totalFinal !== rep.total_inicial;
     if (rep.divergencia_contagem) log(`DIVERGENCIA de contagem inicial=${rep.total_inicial} vistos=${rep.vistos} removidos=${rep.removidos_durante} final=${totalFinal}`);
     if (apply) {
       // Conferência final: tudo em v2 com a chave atual e abrindo.

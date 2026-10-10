@@ -28,11 +28,11 @@ const UPDATED = "2026-10-01T10:00:00.000Z";
 const mk = (n: number, value: string, kind = "channel", name = "bot_token"): Row => ({ id: ID(n), owner_kind: kind, name, value_enc: value, updated_at: UPDATED });
 
 // Store em memória com ganchos para simular concorrência e falhas.
-function memStore(rows: Row[], hooks: { beforeSwap?: (id: string, n: number) => void; failSwapAt?: number; countOverride?: () => number } = {}) {
+function memStore(rows: Row[], hooks: { beforeSwap?: (id: string, n: number) => void; failSwapAt?: number; countOverride?: () => number; onPage?: (n: number) => void } = {}) {
   const calls = { swap: 0, pages: [] as (string | null)[] };
   const store: RecryptStore = {
     count: async () => hooks.countOverride?.() ?? rows.length,
-    page: async (after, limit) => { calls.pages.push(after); return rows.filter((r) => !after || r.id > after).sort((a, b) => a.id.localeCompare(b.id)).slice(0, limit).map((r) => ({ ...r })); },
+    page: async (after, limit) => { calls.pages.push(after); hooks.onPage?.(calls.pages.length); return rows.filter((r) => !after || r.id > after).sort((a, b) => a.id.localeCompare(b.id)).slice(0, limit).map((r) => ({ ...r })); },
     get: async (id) => { const r = rows.find((x) => x.id === id); return r ? { ...r } : null; },
     swap: async (id, expected, next) => {
       calls.swap++;
@@ -117,15 +117,49 @@ describe("apply", () => {
 });
 
 describe("interrupção, falhas e retomada", () => {
-  it("formato desconhecido ou vazio interrompe; o que veio antes (ordem por id) já foi gravado e o resto não foi tocado", async () => {
-    for (const bad of ["", "v9.a.b.c", "v1.x", "texto-puro"]) {
-      const rows = [mk(1, sealV1(rawA, "ok-1")), mk(2, bad, "ai", "google"), mk(3, sealV1(rawA, "ok-3"))];
-      const r = await recifrarSegredos(memStore(rows).store, { apply: true });
-      expect(r.ok).toBe(false);
-      expect(r.falhas).toEqual([{ id: ID(2), categoria: "ai/google", motivo: "formato_desconhecido" }]);
-      expect(rows[0].value_enc.startsWith("v2.")).toBe(true);
-      expect(rows[2].value_enc.startsWith("v1.")).toBe(true);
+  it("formato desconhecido, vazio ou ilegível em QUALQUER posição aborta antes da primeira gravação: nenhuma linha é alterada", async () => {
+    const bads = ["", "v9.a.b.c", "v1.x", "texto-puro", sealV1(rawOld, "chave-antiga-sem-previous")];
+    for (const bad of bads) {
+      for (const pos of [1, 2, 3]) { // primeiro, do meio e ÚLTIMO
+        const rows = [1, 2, 3].map((n) => mk(n, n === pos ? bad : sealV1(rawA, `ok-${n}`), n === pos ? "ai" : "channel", n === pos ? "google" : "bot_token"));
+        const before = JSON.stringify(rows);
+        const { store, calls } = memStore(rows);
+        const r = await recifrarSegredos(store, { apply: true });
+        expect(r.ok).toBe(false);
+        expect(r.falhas).toHaveLength(1);
+        expect(r.falhas[0]).toMatchObject({ id: ID(pos), categoria: "ai/google" });
+        expect(calls.swap).toBe(0);
+        expect(JSON.stringify(rows)).toBe(before); // nada foi regravado, nem as linhas boas que vinham antes
+        expect(r.recifrados).toBe(0);
+      }
     }
+  });
+  it("último registro adulterado (v1 e v2): zero gravações nas anteriores", async () => {
+    for (const sealed of [sealV1(rawA, "x"), sealV2(rawA, "x")]) {
+      const parts = sealed.split(".");
+      parts[parts.length - 1] = Buffer.from("outra coisa").toString("base64");
+      const rows = [mk(1, sealV1(rawA, "a")), mk(2, sealV1(rawA, "b")), mk(3, parts.join("."), "ai", "openai")];
+      const before = JSON.stringify(rows);
+      const { store, calls } = memStore(rows);
+      const r = await recifrarSegredos(store, { apply: true });
+      expect(r.falhas).toEqual([{ id: ID(3), categoria: "ai/openai", motivo: "ilegivel" }]);
+      expect(calls.swap).toBe(0);
+      expect(JSON.stringify(rows)).toBe(before);
+    }
+  });
+  it("a pré-validação reporta quantas linhas aprovou e não grava nada no dry-run nem no apply reprovado", async () => {
+    const rows = [mk(1, sealV1(rawA, "a")), mk(2, sealV2(rawA, "b")), mk(3, sealV1(rawA, "c"))];
+    const dry = await recifrarSegredos(memStore(rows).store);
+    expect(dry).toMatchObject({ pre_validados: 3, vistos: 3, ja_atuais: 1, recifrados: 2, ok: true });
+  });
+  it("a contagem muda durante a pré-validação: aborta sem gravar", async () => {
+    const rows = [mk(1, sealV1(rawA, "a")), mk(2, sealV1(rawA, "b"))];
+    const before = JSON.stringify(rows);
+    const { store, calls } = memStore(rows, { countOverride: () => 3 }); // dizia 3, a leitura traz 2
+    const r = await recifrarSegredos(store, { apply: true });
+    expect(r).toMatchObject({ divergencia_contagem: true, ok: false });
+    expect(calls.swap).toBe(0);
+    expect(JSON.stringify(rows)).toBe(before);
   });
   it("adulterado (v1 e v2) é ilegível e interrompe", async () => {
     for (const sealed of [sealV1(rawA, "x"), sealV2(rawA, "x")]) {
@@ -206,6 +240,40 @@ describe("concorrência: atualização condicional", () => {
     const r = await recifrarSegredos(store, { apply: true });
     expect(r.falhas).toEqual([{ id: ID(1), categoria: "channel/bot_token", motivo: "mudou_durante" }]);
     expect(rows[0].value_enc.startsWith("v1.")).toBe(true); // continua o valor de quem escreveu
+  });
+  it("entre a pré-validação e a gravação o usuário regravou na chave atual: a versão dele é preservada e nada é sobrescrito", async () => {
+    const rows = [mk(1, sealV1(rawA, "a")), mk(2, sealV1(rawA, "b"))];
+    const userVersion = encrypt("editado-depois-da-fase-1");
+    const { store, calls } = memStore(rows, { onPage: (n) => { if (n === 3) rows[1].value_enc = userVersion; } }); // chamada 3 = início da fase 2
+    const r = await recifrarSegredos(store, { apply: true });
+    expect(rows[1].value_enc).toBe(userVersion);
+    expect(decrypt(rows[1].value_enc)).toBe("editado-depois-da-fase-1");
+    expect(r).toMatchObject({ conflitos: 1, recifrados: 1, ok: true });
+    expect(calls.swap).toBe(1);
+  });
+  it("entre as fases a linha virou OUTRO v1: o valor efetivamente lido é revalidado e é ele que se recifra", async () => {
+    const rows = [mk(1, sealV1(rawA, "antes-da-fase-2"))];
+    const { store } = memStore(rows, { onPage: (n) => { if (n === 3) rows[0].value_enc = sealV1(rawA, "depois-da-fase-1"); } });
+    const r = await recifrarSegredos(store, { apply: true });
+    expect(decrypt(rows[0].value_enc)).toBe("depois-da-fase-1");
+    expect(rows[0].value_enc.startsWith("v2.")).toBe(true);
+    expect(r).toMatchObject({ recifrados: 1, ok: true });
+  });
+  it("entre as fases a linha foi corrompida por terceiro: não é sobrescrita, falha e para", async () => {
+    const rows = [mk(1, sealV1(rawA, "a"))];
+    const { store, calls } = memStore(rows, { onPage: (n) => { if (n === 3) rows[0].value_enc = "v9.lixo.lixo.lixo"; } });
+    const r = await recifrarSegredos(store, { apply: true });
+    expect(r.falhas).toEqual([{ id: ID(1), categoria: "channel/bot_token", motivo: "formato_desconhecido" }]);
+    expect(rows[0].value_enc).toBe("v9.lixo.lixo.lixo");
+    expect(calls.swap).toBe(0);
+  });
+  it("linha nova (v1) que apareceu depois da pré-validação não é gravada e a rodada fica pendente", async () => {
+    const rows = [mk(1, sealV1(rawA, "a"))];
+    const { store } = memStore(rows, { onPage: (n) => { if (n === 3) rows.push(mk(2, sealV1(rawA, "nova"))); } });
+    const r = await recifrarSegredos(store, { apply: true });
+    expect(rows[1].value_enc.startsWith("v1.")).toBe(true);
+    expect(r.divergencia_contagem).toBe(true);
+    expect(r.ok).toBe(false);
   });
   it("a linha foi apagada no meio: conta como removida, não como erro", async () => {
     const rows = [mk(1, sealV1(rawA, "a")), mk(2, sealV1(rawA, "b"))];
