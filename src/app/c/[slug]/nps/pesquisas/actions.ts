@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { audienceFromForm, isAudience } from "@/lib/campaign-audience";
+import { contactsInsideInviteWindow, INVITE_WINDOW_DAYS } from "@/lib/invite-window";
 import { audienceRows } from "@/lib/campaigns";
 import { SMART_LISTS } from "@/lib/radar";
 import { canDistribute, needsOptions, parseOptions, questionError, surveyNameError, surveyTemplate, thankYouTextError, type QuestionType } from "@/lib/survey-rules";
@@ -259,8 +260,13 @@ export async function sendToAudience(form: FormData) {
   const { rows: everyone } = await audienceRows(client.id, audience, 2000);
   // Quem já recebeu convite desta pesquisa fica de fora (reenviar pra mesma audiência não duplica mensagem).
   const invited = await alreadyInvited(supabase, id);
-  const rows = everyone.filter((r) => !invited.has(r.id));
-  if (!rows.length) toShare(client.slug, id, everyone.length ? "Todos desse público já receberam esta pesquisa." : "Ninguém nesse público agora.");
+  const fresh = everyone.filter((r) => !invited.has(r.id));
+  // Janela de 30 dias: quem recebeu QUALQUER convite de pesquisa recentemente é ignorado; os demais seguem.
+  const inWindow = await contactsInsideInviteWindow(supabase, client.id, fresh.map((r) => r.id)).catch(() => null);
+  if (!inWindow) toShare(client.slug, id, "Não foi possível conferir o intervalo entre pesquisas. Tente de novo.");
+  const rows = fresh.filter((r) => !inWindow.has(r.id));
+  const skipped = fresh.length - rows.length;
+  if (!rows.length) toShare(client.slug, id, skipped ? `Nenhum convite enviado: ${skipped} contato(s) ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.` : everyone.length ? "Todos desse público já receberam esta pesquisa." : "Ninguém nesse público agora.");
   const { data: invites, error: inviteError } = await supabase.from("survey_invites").insert(
     rows.map((r) => ({ survey_id: id, client_id: client.id, contact_id: r.id, channel: r.channel, created_by_name: who })),
   ).select("id, contact_id, token");
@@ -272,5 +278,5 @@ export async function sendToAudience(form: FormData) {
     message: renderTemplate("Oi {primeiro_nome}! Queremos muito ouvir sua opinião, pode responder aqui: {link}", { ...(vars.get(inv.contact_id) ?? {}), link: `${site}/p/${inv.token}` }),
     created_by_name: who,
   })));
-  toShare(client.slug, id, error ? "Convites criados, mas não foi possível colocar na fila de envio." : `${invites.length} convite(s) na fila de envio.`);
+  toShare(client.slug, id, error ? "Convites criados, mas não foi possível colocar na fila de envio." : `${invites.length} convite(s) na fila de envio.${skipped ? ` ${skipped} ignorado(s): ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.` : ""}`);
 }

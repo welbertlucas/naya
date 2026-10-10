@@ -11,6 +11,7 @@ import { loadContactPool, resolveContact } from "@/lib/contact-resolve";
 import { deliverToChannel } from "@/lib/core";
 import { fromCsv } from "@/lib/csv";
 import { normKey } from "@/lib/export-columns";
+import { INVITE_WINDOW_MESSAGE, isInsideInviteWindow } from "@/lib/invite-window";
 import { learnFromStaff } from "@/lib/learning";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { ownMediaUrl } from "@/lib/media";
@@ -175,6 +176,12 @@ export async function sendStaffAudio(slug: string, id: string, path: string, sec
 export async function createNpsInvite(slug: string, contactId: string) {
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
+  // Mesma regra do envio automático: nenhum convite de pesquisa nos 30 dias seguintes a outro (manual ou automático).
+  const blocked = await isInsideInviteWindow(supabase, client.id, contactId).catch(() => null);
+  if (blocked !== false) {
+    const msg = blocked ? INVITE_WINDOW_MESSAGE : "Não foi possível conferir o intervalo entre pesquisas. Tente de novo.";
+    redirect(`/c/${slug}/contatos/${contactId}?aviso=${encodeURIComponent(msg)}`);
+  }
   const [{ data: appt }, { data: conv }, { data: me }] = await Promise.all([
     supabase.from("appointments").select("id, professional_id").eq("client_id", client.id).eq("contact_id", contactId).eq("status", "compareceu").order("starts_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("conversations").select("id, channels:channels!conversations_channel_id_fkey(kind)").eq("client_id", client.id).eq("contact_id", contactId).order("last_message_at", { ascending: false }).limit(1).maybeSingle(),

@@ -7,6 +7,7 @@ import { ensureNpsLink } from "@/lib/automacoes-rules";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { dailyCapReached, hasUnfilledVariable, isMachineTrigger, retryDelayMinutes, triggerStillHolds, WINDOW_CLOSED_REASON, whatsappWindowOpen } from "@/lib/maquinas-rules";
 import type { Outbound } from "@/lib/channels/adapter";
+import { isInsideInviteWindow } from "@/lib/invite-window";
 import { dayStart } from "@/lib/period";
 import { automationSurveyGate } from "@/lib/survey-rules";
 import { contactVars, renderTemplate } from "@/lib/templates";
@@ -18,7 +19,6 @@ type Outcome = "sent" | "done" | "postponed" | "skipped" | "failed";
 const REENGAGEMENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // falta detectada depois disso: corrige o status, não manda mensagem
 const ENCERRAMENTO_AVISO_WINDOW_MS = 20 * 60 * 1000; // mesma janela do trigger messages_encerramento
 const ENCERRAMENTO_FECHAR_DELAY_MS = 15 * 60 * 1000; // step 1 vence 15min depois do envio bem-sucedido do aviso
-const NPS_FREQUENCY_WINDOW_MS = 30 * 24 * 60 * 60 * 1000; // no máximo 1 pesquisa por contato a cada 30 dias
 
 // Automações cujo automation_run representa um lembrete/aviso sobre um agendamento específico: antes de mandar,
 // o agendamento precisa continuar marcado/confirmado (reconferido na hora, nunca só pelo due_at), e o envio
@@ -299,10 +299,12 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
   // tarefa) — cobre tanto convites automáticos quanto manuais (createNpsInvite), e cobre o caso de duas conversas
   // do mesmo contato se encerrando perto uma da outra: a primeira a processar manda; a segunda encontra o convite
   // que a primeira acabou de criar e pula, sem gerar outro nem dar erro.
-  const since = new Date(Date.now() - NPS_FREQUENCY_WINDOW_MS).toISOString();
-  const { data: recent } = await db.from("nps_invites").select("id").eq("client_id", run.client_id).eq("contact_id", run.contact_id)
-    .gte("created_at", since).limit(1).maybeSingle();
-  if (recent) return skip("Contato já recebeu uma pesquisa de satisfação nos últimos 30 dias.");
+  // Qualquer convite de pesquisa (NPS ou personalizada, manual ou automático) conta para a janela.
+  try {
+    if (await isInsideInviteWindow(db, run.client_id, run.contact_id)) return skip("Contato já recebeu uma pesquisa de satisfação nos últimos 30 dias.");
+  } catch (e) {
+    return fail(e instanceof Error ? e.message.slice(0, 200) : "Falha ao conferir o intervalo de convites.");
+  }
 
   // Pesquisa personalizada escolhida na automação (em vez do NPS Padrão): precisa estar ativa, e o contato não pode
   // ter convite dela nos últimos 30 dias (automático, de campanha ou manual).
@@ -312,8 +314,6 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
     const { count: responses } = s ? await db.from("survey_responses").select("*", { count: "exact", head: true }).eq("survey_id", s.id) : { count: 0 };
     const gate = automationSurveyGate(s, responses ?? 0);
     if (!gate.ok) return skip(gate.reason);
-    const { data: sentBefore } = await db.from("survey_invites").select("id").eq("survey_id", s!.id).eq("contact_id", run.contact_id).gte("created_at", since).limit(1).maybeSingle();
-    if (sentBefore) return skip("Contato já recebeu esta pesquisa nos últimos 30 dias.");
     survey = { id: s!.id, name: s!.name };
   }
 
