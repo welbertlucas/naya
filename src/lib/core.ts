@@ -210,7 +210,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
       // Nunca deixa o áudio sem destino: avisa o cliente e entrega a conversa à equipe, dizendo por quê.
       const h = audioHandoff({ downloaded: !!audio, stored: !!mediaPath });
       await reply(h.reply);
-      await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString(), summary: h.summary }).eq("id", conv.id).eq("client_id", client.id);
+      await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString(), summary: deliveryNote ? `${deliveryNote} ${h.summary}` : h.summary }).eq("id", conv.id).eq("client_id", client.id);
       return audio ? "áudio sem transcrição" : "áudio não baixado";
     }
     said = heard;

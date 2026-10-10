@@ -31,9 +31,12 @@ export const whatsappGateway: ChannelAdapter = {
       if (!text) return { ok: false, error: a.error, ...(a.reason ? { reason: a.reason } : {}) }; // sem texto para cair de volta: falha de verdade
       // com texto: o áudio falhou, mas o texto abaixo vai no lugar (a resposta conta como entregue se ele sair)
     }
+    let delivered = false;
     for (const part of text ? splitText(text, 4096) : []) {
       const r = await driver.sendText(creds, chatId, part);
-      if (!r.ok) return { ok: false, error: r.error, ...(r.reason ? { reason: r.reason } : {}) };
+      // Parte anterior já saiu: o cliente pode ter recebido parte da resposta, então a falha vira "incerta" (a equipe confere; nada é reenviado sozinho).
+      if (!r.ok) return { ok: false, error: r.error, ...(delivered ? { reason: "uncertain" as const } : r.reason ? { reason: r.reason } : {}) };
+      delivered = true;
       if (first === null && r.data.externalId) first = r.data.externalId;
     }
     return { ok: true, externalId: first };

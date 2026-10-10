@@ -1,45 +1,60 @@
 // F10: a resposta da Naya que não saiu pelo canal não pode sumir em silêncio: a conversa vai para a equipe, uma vez só e sem reenvio automático.
 // Banco, adaptador e gateway simulados: nenhum envio real, nenhuma IA.
-import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChannelAdapter } from "@/lib/channels/adapter";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChannelAdapter, Inbound, SendResult } from "@/lib/channels/adapter";
+
+type Row = Record<string, unknown>;
+const h = vi.hoisted(() => ({ tables: new Map<string, Record<string, unknown>[]>(), seq: 0 }));
+const rows = (t: string) => (h.tables.get(t) ?? h.tables.set(t, []).get(t)!);
+function builder(table: string) {
+  const st = { op: "select", payload: null as Row | null, filters: [] as ((r: Row) => boolean)[], head: false };
+  const run = (): Row[] => {
+    if (st.op === "insert") { const made = { id: `id-${++h.seq}`, created_at: new Date().toISOString(), ...st.payload! }; rows(table).push(made); return [made]; }
+    const hit = rows(table).filter((r) => st.filters.every((f) => f(r)));
+    if (st.op === "update") hit.forEach((r) => Object.assign(r, st.payload));
+    return hit;
+  };
+  const q: Record<string, unknown> = {
+    select: (_c?: string, o?: { head?: boolean }) => { st.head = !!o?.head; return q; },
+    insert: (p: Row) => { st.op = "insert"; st.payload = p; return q; },
+    update: (p: Row) => { st.op = "update"; st.payload = p; return q; },
+    eq: (c: string, v: unknown) => { st.filters.push((r) => r[c] === v); return q; },
+    neq: (c: string, v: unknown) => { st.filters.push((r) => r[c] !== v); return q; },
+    gte: (c: string, v: string) => { st.filters.push((r) => String(r[c]) >= v); return q; },
+    order: () => q, limit: () => q,
+    maybeSingle: async () => ({ data: run()[0] ?? null, error: null }), single: async () => ({ data: run()[0] ?? null, error: null }),
+    then: (ok: (v: unknown) => unknown) => { const d = run(); return Promise.resolve({ data: st.head ? null : d, error: null, count: d.length }).then(ok); },
+  };
+  return q;
+}
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: builder, storage: { from: () => ({ upload: async () => ({ error: null }) }) } }) }));
+// Contexto de resposta e fala simulados: os caminhos testados aqui (descadastro e áudio sem transcrição) respondem antes de usar a IA.
+vi.mock("@/lib/reply-data", () => ({ aiRuntime: async () => ({ chain: [], underBudget: false, voiceReply: false, voiceGender: "f" }), loadReplyContext: async () => ({ knowledge: {}, settings: {}, chunks: [] }) }));
+vi.mock("@/lib/speech", () => ({ recognize: vi.fn(async () => null), synthesize: vi.fn(async () => null), speechConfigured: () => false }));
 
 type Conv = { id: string; client_id: string; status: string; handoff_at: string | null; summary: string | null };
-const h = vi.hoisted(() => ({ convs: [] as Conv[] }));
-vi.mock("@/lib/supabase/admin", () => ({
-  createAdminClient: () => ({
-    from: () => {
-      const f: ((c: Conv) => boolean)[] = []; let patch: Partial<Conv> = {};
-      const q = {
-        update: (p: Partial<Conv>) => { patch = p; return q; },
-        eq: (c: keyof Conv, v: unknown) => { f.push((r) => r[c] === v); return q; },
-        select: () => q,
-        then: (res: (v: unknown) => unknown) => { const hit = h.convs.filter((r) => f.every((x) => x(r))); hit.forEach((r) => Object.assign(r, patch)); return res({ data: hit.map((r) => ({ id: r.id })), error: null }); },
-      };
-      return q;
-    },
-  }),
-}));
+const convs = () => rows("conversations") as unknown as Conv[];
 
-import { escalateUndeliveredReply } from "@/lib/core";
+import { escalateUndeliveredReply, handleInbound } from "@/lib/core";
 import { replyNotDeliveredSummary } from "@/lib/core-rules";
 import { needsHandoffAfterSend, sendReply } from "@/lib/reply-send";
 import { evolutionDriver } from "@/lib/gateway/evolution";
 import { whatsappGateway } from "@/lib/channels/whatsapp-gateway";
 
 const conv = (status = "ia"): Conv => ({ id: "c1", client_id: "e1", status, handoff_at: null, summary: null });
-beforeEach(() => { h.convs = [conv()]; });
+beforeEach(() => { h.tables.clear(); h.seq = 0; h.tables.set("conversations", [conv()]); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("F10: transferência quando a resposta não sai", () => {
   it("falha definitiva: vai para a equipe com o resumo de 'não entregue'", async () => {
     const s = await escalateUndeliveredReply("e1", "c1");
     expect(s).toBe(replyNotDeliveredSummary());
-    expect(h.convs[0]).toMatchObject({ status: "humano", summary: s });
-    expect(h.convs[0].handoff_at).toBeTruthy();
+    expect(convs()[0]).toMatchObject({ status: "humano", summary: s });
+    expect(convs()[0].handoff_at).toBeTruthy();
   });
   it("falha temporária: sem nova tentativa na hora da conversa, também vai para a equipe", async () => {
     expect(await escalateUndeliveredReply("e1", "c1", "transient")).toBe(replyNotDeliveredSummary("transient"));
-    expect(h.convs[0].status).toBe("humano");
+    expect(convs()[0].status).toBe("humano");
   });
   it("envio incerto: resumo próprio, diz que NÃO foi reenviado e pede conferência", async () => {
     const s = await escalateUndeliveredReply("e1", "c1", "uncertain");
@@ -48,13 +63,13 @@ describe("F10: transferência quando a resposta não sai", () => {
     expect(s).not.toBe(replyNotDeliveredSummary());
   });
   it("sem duplicar: conversa que já está com a equipe não é tocada de novo", async () => {
-    h.convs = [{ ...conv("humano"), summary: "resumo da equipe", handoff_at: "2026-10-10T10:00:00Z" }];
+    h.tables.set("conversations", [{ ...conv("humano"), summary: "resumo da equipe", handoff_at: "2026-10-10T10:00:00Z" }]);
     expect(await escalateUndeliveredReply("e1", "c1")).toBeNull();
-    expect(h.convs[0]).toMatchObject({ summary: "resumo da equipe", handoff_at: "2026-10-10T10:00:00Z" });
+    expect(convs()[0]).toMatchObject({ summary: "resumo da equipe", handoff_at: "2026-10-10T10:00:00Z" });
   });
   it("só mexe na conversa da própria empresa", async () => {
     expect(await escalateUndeliveredReply("outra", "c1")).toBeNull();
-    expect(h.convs[0].status).toBe("ia");
+    expect(convs()[0].status).toBe("ia");
   });
 });
 
@@ -96,6 +111,23 @@ describe("F10: classificação das falhas do gateway (mesmo padrão da Meta)", (
     expect(await evolutionDriver.sendText(A, "5511", "oi", down)).toMatchObject({ ok: false, reason: "uncertain" });
     expect(await evolutionDriver.sendVoice(A, "5511", { data: new Uint8Array([1]), mime: "audio/ogg" }, down)).toMatchObject({ ok: false, reason: "uncertain" });
   });
+  it("texto em partes: a 1ª saiu e a 2ª falhou (5xx) = incerta, sem nova tentativa; sem parte enviada, mantém a classificação", async () => {
+    const creds = JSON.stringify(A);
+    const big = { text: `${"a".repeat(4000)} ${"b".repeat(4000)}` };
+    let n = 0;
+    const partial = vi.fn(async () => (++n === 1 ? new Response(JSON.stringify({ key: { id: "ID1" } }), { status: 201 }) : new Response("{}", { status: 503 })));
+    vi.stubGlobal("fetch", partial);
+    expect(await whatsappGateway.send({ token: creds, account: null }, "5511", big)).toMatchObject({ ok: false, reason: "uncertain" });
+    expect(partial).toHaveBeenCalledTimes(2); // 2 partes, nenhuma repetição
+    const first = vi.fn(async () => new Response("{}", { status: 503 }));
+    vi.stubGlobal("fetch", first);
+    expect(await whatsappGateway.send({ token: creds, account: null }, "5511", big)).toMatchObject({ ok: false, reason: "transient" });
+    expect(first).toHaveBeenCalledTimes(1); // parou na 1ª parte
+    n = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => (++n === 1 ? new Response(JSON.stringify({ key: { id: "ID1" } }), { status: 201 }) : new Response("{}", { status: 400 }))));
+    expect(await whatsappGateway.send({ token: creds, account: null }, "5511", big)).toMatchObject({ ok: false, reason: "uncertain" }); // mesmo 4xx na 2ª: a 1ª já saiu
+    vi.unstubAllGlobals();
+  });
   it("o adaptador do WhatsApp (gateway) repassa a classificação ao núcleo", async () => {
     const creds = JSON.stringify(A);
     vi.stubGlobal("fetch", resp(503));
@@ -106,11 +138,90 @@ describe("F10: classificação das falhas do gateway (mesmo padrão da Meta)", (
   });
 });
 
-describe("F10: ligação no núcleo", () => {
-  it("reply() de core.ts escala pelo helper e o repasse à equipe preserva o aviso de entrega", () => {
-    const src = readFileSync(new URL("../../src/lib/core.ts", import.meta.url), "utf8");
-    expect(src).toMatch(/needsHandoffAfterSend\(sent, trace\.answered\)/);
-    expect(src).toMatch(/escalateUndeliveredReply\(client\.id, conv!\.id/);
-    expect(src).toMatch(/deliveryNote \? `\$\{deliveryNote\} \$\{summary\}`/);
+// Caminho real do núcleo (handleInbound): banco em memória, adaptador simulado, sem IA, sem rede. VERCEL_ENV=production tira o modo teste do caminho.
+describe("F10: handleInbound com falha no envio da resposta", () => {
+  const CLIENT = "e1", CH = { id: "canal-1", client_id: CLIENT, kind: "whatsapp", external_id: "x" };
+  let n = 0;
+  const optOut = (): Inbound => ({ externalId: `m${++n}`, from: { id: "5511900000001", name: "Ana" }, chatId: "5511900000001", kind: "texto", text: "parar" });
+  const hello = (): Inbound => ({ ...optOut(), text: "oi, tudo bem?" });
+  const audioIn = (): Inbound => ({ externalId: `m${++n}`, from: { id: "5511900000001", name: "Ana" }, chatId: "5511900000001", kind: "audio", text: "" });
+  const mk = (result: SendResult) => {
+    const send = vi.fn(async () => result);
+    return { send, adapter: { kind: "whatsapp", capabilities: { maxText: 4000, buttons: false, audio: true }, send, typing: async () => undefined, parse: () => null } as unknown as ChannelAdapter };
+  };
+  const auth = { token: "t", account: null };
+  beforeEach(() => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    h.tables.clear(); h.seq = 0;
+    h.tables.set("clients", [{ id: CLIENT, slug: "teste", name: "Empresa Teste" }]);
+    h.tables.set("contact_identities", [{ client_id: CLIENT, channel_kind: "whatsapp", external_id: "5511900000001", contact_id: "contato-1" }]);
+    h.tables.set("contacts", [{ id: "contato-1", client_id: CLIENT }]);
+    h.tables.set("conversations", [{ id: "conv-1", client_id: CLIENT, contact_id: "contato-1", channel_id: CH.id, status: "ia", handoff_at: null, summary: null, last_message_at: "2026-10-10T00:00:00Z" }]);
+  });
+  const conv1 = () => rows("conversations")[0] as unknown as Conv & { summary: string | null };
+  const outMsgs = () => rows("messages").filter((m) => m.direction === "out");
+
+  it("falha definitiva: conversa vai para a equipe com o resumo de 'não entregue'; mensagem fica 'falhou'", async () => {
+    const { adapter, send } = mk({ ok: false, error: "HTTP 400" });
+    expect(await handleInbound(CH, adapter, auth, optOut())).toBe("saiu");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(conv1()).toMatchObject({ status: "humano", summary: replyNotDeliveredSummary() });
+    expect(conv1().handoff_at).toBeTruthy();
+    expect(outMsgs()).toHaveLength(1);
+    expect(outMsgs()[0].delivery_status).toBe("falhou");
+  });
+  it("falha temporária: também vai para a equipe, sem nova tentativa (1 chamada ao canal)", async () => {
+    const { adapter, send } = mk({ ok: false, error: "HTTP 503", reason: "transient" });
+    await handleInbound(CH, adapter, auth, optOut());
+    expect(conv1()).toMatchObject({ status: "humano", summary: replyNotDeliveredSummary("transient") });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+  it("envio incerto: resumo de 'não foi possível confirmar', nada reenviado", async () => {
+    const { adapter, send } = mk({ ok: false, error: "sem resposta", reason: "uncertain" });
+    await handleInbound(CH, adapter, auth, optOut());
+    expect(conv1().summary).toBe(replyNotDeliveredSummary("uncertain"));
+    expect(conv1().summary).toMatch(/não foi reenviada/);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+  it("resposta entregue: a conversa continua com a IA e sem resumo", async () => {
+    const { adapter } = mk({ ok: true, externalId: "ext-1" });
+    await handleInbound(CH, adapter, auth, optOut());
+    expect(conv1()).toMatchObject({ status: "ia", summary: null, handoff_at: null });
+    expect(outMsgs()[0].delivery_status).toBe("enviada");
+  });
+  it("bloqueio do modo teste (sem destino de teste): não é falha de entrega, não transfere e não chama o canal", async () => {
+    vi.stubEnv("VERCEL_ENV", "development"); vi.stubEnv("TEST_MODE_WHATSAPP", "");
+    const { adapter, send } = mk({ ok: true, externalId: "x" });
+    await handleInbound(CH, adapter, auth, optOut());
+    expect(send).not.toHaveBeenCalled();
+    expect(conv1()).toMatchObject({ status: "ia", summary: null });
+  });
+  it("sem repasse duplicado: depois da transferência, nova mensagem não gera resposta nem novo repasse", async () => {
+    const { adapter, send } = mk({ ok: false, error: "HTTP 400" });
+    await handleInbound(CH, adapter, auth, optOut());
+    const { handoff_at, summary } = conv1();
+    expect(await handleInbound(CH, adapter, auth, hello())).toBe("com a equipe");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(conv1()).toMatchObject({ status: "humano", handoff_at, summary });
+  });
+  it("conversa que já estava com a equipe: o aviso de descadastro que falha não regrava o resumo nem o horário do repasse", async () => {
+    conv1().status = "humano"; conv1().summary = "resumo da equipe"; conv1().handoff_at = "2026-10-10T10:00:00Z";
+    const { adapter, send } = mk({ ok: false, error: "x" });
+    await handleInbound(CH, adapter, auth, optOut()); // o descadastro responde mesmo com a equipe atendendo (regra existente)
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(conv1()).toMatchObject({ status: "humano", summary: "resumo da equipe", handoff_at: "2026-10-10T10:00:00Z" });
+  });
+  it("áudio sem transcrição + aviso ao cliente que falha: o resumo da equipe mantém o motivo da entrega", async () => {
+    const { adapter } = mk({ ok: false, error: "HTTP 500", reason: "transient" });
+    expect(await handleInbound(CH, adapter, auth, audioIn())).toBe("áudio não baixado");
+    expect(conv1().status).toBe("humano");
+    expect(conv1().summary).toContain(replyNotDeliveredSummary("transient"));
+    expect(conv1().summary).toContain("Áudio não processado");
+  });
+  it("áudio sem transcrição com o aviso entregue: resumo só do áudio, como antes", async () => {
+    const { adapter } = mk({ ok: true, externalId: "ok" });
+    await handleInbound(CH, adapter, auth, audioIn());
+    expect(conv1().summary).toMatch(/^⚠️ Áudio não processado/);
+    expect(conv1().summary).not.toContain("não foi entregue");
   });
 });
