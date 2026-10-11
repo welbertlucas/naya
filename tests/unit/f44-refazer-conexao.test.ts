@@ -159,19 +159,45 @@ describe.each([
     expect(instOf(CH_A).status).toBe("aguardando_qr"); expect(chanOf(CH_A).status).toBe("desconectado");
   });
 
-  it("segunda chamada: a credencial já está em ordem, recusa e não cria outra instância (sem duplicar)", async () => {
+  it("segunda chamada (conexão parada, credencial já nova): não troca nada, retoma o provisionamento e não cria outra instância", async () => {
     const first = await rebuild(); expect(first.ok).toBe(true);
+    const secrets = JSON.stringify(table("secrets")), name = instOf(CH_A).instance_name;
+    const r = await rebuild();
+    expect(r).toMatchObject({ ok: true, channelId: CH_A, instanceName: name, instanceCreated: false });
+    expect(instOf(CH_A).instance_name).toBe(name); expect(JSON.stringify(table("secrets"))).toBe(secrets); expect(remote.size).toBe(1);
+  });
+  it("credencial nova em ordem e conexão já conectada: recusa (use Desconectar) e não toca em nada", async () => {
+    expect((await rebuild()).ok).toBe(true);
+    instOf(CH_A).status = "conectado"; chanOf(CH_A).status = "conectado"; const before = snapshot(); calls.length = 0;
     const r = await rebuild();
     expect(r).toMatchObject({ ok: false, code: "falha" }); expect((r as { message: string }).message).toMatch(/em ordem/);
-    expect(remote.size).toBe(1);
+    expect(snapshot()).toBe(before); expect(calls).toHaveLength(0);
   });
 
-  it("dois cliques ao mesmo tempo: só um refaz; o outro não troca o nome da instância nem cria instância no gateway", async () => {
+  it("dois cliques ao mesmo tempo: uma só instância no gateway, o nome do banco confere com a credencial e nenhuma é trocada duas vezes", async () => {
     const results = await Promise.all([rebuild(), rebuild()]);
-    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.some((r) => r.ok)).toBe(true);
     expect(remote.size).toBe(1);
     const st = await credState(CH_A); expect(st.status).toBe("ok");
-    if (st.status === "ok") expect(st.creds.instance).toBe(instOf(CH_A).instance_name);
+    if (st.status === "ok") { expect(st.creds.instance).toBe(instOf(CH_A).instance_name); expect([...remote.keys()]).toEqual([st.creds.instance]); }
+  });
+
+  it("falha no gateway: 'Tentar de novo' do próprio Refazer retoma a mesma instância (sem recusar com 'em ordem' e sem trocar credenciais)", async () => {
+    netFail = (p) => (p === "/instance/create" ? new Response("{}", { status: 500 }) : undefined);
+    expect(await rebuild()).toMatchObject({ ok: false, code: "gateway_indisponivel" });
+    const name = instOf(CH_A).instance_name, secrets = JSON.stringify(table("secrets"));
+    netFail = null;
+    expect(await rebuild()).toMatchObject({ ok: true, channelId: CH_A, instanceName: name, instanceCreated: true });
+    expect(JSON.stringify(table("secrets"))).toBe(secrets); expect([...remote.keys()]).toEqual([name]);
+  });
+
+  it("ordem das gravações: o bot_token (que define 'em ordem') vai por último; se ele falhar, o canal continua recuperável por Refazer (sem beco sem saída)", async () => {
+    h.fail = "secrets:upsert:bot_token";
+    expect(await rebuild()).toMatchObject({ ok: false, code: "falha" });
+    expect(secretOf(CH_A, "webhook_secret")!.value_enc).not.toBe(OLD_HOOK_BAD); // o webhook_secret novo já tinha sido gravado
+    expect((await credState(CH_A)).status).not.toBe("ok"); expect(remote.size).toBe(0); expect(calls).toHaveLength(0);
+    h.fail = null;
+    expect((await rebuild()).ok).toBe(true); expect(remote.size).toBe(1); expect((await credState(CH_A)).status).toBe("ok");
   });
 
   it("falha no gateway ao criar a instância: gateway_indisponivel, estado desconectado e credenciais novas legíveis; 'Conectar WhatsApp' continua sem duplicar", async () => {

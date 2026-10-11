@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { ConnectResult } from "@/lib/gateway/connect";
 import { gatewayCredentialState, syncGatewayStatus } from "@/lib/gateway/connection";
-import { gatewayProvisionConfig, provisionGatewayChannel } from "@/lib/gateway/provision";
+import { gatewayProvisionConfig, provisionGatewayChannel, type ProvisionConfig } from "@/lib/gateway/provision";
 import { encrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -10,10 +10,12 @@ import { createClient } from "@/lib/supabase/server";
 // Só servidor. A empresa vem da sessão (como connect.ts); o retorno é o mesmo ConnectResult, então a tela segue direto para o QR do canal.
 //
 // O que faz, nesta ordem (o banco fica coerente ANTES de qualquer coisa ser criada no gateway):
-//   1. recusa se a credencial atual está em ordem (para isso existe "Desconectar WhatsApp"); nada é alterado;
+//   1. recusa se a credencial atual está em ordem E a conexão está "conectado" (para isso existe "Desconectar WhatsApp"); nada é alterado. Credencial em ordem com a conexão
+//      parada (ex.: uma tentativa anterior parou no gateway) NÃO troca nada: só retoma o provisionamento do passo 4, que é idempotente (mesma instância, sem duplicar);
 //   2. troca o nome da instância em gateway_instances por um NOVO (compare-and-swap no nome antigo: dois cliques simultâneos não geram duas instâncias) e marca canal e instância
 //      como desconectados: o canal nunca fica "conectado" sem uma conexão estabelecida;
-//   3. grava credenciais NOVAS só deste canal (bot_token e webhook_secret), cifradas com a chave atual. Não lê nem decifra as antigas, não mexe na NAYA_SECRET, não apaga
+//   3. grava credenciais NOVAS só deste canal (webhook_secret primeiro e bot_token por último: o bot_token é o que define "credencial em ordem", então uma falha no meio
+//      deixa o canal ainda recuperável por "Refazer conexão"), cifradas com a chave atual. Não lê nem decifra as antigas, não mexe na NAYA_SECRET, não apaga
 //      nenhum registro e não toca nos segredos de outros canais;
 //   4. provisiona (cria a instância nova no gateway e o webhook) pelo MESMO caminho de "Conectar WhatsApp". Falha aqui deixa credenciais legíveis e estado "desconectado":
 //      "Conectar WhatsApp" continua de onde parou, sem criar instância duplicada (o nome da instância já é o novo).
@@ -54,7 +56,12 @@ export async function rebuildGatewayForSession(slug: string): Promise<ConnectRes
   if (!channelId) return no("falha", MESSAGE.sem_canal);
   const ref = { clientId: client.id as string, channelId };
 
-  if ((await gatewayCredentialState(db, ref)).status === "ok") return no("falha", MESSAGE.nao_precisa);
+  const cred = await gatewayCredentialState(db, ref);
+  const { data: current } = await db.from("gateway_instances").select("status").eq("client_id", ref.clientId).eq("channel_id", channelId).maybeSingle();
+  if (cred.status === "ok") {
+    if (current?.status === "conectado") return no("falha", MESSAGE.nao_precisa);
+    return finish(db, ref, cfg.config); // retomada: credencial e instância já são as novas; não troca nada
+  }
 
   // 2. Instância nova no banco (compare-and-swap no nome antigo) e estado desconectado.
   const instanceName = `naya-${channelId}-${randomBytes(4).toString("hex")}`;
@@ -77,13 +84,17 @@ export async function rebuildGatewayForSession(slug: string): Promise<ConnectRes
     { onConflict: "client_id,owner_kind,owner_id,name" },
   );
   try {
+    if ((await put("webhook_secret", randomBytes(32).toString("base64url"))).error) return no("falha");
     const creds = JSON.stringify({ baseUrl: cfg.config.baseUrl, instance: instanceName, token: randomBytes(24).toString("hex") });
     if ((await put("bot_token", creds)).error) return no("falha");
-    if ((await put("webhook_secret", randomBytes(32).toString("base64url"))).error) return no("falha");
   } catch { return no("falha"); } // sem a mensagem original: pode citar valores
 
-  // 4. Instância no gateway e webhook, pelo caminho normal.
-  const r = await provisionGatewayChannel(db, { clientId: ref.clientId, config: cfg.config });
+  return finish(db, ref, cfg.config);
+}
+
+// 4. Instância no gateway e webhook, pelo caminho normal ("Conectar WhatsApp"): idempotente, reaproveita a instância se já existe com este token.
+async function finish(db: ReturnType<typeof createAdminClient>, ref: { clientId: string; channelId: string }, config: ProvisionConfig): Promise<ConnectResult> {
+  const r = await provisionGatewayChannel(db, { clientId: ref.clientId, config });
   if (!r.ok) return no(r.step === "gateway" || r.step === "webhook" ? "gateway_indisponivel" : "falha");
   return { ok: true, channelId: r.channelId, instanceName: r.instanceName, status: "desconectado", instanceCreated: r.instanceCreated, webhookConfigured: true };
 }
