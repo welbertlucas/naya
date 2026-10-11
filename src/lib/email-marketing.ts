@@ -8,6 +8,7 @@ import {
   isMarketingFilters, isSchedule, matchesCreated, nextRunAfter, parseAllowedDomains, renderEmailText, senderAddressProblem, sharedDomains, type SenderPolicy,
 } from "@/lib/email-marketing-rules";
 import { unsubscribeOneClickUrl, unsubscribeUrl } from "@/lib/email-unsubscribe";
+import { machineStopSkip, STOP_UNREADABLE_REASON } from "@/lib/machine-stop";
 import { dailyCapReached as machineDailyCapReached, isMachineTrigger, MAX_SEND_ATTEMPTS, triggerStillHolds } from "@/lib/maquinas-rules";
 import { linkSigningSecret } from "@/lib/link-secret";
 import { dayStart } from "@/lib/period";
@@ -192,7 +193,7 @@ type Helpers = { set: (patch: Record<string, unknown>) => PromiseLike<unknown>; 
 export type TemplateRow = { subject: string; body: string; button_label: string | null; button_url: string | null; active: boolean; archived_at: string | null };
 type MachineRow = {
   kind: string; active: boolean; archived_at: string | null; email_template_id: string | null; audience: unknown; min_interval_days: number | null;
-  steps: unknown; trigger_event: string | null; channels: string[] | null;
+  steps: unknown; trigger_event: string | null; channels: string[] | null; stop_when?: string[] | null;
 };
 
 // Monta e envia o e-mail (mesmo caminho para o E-mail Marketing, o passo de e-mail de uma Máquina e o envio individual):
@@ -243,7 +244,7 @@ async function processRun(ctx: Ctx, run: Run): Promise<Outcome> {
   const h: Helpers = { set, skip, fail, postpone };
 
   const machine = (await memo(ctx.machines, run.automation_id, async () =>
-    (await db.from("automations").select("kind, active, archived_at, email_template_id, audience, min_interval_days, steps, trigger_event, channels").eq("id", run.automation_id).maybeSingle()).data)) as MachineRow | null;
+    (await db.from("automations").select("kind, active, archived_at, email_template_id, audience, min_interval_days, steps, trigger_event, channels, stop_when").eq("id", run.automation_id).maybeSingle()).data)) as MachineRow | null;
   if (!machine || (machine.kind !== "email_marketing" && machine.kind !== "personalizada")) return fail("Máquina de e-mail não encontrada.");
   if (machine.archived_at) return skip("Máquina arquivada.");
   if (!machine.active) return skip("Máquina desligada.");
@@ -330,6 +331,15 @@ async function processEventEmail(ctx: Ctx, run: Run, machine: MachineRow, h: Hel
   }
   const stale = triggerStillHolds(trigger, { appointmentStatus: appt?.status, appointmentStartsAt: appt?.starts_at, conversationStatus: convStatus }, now);
   if (stale) return h.skip(stale);
+  const stopped = await machineStopSkip(db, run, machine.stop_when ?? null, trigger);
+  if (stopped.kind === "stop") return h.skip(stopped.reason);
+  if (stopped.kind === "unreadable") {
+    // Não deu para conferir: NUNCA envia. Tenta de novo em 2 min, no máximo MAX_SEND_ATTEMPTS vezes no total; depois falha com o motivo.
+    const failed = (run.attempts ?? 0) + 1;
+    if (failed < MAX_SEND_ATTEMPTS) { await h.set({ attempts: failed, last_error: stopped.error }); return h.postpone(new Date(now.getTime() + 2 * 60000)); }
+    await h.set({ attempts: failed, last_error: stopped.error });
+    return h.fail(STOP_UNREADABLE_REASON);
+  }
 
   if (client.quiet && isQuietNow(now, client.timezone, client.quiet.start, client.quiet.end)) {
     return h.postpone(nextAllowedSend(now, client.timezone, client.quiet, null));

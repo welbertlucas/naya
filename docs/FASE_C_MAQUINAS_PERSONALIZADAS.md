@@ -1,6 +1,6 @@
 # Fase C — Máquinas criadas pelo usuário · desenho final
 
-Status: **C.1 implementada (2026-10-02), aguardando `db push` e aprovação**; **C.2 implementada localmente em 2026-10-03 (ver `FASE_C2_EMAIL_MARKETING.md`; não vai como bloco de e-mail dentro das máquinas de chat, e sim como máquinas de E-mail Marketing)**; C.3, C.4 e P.1 não iniciadas. Desenho aprovado em 2026-10-03. Fases A e B já estão em produção.
+Status: **C.1 em produção** (migrations 20261125 a 20261128 aplicadas, inclusive o e-mail por passo); **C.2** ver `FASE_C2_EMAIL_MARKETING.md` (não vai como bloco de e-mail dentro das máquinas de chat, e sim como máquinas de E-mail Marketing); **C.3 em andamento (F40)**: `stop_when` e `cooldown_days` implementados (migration 20261208000001); aniversário, `anchor` e tetos pendentes; C.4 e P.1 não iniciadas. Desenho aprovado em 2026-10-03. Fases A e B já estão em produção.
 
 ## 0. Pré-requisitos de produção
 | Item | Situação |
@@ -143,7 +143,7 @@ Integração: cada gatilho × canal cria as execuções certas só para `persona
 
 ## 13. C.1 — como ficou (implementação)
 Migration `20261125000001_maquinas_personalizadas.sql`. Diferenças em relação ao desenho acima:
-- **Passos**: a C.1 já aceita até 3 passos (limite aprovado), cada um com atraso em minutos/horas/dias depois do gatilho. `stop_when`, `cooldown_days`, `anchor` e aniversário ficam para a C.3.
+- **Passos**: a C.1 já aceita até 3 passos (limite aprovado), cada um com atraso em minutos/horas/dias depois do gatilho. `stop_when` e `cooldown_days` foram feitos na C.3 (F40, parte 1: o cooldown conta a criação da execução, no spawn; `agendamento_mudou` só vale em gatilho sem agendamento, nos demais já vale `triggerStillHolds`); `anchor` e aniversário ficam para a C.3.
 - **Gatilhos**: agendamento criado, compareceu, faltou, cancelou, conversa encerrada.
 - **Alcance**: o motor **não cria conversa**. Sem conta no canal → `pulado` ("Cliente sem conta no Telegram"); com conta mas sem conversa naquele canal → `pulado`. WhatsApp fora da janela de 24h → `falhou` com o motivo.
 - **Limites no banco**: 20 máquinas **ligadas** por empresa (desligadas e arquivadas não contam), 1–3 passos, texto ≤ 1.000, atraso 0–30 dias. Teto de 3 mensagens por contato, por canal, por dia: conferido no motor (conta só envios de máquinas personalizadas).

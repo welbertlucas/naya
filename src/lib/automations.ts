@@ -7,6 +7,7 @@ import { ensureNpsLink } from "@/lib/automacoes-rules";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { dailyCapReached, hasUnfilledVariable, isMachineTrigger, retryDelayMinutes, triggerStillHolds, WINDOW_CLOSED_REASON, whatsappWindowOpen } from "@/lib/maquinas-rules";
 import type { Outbound } from "@/lib/channels/adapter";
+import { machineStopSkip, STOP_UNREADABLE_REASON } from "@/lib/machine-stop";
 import { isInsideInviteWindow } from "@/lib/invite-window";
 import { dayStart } from "@/lib/period";
 import { automationSurveyGate } from "@/lib/survey-rules";
@@ -120,13 +121,13 @@ async function processOne(db: Db, run: Run): Promise<Outcome> {
     await db.from("automation_runs").update({ status: "envio_incerto", reason: UNCERTAIN_RECLAIM_REASON, last_error: "execução interrompida durante o envio" }).eq("id", run.id);
     return "failed";
   }
-  const { data: automation } = await db.from("automations").select("kind, active, steps, survey_id, trigger_event, archived_at, channels").eq("id", run.automation_id).maybeSingle();
+  const { data: automation } = await db.from("automations").select("kind, active, steps, survey_id, trigger_event, archived_at, channels, stop_when").eq("id", run.automation_id).maybeSingle();
   if (!automation) {
     await db.from("automation_runs").update({ status: "falhou", reason: "Máquina não encontrada." }).eq("id", run.id);
     return "failed";
   }
   if (automation.kind === "personalizada") {
-    return processCustom(db, run, { active: automation.active, steps: automation.steps, trigger_event: automation.trigger_event as string | null, archived_at: automation.archived_at as string | null, channels: automation.channels as string[] | null });
+    return processCustom(db, run, { active: automation.active, steps: automation.steps, trigger_event: automation.trigger_event as string | null, archived_at: automation.archived_at as string | null, channels: automation.channels as string[] | null, stop_when: automation.stop_when as string[] | null });
   }
   if (automation.kind === "falta_deteccao") return processFaltaDeteccao(db, run);
   if (automation.kind === "encerramento") return processEncerramento(db, run, { active: automation.active, steps: automation.steps });
@@ -463,7 +464,7 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
 // "pulado" = regra ou cliente inalcançável; "falhou" = erro de envio ou limite do canal (o motivo vai no histórico).
 async function processCustom(
   db: Db, run: Run,
-  automation: { active: boolean; steps: unknown; trigger_event: string | null; archived_at: string | null; channels: string[] | null },
+  automation: { active: boolean; steps: unknown; trigger_event: string | null; archived_at: string | null; channels: string[] | null; stop_when?: string[] | null },
 ): Promise<Outcome> {
   const skip = async (reason: string): Promise<Outcome> => {
     await db.from("automation_runs").update({ status: "pulado", reason }).eq("id", run.id);
@@ -501,6 +502,20 @@ async function processCustom(
   }
   const stale = triggerStillHolds(trigger, { appointmentStatus: appt?.status, appointmentStartsAt: appt?.starts_at, conversationStatus: convStatus }, new Date());
   if (stale) return skip(stale);
+  // "Parar quando": respondeu / agendou depois do evento (qualquer canal). Reconferido aqui, na hora do envio.
+  const stopped = await machineStopSkip(db, run, automation.stop_when ?? null, trigger);
+  if (stopped.kind === "stop") return skip(stopped.reason);
+  if (stopped.kind === "unreadable") {
+    // Não deu para conferir: NUNCA envia. Volta para a fila com tentativas limitadas (mesmo teto do erro temporário de envio).
+    const failed = (run.attempts ?? 0) + 1;
+    const delay = retryDelayMinutes(failed);
+    if (delay !== null) {
+      await db.from("automation_runs").update({ status: "agendado", claimed_at: null, due_at: new Date(Date.now() + delay * 60000).toISOString(), attempts: failed, last_error: stopped.error }).eq("id", run.id);
+      return "postponed";
+    }
+    await db.from("automation_runs").update({ status: "falhou", reason: STOP_UNREADABLE_REASON, attempts: failed, last_error: stopped.error }).eq("id", run.id);
+    return "failed";
+  }
 
   const [{ data: contact }, { data: client }, { data: settings }] = await Promise.all([
     db.from("contacts").select("opted_out_at").eq("id", run.contact_id).eq("client_id", run.client_id).maybeSingle(),

@@ -17,6 +17,10 @@ type Cfg = {
   runs: Record<string, unknown>[];
   sendResult: { ok: true; externalId: string } | { ok: false; error: string; reason?: string } | null;
   markError?: boolean; // a gravação de send_started_at falha
+  repliedSince?: boolean; // 'parar quando': o contato escreveu (qualquer canal) depois do evento
+  apptCreatedSince?: boolean; // 'parar quando': o contato agendou depois do evento
+  stopError?: "conversas" | "mensagens" | "agendamentos"; // 'parar quando': a leitura dessa tabela falha
+  noConversations?: boolean; // o contato não tem nenhuma conversa
 };
 let cfg: Cfg;
 const updates: { id: unknown; patch: Record<string, unknown> }[] = [];
@@ -27,24 +31,31 @@ vi.mock("@/lib/supabase/admin", () => ({
     const resolve = (table: string, f: Filters): unknown => {
       switch (table) {
         case "automations": return cfg.automation;
-        case "appointments": return cfg.appointment;
+        case "appointments": return f.id ? cfg.appointment : (cfg.apptCreatedSince ? { id: "ag-novo" } : null); // sem id = busca do "parar quando" (agendou depois do evento)
         case "conversations": return f.id ? (cfg.conversationStatus ? { status: cfg.conversationStatus } : null)
           : cfg.conversations.includes(String(f["channels.kind"])) ? { id: `conv-${f["channels.kind"]}` } : null;
         case "contacts": return { opted_out_at: cfg.optedOut ? "2026-01-01T00:00:00Z" : null };
         case "clients": return { timezone: "America/Sao_Paulo" };
         case "client_settings": return { quiet_start: cfg.quiet ? "00:00" : "03:00", quiet_end: cfg.quiet ? "23:59" : "03:01" };
         case "contact_identities": return cfg.identities.includes(String(f.channel_kind)) ? { id: "ident" } : null;
-        case "messages": return cfg.lastInboundAt ? { created_at: cfg.lastInboundAt } : null;
+        case "messages": if (f["in:conversation_id"]) return cfg.repliedSince ? { id: 1 } : null; // busca do "parar quando" (qualquer canal, nas conversas do contato)
+          return cfg.lastInboundAt ? { created_at: cfg.lastInboundAt } : null;
         default: return null;
       }
     };
     const chain = (table: string, head = false) => {
       const f: Filters = {};
       const c: Record<string, unknown> = {};
-      for (const m of ["select", "order", "limit", "gt", "gte", "in"]) c[m] = () => c;
+      for (const m of ["select", "order", "limit", "gt", "gte", "neq"]) c[m] = () => c;
+      c.in = (k: string, v: unknown) => { f[`in:${k}`] = v; return c; };
       c.eq = (k: string, v: unknown) => { f[k] = v; return c; };
-      c.maybeSingle = async () => ({ data: resolve(table, f), error: null });
-      c.then = (ok: (v: unknown) => unknown) => ok(head ? { count: cfg.sentToday, data: null, error: null } : { data: null, error: null });
+      c.maybeSingle = async () => {
+        const readFails = (table === "messages" && f["in:conversation_id"] && cfg.stopError === "mensagens") || (table === "appointments" && !f.id && cfg.stopError === "agendamentos");
+        return readFails ? { data: null, error: { message: "falha de leitura" } } : { data: resolve(table, f), error: null };
+      };
+      c.then = (ok: (v: unknown) => unknown) => ok(head ? { count: cfg.sentToday, data: null, error: null }
+        : table === "conversations" ? { data: cfg.noConversations ? [] : [{ id: "conv-whatsapp" }, { id: "conv-telegram" }], error: cfg.stopError === "conversas" ? { message: "falha de leitura" } : null } // lista de conversas do contato ("parar quando")
+        : { data: null, error: null });
       return c;
     };
     return {
@@ -264,5 +275,106 @@ describe("Motor: máquinas personalizadas", () => {
     cfg = base({ runs: [conv], conversationStatus: "encerrada", appointment: null });
     cfg.automation = { ...cfg.automation, trigger_event: "conversa_encerrada", steps: [{ delay_minutes: 0, text: "Obrigada, {primeiro_nome}!" }] };
     expect((await processDueAutomations()).sent).toBe(1);
+  });
+});
+
+describe("Motor: 'parar quando' (stop_when)", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-01T15:00:00-03:00")); updates.length = 0; delivered.length = 0; });
+  afterEach(() => vi.useRealTimers());
+
+  it("respondeu: o contato escreveu depois do evento (em qualquer canal) e cancela os pendentes de TODOS os canais, sem enviar nada", async () => {
+    cfg = base({ repliedSince: true });
+    cfg.automation = { ...cfg.automation, stop_when: ["respondeu"] };
+    const r = await processDueAutomations();
+    expect(r).toMatchObject({ skipped: 2, sent: 0, failed: 0 });
+    expect(delivered).toHaveLength(0);
+    expect(statusOf("r-wa")).toMatchObject({ status: "pulado" });
+    expect(statusOf("r-tg")).toMatchObject({ status: "pulado" });
+    expect(String(statusOf("r-wa")?.reason)).toMatch(/respondeu/);
+  });
+
+  it("respondeu configurado, mas o contato não respondeu: envia normalmente", async () => {
+    cfg = base({ repliedSince: false });
+    cfg.automation = { ...cfg.automation, stop_when: ["respondeu"] };
+    expect((await processDueAutomations()).sent).toBe(2);
+  });
+
+  it("sem stop_when, resposta do contato não interrompe (comportamento de antes)", async () => {
+    cfg = base({ repliedSince: true });
+    expect((await processDueAutomations()).sent).toBe(2);
+    cfg = base({ repliedSince: true });
+    cfg.automation = { ...cfg.automation, stop_when: [] };
+    expect((await processDueAutomations()).sent).toBe(2);
+  });
+
+  it("agendamento_mudou em gatilho SEM agendamento (conversa encerrada): agendou depois do evento = pulado", async () => {
+    const conv = { ...run("r-wa", "whatsapp"), appointment_id: null, conversation_id: "c-1" };
+    cfg = base({ runs: [conv], conversationStatus: "encerrada", appointment: null, apptCreatedSince: true });
+    cfg.automation = { ...cfg.automation, trigger_event: "conversa_encerrada", stop_when: ["agendamento_mudou"], steps: [{ delay_minutes: 0, text: "Obrigada, {primeiro_nome}!" }] };
+    expect((await processDueAutomations()).skipped).toBe(1);
+    expect(String(statusOf("r-wa")?.reason)).toMatch(/agendou/);
+    expect(delivered).toHaveLength(0);
+    cfg = base({ runs: [conv], conversationStatus: "encerrada", appointment: null, apptCreatedSince: false });
+    cfg.automation = { ...cfg.automation, trigger_event: "conversa_encerrada", stop_when: ["agendamento_mudou"], steps: [{ delay_minutes: 0, text: "Obrigada, {primeiro_nome}!" }] };
+    expect((await processDueAutomations()).sent).toBe(1);
+  });
+
+  it("agendamento_mudou em gatilho de agendamento não duplica a regra: só vale o cancelamento que já existia (triggerStillHolds)", async () => {
+    cfg = base({ apptCreatedSince: true });
+    cfg.automation = { ...cfg.automation, stop_when: ["agendamento_mudou"] };
+    expect((await processDueAutomations()).sent).toBe(2); // agendamento continua 'compareceu': segue
+    cfg = base({ appointment: { starts_at: "2026-10-01T10:00:00-03:00", status: "faltou", offerings: null, professionals: null } });
+    cfg.automation = { ...cfg.automation, stop_when: ["agendamento_mudou"] };
+    await processDueAutomations();
+    expect(String(statusOf("r-wa")?.reason)).toMatch(/mudou de situação/);
+  });
+
+  it("conversas em canais diferentes: a resposta em qualquer uma conta (a busca cobre todas as conversas do contato)", async () => {
+    cfg = base({ repliedSince: true });
+    cfg.automation = { ...cfg.automation, stop_when: ["respondeu"], channels: ["whatsapp"], steps: [{ delay_minutes: 0, text: "Oi", channels: ["whatsapp"] }] };
+    cfg.runs = [run("r-wa", "whatsapp")];
+    expect((await processDueAutomations()).skipped).toBe(1); // a resposta pode ter vindo do Telegram: o canal da execução é só WhatsApp
+  });
+
+  it("contato sem nenhuma conversa: ninguém respondeu, segue", async () => {
+    cfg = base({ noConversations: true, repliedSince: true }); // repliedSince não é nem consultado sem conversas
+    cfg.automation = { ...cfg.automation, stop_when: ["respondeu"] };
+    expect((await processDueAutomations()).sent).toBe(2);
+  });
+
+  describe("falha de leitura nunca autoriza o envio", () => {
+    for (const [stopError, stop, trigger] of [["conversas", "respondeu", "compareceu"], ["mensagens", "respondeu", "compareceu"], ["agendamentos", "agendamento_mudou", "conversa_encerrada"]] as const) {
+      it(`erro na leitura de ${stopError}: nada é enviado e a execução volta para a fila (tentativa +1, com o erro registrado)`, async () => {
+        const conv = { ...run("r-wa", "whatsapp"), appointment_id: null, conversation_id: "c-1" };
+        cfg = trigger === "conversa_encerrada" ? base({ runs: [conv], conversationStatus: "encerrada", appointment: null, stopError }) : base({ stopError });
+        cfg.automation = { ...cfg.automation, trigger_event: trigger, stop_when: [stop], steps: [{ delay_minutes: 0, text: "Oi {primeiro_nome}!" }] };
+        const r = await processDueAutomations();
+        expect(delivered).toHaveLength(0);
+        expect(r).toMatchObject({ sent: 0, skipped: 0 });
+        expect(r.postponed).toBeGreaterThanOrEqual(1);
+        expect(statusOf("r-wa")).toMatchObject({ status: "agendado", attempts: 1 });
+        expect(String(statusOf("r-wa")?.last_error)).toMatch(new RegExp(stopError));
+      });
+    }
+    it("na 3ª tentativa sem conseguir ler: falha com motivo rastreável, sem enviar", async () => {
+      cfg = base({ stopError: "mensagens", runs: [{ ...run("r-wa", "whatsapp"), attempts: 2 }] });
+      cfg.automation = { ...cfg.automation, stop_when: ["respondeu"] };
+      const r = await processDueAutomations();
+      expect(r).toMatchObject({ failed: 1, sent: 0 });
+      expect(delivered).toHaveLength(0);
+      expect(statusOf("r-wa")).toMatchObject({ status: "falhou", attempts: 3 });
+      expect(String(statusOf("r-wa")?.reason)).toMatch(/não foi enviada/);
+    });
+    it("sem stop_when configurado, nenhuma dessas leituras é feita (o erro simulado não afeta o envio)", async () => {
+      cfg = base({ stopError: "mensagens" });
+      expect((await processDueAutomations()).sent).toBe(2);
+    });
+  });
+
+  it("as demais reconferências continuam valendo com stop_when (descadastro)", async () => {
+    cfg = base({ optedOut: true });
+    cfg.automation = { ...cfg.automation, stop_when: ["respondeu", "agendamento_mudou"] };
+    expect((await processDueAutomations()).sent).toBe(0);
+    expect(String(statusOf("r-wa")?.reason)).toMatch(/optou por sair/);
   });
 });

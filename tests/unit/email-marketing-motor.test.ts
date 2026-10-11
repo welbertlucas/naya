@@ -24,6 +24,8 @@ type Cfg = {
   lastAnyMarketing: string | null;
   vars: Record<string, string>;
   runs: Record<string, unknown>[];
+  replied?: boolean; // 'parar quando': o contato escreveu depois do evento
+  stopError?: "conversas" | "mensagens"; // 'parar quando': a leitura dessa tabela falha
   sendResult: { ok: true; id: string } | { ok: false; error: string };
 };
 let cfg: Cfg;
@@ -43,6 +45,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         case "clients": return { slug: "studio-exemplo", name: "Studio Exemplo", city: "São Paulo, SP", timezone: "America/Sao_Paulo" };
         case "client_settings": return { quiet_start: cfg.quiet ? "00:00" : "03:00", quiet_end: cfg.quiet ? "23:59" : "03:01" };
         case "brand_kits": return null;
+        case "messages": return f["in:conversation_id"] && cfg.replied ? { id: 1 } : null;
         case "appointments": return cfg.appointment;
         case "automation_runs": return f.automation_id
           ? (cfg.lastSameMachine ? { sent_at: cfg.lastSameMachine } : null)
@@ -53,10 +56,11 @@ vi.mock("@/lib/supabase/admin", () => ({
     const chain = (table: string, head = false) => {
       const f: Filters = {};
       const c: Record<string, unknown> = {};
-      for (const m of ["select", "order", "limit", "gt", "gte", "neq", "in", "is"]) c[m] = () => c;
+      for (const m of ["select", "order", "limit", "gt", "gte", "neq", "is"]) c[m] = () => c;
+      c.in = (k: string, v: unknown) => { f[`in:${k}`] = v; return c; };
       c.eq = (k: string, v: unknown) => { f[k] = v; return c; };
-      c.maybeSingle = async () => ({ data: resolve(table, f), error: null });
-      c.then = (ok: (v: unknown) => unknown) => ok(head ? { count: f.contact_id ? cfg.contactSentToday : cfg.sentToday, data: null, error: null } : { data: null, error: null });
+      c.maybeSingle = async () => (table === "messages" && f["in:conversation_id"] && cfg.stopError === "mensagens" ? { data: null, error: { message: "falha de leitura" } } : { data: resolve(table, f), error: null });
+      c.then = (ok: (v: unknown) => unknown) => table === "conversations" ? ok({ data: [{ id: "conv1" }], error: cfg.stopError === "conversas" ? { message: "falha de leitura" } : null }) : ok(head ? { count: f.contact_id ? cfg.contactSentToday : cfg.sentToday, data: null, error: null } : { data: null, error: null });
       return c;
     };
     return {
@@ -252,6 +256,38 @@ const eventRun = (id = "r1") => ({ ...run(id), step: 0, appointment_id: "ag1", c
 const APPT = { starts_at: "2026-10-01T10:00:00-03:00", status: "compareceu", offerings: { name: "Limpeza de pele" }, professionals: { name: "Ana" } };
 const TEMPLATE_EVENT = { subject: "Como foi {servico}?", body: "Oi {primeiro_nome}, como foi {servico} com {profissional} às {hora}?", button_label: null, button_url: null, active: true, archived_at: null };
 const goEvent = (over: Partial<Cfg> = {}) => go({ machine: EVENT_MACHINE, runs: [eventRun()], appointment: APPT, template: TEMPLATE_EVENT, ...over });
+
+describe("Passo de e-mail de uma Máquina (evento): parar quando", () => {
+  const withStop = (stop: string[]) => ({ ...EVENT_MACHINE, stop_when: stop });
+  it("respondeu (em qualquer canal, inclusive no chat): o e-mail pendente é pulado e nada é enviado", async () => {
+    const r = await goEvent({ machine: withStop(["respondeu"]), replied: true });
+    expect(r).toMatchObject({ processed: 1, sent: 0 });
+    expect(patch()).toMatchObject({ status: "pulado" });
+    expect(String(patch()?.reason)).toMatch(/respondeu/);
+    expect(sent).toHaveLength(0);
+  });
+  for (const stopError of ["conversas", "mensagens"] as const) {
+    it(`erro na leitura de ${stopError}: o e-mail NÃO é enviado e volta para a fila (tentativa +1, com o erro registrado)`, async () => {
+      const r = await goEvent({ machine: withStop(["respondeu"]), stopError });
+      expect(sent).toHaveLength(0);
+      expect(r).toMatchObject({ sent: 0 });
+      expect(updates.find((u) => u.patch.attempts === 1 && String(u.patch.last_error).includes(stopError))).toBeTruthy();
+      expect(patch()).toMatchObject({ status: "agendado" });
+    });
+  }
+  it("na 3ª tentativa sem conseguir ler: falha com motivo rastreável, sem enviar", async () => {
+    const r = await goEvent({ machine: withStop(["respondeu"]), stopError: "mensagens", runs: [{ ...eventRun(), attempts: 2 }] });
+    expect(sent).toHaveLength(0);
+    expect(r).toMatchObject({ sent: 0 });
+    expect(patch()).toMatchObject({ status: "falhou" });
+    expect(String(patch()?.reason)).toMatch(/não foi enviada/);
+  });
+  it("respondeu configurado e sem resposta: envia; sem stop_when, a resposta não interrompe", async () => {
+    expect((await goEvent({ machine: withStop(["respondeu"]), replied: false })).sent).toBe(1);
+    claimed.n = 0; // o lote simulado é entregue uma vez por teste
+    expect((await goEvent({ replied: true })).sent).toBe(1);
+  });
+});
 
 describe("Passo de e-mail de uma Máquina (evento)", () => {
   it("envia o template com as variáveis do atendimento, descadastro e remetente da empresa", async () => {
