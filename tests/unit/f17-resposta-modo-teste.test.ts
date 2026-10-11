@@ -123,15 +123,16 @@ describe("ligação no núcleo e isolamento dos caminhos proativos", () => {
     expect(src).toMatch(/sendReply\(/); expect(src).toMatch(/reactive: true/);
     expect(src.match(/adapter\.send\(auth, msg\.chatId/g)).toBeNull();
   });
-  it("só core.ts usa `reactive`: máquinas, campanhas, lembretes, NPS, mensagem da IA e painel da equipe seguem o modo teste", async () => {
-    for (const f of ["lib/automations.ts", "lib/email-marketing.ts", "lib/mensagem-ia.ts", "lib/nps-reply-data.ts", "app/c/[slug]/actions.ts", "app/c/[slug]/questionarios/actions.ts"]) {
-      expect(await read(f), f).not.toMatch(/reactive\s*:\s*true/);
+  it("`reactive` só aparece em core.ts (resposta da IA) e nos 2 pontos de resposta humana do painel; máquinas, campanhas, lembretes, NPS, mensagem da IA e questionários seguem o modo teste", async () => {
+    for (const f of ["lib/automations.ts", "lib/email-marketing.ts", "lib/mensagem-ia.ts", "lib/nps-reply-data.ts", "app/c/[slug]/questionarios/actions.ts"]) {
+      expect(await read(f), f).not.toMatch(/reactive/);
     }
-    const core = await read("lib/core.ts");
-    expect(core.match(/reactive: true/g)).toHaveLength(1); // uma única chamada, a resposta ao remetente
+    expect((await read("lib/core.ts")).match(/reactive: true/g)).toHaveLength(1); // a resposta da IA
+    expect((await read("app/c/[slug]/actions.ts")).match(/\{ reactive: true \}/g)).toHaveLength(2); // texto/imagem e áudio do atendente
   });
   it("deliverToChannel (todo envio proativo) continua decidindo pelo modo teste", async () => {
     const core = await read("lib/core.ts");
-    expect(core).toMatch(/decideOutbound\(db, testMode, \{ clientId, conversationId, channel: \{ \.\.\.channel \}, to: ident\.external_id, label \}\)/);
+    expect(core).toMatch(/decideOutbound\(db, testMode, \{ clientId, conversationId, channel: \{ \.\.\.channel \}, to: ident\.external_id, label, reactive \}\)/);
+    expect(core).toMatch(/const reactive = options\?\.reactive === true && await contactWroteRecently\(/); // `reactive` só vale com a conferência da janela de 24 h
   });
 });

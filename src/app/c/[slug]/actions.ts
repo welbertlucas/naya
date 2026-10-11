@@ -117,7 +117,7 @@ export async function replyAsStaff(slug: string, id: string, form: FormData) {
     ...(image ? { kind: "imagem", media_path: image } : {}), ...(translated ? { translation: sign(text), payload: { lang_code: to } } : {}),
   }).select("id").single();
   // Canal conectado de verdade (ex.: Telegram): a resposta sai para o cliente. Canal de exemplo: fica só no painel.
-  const sent = await deliverToChannel(client.id, id, { text: body, imageUrl: image });
+  const sent = await deliverToChannel(client.id, id, { text: body, imageUrl: image }, undefined, { reactive: true }); // resposta humana a quem escreveu (reactive só vale com mensagem do contato nas últimas 24 h)
   // A resposta da equipe pode virar sugestão em "Ensine a Naya" (o dono aprova antes de valer).
   if (!image) after(() => learnFromStaff({ clientId: client.id, conversationId: id, answer: text }).catch(() => undefined));
   if (sent && saved) await supabase.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", saved.id);
@@ -163,7 +163,7 @@ export async function sendStaffAudio(slug: string, id: string, path: string, sec
   if (file) {
     const ext = path.split(".").pop() ?? "webm";
     const mime = ext === "m4a" ? "audio/mp4" : ext === "ogg" ? "audio/ogg" : "audio/webm";
-    const sent = await deliverToChannel(client.id, id, { text: "", audio: { data: new Uint8Array(await file.arrayBuffer()), mime, filename: `audio.${ext}` } });
+    const sent = await deliverToChannel(client.id, id, { text: "", audio: { data: new Uint8Array(await file.arrayBuffer()), mime, filename: `audio.${ext}` } }, undefined, { reactive: true });
     if (sent && saved) await supabase.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", saved.id);
     if (sent && !sent.ok) return { ok: false, error: "O áudio ficou no painel, mas o canal não aceitou o envio." };
   }
