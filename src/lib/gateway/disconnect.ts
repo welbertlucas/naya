@@ -7,7 +7,7 @@ import { getGatewayDriver } from "@/lib/gateway/registry";
 // client_id, instance_name, token ou URL vindo do navegador. Não apaga canal, gateway_instances nem credencial, e não remove a instância do gateway: reconectar é pedir o QR de novo.
 // Depois do logout o gateway emite connection.update (webhook -> syncGatewayStatus). Aqui só se confere o estado e, se já estiver desconectado, grava pelo MESMO caminho
 // (idempotente com o webhook); senão fica para o webhook e para o /status.
-export type DisconnectFailure = "nao_autenticado" | "sem_permissao" | "nao_encontrado" | "canal_de_ensaio" | "gateway_indisponivel" | "falha";
+export type DisconnectFailure = "nao_autenticado" | "sem_permissao" | "nao_encontrado" | "canal_de_ensaio" | "credencial_indisponivel" | "gateway_indisponivel" | "falha";
 export type DisconnectResult =
   | { ok: true; channelId: string; status: GatewayStatus; confirmed: boolean }
   | { ok: false; code: DisconnectFailure; message: string };
@@ -17,6 +17,8 @@ const MESSAGE: Record<DisconnectFailure, string> = {
   sem_permissao: "Você não tem permissão para desconectar o WhatsApp desta empresa.",
   nao_encontrado: "Conexão do WhatsApp não encontrada.",
   canal_de_ensaio: "Este canal é de ensaio e não pode ser desconectado por aqui.",
+  // O sistema não consegue falar com o gateway sem a credencial, então NÃO sabe se o WhatsApp continua pareado: não diz "desconectado" nem finge sucesso.
+  credencial_indisponivel: "A Naya não consegue ler a credencial desta conexão, então não dá para desconectar o WhatsApp por aqui, e o aparelho pode continuar conectado. Fale com a equipe Naya para refazer a conexão.",
   gateway_indisponivel: "Não foi possível falar com o serviço de conexão do WhatsApp agora. Tente de novo em instantes.",
   falha: "Não foi possível desconectar o WhatsApp. Tente de novo; se continuar, fale com a equipe Naya.",
 };
@@ -24,7 +26,7 @@ const no = (code: DisconnectFailure): DisconnectResult => ({ ok: false, code, me
 
 export async function disconnectGateway(channelId: string): Promise<DisconnectResult> {
   const a = await authorizeGatewayChannel(String(channelId ?? "").slice(0, 64));
-  if (!a.ok) return no(a.res.status === 401 ? "nao_autenticado" : a.res.status === 403 ? "sem_permissao" : a.res.status === 404 ? "nao_encontrado" : "falha");
+  if (!a.ok) return no(a.res.status === 401 ? "nao_autenticado" : a.res.status === 403 ? "sem_permissao" : a.res.status === 404 ? "nao_encontrado" : a.res.status === 409 ? "credencial_indisponivel" : "falha");
   if (a.ensaio) return no("canal_de_ensaio");
 
   const driver = getGatewayDriver("evolution");
