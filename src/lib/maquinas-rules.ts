@@ -47,6 +47,9 @@ export const MACHINE_TRIGGERS = {
   faltou: { label: "Quando o cliente faltou", source: "agendamento", vars: APPOINTMENT_VARS, status: ["faltou"] },
   cancelou: { label: "Quando o agendamento é cancelado", source: "agendamento", vars: APPOINTMENT_VARS, status: ["cancelado"] },
   conversa_encerrada: { label: "Quando a conversa é encerrada", source: "conversa", vars: BASE_VARS, status: ["encerrada"] },
+  // Sem agendamento nem conversa: só as variáveis do contato ({servico}, {data}, {hora} não existem aqui). O banco cria as
+  // execuções uma vez por ano, no dia do aniversário (custom_machines_birthdays).
+  aniversario: { label: "No aniversário do contato", source: "contato", vars: BASE_VARS, status: [] },
 } as const;
 export type MachineTrigger = keyof typeof MACHINE_TRIGGERS;
 export const isMachineTrigger = (v: string): v is MachineTrigger => v in MACHINE_TRIGGERS;
@@ -164,6 +167,7 @@ export function validateMachine(input: MachineInput): { ok: true; value: Machine
 // O agendamento/a conversa ainda está como estava quando o gatilho disparou? Reconferido na hora do envio.
 export function triggerStillHolds(trigger: MachineTrigger, state: { appointmentStatus?: string | null; appointmentStartsAt?: string | null; conversationStatus?: string | null }, now: Date): string | null {
   const spec = MACHINE_TRIGGERS[trigger];
+  if (spec.source === "contato") return null; // nada a reconferir: o dia do aniversário já foi decidido pelo banco ao criar a execução
   if (spec.source === "conversa") return state.conversationStatus === "encerrada" ? null : "A conversa foi reaberta: a mensagem ficou fora de contexto.";
   if (!state.appointmentStatus) return "Agendamento não existe mais.";
   if (!(spec.status as readonly string[]).includes(state.appointmentStatus)) return "O agendamento mudou de situação: a mensagem ficou fora de contexto.";

@@ -1,6 +1,6 @@
 # Fase C — Máquinas criadas pelo usuário · desenho final
 
-Status: **C.1 em produção** (migrations 20261125 a 20261128 aplicadas, inclusive o e-mail por passo); **C.2** ver `FASE_C2_EMAIL_MARKETING.md` (não vai como bloco de e-mail dentro das máquinas de chat, e sim como máquinas de E-mail Marketing); **C.3 em andamento (F40)**: `stop_when` e `cooldown_days` implementados (migration 20261208000001); aniversário, `anchor` e tetos pendentes; C.4 e P.1 não iniciadas. Desenho aprovado em 2026-10-03. Fases A e B já estão em produção.
+Status: **C.1 em produção** (migrations 20261125 a 20261128 aplicadas, inclusive o e-mail por passo); **C.2** ver `FASE_C2_EMAIL_MARKETING.md` (não vai como bloco de e-mail dentro das máquinas de chat, e sim como máquinas de E-mail Marketing); **C.3 em andamento (F40)**: `stop_when` e `cooldown_days` implementados (migration 20261208000001, em produção) e gatilho de aniversário implementado (migration 20261209000001); `anchor` e tetos pendentes; C.4 e P.1 não iniciadas. Desenho aprovado em 2026-10-03. Fases A e B já estão em produção.
 
 ## 0. Pré-requisitos de produção
 | Item | Situação |
@@ -41,7 +41,7 @@ Mesmo padrão dos atuais (o banco cria as execuções; o motor só processa). Se
 | agendamento criado | `AFTER INSERT` em `appointments` | id do agendamento |
 | compareceu / faltou / cancelou | `AFTER UPDATE OF status` em `appointments` (`old <> new`) | id do agendamento |
 | conversa encerrada | `AFTER UPDATE OF status` em `conversations` | id da conversa |
-| aniversário | função diária por `pg_cron` (`contacts.birthday` = hoje no fuso da empresa) | `aniversario:AAAA` |
+| aniversário | `custom_machines_birthdays()` por `pg_cron` de hora em hora (`contacts.birthday` = hoje no fuso da empresa; só empresas com máquina de aniversário ligada; 29/02 vale 28/02, como na visão `contact_crm`; cadastros mesclados ficam de fora) | `aniversario:AAAA` |
 Os passos e canais são criados **na hora do evento**: uma execução por **passo × canal**, todas com o mesmo `due_at`. Editar o texto/template afeta os envios pendentes (o motor lê na hora do envio); editar atraso, gatilho ou canais **não** reescreve execuções já criadas (a tela diz isso).
 
 ## 4. Canais e envio simultâneo

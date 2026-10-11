@@ -2,7 +2,7 @@
 // janela de 24h do WhatsApp.
 import { describe, expect, it } from "vitest";
 import {
-  channelReady, dailyCapReached, delayLabel, hasUnfilledVariable, MACHINE_LIMITS, machineStopReason, machineWarnings, splitDelay, triggerStillHolds, unknownVariables,
+  channelReady, dailyCapReached, delayLabel, hasUnfilledVariable, isMachineTrigger, MACHINE_LIMITS, MACHINE_TRIGGERS, machineStopReason, machineWarnings, splitDelay, triggerStillHolds, unknownVariables,
   validateMachine, whatsappWindowOpen, type MachineInput,
 } from "@/lib/maquinas-rules";
 
@@ -199,5 +199,28 @@ describe("machineStopReason", () => {
   it("agendamento_mudou: só em gatilho sem agendamento; nos de agendamento quem decide é triggerStillHolds", () => {
     expect(machineStopReason(["agendamento_mudou"], "conversa_encerrada", { ...none, appointmentCreatedSinceEvent: true })).toMatch(/agendou/);
     expect(machineStopReason(["agendamento_mudou"], "compareceu", { ...none, appointmentCreatedSinceEvent: true })).toBeNull();
+  });
+});
+
+describe("gatilho aniversario (F40, parte 2)", () => {
+  const input = (text: string): MachineInput => ({
+    name: "Parabéns", description: "", layer: "depois", trigger: "aniversario", channels: ["whatsapp"], steps: [{ text, delay: 0, unit: "minutos" }],
+  });
+  it("é um gatilho válido de máquina personalizada, com origem 'contato'", () => {
+    expect(isMachineTrigger("aniversario")).toBe(true);
+    expect(MACHINE_TRIGGERS.aniversario.source).toBe("contato");
+    expect(validateMachine(input("Feliz aniversário, {primeiro_nome}!"))).toMatchObject({ ok: true, value: { trigger: "aniversario" } });
+  });
+  it("só oferece variáveis do contato: {servico}, {data}, {hora} e {profissional} são recusadas", () => {
+    expect(MACHINE_TRIGGERS.aniversario.vars).toEqual(["primeiro_nome", "nome", "empresa", "assistente"]);
+    for (const v of ["servico", "data", "hora", "profissional"]) {
+      expect(validateMachine(input(`Oi {primeiro_nome}, {${v}}`))).toMatchObject({ ok: false, error: expect.stringContaining(`{${v}}`) });
+    }
+    expect(unknownVariables("Oi {nome} da {empresa}", "aniversario")).toEqual([]);
+  });
+  it("triggerStillHolds: não há o que reconferir (o dia já foi decidido pelo banco), e stop_when 'agendou' vale", () => {
+    expect(triggerStillHolds("aniversario", {}, new Date())).toBeNull();
+    expect(machineStopReason(["agendamento_mudou"], "aniversario", { repliedSinceEvent: false, appointmentCreatedSinceEvent: true })).toMatch(/agendou/);
+    expect(machineStopReason(["respondeu"], "aniversario", { repliedSinceEvent: true, appointmentCreatedSinceEvent: false })).toMatch(/respondeu/);
   });
 });

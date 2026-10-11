@@ -83,6 +83,9 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
           <select name="trigger" value={trigger} onChange={(e) => setTrigger(e.target.value)} className={inputClass}>
             {(Object.keys(MACHINE_TRIGGERS) as MachineTrigger[]).map((k) => <option key={k} value={k}>{MACHINE_TRIGGERS[k].label}</option>)}
           </select>
+          {trigger === "aniversario" && (
+            <span className="text-xs">Uma vez por ano, no dia do aniversário (fuso da empresa), para quem tem a data de nascimento cadastrada. Só alcança quem já conversou pelo canal; no WhatsApp, até 24h depois da última mensagem do cliente. Só as informações do contato podem ser usadas na mensagem.</span>
+          )}
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted">Descrição (opcional)
           <input name="description" maxLength={MACHINE_LIMITS.maxDescription} value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
