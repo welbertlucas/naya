@@ -7,7 +7,7 @@ import { ensureNpsLink } from "@/lib/automacoes-rules";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { dailyCapReached, hasUnfilledVariable, isMachineTrigger, retryDelayMinutes, triggerStillHolds, WINDOW_CLOSED_REASON, whatsappWindowOpen } from "@/lib/maquinas-rules";
 import type { Outbound } from "@/lib/channels/adapter";
-import { machineStopSkip } from "@/lib/machine-stop";
+import { machineStopSkip, STOP_UNREADABLE_REASON } from "@/lib/machine-stop";
 import { isInsideInviteWindow } from "@/lib/invite-window";
 import { dayStart } from "@/lib/period";
 import { automationSurveyGate } from "@/lib/survey-rules";
@@ -504,7 +504,18 @@ async function processCustom(
   if (stale) return skip(stale);
   // "Parar quando": respondeu / agendou depois do evento (qualquer canal). Reconferido aqui, na hora do envio.
   const stopped = await machineStopSkip(db, run, automation.stop_when ?? null, trigger);
-  if (stopped) return skip(stopped);
+  if (stopped.kind === "stop") return skip(stopped.reason);
+  if (stopped.kind === "unreadable") {
+    // Não deu para conferir: NUNCA envia. Volta para a fila com tentativas limitadas (mesmo teto do erro temporário de envio).
+    const failed = (run.attempts ?? 0) + 1;
+    const delay = retryDelayMinutes(failed);
+    if (delay !== null) {
+      await db.from("automation_runs").update({ status: "agendado", claimed_at: null, due_at: new Date(Date.now() + delay * 60000).toISOString(), attempts: failed, last_error: stopped.error }).eq("id", run.id);
+      return "postponed";
+    }
+    await db.from("automation_runs").update({ status: "falhou", reason: STOP_UNREADABLE_REASON, attempts: failed, last_error: stopped.error }).eq("id", run.id);
+    return "failed";
+  }
 
   const [{ data: contact }, { data: client }, { data: settings }] = await Promise.all([
     db.from("contacts").select("opted_out_at").eq("id", run.contact_id).eq("client_id", run.client_id).maybeSingle(),

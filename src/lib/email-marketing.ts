@@ -8,7 +8,7 @@ import {
   isMarketingFilters, isSchedule, matchesCreated, nextRunAfter, parseAllowedDomains, renderEmailText, senderAddressProblem, sharedDomains, type SenderPolicy,
 } from "@/lib/email-marketing-rules";
 import { unsubscribeOneClickUrl, unsubscribeUrl } from "@/lib/email-unsubscribe";
-import { machineStopSkip } from "@/lib/machine-stop";
+import { machineStopSkip, STOP_UNREADABLE_REASON } from "@/lib/machine-stop";
 import { dailyCapReached as machineDailyCapReached, isMachineTrigger, MAX_SEND_ATTEMPTS, triggerStillHolds } from "@/lib/maquinas-rules";
 import { linkSigningSecret } from "@/lib/link-secret";
 import { dayStart } from "@/lib/period";
@@ -332,7 +332,14 @@ async function processEventEmail(ctx: Ctx, run: Run, machine: MachineRow, h: Hel
   const stale = triggerStillHolds(trigger, { appointmentStatus: appt?.status, appointmentStartsAt: appt?.starts_at, conversationStatus: convStatus }, now);
   if (stale) return h.skip(stale);
   const stopped = await machineStopSkip(db, run, machine.stop_when ?? null, trigger);
-  if (stopped) return h.skip(stopped);
+  if (stopped.kind === "stop") return h.skip(stopped.reason);
+  if (stopped.kind === "unreadable") {
+    // Não deu para conferir: NUNCA envia. Tenta de novo em 2 min, no máximo MAX_SEND_ATTEMPTS vezes no total; depois falha com o motivo.
+    const failed = (run.attempts ?? 0) + 1;
+    if (failed < MAX_SEND_ATTEMPTS) { await h.set({ attempts: failed, last_error: stopped.error }); return h.postpone(new Date(now.getTime() + 2 * 60000)); }
+    await h.set({ attempts: failed, last_error: stopped.error });
+    return h.fail(STOP_UNREADABLE_REASON);
+  }
 
   if (client.quiet && isQuietNow(now, client.timezone, client.quiet.start, client.quiet.end)) {
     return h.postpone(nextAllowedSend(now, client.timezone, client.quiet, null));
