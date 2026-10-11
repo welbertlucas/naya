@@ -1,4 +1,4 @@
-import { loadGatewayCreds } from "@/lib/gateway/connection";
+import { gatewayCredentialState } from "@/lib/gateway/connection";
 import type { GatewayAccess } from "@/lib/gateway/driver";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -31,8 +31,10 @@ export async function authorizeGatewayChannel(channelId: string): Promise<Gatewa
   const { data: inst } = await db.from("gateway_instances").select("id, status").eq("client_id", channel.client_id).eq("channel_id", channel.id).maybeSingle();
   if (!inst) return fail({ error: "Este canal ainda não tem instância" }, 404);
   const ref = { clientId: channel.client_id, channelId: channel.id };
-  const creds = await loadGatewayCreds(db, ref);
-  if (!creds) return fail({ error: "Credencial do gateway ausente" }, 409);
+  // 409 com o motivo em `code`: "ausente" (sem registro) ou "ilegivel" (há registro, mas a chave atual não o abre). Quem só repassa o status HTTP continua igual.
+  const cred = await gatewayCredentialState(db, ref);
+  if (cred.status !== "ok") return fail({ error: "Credencial do gateway indisponível", code: `credencial_${cred.status}` }, 409);
+  const creds = cred.creds;
   return { ok: true, db, ref, creds, status: inst.status, ensaio: channel.settings?.f44_ensaio === true };
 }
 

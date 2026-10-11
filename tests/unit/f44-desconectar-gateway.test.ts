@@ -133,11 +133,41 @@ describe("desconectar: acesso e isolamento", () => {
     row("channels", CH_A).kind = "telegram"; expect(await run(CH_A)).toMatchObject({ ok: false, code: "nao_encontrado" });
     expect(calls).toHaveLength(0); expect(row("gateway_instances", CH_B).status).toBe("conectado");
   });
-  it("sem credencial do canal: falha segura (409 do acesso); sem instância: nao_encontrado", async () => {
-    h.tables.set("secrets", table("secrets").filter((x) => !(x.owner_id === CH_A && x.name === "bot_token")));
-    expect(await run(CH_A)).toMatchObject({ ok: false, code: "falha" });
+  it("sem instância: nao_encontrado, e nada chega ao gateway", async () => {
     h.tables.set("gateway_instances", table("gateway_instances").filter((g) => g.channel_id !== CH_A));
     expect(await run(CH_A)).toMatchObject({ ok: false, code: "nao_encontrado" }); expect(calls).toHaveLength(0);
+  });
+  // Credencial ausente ou ilegível (ex.: cifrada antes da troca da NAYA_SECRET): o logout precisa da credencial, então não há como confirmar nada no gateway. A resposta é
+  // um código próprio e honesto ("o aparelho pode continuar conectado"), nada vai ao gateway, nada é gravado e o estado local não é tratado como desconectado.
+  it.each([
+    ["ausente", () => table("secrets").filter((x) => !(x.owner_id === CH_A && x.name === "bot_token"))],
+    ["ilegível (não abre com a chave atual)", () => table("secrets").map((x) => (x.owner_id === CH_A && x.name === "bot_token" ? { ...x, value_enc: "v1.AAAA.BBBB.CCCC" } : x))],
+    ["ilegível (abre, mas não é uma credencial)", () => table("secrets").map((x) => (x.owner_id === CH_A && x.name === "bot_token" ? { ...x, value_enc: encrypt("não é json") } : x))],
+  ])("credencial %s: credencial_indisponivel, sem chamar o gateway, sem gravar e sem falso sucesso", async (_n, mutate) => {
+    h.tables.set("secrets", mutate());
+    const before = JSON.stringify([table("channels"), table("gateway_instances"), table("secrets")]);
+    const r = await run(CH_A);
+    expect(r).toMatchObject({ ok: false, code: "credencial_indisponivel" });
+    expect((r as { message: string }).message).toMatch(/pode continuar conectado/);
+    expect(Object.keys(r).sort()).toEqual(["code", "message", "ok"]); noLeak(r);
+    expect(calls).toHaveLength(0);
+    expect(JSON.stringify([table("channels"), table("gateway_instances"), table("secrets")])).toBe(before);
+    expect(row("channels", CH_A).status).toBe("conectado"); expect(row("gateway_instances", CH_A).status).toBe("conectado");
+  });
+  it("credencial indisponível: /status e /qr respondem 409 com o motivo e não chamam o gateway", async () => {
+    const qr = await import("@/app/api/gateway/[channelId]/qr/route"), st = await import("@/app/api/gateway/[channelId]/status/route");
+    const original = table("secrets");
+    for (const [mutate, code] of [
+      [() => original.filter((x) => !(x.owner_id === CH_A && x.name === "bot_token")), "credencial_ausente"],
+      [() => original.map((x) => (x.owner_id === CH_A && x.name === "bot_token" ? { ...x, value_enc: "v1.AAAA.BBBB.CCCC" } : x)), "credencial_ilegivel"],
+    ] as const) {
+      h.tables.set("secrets", mutate());
+      for (const GET of [qr.GET, st.GET]) {
+        const res = await GET(new Request("http://localhost/x"), { params: Promise.resolve({ channelId: CH_A }) });
+        expect(res.status).toBe(409); expect(await res.json()).toEqual({ error: "Credencial do gateway indisponível", code });
+      }
+    }
+    expect(calls).toHaveLength(0);
   });
   it("canal de ensaio (ensaio2) é recusado mesmo para quem tem permissão: nada é chamado nem alterado", async () => {
     const r = await run(CH_E);

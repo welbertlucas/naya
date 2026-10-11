@@ -29,10 +29,21 @@ export async function syncGatewayStatus(db: Db, ref: GatewayRef, status: Gateway
   if (error) throw new Error(`erro ao gravar estado do canal: ${error.code ?? "desconhecido"}`);
 }
 
-// Credencial da instância (secrets, "bot_token"), só do canal informado.
-export async function loadGatewayCreds(db: Db, ref: GatewayRef) {
+// Credencial da instância (secrets, "bot_token"), só do canal informado. "ausente" = não há registro utilizável; "ilegivel" = há registro, mas a chave atual não o abre
+// (ex.: cifrado antes de uma troca da NAYA_SECRET) ou o conteúdo não é uma credencial. Nunca devolve nem registra o valor.
+export type GatewayCredState = { status: "ok"; creds: NonNullable<ReturnType<typeof parseGatewayCreds>> } | { status: "ausente" } | { status: "ilegivel" };
+export async function gatewayCredentialState(db: Db, ref: GatewayRef): Promise<GatewayCredState> {
   const { data } = await db.from("secrets").select("value_enc").eq("client_id", ref.clientId).eq("owner_kind", "channel").eq("owner_id", ref.channelId).eq("name", "bot_token").maybeSingle();
-  try { return data ? parseGatewayCreds(decrypt(data.value_enc)) : null; } catch { return null; }
+  if (!data) return { status: "ausente" };
+  try {
+    const plain = decrypt(data.value_enc);
+    const creds = plain === null ? null : parseGatewayCreds(plain);
+    return creds ? { status: "ok", creds } : { status: "ilegivel" };
+  } catch { return { status: "ilegivel" }; } // não abre com a chave atual (ou falha ao abrir): não há credencial utilizável; o motivo nunca é repassado
+}
+export async function loadGatewayCreds(db: Db, ref: GatewayRef) {
+  const s = await gatewayCredentialState(db, ref);
+  return s.status === "ok" ? s.creds : null;
 }
 
 export type ConnectionOutcome = "aplicado" | "inalterado" | "sem confirmacao";
