@@ -452,15 +452,6 @@ async function rememberContact(db: ReturnType<typeof createAdminClient>, client:
 export const docHits = (hits: { document_id: string | null; title: string | null; content: string }[]) =>
   hits.filter((h) => h.document_id).map((h) => ({ title: `Documento: ${h.title ?? ""}`, text: h.content }));
 
-// O contato escreveu nesta conversa e neste canal nas últimas 24 h? (mesma janela do WhatsApp oficial; define o que é "responder" e o que é iniciar contato.)
-export const REACTIVE_WINDOW_MS = 24 * 60 * 60 * 1000;
-async function contactWroteRecently(db: ReturnType<typeof createAdminClient>, clientId: string, conversationId: string, channelId: string): Promise<boolean> {
-  const { count } = await db.from("messages").select("id", { count: "exact", head: true })
-    .eq("client_id", clientId).eq("conversation_id", conversationId).eq("channel_id", channelId).eq("direction", "in")
-    .gte("created_at", new Date(Date.now() - REACTIVE_WINDOW_MS).toISOString());
-  return (count ?? 0) > 0;
-}
-
 // Resposta da equipe pelo painel, ou mensagem do agendador: sai de verdade no canal (quando o canal está
 // conectado de verdade). "record", opcional: quem ainda não grava a própria linha em "messages" (hoje, só o
 // agendador — a resposta manual da equipe e o áudio da equipe já gravam a sua, antes de chamar isto, e continuam
@@ -471,8 +462,10 @@ async function contactWroteRecently(db: ReturnType<typeof createAdminClient>, cl
 export async function deliverToChannel(
   clientId: string, conversationId: string, msg: Outbound,
   record?: { author: "ia" | "equipe" | "sistema"; payload?: Record<string, unknown> | null },
-  // reactive: SÓ a resposta do atendente humano pelo painel (src/app/c/[slug]/actions.ts) a quem acabou de escrever. Vale apenas se o contato mandou mensagem NESTA conversa e
-  // NESTE canal nas últimas 24 h (conferido aqui, no servidor); sem isso é proativo e segue o modo teste. Máquinas, campanhas, NPS, mensagem da IA e demais envios nunca passam `reactive`.
+  // reactive: SÓ a resposta do atendente humano pelo painel (src/app/c/[slug]/actions.ts: texto/imagem e áudio) ao contato da conversa que ele abriu. O atendente pode responder a
+  // qualquer momento, sem janela de tempo própria: se o canal ou o provedor recusar (ex.: janela de 24 h do WhatsApp oficial), o erro real do canal é o que aparece.
+  // O destino NUNCA é argumento: sai da conversa (empresa + id), do contato dela e da identidade dele no canal da conversa, tudo lido aqui no servidor.
+  // Máquinas, campanhas, lembretes, confirmações, NPS, questionários, mensagem da IA e demais envios proativos nunca passam `reactive` e seguem o modo teste.
   options?: { reactive?: boolean },
 ): Promise<SendResult | null> {
   const db = createAdminClient();
@@ -508,7 +501,7 @@ export async function deliverToChannel(
   // Modo teste: o envio proativo vai para o destino de teste do canal (ou é bloqueado), nunca para o contato.
   const label = testMode ? ((await db.from("contacts").select("name").eq("id", conv.contact_id).maybeSingle()).data?.name as string | null | undefined) : null;
   // Exceção do ensaio F44 (src/lib/f44-ensaio.ts): só no canal de ensaio da empresa de teste, fora de produção, e só para quem já escreveu.
-  const reactive = options?.reactive === true && await contactWroteRecently(db, clientId, conversationId, channel.id);
+  const reactive = options?.reactive === true;
   const decision = await decideOutbound(db, testMode, { clientId, conversationId, channel: { ...channel }, to: ident.external_id, label, reactive });
   if (!decision.ok) { if (savedId !== null) await db.from("messages").update({ delivery_status: "falhou" }).eq("id", savedId); return { ok: false, error: decision.error }; }
   const to = decision.to, out = decision.tag ? { ...msg, text: tagged(decision.tag, msg.text) } : msg;

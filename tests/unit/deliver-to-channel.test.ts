@@ -13,6 +13,8 @@ let channelRow: Record<string, unknown> = DEFAULT_CHANNEL;
 let identity = "tg-contato-1";
 let secretEnc: string | null = "segredo-cifrado";
 let inboundCount = 0;
+let conversationVisible = true; // false: a conversa não pertence à empresa informada (o filtro por client_id não a encontra)
+const convFilters: Record<string, unknown> = {};
 const sent: { kind: string; to: string; text: string }[] = [];
 const inboundFilters: Record<string, unknown> = {};
 
@@ -20,9 +22,9 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => {
       if (table === "conversations") {
-        return { select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({
-          data: { contact_id: "contato-1", channels: channelRow }, error: null,
-        }) }) }) }) };
+        return { select: () => ({ eq: (c1: string, v1: unknown) => { convFilters[c1] = v1; return { eq: (c2: string, v2: unknown) => { convFilters[c2] = v2; return { maybeSingle: async () => ({
+          data: conversationVisible ? { contact_id: "contato-1", channels: channelRow } : null, error: null,
+        }) }; } }; } }) };
       }
       if (table === "contact_identities") {
         return { select: () => ({ eq: () => ({ eq: () => ({ eq: () => ({ order: () => ({ limit: () => ({
@@ -121,7 +123,8 @@ function prepare(channel: Record<string, unknown> = ENSAIO_CHANNEL, inbound = 1)
 }
 afterEach(() => {
   vi.unstubAllEnvs();
-  channelRow = DEFAULT_CHANNEL; identity = "tg-contato-1"; secretEnc = "segredo-cifrado"; inboundCount = 0;
+  channelRow = DEFAULT_CHANNEL; identity = "tg-contato-1"; secretEnc = "segredo-cifrado"; inboundCount = 0; conversationVisible = true;
+  for (const k of Object.keys(convFilters)) delete convFilters[k];
 });
 
 describe("deliverToChannel: exceção do ensaio F44 no modo teste", () => {
@@ -163,48 +166,64 @@ describe("deliverToChannel: exceção do ensaio F44 no modo teste", () => {
   });
 });
 
-// Resposta HUMANA pelo painel a quem acabou de escrever (reactive, só nos 2 pontos do painel): vale com mensagem do contato nesta conversa e canal nas últimas 24 h.
-// Qualquer outro caso (sem `reactive`, ou sem mensagem recente) é proativo e segue o modo teste.
-describe("deliverToChannel: resposta humana reativa (atendente pelo painel)", () => {
+// Resposta HUMANA pelo painel (reactive, só nos 2 pontos do painel: texto/imagem e áudio): o atendente responde ao contato da conversa a qualquer momento, sem janela de tempo própria.
+// O destino sai sempre do servidor (conversa da empresa -> contato -> identidade no canal). Qualquer envio sem `reactive` é proativo e segue o modo teste.
+describe("deliverToChannel: resposta humana pelo painel (reactive)", () => {
   const prodEnv = (over: Record<string, string> = {}) => { for (const [k, v] of Object.entries({ VERCEL_ENV: "production", TEST_MODE_EMAIL: "dono@teste.example", ...over })) vi.stubEnv(k, v); };
   const GW = { id: "canal-gw", kind: "whatsapp_gateway", status: "conectado", external_id: "gw-empresa", settings: {} };
-  it("produção com modo teste ligado e SEM destino de WhatsApp: o atendente responde ao contato que escreveu (direto, sem etiqueta)", async () => {
-    prodEnv(); prepare(GW, 1);
-    const r = await deliverToChannel("empresa-1", "conversa-1", { text: "Olá, posso ajudar?" }, undefined, { reactive: true });
+  const reactive = { reactive: true };
+  it.each([
+    ["mensagem do contato há poucos minutos (menos de 24 h)", 1],
+    ["mensagem do contato há semanas, ou nunca (mais de 24 h)", 0],
+  ])("modo teste LIGADO e sem destino de WhatsApp, %s: o atendente responde ao contato (direto, sem etiqueta)", async (_n, inbound) => {
+    prodEnv(); prepare(GW, inbound as number);
+    const r = await deliverToChannel("empresa-1", "conversa-1", { text: "Olá, posso ajudar?" }, undefined, reactive);
     expect(r).toEqual({ ok: true, externalId: "ext-gw" });
     expect(sent).toEqual([{ kind: "whatsapp_gateway", to: "5511900000001", text: "Olá, posso ajudar?" }]);
+    expect(inboundFilters).toEqual({}); // nenhuma janela de tempo é consultada
   });
-  it("com destino de teste configurado, a resposta humana reativa continua indo ao contato, nunca ao telefone de teste", async () => {
-    prodEnv({ TEST_MODE_WHATSAPP: TEST_DEST }); prepare(GW, 1);
-    await deliverToChannel("empresa-1", "conversa-1", { text: "Oi" }, undefined, { reactive: true });
+  it("com destino de teste configurado, a resposta humana continua indo ao contato, nunca ao telefone de teste", async () => {
+    prodEnv({ TEST_MODE_WHATSAPP: TEST_DEST }); prepare(GW, 0);
+    await deliverToChannel("empresa-1", "conversa-1", { text: "Oi" }, undefined, reactive);
     expect(sent).toEqual([{ kind: "whatsapp_gateway", to: "5511900000001", text: "Oi" }]);
   });
-  it("a janela é conferida no servidor: mesma empresa, conversa e canal, só mensagem de entrada, nas últimas 24 h", async () => {
-    prodEnv(); prepare(GW, 1);
-    const antes = Date.now();
-    await deliverToChannel("empresa-1", "conversa-1", { text: "Oi" }, undefined, { reactive: true });
-    expect(inboundFilters).toMatchObject({ client_id: "empresa-1", conversation_id: "conversa-1", channel_id: "canal-gw", direction: "in" });
-    const corte = Date.parse(String(inboundFilters["created_at>="]));
-    expect(antes - corte).toBeGreaterThanOrEqual(24 * 3600 * 1000 - 5000); expect(antes - corte).toBeLessThanOrEqual(24 * 3600 * 1000 + 5000);
+  it("modo teste DESLIGADO: igual (direto, sem etiqueta)", async () => {
+    vi.stubEnv("VERCEL_ENV", "production"); prepare(GW, 0);
+    await deliverToChannel("empresa-1", "conversa-1", { text: "Oi" }, undefined, reactive);
+    expect(sent).toEqual([{ kind: "whatsapp_gateway", to: "5511900000001", text: "Oi" }]);
   });
-  it("contato sem mensagem nas últimas 24 h: é iniciar contato (proativo), então o modo teste bloqueia ou desvia", async () => {
+  it("texto com imagem e áudio: os mesmos caminhos (o adaptador recebe a imagem e o áudio, sempre para o contato da conversa)", async () => {
     prodEnv(); prepare(GW, 0);
-    const r = await deliverToChannel("empresa-1", "conversa-1", { text: "Oi" }, undefined, { reactive: true });
-    expect(r).toMatchObject({ ok: false }); expect(sent).toHaveLength(0);
-    vi.unstubAllEnvs(); prodEnv({ TEST_MODE_WHATSAPP: TEST_DEST }); prepare(GW, 0);
-    await deliverToChannel("empresa-1", "conversa-1", { text: "Oi" }, undefined, { reactive: true });
-    expect(sent).toEqual([{ kind: "whatsapp_gateway", to: TEST_DEST, text: "[teste → Ana] Oi" }]);
+    await deliverToChannel("empresa-1", "conversa-1", { text: "Veja", imageUrl: "https://naya.test/foto.png" }, undefined, reactive);
+    await deliverToChannel("empresa-1", "conversa-1", { text: "", audio: { data: new Uint8Array([1]), mime: "audio/ogg", filename: "a.ogg" } }, undefined, reactive);
+    expect(sent.map((x) => x.to)).toEqual(["5511900000001", "5511900000001"]);
+    expect(sent[0].text).toBe("Veja");
   });
-  it("sem `reactive` (máquinas, campanhas, NPS, mensagem da IA), mesmo com mensagem recente do contato: segue o modo teste", async () => {
+  it("o destino é do servidor: a conversa é buscada pela empresa informada e pelo id; conversa de outra empresa não é encontrada e nada sai", async () => {
+    prodEnv(); prepare(GW, 1);
+    await deliverToChannel("empresa-1", "conversa-1", { text: "Oi" }, undefined, reactive);
+    expect(convFilters).toMatchObject({ id: "conversa-1", client_id: "empresa-1" });
+    sent.length = 0; conversationVisible = false;
+    expect(await deliverToChannel("empresa-2", "conversa-1", { text: "Oi" }, undefined, reactive)).toBeNull();
+    expect(sent).toHaveLength(0);
+  });
+  it("não existe argumento de destinatário: a assinatura só aceita empresa, conversa, mensagem, registro e a marca reactive", async () => {
+    const src = (await import("node:fs")).readFileSync(new URL("../../src/lib/core.ts", import.meta.url), "utf8");
+    const sig = src.slice(src.indexOf("export async function deliverToChannel("), src.indexOf("): Promise<SendResult | null> {"));
+    expect(sig).toMatch(/clientId: string, conversationId: string, msg: Outbound/);
+    expect(sig).not.toMatch(/\b(to|recipient|destino|phone|chatId)\s*[:?]/i);
+  });
+  it("sem `reactive` (máquinas, campanhas, lembretes, NPS, mensagem da IA), mesmo com mensagem recente do contato: segue o modo teste", async () => {
     prodEnv(); prepare(GW, 5);
     const r = await deliverToChannel("empresa-1", "conversa-1", { text: "Lembrete" }, { author: "sistema" });
     expect(r).toMatchObject({ ok: false }); expect(sent).toHaveLength(0);
-    expect(inboundFilters["created_at>="]).toBeUndefined(); // nem consulta a janela reativa
+    vi.unstubAllEnvs(); prodEnv({ TEST_MODE_WHATSAPP: TEST_DEST }); prepare(GW, 5);
+    await deliverToChannel("empresa-1", "conversa-1", { text: "Lembrete" }, { author: "sistema" });
+    expect(sent).toEqual([{ kind: "whatsapp_gateway", to: TEST_DEST, text: "[teste → Ana] Lembrete" }]);
   });
-  it("modo teste desligado: igual ao de sempre (direto)", async () => {
-    vi.stubEnv("VERCEL_ENV", "production"); prepare(GW, 1);
-    await deliverToChannel("empresa-1", "conversa-1", { text: "Oi" }, undefined, { reactive: true });
-    expect(sent).toEqual([{ kind: "whatsapp_gateway", to: "5511900000001", text: "Oi" }]);
+  it("erro real do canal: se o provedor recusar, o resultado é a falha do canal (não um bloqueio do modo teste)", async () => {
+    prodEnv(); prepare(GW, 0); sendResult = { ok: false, error: "Re-engagement message" };
+    const r = await deliverToChannel("empresa-1", "conversa-1", { text: "Oi" }, undefined, reactive);
+    expect(r).toEqual({ ok: false, error: "Re-engagement message" }); expect(sent).toHaveLength(1);
   });
 });
-

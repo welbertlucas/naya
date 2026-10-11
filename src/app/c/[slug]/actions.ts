@@ -117,7 +117,7 @@ export async function replyAsStaff(slug: string, id: string, form: FormData) {
     ...(image ? { kind: "imagem", media_path: image } : {}), ...(translated ? { translation: sign(text), payload: { lang_code: to } } : {}),
   }).select("id").single();
   // Canal conectado de verdade (ex.: Telegram): a resposta sai para o cliente. Canal de exemplo: fica só no painel.
-  const sent = await deliverToChannel(client.id, id, { text: body, imageUrl: image }, undefined, { reactive: true }); // resposta humana a quem escreveu (reactive só vale com mensagem do contato nas últimas 24 h)
+  const sent = await deliverToChannel(client.id, id, { text: body, imageUrl: image }, undefined, { reactive: true }); // resposta humana ao contato da conversa (reactive: sem modo teste; o destino sai da conversa, no servidor)
   // A resposta da equipe pode virar sugestão em "Ensine a Naya" (o dono aprova antes de valer).
   if (!image) after(() => learnFromStaff({ clientId: client.id, conversationId: id, answer: text }).catch(() => undefined));
   if (sent && saved) await supabase.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", saved.id);

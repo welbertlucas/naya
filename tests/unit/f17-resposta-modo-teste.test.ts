@@ -133,6 +133,7 @@ describe("ligação no núcleo e isolamento dos caminhos proativos", () => {
   it("deliverToChannel (todo envio proativo) continua decidindo pelo modo teste", async () => {
     const core = await read("lib/core.ts");
     expect(core).toMatch(/decideOutbound\(db, testMode, \{ clientId, conversationId, channel: \{ \.\.\.channel \}, to: ident\.external_id, label, reactive \}\)/);
-    expect(core).toMatch(/const reactive = options\?\.reactive === true && await contactWroteRecently\(/); // `reactive` só vale com a conferência da janela de 24 h
+    expect(core).toMatch(/const reactive = options\?\.reactive === true;/);
+    expect(core).not.toMatch(/contactWroteRecently|REACTIVE_WINDOW/); // o atendente humano responde a qualquer momento: nenhuma janela própria
   });
 });
