@@ -378,3 +378,41 @@ describe("Motor: 'parar quando' (stop_when)", () => {
     expect(String(statusOf("r-wa")?.reason)).toMatch(/optou por sair/);
   });
 });
+
+describe("Motor: gatilho aniversario", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-01T15:00:00-03:00")); updates.length = 0; delivered.length = 0; });
+  afterEach(() => vi.useRealTimers());
+  const birthdayRun = (id: string, channel: string) => ({ ...run(id, channel), appointment_id: null, conversation_id: null, event_key: "aniversario:2026" });
+
+  it("envia só com as informações do contato, sem agendamento nem conversa de origem", async () => {
+    cfg = base({ appointment: null, runs: [birthdayRun("r-wa", "whatsapp")] });
+    cfg.automation = { ...cfg.automation, trigger_event: "aniversario", steps: [{ delay_minutes: 0, text: "Feliz aniversário, {primeiro_nome}!" }] };
+    expect((await processDueAutomations()).sent).toBe(1);
+    expect(delivered[0].text).toBe("Feliz aniversário, Carla!");
+  });
+  it("mensagem com {data} (que não existe sem agendamento; salva por outro caminho) nunca sai crua: pulada com motivo", async () => {
+    cfg = base({ appointment: null, runs: [birthdayRun("r-wa", "whatsapp")] });
+    cfg.automation = { ...cfg.automation, trigger_event: "aniversario", steps: [{ delay_minutes: 0, text: "Oi, {primeiro_nome}! Dia {data}" }] };
+    const r = await processDueAutomations();
+    expect(r).toMatchObject({ sent: 0, skipped: 1 });
+    expect(String(statusOf("r-wa")?.reason)).toMatch(/não existe para este gatilho/);
+    expect(delivered).toHaveLength(0);
+  });
+  it("as proteções de sempre valem: descadastro e teto diário", async () => {
+    cfg = base({ appointment: null, optedOut: true, runs: [birthdayRun("r-wa", "whatsapp")] });
+    cfg.automation = { ...cfg.automation, trigger_event: "aniversario", steps: [{ delay_minutes: 0, text: "Feliz aniversário!" }] };
+    await processDueAutomations();
+    expect(String(statusOf("r-wa")?.reason)).toMatch(/optou por sair/);
+    cfg = base({ appointment: null, sentToday: 3, runs: [birthdayRun("r-wa", "whatsapp")] });
+    cfg.automation = { ...cfg.automation, trigger_event: "aniversario", steps: [{ delay_minutes: 0, text: "Feliz aniversário!" }] };
+    updates.length = 0;
+    await processDueAutomations();
+    expect(String(statusOf("r-wa")?.reason)).toMatch(/Limite diário/);
+  });
+  it("parar quando 'respondeu': o contato escreveu depois da criação da execução, pula", async () => {
+    cfg = base({ appointment: null, repliedSince: true, runs: [birthdayRun("r-wa", "whatsapp")] });
+    cfg.automation = { ...cfg.automation, trigger_event: "aniversario", stop_when: ["respondeu"], steps: [{ delay_minutes: 0, text: "Feliz aniversário!" }] };
+    expect((await processDueAutomations()).skipped).toBe(1);
+    expect(delivered).toHaveLength(0);
+  });
+});

@@ -82,7 +82,7 @@ describe("Constraints, limites e imutabilidade", () => {
     expect(await rejects(machine(A, { channels: ["email"] }))).toMatch(/cada passo precisa dos seus canais/); // e-mail exige canal por passo (ver maquinas-canal-por-passo.test.ts)
     expect(await rejects(machine(A, { channels: ["sms"] }))).toMatch(/check|violates/i);
     expect(await rejects(machine(A, { channels: ["whatsapp", "whatsapp"] }))).toMatch(/repetir|check|violates/i);
-    expect(await rejects(machine(A, { trigger_event: "aniversario" }))).toMatch(/check|violates/i);
+    expect(await rejects(machine(A, { trigger_event: "natal" }))).toMatch(/check|violates/i); // "aniversario" agora é válido (F40, parte 2; ver maquinas-aniversario.test.ts)
     expect(await rejects(machine(A, { layer: "xyz" }))).toMatch(/check|violates/i);
     expect(await rejects(db.query("insert into automations (client_id, kind, name, steps) values ($1, 'personalizada', 'sem nada', $2)", [A.id, JSON.stringify([STEP])]))).toMatch(/check|violates/i);
   });
