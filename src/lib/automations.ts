@@ -336,8 +336,10 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
     const { data: conv } = await db.from("conversations").select("channels:channels!conversations_channel_id_fkey(kind)").eq("id", run.conversation_id).eq("client_id", run.client_id).maybeSingle();
     const { data: invite, error: inviteError } = await db.from("survey_invites").insert({
       survey_id: survey.id, client_id: run.client_id, contact_id: run.contact_id, channel: (conv?.channels as unknown as { kind: string } | null)?.kind ?? null, created_by_name: "Naya",
-    }).select("token").single();
-    if (inviteError || !invite) return fail("Não foi possível criar o convite da pesquisa.");
+    }).select("token").maybeSingle();
+    if (inviteError) return fail("Não foi possível criar o convite da pesquisa.");
+    // Sem erro e sem linha: o banco descartou o convite por causa da janela de 30 dias (corrida com outro envio).
+    if (!invite) return skip("Contato já recebeu uma pesquisa de satisfação nos últimos 30 dias.");
     const surveyVars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}), link: `${site}/p/${invite.token}` };
     const surveySent = await sendFromRun(db, run, run.conversation_id, { text: renderTemplate(messageText, surveyVars) }, { author: "sistema" }, { retry: false });
     if (!surveySent.sent) return surveySent.outcome;
@@ -361,8 +363,9 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
     const { data: inserted, error } = await db.from("nps_invites").insert({
       client_id: run.client_id, contact_id: run.contact_id, appointment_id: appt?.id ?? null, professional_id: appt?.professional_id ?? null,
       conversation_id: run.conversation_id, channel: (conv?.channels as unknown as { kind: string } | null)?.kind ?? null, created_by_name: "Naya",
-    }).select("token").single();
-    if (error || !inserted) return fail("Não foi possível criar o convite da pesquisa.");
+    }).select("token").maybeSingle();
+    if (error) return fail("Não foi possível criar o convite da pesquisa.");
+    if (!inserted) return skip("Contato já recebeu uma pesquisa de satisfação nos últimos 30 dias.");
     token = inserted.token as string;
   }
 

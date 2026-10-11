@@ -75,7 +75,8 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   const point = (name: string) => one(db, "select id from nps_touchpoints where client_id = $1 and name = $2", [c, name]);
   await db.query("insert into nps_answers (client_id, response_id, touchpoint_id, label, score) values ($1, $2, $3, 'Recepção', 9), ($1, $2, $4, 'Ana', 10)",
     [c, ids.nps, await point("Recepção"), await point("Profissional que te atendeu")]);
-  await db.query("insert into nps_invites (client_id, contact_id, professional_id) values ($1, $2, $3)", [c, ids.contact, ids.professional]);
+  // created_at antigo: o gatilho invite_window_guard descartaria um segundo convite recente do mesmo contato (survey_invites logo abaixo).
+  await db.query("insert into nps_invites (client_id, contact_id, professional_id, created_at) values ($1, $2, $3, now() - interval '60 days')", [c, ids.contact, ids.professional]);
   await add("survey", "insert into surveys (client_id, name) values ($1, 'Satisfação geral') returning id");
   await add("surveyQuestion", "insert into survey_questions (client_id, survey_id, type, text, touchpoint_id) values ($1, $2, 'nps', 'De 0 a 10, qual a chance de nos recomendar?', $3) returning id", [ids.survey, await point("Recepção")]);
   await add("surveyInvite", "insert into survey_invites (client_id, survey_id, contact_id) values ($1, $2, $3) returning id", [ids.survey, ids.contact]);
