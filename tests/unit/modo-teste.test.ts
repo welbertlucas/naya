@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { redirectFor, resetTestModeLog, testModeFromEnv } from "@/lib/test-mode";
+import { directClientIdsFromEnv, isDirectTransactionalClient, redirectFor, resetTestModeLog, testModeFromEnv } from "@/lib/test-mode";
 
 const PROD = { VERCEL_ENV: "production" };
 
@@ -69,3 +69,33 @@ describe("modo teste: log", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+// Exceção controlada do F12: TEST_MODE_DIRECT_CLIENT_IDS. Fechada por padrão.
+describe("TEST_MODE_DIRECT_CLIENT_IDS: leitura e validação (fechada por padrão)", () => {
+  const A = "0dd8437c-abfd-42b4-8fd8-e00ee124c088", B = "11111111-1111-4111-8111-111111111111";
+  const set = (v?: string) => ({ ...PROD, TEST_MODE_EMAIL: "dono@teste.example", ...(v === undefined ? {} : { TEST_MODE_DIRECT_CLIENT_IDS: v }) });
+  it("ausente, vazia ou só espaços: nenhuma empresa liberada", () => {
+    for (const v of [undefined, "", "   ", ",", " , ; "]) { expect(directClientIdsFromEnv(set(v)).size, String(v)).toBe(0); expect(isDirectTransactionalClient(A, set(v))).toBe(false); }
+  });
+  it("itens que não são UUID: nenhuma liberação, e UM item inválido invalida a lista inteira (falha fechada)", () => {
+    for (const v of ["abc", "empresa-1", "0dd8437c-abfd-42b4-8fd8", `${A}x`, `${A},lixo`, `lixo ${A}`, "5561999990000", "*", "true"]) {
+      expect(directClientIdsFromEnv(set(v)).size, v).toBe(0); expect(isDirectTransactionalClient(A, set(v)), v).toBe(false);
+    }
+  });
+  it("um ou vários UUIDs válidos (vírgula, ponto e vírgula ou espaço; maiúsculas): só esses são liberados", () => {
+    expect(isDirectTransactionalClient(A, set(A))).toBe(true);
+    expect(isDirectTransactionalClient(B, set(A))).toBe(false);
+    expect(isDirectTransactionalClient(A, set(`${A.toUpperCase()}`))).toBe(true);
+    for (const v of [`${A},${B}`, `${A};${B}`, `${A} ${B}`, ` ${A} , ${B} `]) { expect(isDirectTransactionalClient(A, set(v))).toBe(true); expect(isDirectTransactionalClient(B, set(v))).toBe(true); }
+  });
+  it("empresa que não é UUID nunca é liberada, mesmo com a variável válida", () => {
+    expect(isDirectTransactionalClient("", set(A))).toBe(false); expect(isDirectTransactionalClient("*", set(A))).toBe(false); expect(isDirectTransactionalClient("empresa-1", set(A))).toBe(false);
+  });
+  it("a variável não liga nem desliga o modo teste e não cria destino de teste", () => {
+    expect(testModeFromEnv({ ...PROD, TEST_MODE_DIRECT_CLIENT_IDS: A })).toBeNull(); // sozinha, não liga o modo teste
+    const m = testModeFromEnv({ ...PROD, TEST_MODE_EMAIL: "dono@teste.example", TEST_MODE_DIRECT_CLIENT_IDS: A });
+    expect(m).toEqual({ email: "dono@teste.example", whatsapp: null }); // modo teste continua ligado, sem destino de WhatsApp
+    expect(redirectFor(m, "whatsapp_gateway", "5511900000001")).toMatchObject({ ok: false });
+  });
+});
+

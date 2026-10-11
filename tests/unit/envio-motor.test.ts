@@ -46,8 +46,9 @@ vi.mock("@/lib/supabase/admin", () => ({
     };
   },
 }));
+const deliverArgs: unknown[][] = [];
 vi.mock("@/lib/core", () => ({
-  deliverToChannel: async () => { events.push("envia"); return cfg.sendResult; },
+  deliverToChannel: async (...args: unknown[]) => { events.push("envia"); deliverArgs.push(args); return cfg.sendResult; },
   whyNotDelivered: async () => "O canal não está conectado.",
 }));
 vi.mock("@/lib/templates", () => ({
@@ -63,7 +64,7 @@ const base = (over: Partial<Cfg> = {}): Cfg => ({ kind: "lembrete", channelKind:
 const final = () => updates.filter((u) => u.patch.status).at(-1)!.patch;
 const sends = () => events.filter((e) => e === "envia").length;
 
-beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW); events.length = 0; updates.length = 0; });
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW); events.length = 0; updates.length = 0; deliverArgs.length = 0; });
 afterEach(() => vi.useRealTimers());
 
 describe.each(["lembrete", "confirmacao"] as const)("janela de 24h do WhatsApp (%s)", (kind) => {
@@ -229,3 +230,38 @@ describe("gravação de send_started_at que falha (o envio ainda NÃO começou)"
     expect(updates.every((u) => u.patch.status !== "enviado" && u.patch.status !== "envio_incerto")).toBe(true);
   });
 });
+
+// F12: só a Confirmação 24h e o Lembrete 2h pedem a exceção controlada do modo teste (options.transactional). As conferências do motor continuam valendo ANTES do envio.
+describe("exceção transacional do modo teste (F12)", () => {
+  it.each(["lembrete", "confirmacao"] as const)("%s elegível: deliverToChannel recebe { transactional: true }", async (kind) => {
+    cfg = base({ kind });
+    await processDueAutomations();
+    expect(sends()).toBe(1);
+    expect(deliverArgs[0][4]).toEqual({ transactional: true });
+    expect(deliverArgs[0][3]).toMatchObject({ author: "sistema" });
+  });
+  it("proteção preservada (descadastro): nem chega a pedir a exceção, nada é enviado", async () => {
+    cfg = base({ optedOut: true });
+    await processDueAutomations();
+    expect(deliverArgs).toHaveLength(0); expect(sends()).toBe(0);
+  });
+  it("proteção preservada (agendamento que já começou): pulado, sem pedir a exceção", async () => {
+    vi.setSystemTime(new Date("2026-10-01T17:00:00-03:00")); // o agendamento do mock começa às 16:00
+    cfg = base();
+    await processDueAutomations();
+    expect(deliverArgs).toHaveLength(0); expect(final()).toMatchObject({ status: "pulado" });
+  });
+  it("proteção preservada (silêncio): adiado, sem pedir a exceção", async () => {
+    vi.setSystemTime(new Date("2026-10-01T22:00:00-03:00"));
+    cfg = base({ run: run({ due_at: "2026-10-01T21:00:00-03:00" }) });
+    await processDueAutomations();
+    expect(deliverArgs).toHaveLength(0);
+  });
+  it("a exceção só é pedida por este ponto do motor: o texto do processMessage é a única origem de `transactional`", async () => {
+    const src = (await import("node:fs")).readFileSync(new URL("../../src/lib/automations.ts", import.meta.url), "utf8");
+    expect(src.match(/transactional/g)!.length).toBeGreaterThan(0);
+    expect(src).toMatch(/const transactional = automation\.kind === "confirmacao" \|\| automation\.kind === "lembrete";/);
+    expect(src.match(/\{ transactional \}/g)).toHaveLength(1); // uma única chamada de sendFromRun passa a opção
+  });
+});
+

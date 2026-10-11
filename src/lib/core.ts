@@ -25,7 +25,7 @@ import { recognize, synthesize } from "@/lib/speech";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
 import { decideOutbound, needsHandoffAfterSend, sendReply, tagged } from "@/lib/reply-send";
-import { testModeFromEnv } from "@/lib/test-mode";
+import { isDirectTransactionalClient, testModeFromEnv } from "@/lib/test-mode";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
 
@@ -452,6 +452,18 @@ async function rememberContact(db: ReturnType<typeof createAdminClient>, client:
 export const docHits = (hits: { document_id: string | null; title: string | null; content: string }[]) =>
   hits.filter((h) => h.document_id).map((h) => ({ title: `Documento: ${h.title ?? ""}`, text: h.content }));
 
+// Entrada real pelo webhook do canal: mensagem recebida (direction "in", author "contato") com o prefixo de id externo que o adaptador do canal declara (inboundIdPrefix; o
+// núcleo não conhece o formato do provedor). Não é prova criptográfica: usuários com a permissão "conversas" conseguem inserir mensagens (política de RLS de messages). Por isso a
+// exceção do F12 depende ANTES da lista de empresas do ambiente; esta conferência impede o envio por engano (contatos fictícios, conversas sem entrada real) e encarece a
+// adulteração. Endurecer de verdade (recibo só do servidor) exige migration: ver docs/FALTA.md, F12. Canal sem prefixo declarado: sem exceção (falha fechada).
+async function hasWebhookInbound(db: ReturnType<typeof createAdminClient>, clientId: string, conversationId: string, channelId: string, idPrefix: string | undefined): Promise<boolean> {
+  if (!idPrefix) return false;
+  const { count } = await db.from("messages").select("id", { count: "exact", head: true })
+    .eq("client_id", clientId).eq("conversation_id", conversationId).eq("channel_id", channelId)
+    .eq("direction", "in").eq("author", "contato").like("external_id", `${idPrefix}%`);
+  return (count ?? 0) > 0;
+}
+
 // Resposta da equipe pelo painel, ou mensagem do agendador: sai de verdade no canal (quando o canal está
 // conectado de verdade). "record", opcional: quem ainda não grava a própria linha em "messages" (hoje, só o
 // agendador — a resposta manual da equipe e o áudio da equipe já gravam a sua, antes de chamar isto, e continuam
@@ -466,7 +478,9 @@ export async function deliverToChannel(
   // qualquer momento, sem janela de tempo própria: se o canal ou o provedor recusar (ex.: janela de 24 h do WhatsApp oficial), o erro real do canal é o que aparece.
   // O destino NUNCA é argumento: sai da conversa (empresa + id), do contato dela e da identidade dele no canal da conversa, tudo lido aqui no servidor.
   // Máquinas, campanhas, lembretes, confirmações, NPS, questionários, mensagem da IA e demais envios proativos nunca passam `reactive` e seguem o modo teste.
-  options?: { reactive?: boolean },
+  // transactional: SÓ a Confirmação 24h e o Lembrete 2h (automations.ts, processMessage). Vale apenas se TODAS as condições abaixo forem verdadeiras (conferidas aqui, no servidor): modo
+  // teste ligado, empresa em TEST_MODE_DIRECT_CLIENT_IDS, canal whatsapp_gateway (o oficial segue as regras do provedor) e entrada real pelo webhook neste canal.
+  options?: { reactive?: boolean; transactional?: boolean },
 ): Promise<SendResult | null> {
   const db = createAdminClient();
   const { data: conv } = await db.from("conversations")
@@ -502,7 +516,9 @@ export async function deliverToChannel(
   const label = testMode ? ((await db.from("contacts").select("name").eq("id", conv.contact_id).maybeSingle()).data?.name as string | null | undefined) : null;
   // Exceção do ensaio F44 (src/lib/f44-ensaio.ts): só no canal de ensaio da empresa de teste, fora de produção, e só para quem já escreveu.
   const reactive = options?.reactive === true;
-  const decision = await decideOutbound(db, testMode, { clientId, conversationId, channel: { ...channel }, to: ident.external_id, label, reactive });
+  const transactionalDirect = !reactive && options?.transactional === true && testMode !== null && channel.kind === "whatsapp_gateway"
+    && isDirectTransactionalClient(clientId) && await hasWebhookInbound(db, clientId, conversationId, channel.id, adapter.inboundIdPrefix);
+  const decision = await decideOutbound(db, testMode, { clientId, conversationId, channel: { ...channel }, to: ident.external_id, label, reactive, transactionalDirect });
   if (!decision.ok) { if (savedId !== null) await db.from("messages").update({ delivery_status: "falhou" }).eq("id", savedId); return { ok: false, error: decision.error }; }
   const to = decision.to, out = decision.tag ? { ...msg, text: tagged(decision.tag, msg.text) } : msg;
   // Um erro lançado pelo canal (rede, tempo esgotado) não diz se a mensagem saiu: vira "incerto" em vez de estourar.

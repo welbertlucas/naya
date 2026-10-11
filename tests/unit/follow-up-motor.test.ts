@@ -22,7 +22,7 @@ type Cfg = {
 };
 let cfg: Cfg;
 const updates: { id: unknown; patch: Record<string, unknown> }[] = [];
-const delivered: { text: string }[] = [];
+const delivered: { text: string; opts?: unknown }[] = [];
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
@@ -65,7 +65,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   },
 }));
 vi.mock("@/lib/conversation-pick", () => ({ latestDeliverableConversation: async () => ({ id: "conv-1", kind: cfg.kind }) }));
-vi.mock("@/lib/core", () => ({ deliverToChannel: async (_c: string, _conv: string, msg: { text: string }) => { delivered.push({ text: msg.text }); return { ok: true, externalId: "x" }; } }));
+vi.mock("@/lib/core", () => ({ deliverToChannel: async (_c: string, _conv: string, msg: { text: string }, _record?: unknown, opts?: unknown) => { delivered.push({ text: msg.text, opts }); return { ok: true, externalId: "x" }; } }));
 vi.mock("@/lib/templates", () => ({
   contactVars: async () => new Map([["contato-1", { primeiro_nome: "Carla", empresa: "Studio", assistente: "Naya" }]]),
   renderTemplate: (b: string, v: Record<string, string>) => b.replace(/\{([a-z_]+)\}/g, (w, k) => v[k] ?? w),
@@ -92,6 +92,11 @@ describe("Follow-up de contatos sem agendamento (motor)", () => {
     expect((await processDueAutomations()).sent).toBe(3);
     expect(delivered.map((d) => d.text)).toEqual(["Dia um, Carla", "Dia três, Carla", "Dia sete, Carla"]);
     expect(statusOf("r3")?.status).toBe("enviado");
+  });
+  it("follow-up NUNCA pede a exceção transacional do modo teste (F12)", async () => {
+    cfg = base({ runs: [run("r1", 0)] });
+    await processDueAutomations();
+    expect(delivered).toHaveLength(1); expect(delivered[0].opts).toBeUndefined();
   });
   it("sequência personalizada, de outro tamanho: o passo 3 de [2, 5, 10, 14] sai com o texto dele", async () => {
     cfg = base({ steps: [2, 5, 10, 14].map((days) => ({ days, text: `Dia ${days}, {primeiro_nome}` })), runs: [run("r4", 3)] });

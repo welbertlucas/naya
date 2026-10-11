@@ -132,8 +132,31 @@ describe("ligação no núcleo e isolamento dos caminhos proativos", () => {
   });
   it("deliverToChannel (todo envio proativo) continua decidindo pelo modo teste", async () => {
     const core = await read("lib/core.ts");
-    expect(core).toMatch(/decideOutbound\(db, testMode, \{ clientId, conversationId, channel: \{ \.\.\.channel \}, to: ident\.external_id, label, reactive \}\)/);
+    expect(core).toMatch(/decideOutbound\(db, testMode, \{ clientId, conversationId, channel: \{ \.\.\.channel \}, to: ident\.external_id, label, reactive, transactionalDirect \}\)/);
     expect(core).toMatch(/const reactive = options\?\.reactive === true;/);
     expect(core).not.toMatch(/contactWroteRecently|REACTIVE_WINDOW/); // o atendente humano responde a qualquer momento: nenhuma janela própria
   });
+  it("F12: `transactional` só existe em automations.ts (Confirmação/Lembrete) e na decisão de core.ts; nenhum outro envio proativo pode pedir a exceção", async () => {
+    for (const f of ["lib/email-marketing.ts", "lib/mensagem-ia.ts", "lib/nps-reply-data.ts", "app/c/[slug]/questionarios/actions.ts", "app/c/[slug]/actions.ts", "lib/reply-send.ts"]) {
+      expect(await read(f), f).not.toMatch(/transactional:/);
+    }
+    const auto = await read("lib/automations.ts");
+    expect(auto).toMatch(/opts\.transactional \? \{ transactional: true \} : undefined/);
+    expect(auto).toMatch(/automation\.kind === "confirmacao" \|\| automation\.kind === "lembrete"/);
+    expect(auto).not.toMatch(/FOLLOW_UP_KIND[^\n]*transactional/);
+  });
+  it("F12: a decisão `transactionalDirect` é montada só em deliverToChannel (nunca vem de quem chama) e exige modo teste, lista de empresas, canal gateway e entrada do webhook", async () => {
+    const core = await read("lib/core.ts");
+    expect(core).toMatch(/const transactionalDirect = !reactive && options\?\.transactional === true && testMode !== null && channel\.kind === "whatsapp_gateway"/);
+    expect(core).toMatch(/isDirectTransactionalClient\(clientId\) && await hasWebhookInbound\(/);
+    expect((await read("lib/reply-send.ts")).match(/transactionalDirect/g)!.length).toBeGreaterThan(0);
+  });
+  it("F12: o adaptador do gateway declara o prefixo de id do webhook (e o parser grava com ele); sem prefixo declarado não há exceção", async () => {
+    const { whatsappGateway } = await import("@/lib/channels/whatsapp-gateway");
+    const { evolutionDriver } = await import("@/lib/gateway/evolution");
+    expect(whatsappGateway.inboundIdPrefix).toBe(evolutionDriver.idPrefix);
+    expect(await read("lib/gateway/evolution-parser.ts")).toMatch(/externalId: `evolution:\$\{id\}`/);
+    expect(evolutionDriver.idPrefix).toBe("evolution:");
+  });
 });
+
