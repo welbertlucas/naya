@@ -1,4 +1,4 @@
-import { GatewayConnectButton, RISK_NOTICE, type ConnectAction } from "@/components/gateway-connect-dialog";
+import { GatewayConnectButton, GatewayRebuildButton, RISK_NOTICE, type ConnectAction } from "@/components/gateway-connect-dialog";
 import { GatewayDisconnectButton, type DisconnectAction } from "@/components/gateway-disconnect-button";
 import { ChannelBadge, Pill } from "@/components/ui";
 
@@ -32,8 +32,9 @@ export function connectedSince(iso: string | null, now = Date.now()): string | n
   return `Conectado desde ${d}`;
 }
 
-export function GatewayChannelCard({ slug, card, phone = null, connect, disconnect, now }: {
+export function GatewayChannelCard({ slug, card, phone = null, connect, disconnect, now, credentialUnavailable = false, rebuild }: {
   slug: string; card: GatewayCardData | null; phone?: string | null; connect: ConnectAction; disconnect: DisconnectAction; now?: number;
+  credentialUnavailable?: boolean; rebuild?: ConnectAction; // credencial ausente/ilegível: no lugar de Conectar/Desconectar (que não conseguem funcionar sem ela), "Refazer conexão"
 }) {
   const status: GatewayStatus = card?.status ?? "desconectado";
   const since = status === "conectado" ? connectedSince(card?.connectedAt ?? null, now) : null;
@@ -45,7 +46,13 @@ export function GatewayChannelCard({ slug, card, phone = null, connect, disconne
         <Pill tone={TONE[status]}><span aria-hidden className={`mr-1.5 inline-block size-2 rounded-full ${DOT[status]}`} />{LABEL[status]}</Pill>
       </summary>
       <p className="text-sm text-muted">Conecte um WhatsApp usando um aparelho celular.</p>
-      {status === "conectado" && card ? (
+      {credentialUnavailable && card && rebuild ? (
+        <div className="flex flex-col gap-2" data-recovery="credencial-indisponivel">
+          <p role="alert" className="text-sm text-bad">A Naya não consegue usar a credencial desta conexão{status === "conectado" ? ", por isso o WhatsApp aparece como conectado mas não envia nem desconecta" : ""}. É preciso refazer a conexão.</p>
+          <p className="text-xs text-muted">{RISK_NOTICE}</p>
+          <GatewayRebuildButton slug={slug} rebuild={rebuild} />
+        </div>
+      ) : status === "conectado" && card ? (
         <div className="flex flex-col gap-2">
           {phone && <p className="text-sm"><span className="text-muted">Número:</span> <span className="font-medium">{phone}</span></p>}
           {since && <p className="text-sm text-muted">{since}</p>}
