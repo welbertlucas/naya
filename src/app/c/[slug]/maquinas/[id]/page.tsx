@@ -30,7 +30,8 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
   const { data: a } = await supabase.from("automations").select("id, kind, active, steps, survey_id, managed, stop_when, cooldown_days").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (a?.kind === "personalizada") return (await CustomMachine({ slug, clientId: client.id, id, aviso: typeof aviso === "string" ? aviso : undefined })) ?? notFound();
   const info = a ? AUTOMATION_INFO[a.kind] : undefined;
-  if (!a || !info) notFound();
+  // Só as máquinas de sistema (managed) têm esta página: uma linha antiga de demonstração do mesmo tipo (managed = false) não abre aqui.
+  if (!a || !info || !a.managed) notFound();
   const since = daysAgoIso(30);
   const [{ data: stats }, { data: runs }, { data: surveys }] = await Promise.all([
     supabase.rpc("automation_stats", { target: client.id, since }),
