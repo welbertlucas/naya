@@ -1,6 +1,6 @@
 # Fase C — Máquinas criadas pelo usuário · desenho final
 
-Status: **C.1 em produção** (migrations 20261125 a 20261128 aplicadas, inclusive o e-mail por passo); **C.2** ver `FASE_C2_EMAIL_MARKETING.md` (não vai como bloco de e-mail dentro das máquinas de chat, e sim como máquinas de E-mail Marketing); **C.3 em andamento (F40)**: `stop_when` e `cooldown_days` implementados (migration 20261208000001, em produção) e gatilho de aniversário implementado (migration 20261209000001); `anchor` e tetos pendentes; C.4 e P.1 não iniciadas. Desenho aprovado em 2026-10-03. Fases A e B já estão em produção.
+Status: **C.1 em produção** (migrations 20261125 a 20261128 aplicadas, inclusive o e-mail por passo); **C.2** ver `FASE_C2_EMAIL_MARKETING.md` (não vai como bloco de e-mail dentro das máquinas de chat, e sim como máquinas de E-mail Marketing); **C.3 em andamento (F40)**: `stop_when` e `cooldown_days` implementados (migration 20261208000001, em produção) e gatilho de aniversário implementado (migration 20261209000001); `anchor` e tetos pendentes; C.4 feita (modelos prontos); P.1 não iniciada. Desenho aprovado em 2026-10-03. Fases A e B já estão em produção.
 
 ## 0. Pré-requisitos de produção
 | Item | Situação |
@@ -131,7 +131,7 @@ Integração: cada gatilho × canal cria as execuções certas só para `persona
 | **C.1** | colunas e constraints; `kind` imutável; sem delete; gatilhos de agendamento/conversa; `deliverToContact`; `processCustom` (1 passo) com **WhatsApp e Telegram**; criar/editar/arquivar; histórico por canal | sim |
 | **C.2** | **E-mail**: Resend em produção (pré-requisito 0), `email_templates`, Configurações → E-mail, template padrão, bloco de e-mail na Máquina, descadastro | sim |
 | **C.3** | até 3 passos, `stop_when`, cooldown, tetos; aniversário (cron diário) | pequena |
-| **C.4** | modelos prontos de máquina, restaurar arquivadas | — |
+| **C.4** | modelos prontos de máquina, restaurar arquivadas | **feita (F40)**: restaurar já existia (`restoreMachine`, volta desligada, filtro "arquivadas"); modelos por evento em `MACHINE_MODELS` (Aniversário, Cuidado pós-atendimento, Recuperação de falta, Cancelou: oferecer remarcar), no quadro em "Começar de um modelo" junto com os 3 do E-mail Marketing; abre o formulário preenchido (a pessoa confere, escolhe os canais e salva; nasce desligada), em vez de criar direto. A coluna `source` não foi criada. |
 | **P.1** (independente) | foto de perfil do Telegram nas conversas | sim |
 | **D** | gatilhos de integração (Naya Connect): `trigger_event` com prefixo `integracao.`, `source = 'integracao'` | depende |
 

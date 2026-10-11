@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_ORDER, summarizeRuns } from "@/lib/automacoes-board";
 import { Card, ChannelBadge, NoAccess, Notice, PageHeader, ghostButtonClass } from "@/components/ui";
-import { describeFilters, isMarketingFilters, isSchedule, scheduleLabel } from "@/lib/email-marketing-rules";
-import { MACHINE_TRIGGERS, isMachineTrigger } from "@/lib/maquinas-rules";
+import { EMAIL_MACHINE_MODELS, describeFilters, isMarketingFilters, isSchedule, scheduleLabel } from "@/lib/email-marketing-rules";
+import { MACHINE_MODELS, MACHINE_TRIGGERS, isMachineTrigger } from "@/lib/maquinas-rules";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { daysAgoIso } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
@@ -175,6 +175,27 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
             );
           })}
         </div>
+      )}
+
+      {filter !== "arquivadas" && (
+        <Card id="modelos" title="Começar de um modelo" note="um clique abre a máquina já preenchida; você confere, escolhe os canais e salva (ela nasce desligada)">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {MACHINE_MODELS.map((m) => (
+              <Link key={m.key} href={`${base}/nova/evento?modelo=${m.key}`} className="flex flex-col gap-1 rounded-xl border border-line p-3 hover:border-accent">
+                <span className="font-medium">{m.name}</span>
+                <span className="text-xs text-muted">{m.description}</span>
+                <span className="text-[11px] text-muted">Por evento · {MACHINE_TRIGGERS[m.trigger].label.toLowerCase()}</span>
+              </Link>
+            ))}
+            {EMAIL_MACHINE_MODELS.map((m) => (
+              <Link key={m.key} href={`${base}/email-marketing/nova?modelo=${m.key}`} className="flex flex-col gap-1 rounded-xl border border-line p-3 hover:border-accent">
+                <span className="font-medium">{m.name}</span>
+                <span className="text-xs text-muted">{m.text}</span>
+                <span className="text-[11px] text-muted">Para um público · e-mail</span>
+              </Link>
+            ))}
+          </div>
+        </Card>
       )}
 
       {filter !== "arquivadas" && (
