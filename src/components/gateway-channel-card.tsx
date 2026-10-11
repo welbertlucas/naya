@@ -32,9 +32,10 @@ export function connectedSince(iso: string | null, now = Date.now()): string | n
   return `Conectado desde ${d}`;
 }
 
-export function GatewayChannelCard({ slug, card, phone = null, connect, disconnect, now, credentialUnavailable = false, rebuild }: {
+export function GatewayChannelCard({ slug, card, phone = null, connect, disconnect, now, credentialUnavailable = false, rebuild, rebuildAvailable = true }: {
   slug: string; card: GatewayCardData | null; phone?: string | null; connect: ConnectAction; disconnect: DisconnectAction; now?: number;
-  credentialUnavailable?: boolean; rebuild?: ConnectAction; // credencial ausente/ilegível: no lugar de Conectar/Desconectar (que não conseguem funcionar sem ela), "Refazer conexão"
+  credentialUnavailable?: boolean; rebuild?: ConnectAction; rebuildAvailable?: boolean; // rebuildAvailable: o servidor tem o gateway configurado (só um sim/não; nenhum valor sai do servidor)
+  // credencial ausente/ilegível: no lugar de Conectar/Desconectar (que não conseguem funcionar sem ela), "Refazer conexão"
 }) {
   const status: GatewayStatus = card?.status ?? "desconectado";
   const since = status === "conectado" ? connectedSince(card?.connectedAt ?? null, now) : null;
@@ -49,8 +50,14 @@ export function GatewayChannelCard({ slug, card, phone = null, connect, disconne
       {credentialUnavailable && card && rebuild ? (
         <div className="flex flex-col gap-2" data-recovery="credencial-indisponivel">
           <p role="alert" className="text-sm text-bad">A Naya não consegue usar a credencial desta conexão{status === "conectado" ? ", por isso o WhatsApp aparece como conectado mas não envia nem desconecta" : ""}. É preciso refazer a conexão.</p>
-          <p className="text-xs text-muted">{RISK_NOTICE}</p>
-          <GatewayRebuildButton slug={slug} rebuild={rebuild} />
+          {rebuildAvailable ? (
+            <>
+              <p className="text-xs text-muted">{RISK_NOTICE}</p>
+              <GatewayRebuildButton slug={slug} rebuild={rebuild} />
+            </>
+          ) : (
+            <p role="status" data-recovery="gateway-nao-configurado" className="text-sm">A conexão do WhatsApp pelo celular não está configurada neste ambiente, então não dá para refazê-la por aqui. Fale com a equipe Naya.</p>
+          )}
         </div>
       ) : status === "conectado" && card ? (
         <div className="flex flex-col gap-2">
