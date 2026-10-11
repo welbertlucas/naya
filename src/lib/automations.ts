@@ -5,8 +5,9 @@ import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureNpsLink } from "@/lib/automacoes-rules";
 import { CHANNEL_LABEL } from "@/lib/channels";
-import { dailyCapReached, hasUnfilledVariable, isMachineTrigger, retryDelayMinutes, triggerStillHolds, WINDOW_CLOSED_REASON, whatsappWindowOpen } from "@/lib/maquinas-rules";
+import { dailyCapReached, hasUnfilledVariable, isMachineTrigger, retryDelayMinutes, triggerStillHolds, type MachineTrigger, WINDOW_CLOSED_REASON, whatsappWindowOpen } from "@/lib/maquinas-rules";
 import type { Outbound } from "@/lib/channels/adapter";
+import { FOLLOW_UP_KIND } from "@/lib/follow-up-rules";
 import { machineStopSkip, STOP_UNREADABLE_REASON } from "@/lib/machine-stop";
 import { isInsideInviteWindow } from "@/lib/invite-window";
 import { dayStart } from "@/lib/period";
@@ -132,7 +133,7 @@ async function processOne(db: Db, run: Run): Promise<Outcome> {
   if (automation.kind === "falta_deteccao") return processFaltaDeteccao(db, run);
   if (automation.kind === "encerramento") return processEncerramento(db, run, { active: automation.active, steps: automation.steps });
   if (automation.kind === "nps") return processNps(db, run, { active: automation.active, steps: automation.steps, survey_id: automation.survey_id as string | null });
-  return processMessage(db, run, { kind: automation.kind, active: automation.active, steps: automation.steps });
+  return processMessage(db, run, { kind: automation.kind, active: automation.active, steps: automation.steps, stop_when: automation.stop_when as string[] | null });
 }
 
 // Detecção automática de falta: tarefa de sistema (automations.kind='falta_deteccao', criada e mantida sozinha
@@ -379,7 +380,26 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
   return "sent";
 }
 
-async function processMessage(db: Db, run: Run, automation: { kind: string; active: boolean; steps: unknown }): Promise<Outcome> {
+// "Parar quando" (respondeu em QUALQUER canal / agendou depois do evento), reconferido NA HORA do envio por todas as máquinas que
+// usam stop_when (personalizadas e follow-up). null = pode seguir. Se não der para ler, NUNCA envia: a execução volta para a fila
+// com tentativas limitadas (mesmo teto do erro temporário de envio) e, esgotadas, termina como falhou, sem enviar.
+async function stopGate(
+  db: Db, run: Run, stopWhen: string[] | null, trigger: MachineTrigger, skip: (reason: string) => Promise<Outcome>,
+): Promise<Outcome | null> {
+  const stopped = await machineStopSkip(db, run, stopWhen, trigger);
+  if (stopped.kind === "go") return null;
+  if (stopped.kind === "stop") return skip(stopped.reason);
+  const failed = (run.attempts ?? 0) + 1;
+  const delay = retryDelayMinutes(failed);
+  if (delay !== null) {
+    await db.from("automation_runs").update({ status: "agendado", claimed_at: null, due_at: new Date(Date.now() + delay * 60000).toISOString(), attempts: failed, last_error: stopped.error }).eq("id", run.id);
+    return "postponed";
+  }
+  await db.from("automation_runs").update({ status: "falhou", reason: STOP_UNREADABLE_REASON, attempts: failed, last_error: stopped.error }).eq("id", run.id);
+  return "failed";
+}
+
+async function processMessage(db: Db, run: Run, automation: { kind: string; active: boolean; steps: unknown; stop_when?: string[] | null }): Promise<Outcome> {
   const skip = async (reason: string): Promise<Outcome> => {
     await db.from("automation_runs").update({ status: "pulado", reason }).eq("id", run.id);
     return "skipped";
@@ -392,6 +412,12 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
   if (!automation.active) return skip("Máquina desligada.");
   const step = (automation.steps as Step[] | null)?.[run.step];
   if (!step?.text) return skip("Sem texto definido para este passo.");
+
+  // Follow-up de contato sem agendamento: parar quando o contato responde (qualquer canal) ou agenda, na hora do envio.
+  if (automation.kind === FOLLOW_UP_KIND) {
+    const stopOutcome = await stopGate(db, run, automation.stop_when ?? null, "conversa_encerrada", skip);
+    if (stopOutcome) return stopOutcome;
+  }
 
   // Lembrete (e confirmação): o agendamento precisa continuar marcado/confirmado NA HORA do envio — nunca basta
   // ele ter estado válido quando a tarefa foi criada. Cobre cancelamento, comparecimento, falta e "não existe
@@ -444,13 +470,23 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
   // Fora disso a Meta recusaria: nem chama o canal. O Telegram e o gateway não têm essa janela.
   if (conv.kind === "whatsapp" && (await whatsappWindowClosed(db, conv.id))) return markOutsideWindow(db, run);
 
+  // Follow-up: teto diário por contato (todas as mensagens de máquinas que já saíram hoje, no fuso da empresa).
+  if (automation.kind === FOLLOW_UP_KIND) {
+    const { count: sentToday } = await db.from("automation_runs").select("id", { count: "exact", head: true })
+      .eq("client_id", run.client_id).eq("contact_id", run.contact_id).eq("status", "enviado")
+      .gte("sent_at", dayStart(new Date(), 0, client?.timezone ?? "America/Sao_Paulo").toISOString());
+    if (dailyCapReached(sentToday ?? 0)) return skip("Limite diário de mensagens para este cliente atingido.");
+  }
+
   const vars = (await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {};
   // "record": o agendador é quem grava a própria mensagem em "messages" (deliverToChannel não grava sozinho, pra
   // não duplicar com quem já grava na mão, como a resposta manual da equipe). Confirmação leva um payload que o
   // core.ts usa pra reconhecer a próxima resposta do cliente como resposta a ESTE agendamento específico; o
   // lembrete não precisa de payload nenhum (não espera resposta), só precisa aparecer no histórico.
   const payload = automation.kind === "confirmacao" ? { confirmacao: { appointmentId: run.appointment_id } } : null;
-  const out = await sendFromRun(db, run, conv.id, { text: renderTemplate(step.text, vars) }, { author: "sistema", payload });
+  const messageText = renderTemplate(step.text, vars);
+  if (automation.kind === FOLLOW_UP_KIND && hasUnfilledVariable(messageText)) return skip("A mensagem usa uma informação que não existe para este follow-up.");
+  const out = await sendFromRun(db, run, conv.id, { text: messageText }, { author: "sistema", payload });
   if (!out.sent) return out.outcome;
 
   await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv.id);
@@ -503,19 +539,8 @@ async function processCustom(
   const stale = triggerStillHolds(trigger, { appointmentStatus: appt?.status, appointmentStartsAt: appt?.starts_at, conversationStatus: convStatus }, new Date());
   if (stale) return skip(stale);
   // "Parar quando": respondeu / agendou depois do evento (qualquer canal). Reconferido aqui, na hora do envio.
-  const stopped = await machineStopSkip(db, run, automation.stop_when ?? null, trigger);
-  if (stopped.kind === "stop") return skip(stopped.reason);
-  if (stopped.kind === "unreadable") {
-    // Não deu para conferir: NUNCA envia. Volta para a fila com tentativas limitadas (mesmo teto do erro temporário de envio).
-    const failed = (run.attempts ?? 0) + 1;
-    const delay = retryDelayMinutes(failed);
-    if (delay !== null) {
-      await db.from("automation_runs").update({ status: "agendado", claimed_at: null, due_at: new Date(Date.now() + delay * 60000).toISOString(), attempts: failed, last_error: stopped.error }).eq("id", run.id);
-      return "postponed";
-    }
-    await db.from("automation_runs").update({ status: "falhou", reason: STOP_UNREADABLE_REASON, attempts: failed, last_error: stopped.error }).eq("id", run.id);
-    return "failed";
-  }
+  const stopOutcome = await stopGate(db, run, automation.stop_when ?? null, trigger, skip);
+  if (stopOutcome) return stopOutcome;
 
   const [{ data: contact }, { data: client }, { data: settings }] = await Promise.all([
     db.from("contacts").select("opted_out_at").eq("id", run.contact_id).eq("client_id", run.client_id).maybeSingle(),

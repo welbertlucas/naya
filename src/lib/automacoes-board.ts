@@ -36,6 +36,12 @@ export const AUTOMATION_INFO: Record<string, AutomationInfo> = {
     trigger: "Quando o cliente para de responder", timing: "20 min depois da última mensagem", variables: ["primeiro_nome"], editable: true,
     channel: "Canal da própria conversa parada",
   },
+  lead_sem_agendamento: {
+    layer: "durante", name: "Follow-up de contatos sem agendamento",
+    description: "Quando a conversa de um contato que ainda não tem agendamento é encerrada, manda uma mensagem em cada dia que você definir (padrão: 1º, 3º e 7º dia). Para sozinha se o contato responder ou agendar.",
+    trigger: "Quando a conversa de um contato sem agendamento é encerrada", timing: "Nos dias que você definir (padrão: 1, 3 e 7)", variables: ["primeiro_nome", "nome", "empresa", "assistente"], editable: false,
+    channel: "Canal da conversa mais recente do cliente",
+  },
   falta_deteccao: {
     layer: "depois", name: "Detecção de falta",
     description: "Identifica automaticamente quando um cliente falta a um horário marcado e corrige o status. Roda sempre, para toda empresa — não é configurável.",
@@ -51,7 +57,7 @@ export const AUTOMATION_INFO: Record<string, AutomationInfo> = {
 };
 
 // Ordem em que aparecem dentro de cada camada.
-export const BOARD_ORDER = ["confirmacao", "lembrete", "encerramento", "falta_deteccao", "nps"] as const;
+export const BOARD_ORDER = ["confirmacao", "lembrete", "encerramento", "lead_sem_agendamento", "falta_deteccao", "nps"] as const;
 
 // Ainda não existem: aparecem como "em breve" para a pessoa saber o que vem (sem botão de ligar).
 // Situações de automation_runs agrupadas para o resumo dos últimos 30 dias.

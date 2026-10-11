@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { automationTextError, automationToggleError, ensureNpsLink } from "@/lib/automacoes-rules";
 import { emailServiceProblem, getSender, senderPolicy, senderProblem } from "@/lib/email-marketing";
+import { FOLLOW_UP_KIND, validateFollowUp } from "@/lib/follow-up-rules";
 import { channelReady, isChatChannel, unknownVariables, validateMachine, type MachineTrigger } from "@/lib/maquinas-rules";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { canDistribute } from "@/lib/survey-rules";
@@ -208,4 +209,24 @@ export async function restoreMachine(form: FormData) {
   const { error } = await supabase.from("automations").update({ active: false, archived_at: null, archived_by_name: null, updated_by_name: await myName(supabase, client.id) })
     .eq("id", id).eq("client_id", client.id).eq("kind", "personalizada").not("archived_at", "is", null);
   done(client.slug, error ? (error.code === "23505" ? "Já existe uma máquina com esse nome. Renomeie a outra antes de restaurar." : "Não foi possível restaurar a máquina.") : "Máquina restaurada, desligada. Ligue quando quiser.", back);
+}
+
+// ---- Follow-up de contatos sem agendamento (máquina de sistema, kind 'lead_sem_agendamento') -----------------------------
+// A pessoa edita os dias (adicionar, remover, alterar) e o texto de cada um; as regras estão em follow-up-rules.ts (testadas à
+// parte) e o banco confere de novo. Nunca repassa kind/managed/active do formulário: o update leva só steps, stop_when e cooldown.
+export type FollowUpFormState = { error: string } | null;
+
+export async function saveFollowUp(_prev: FollowUpFormState, form: FormData): Promise<FollowUpFormState> {
+  const { supabase, client, back } = await context(form);
+  const id = str(form, "id", 40);
+  const { data: automation } = await supabase.from("automations").select("kind, managed").eq("id", id).eq("client_id", client.id).maybeSingle();
+  if (!automation || automation.kind !== FOLLOW_UP_KIND || !automation.managed) done(client.slug, "Máquina não encontrada.", back);
+  const rows = [1, 2, 3, 4, 5, 6].map((i) => ({ days: str(form, `days_${i}`, 6), text: String(form.get(`text_${i}`) ?? "") }));
+  const parsed = validateFollowUp({ rows, stop_when: form.getAll("stop_when").map(String), cooldown_days: str(form, "cooldown_days", 6) });
+  if (!parsed.ok) return { error: parsed.error };
+  const v = parsed.value;
+  const { error } = await supabase.from("automations").update({ steps: v.steps, stop_when: v.stop_when, cooldown_days: v.cooldown_days })
+    .eq("id", id).eq("client_id", client.id).eq("kind", FOLLOW_UP_KIND).eq("managed", true);
+  if (error) return { error: dbMessage(error, "Não foi possível salvar o follow-up.") };
+  done(client.slug, "Follow-up salvo. Os dias valem para as próximas conversas encerradas; o texto vale também para o que já está na fila.", back);
 }

@@ -19,7 +19,7 @@ const COLS: Record<number, string> = { 1: "xl:grid-cols-1 xl:max-w-xl", 3: "xl:g
 // Sem tela de gerenciamento própria (rodam sozinhas): o resto tem uma ação "Editar" que leva para o que dá para mudar.
 // Camadas antigas, sem coluna própria: as máquinas que as usam aparecem em "Relacionamento" (chave depois).
 const LEGACY_LAYERS = new Set(["relacionamento", "integracoes"]);
-const EDITABLE_SYSTEM = new Set(["confirmacao", "lembrete", "encerramento", "nps"]);
+const EDITABLE_SYSTEM = new Set(["confirmacao", "lembrete", "encerramento", "nps", "lead_sem_agendamento"]);
 
 // Máquinas, no mesmo desenho do Motriz: as camadas lado a lado, cada máquina num cartão (estado, nome, quando começa, como
 // manda e os números), os modelos prontos da camada logo abaixo das máquinas e, no fim da página, "Criar uma máquina do zero".
