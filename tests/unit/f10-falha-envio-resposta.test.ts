@@ -189,12 +189,23 @@ describe("F10: handleInbound com falha no envio da resposta", () => {
     expect(conv1()).toMatchObject({ status: "ia", summary: null, handoff_at: null });
     expect(outMsgs()[0].delivery_status).toBe("enviada");
   });
-  it("bloqueio do modo teste (sem destino de teste): não é falha de entrega, não transfere e não chama o canal", async () => {
-    vi.stubEnv("VERCEL_ENV", "development"); vi.stubEnv("TEST_MODE_WHATSAPP", "");
+  it("modo teste ligado e SEM destino de teste: a resposta da IA a quem escreveu volta direto ao remetente (resposta reativa; não é bloqueada nem redirecionada)", async () => {
+    vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("TEST_MODE_EMAIL", "dono@teste.example"); vi.stubEnv("TEST_MODE_WHATSAPP", "");
     const { adapter, send } = mk({ ok: true, externalId: "x" });
     await handleInbound(CH, adapter, auth, optOut());
-    expect(send).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
+    const call = (send.mock.calls as unknown as unknown[][])[0];
+    expect(call[1]).toBe("5511900000001"); // o remetente da mensagem recebida
+    expect(String((call[2] as { text: string }).text)).not.toMatch(/^\[teste/); // sem etiqueta de teste
     expect(conv1()).toMatchObject({ status: "ia", summary: null });
+    expect(outMsgs()[0].delivery_status).toBe("enviada");
+  });
+  it("modo teste com destino de teste configurado: a resposta da IA continua indo ao remetente, nunca ao telefone de teste", async () => {
+    vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("TEST_MODE_WHATSAPP", "5561900000000");
+    const { adapter, send } = mk({ ok: true, externalId: "x" });
+    await handleInbound(CH, adapter, auth, optOut());
+    const to = (send.mock.calls as unknown as unknown[][])[0][1];
+    expect(to).toBe("5511900000001"); expect(to).not.toBe("5561900000000");
   });
   it("sem repasse duplicado: depois da transferência, nova mensagem não gera resposta nem novo repasse", async () => {
     const { adapter, send } = mk({ ok: false, error: "HTTP 400" });

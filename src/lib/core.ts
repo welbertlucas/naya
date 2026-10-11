@@ -162,13 +162,10 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
       const path = `${client.id}/${conv!.id}/${randomUUID()}.ogg`;
       if (!(await db.storage.from("conversas").upload(path, spoken, { contentType: "audio/ogg" })).error) mediaPath = path;
     }
-    // Modo teste (F17): a resposta segue as mesmas regras de destino/bloqueio de deliverToChannel (reply-send.ts).
-    const testMode = testModeFromEnv();
-    const [{ data: ch }, { data: who }] = testMode
-      ? await Promise.all([db.from("channels").select("settings").eq("id", channel.id).eq("client_id", client.id).maybeSingle(), db.from("contacts").select("name").eq("id", contact.id).maybeSingle()])
-      : [{ data: null }, { data: null }];
-    const sent = await sendReply(db, adapter, auth, testMode,
-      { clientId: client.id, conversationId: conv!.id, channel: { id: channel.id, kind: channel.kind, settings: ch?.settings }, to: msg.chatId, label: who?.name as string | null | undefined },
+    // Resposta a quem acabou de escrever (decisão do dono de 11/10/2026, que substitui o F17): volta ao remetente da mensagem recebida, pelo mesmo canal, sem modo teste
+    // e sem destino fixo. O modo teste continua valendo para todo envio proativo (deliverToChannel). O destino é sempre o chatId da mensagem recebida, nunca do navegador.
+    const sent = await sendReply(db, adapter, auth, null,
+      { clientId: client.id, conversationId: conv!.id, channel: { id: channel.id, kind: channel.kind }, to: msg.chatId, reactive: true },
       out, spoken ? { data: spoken, mime: "audio/ogg", filename: "naya.ogg" } : null, out.length <= 1024);
     await db.from("messages").insert({
       client_id: client.id, conversation_id: conv!.id, channel_id: channel.id, direction: "out", author: "ia", body: out,
