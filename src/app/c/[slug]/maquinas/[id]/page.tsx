@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import { saveAutomationSurvey, toggleAutomation } from "../actions";
 import { CustomMachine } from "./custom";
 import { AutomationTextField } from "@/components/automation-text-field";
+import { FollowUpForm } from "@/components/follow-up-form";
 import { buttonClass, Card, ghostButtonClass, inputClass, NoAccess, Notice, PageHeader, Pill } from "@/components/ui";
 import { AUTOMATION_INFO, summarizeRuns } from "@/lib/automacoes-board";
 import { CHANNEL_LABEL } from "@/lib/channels";
+import { followUpStepsFromDb } from "@/lib/follow-up-rules";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { daysAgoIso } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
@@ -25,7 +27,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
   if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" />;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const supabase = await createClient();
-  const { data: a } = await supabase.from("automations").select("id, kind, active, steps, survey_id, managed").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data: a } = await supabase.from("automations").select("id, kind, active, steps, survey_id, managed, stop_when, cooldown_days").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (a?.kind === "personalizada") return (await CustomMachine({ slug, clientId: client.id, id, aviso: typeof aviso === "string" ? aviso : undefined })) ?? notFound();
   const info = a ? AUTOMATION_INFO[a.kind] : undefined;
   if (!a || !info) notFound();
@@ -46,7 +48,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
       <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: info.name }]} title={info.name}
         actions={always ? undefined : (
           <div className="flex gap-2">
-            {info.editable && <a href="#mensagem" className={ghostButtonClass}>Editar</a>}
+            {(info.editable || a.kind === "lead_sem_agendamento") && <a href="#mensagem" className={ghostButtonClass}>Editar</a>}
             <form action={toggleAutomation}>
               <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={a.id} /><input type="hidden" name="back" value={back} />
               <input type="hidden" name="active" value={String(!a.active)} />
@@ -77,6 +79,12 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
       {info.editable && (
         <Card id="mensagem" title="Mensagem" note="vale para os próximos envios, inclusive os que já estão na fila">
           <AutomationTextField slug={slug} id={a.id} kind={a.kind} text={text} variables={info.variables} back={back} />
+        </Card>
+      )}
+
+      {a.kind === "lead_sem_agendamento" && (
+        <Card id="mensagem" title="Dias e mensagens" note="os dias começam a contar quando a conversa é encerrada; o padrão é 1, 3 e 7">
+          <FollowUpForm slug={slug} id={a.id} steps={followUpStepsFromDb(a.steps)} stopWhen={(a.stop_when as string[] | null) ?? []} cooldownDays={(a.cooldown_days as number | null) ?? null} />
         </Card>
       )}
 

@@ -1,6 +1,6 @@
 # Fase C — Máquinas criadas pelo usuário · desenho final
 
-Status: **C.1 em produção** (migrations 20261125 a 20261128 aplicadas, inclusive o e-mail por passo); **C.2** ver `FASE_C2_EMAIL_MARKETING.md` (não vai como bloco de e-mail dentro das máquinas de chat, e sim como máquinas de E-mail Marketing); **C.3 em andamento (F40)**: `stop_when` e `cooldown_days` implementados (migration 20261208000001, em produção) e gatilho de aniversário implementado (migration 20261209000001); `anchor` e tetos pendentes; C.4 feita (modelos prontos); P.1 não iniciada. Desenho aprovado em 2026-10-03. Fases A e B já estão em produção.
+Status: **C.1 em produção** (migrations 20261125 a 20261128 aplicadas, inclusive o e-mail por passo); **C.2** ver `FASE_C2_EMAIL_MARKETING.md` (não vai como bloco de e-mail dentro das máquinas de chat, e sim como máquinas de E-mail Marketing); **C.3 e C.4 (F40) concluídas**: `stop_when` e `cooldown_days` (migration 20261208000001), gatilho de aniversário (20261209000001), modelos prontos e o follow-up de contatos sem agendamento como máquina de sistema, com dias configuráveis e padrão 1, 3 e 7 (20261210000001); `anchor` e tetos adicionais não foram feitos; P.1 não iniciada. Desenho aprovado em 2026-10-03. Fases A e B já estão em produção.
 
 ## 0. Pré-requisitos de produção
 | Item | Situação |
