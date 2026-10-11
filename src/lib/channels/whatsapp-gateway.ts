@@ -15,6 +15,7 @@ const driver = getGatewayDriver("evolution");
 export const whatsappGateway: ChannelAdapter = {
   kind: "whatsapp_gateway",
   capabilities: { maxText: 4096, buttons: false, audio: true },
+  inboundIdPrefix: driver.idPrefix,
   parse: (body) => {
     const m = driver.parseWebhook(body).message;
     return m && !m.fromMe ? m.msg : null; // eco do próprio número nunca vira mensagem de cliente

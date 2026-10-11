@@ -41,3 +41,17 @@ export function redirectFor(mode: TestMode | null, channel: string, original: st
   if (!to) return { ok: false, error: `Modo teste: sem destino de teste para ${channel}. Nada foi enviado.` };
   return { ok: true, to, tag: tagFor(original, label) };
 }
+
+// Exceção CONTROLADA do modo teste para os dois envios transacionais do F12 (Confirmação 24h e Lembrete 2h): TEST_MODE_DIRECT_CLIENT_IDS = UUIDs de empresas, separados por vírgula
+// ou espaço, definido SÓ no ambiente (Vercel), nunca pelo banco nem pelo navegador. FECHADA por padrão: variável ausente, vazia ou com QUALQUER item que não seja um UUID
+// (erro de digitação) não libera nenhuma empresa. Só vale para a empresa listada; as demais seguem integralmente o modo teste. Não desliga o modo teste nem toca nos outros canais.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function directClientIdsFromEnv(env: Record<string, string | undefined> = process.env): ReadonlySet<string> {
+  const raw = (env.TEST_MODE_DIRECT_CLIENT_IDS ?? "").trim();
+  if (!raw) return new Set();
+  const items = raw.split(/[\s,;]+/).filter(Boolean);
+  if (!items.every((x) => UUID.test(x))) return new Set(); // falha fechada: um item inválido invalida a lista inteira
+  return new Set(items.map((x) => x.toLowerCase()));
+}
+export const isDirectTransactionalClient = (clientId: string, env: Record<string, string | undefined> = process.env) => UUID.test(clientId) && directClientIdsFromEnv(env).has(clientId.toLowerCase());
+

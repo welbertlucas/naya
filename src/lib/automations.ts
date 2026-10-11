@@ -81,7 +81,7 @@ async function markOutsideWindow(db: Db, run: Run, lastError: string | null = nu
 async function sendFromRun(
   db: Db, run: Run, conversationId: string, msg: Outbound,
   record: { author: "ia" | "equipe" | "sistema"; payload?: Record<string, unknown> | null },
-  opts: { retry?: boolean } = {},
+  opts: { retry?: boolean; transactional?: boolean } = {},
 ): Promise<{ sent: true } | { sent: false; outcome: Outcome }> {
   const finish = async (patch: Record<string, unknown>, outcome: Outcome) => {
     await db.from("automation_runs").update({ ...patch, send_started_at: null }).eq("id", run.id);
@@ -99,7 +99,7 @@ async function sendFromRun(
     }).eq("id", run.id);
     return { sent: false, outcome: "postponed" };
   }
-  const sent = await deliverToChannel(run.client_id, conversationId, msg, record);
+  const sent = await deliverToChannel(run.client_id, conversationId, msg, record, opts.transactional ? { transactional: true } : undefined);
   if (!sent) return finish({ status: "falhou", reason: await whyNotDelivered(run.client_id, conversationId) }, "failed"); // nada chegou a sair
   if (sent.ok) return { sent: true };
   if (sent.reason === "window") return { sent: false, outcome: await markOutsideWindow(db, run, sent.error) };
@@ -486,7 +486,9 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
   const payload = automation.kind === "confirmacao" ? { confirmacao: { appointmentId: run.appointment_id } } : null;
   const messageText = renderTemplate(step.text, vars);
   if (automation.kind === FOLLOW_UP_KIND && hasUnfilledVariable(messageText)) return skip("A mensagem usa uma informação que não existe para este follow-up.");
-  const out = await sendFromRun(db, run, conv.id, { text: messageText }, { author: "sistema", payload });
+  // Só a Confirmação 24h e o Lembrete 2h (agendamento já conferido acima como marcado/confirmado) podem pedir a exceção controlada do modo teste (TEST_MODE_DIRECT_CLIENT_IDS).
+  const transactional = automation.kind === "confirmacao" || automation.kind === "lembrete";
+  const out = await sendFromRun(db, run, conv.id, { text: messageText }, { author: "sistema", payload }, { transactional });
   if (!out.sent) return out.outcome;
 
   await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv.id);

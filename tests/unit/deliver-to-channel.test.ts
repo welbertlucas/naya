@@ -13,6 +13,7 @@ let channelRow: Record<string, unknown> = DEFAULT_CHANNEL;
 let identity = "tg-contato-1";
 let secretEnc: string | null = "segredo-cifrado";
 let inboundCount = 0;
+let gatewayInboundPrefix: string | undefined = "evolution:"; // o que o adaptador do gateway declara (inboundIdPrefix)
 let conversationVisible = true; // false: a conversa não pertence à empresa informada (o filtro por client_id não a encontra)
 const convFilters: Record<string, unknown> = {};
 const sent: { kind: string; to: string; text: string }[] = [];
@@ -36,7 +37,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       if (table === "messages") {
         return {
           // contagem de mensagens de entrada (ensaioDirectDelivery): registra os filtros usados
-          select: () => { const q = { eq: (c: string, v: unknown) => { inboundFilters[c] = v; return q; }, gte: (c: string, v: unknown) => { inboundFilters[`${c}>=`] = v; return q; }, then: (res: (v: unknown) => unknown) => res({ count: inboundCount }) }; return q; },
+          select: () => { const q = { eq: (c: string, v: unknown) => { inboundFilters[c] = v; return q; }, gte: (c: string, v: unknown) => { inboundFilters[`${c}>=`] = v; return q; }, like: (c: string, v: unknown) => { inboundFilters[`${c} like`] = v; return q; }, then: (res: (v: unknown) => unknown) => res({ count: inboundCount }) }; return q; },
           insert: (row: Record<string, unknown>) => {
             inserts.push({ table, row });
             return { select: () => ({ single: async () => ({ data: { id: inserts.length }, error: null }) }) };
@@ -52,6 +53,7 @@ vi.mock("@/lib/secrets", () => ({ decrypt: (v?: string | null) => v ?? null }));
 vi.mock("@/lib/channels/registry", () => ({
   ADAPTERS: Object.fromEntries(["telegram", "whatsapp", "whatsapp_gateway"].map((kind) => [kind, {
     kind, capabilities: { maxText: 4000, buttons: false, audio: false },
+    get inboundIdPrefix() { return kind === "whatsapp_gateway" ? gatewayInboundPrefix : undefined; },
     send: async (_auth: unknown, to: string, msg: { text: string }) => { sent.push({ kind, to, text: msg.text }); return sendResult; },
     typing: async () => undefined, parse: () => null,
   }])),
@@ -123,7 +125,7 @@ function prepare(channel: Record<string, unknown> = ENSAIO_CHANNEL, inbound = 1)
 }
 afterEach(() => {
   vi.unstubAllEnvs();
-  channelRow = DEFAULT_CHANNEL; identity = "tg-contato-1"; secretEnc = "segredo-cifrado"; inboundCount = 0; conversationVisible = true;
+  channelRow = DEFAULT_CHANNEL; identity = "tg-contato-1"; secretEnc = "segredo-cifrado"; inboundCount = 0; conversationVisible = true; gatewayInboundPrefix = "evolution:";
   for (const k of Object.keys(convFilters)) delete convFilters[k];
 });
 
@@ -227,3 +229,80 @@ describe("deliverToChannel: resposta humana pelo painel (reactive)", () => {
     expect(r).toEqual({ ok: false, error: "Re-engagement message" }); expect(sent).toHaveLength(1);
   });
 });
+
+// F12: exceção controlada do modo teste para Confirmação 24h e Lembrete 2h (options.transactional). Fechada por padrão: precisa de TEST_MODE_DIRECT_CLIENT_IDS com a empresa, canal
+// whatsapp_gateway e entrada real pelo webhook (id externo evolution:) no MESMO canal e conversa da MESMA empresa.
+describe("deliverToChannel: exceção transacional do F12 (Confirmação/Lembrete)", () => {
+  const EMP = "0dd8437c-abfd-42b4-8fd8-e00ee124c088", OUTRA = "22222222-2222-4222-8222-222222222222";
+  const GW = { id: "canal-gw", kind: "whatsapp_gateway", status: "conectado", external_id: "gw-empresa", settings: {} };
+  const env = (list?: string, over: Record<string, string> = {}) => {
+    for (const [k, v] of Object.entries({ VERCEL_ENV: "production", TEST_MODE_EMAIL: "dono@teste.example", ...(list === undefined ? {} : { TEST_MODE_DIRECT_CLIENT_IDS: list }), ...over })) vi.stubEnv(k, v);
+  };
+  const tx = { transactional: true };
+  const lembrete = (client = EMP) => deliverToChannel(client, "conversa-1", { text: "Lembrete" }, { author: "sistema" }, tx);
+  it("1. variável ausente: comportamento atual (bloqueado: sem destino de teste)", async () => {
+    env(); prepare(GW, 1);
+    expect(await lembrete()).toMatchObject({ ok: false, error: expect.stringMatching(/Modo teste: sem destino/) }); expect(sent).toHaveLength(0);
+  });
+  it("2. lista vazia ou UUIDs inválidos: nada liberado", async () => {
+    for (const v of ["", " ", "lixo", `${EMP},lixo`, "empresa-1"]) { vi.unstubAllEnvs(); env(v); prepare(GW, 1); expect(await lembrete(), v).toMatchObject({ ok: false }); expect(sent, v).toHaveLength(0); }
+  });
+  it("3 e 8. empresa fora da lista (inclusive tentar usar a exceção em outra empresa): bloqueado, e nem consulta a entrada", async () => {
+    env(EMP); prepare(GW, 1);
+    expect(await lembrete(OUTRA)).toMatchObject({ ok: false }); expect(sent).toHaveLength(0); expect(inboundFilters["external_id like"]).toBeUndefined();
+  });
+  it("4. empresa autorizada, contato SEM entrada real pelo webhook neste canal: bloqueado", async () => {
+    env(EMP); prepare(GW, 0);
+    expect(await lembrete()).toMatchObject({ ok: false }); expect(sent).toHaveLength(0);
+  });
+  it("5 e 6. empresa autorizada, contato com entrada real: vai direto ao contato da conversa, sem etiqueta (confirmação e lembrete)", async () => {
+    env(EMP); prepare(GW, 1);
+    for (const text of ["Confirma seu horário?", "Te esperamos às 10h!"]) {
+      sent.length = 0;
+      expect(await deliverToChannel(EMP, "conversa-1", { text }, { author: "sistema" }, tx)).toEqual({ ok: true, externalId: "ext-gw" });
+      expect(sent).toEqual([{ kind: "whatsapp_gateway", to: "5511900000001", text }]);
+    }
+  });
+  it("adaptador sem prefixo de id declarado: sem exceção (falha fechada), e nem consulta a entrada", async () => {
+    env(EMP); prepare(GW, 1); gatewayInboundPrefix = undefined;
+    expect(await lembrete()).toMatchObject({ ok: false }); expect(sent).toHaveLength(0); expect(inboundFilters["external_id like"]).toBeUndefined();
+  });
+  it("a evidência é conferida na MESMA empresa, conversa e canal, só entrada do contato com o id do webhook", async () => {
+    env(EMP); prepare(GW, 1); await lembrete();
+    expect(inboundFilters).toMatchObject({ client_id: EMP, conversation_id: "conversa-1", channel_id: "canal-gw", direction: "in", author: "contato", "external_id like": "evolution:%" });
+    expect(convFilters).toMatchObject({ id: "conversa-1", client_id: EMP });
+  });
+  it("conversa de outra empresa (não encontrada pelo filtro de empresa): nada sai", async () => {
+    env(EMP); prepare(GW, 1); conversationVisible = false;
+    expect(await lembrete()).toBeNull(); expect(sent).toHaveLength(0);
+  });
+  it("7. sem `transactional` (campanhas, follow-up, NPS, aniversário, mensagem da IA, questionários), mesmo na empresa autorizada e com entrada real: bloqueado", async () => {
+    env(EMP); prepare(GW, 5);
+    expect(await deliverToChannel(EMP, "conversa-1", { text: "Promoção" }, { author: "sistema" })).toMatchObject({ ok: false });
+    expect(await deliverToChannel(EMP, "conversa-1", { text: "Promoção" })).toMatchObject({ ok: false });
+    expect(sent).toHaveLength(0); expect(inboundFilters["external_id like"]).toBeUndefined();
+  });
+  it("12. canal oficial do WhatsApp (e outros canais) NÃO usam a exceção: seguem o modo teste e as regras do provedor", async () => {
+    for (const kind of ["whatsapp", "telegram"]) {
+      vi.unstubAllEnvs(); env(EMP); prepare({ ...GW, kind }, 1);
+      expect(await lembrete(), kind).toMatchObject({ ok: false }); expect(sent, kind).toHaveLength(0); expect(inboundFilters["external_id like"], kind).toBeUndefined();
+    }
+  });
+  it("com TEST_MODE_WHATSAPP definido a exceção não muda nada: o envio continua indo ao destino de teste com etiqueta quando não é elegível, e direto quando é", async () => {
+    env(EMP, { TEST_MODE_WHATSAPP: TEST_DEST }); prepare(GW, 0);
+    await lembrete(); expect(sent).toEqual([{ kind: "whatsapp_gateway", to: TEST_DEST, text: "[teste → Ana] Lembrete" }]);
+    vi.unstubAllEnvs(); env(EMP, { TEST_MODE_WHATSAPP: TEST_DEST }); prepare(GW, 1); await lembrete();
+    expect(sent).toEqual([{ kind: "whatsapp_gateway", to: "5511900000001", text: "Lembrete" }]);
+  });
+  it("modo teste desligado (produção sem nenhuma TEST_MODE_*): igual ao de sempre, e sem consultar a lista nem a evidência", async () => {
+    vi.stubEnv("VERCEL_ENV", "production"); vi.stubEnv("TEST_MODE_DIRECT_CLIENT_IDS", EMP); prepare(GW, 0);
+    expect(await lembrete()).toEqual({ ok: true, externalId: "ext-gw" }); expect(sent).toHaveLength(1);
+    expect(inboundFilters["external_id like"]).toBeUndefined();
+  });
+  it("9 e 10. as respostas reativas (IA e atendente) não dependem da variável e nada mudou para elas", async () => {
+    env(); prepare(GW, 0); // variável ausente
+    expect(await deliverToChannel(EMP, "conversa-1", { text: "Oi" }, undefined, { reactive: true })).toEqual({ ok: true, externalId: "ext-gw" });
+    expect(sent).toEqual([{ kind: "whatsapp_gateway", to: "5511900000001", text: "Oi" }]);
+  });
+});
+
