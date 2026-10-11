@@ -118,6 +118,8 @@ function readMachine(form: FormData) {
   return validateMachine({
     name: str(form, "name", 200), description: str(form, "description", 1000), layer: str(form, "layer", 30), trigger: str(form, "trigger", 40),
     steps,
+    stop_when: form.getAll("stop_when").map(String),
+    cooldown_days: str(form, "cooldown_days", 6) === "" ? null : Number(str(form, "cooldown_days", 6)),
   });
 }
 
@@ -155,7 +157,7 @@ export async function createMachine(_prev: MachineFormState, form: FormData): Pr
   const me = await myName(supabase, client.id);
   const { data, error } = await supabase.from("automations").insert({
     client_id: client.id, kind: "personalizada", name: v.name, description: v.description, layer: v.layer, trigger_event: v.trigger,
-    channels: v.channels, steps: v.steps, active: false, managed: false, created_by_name: me, updated_by_name: me,
+    channels: v.channels, steps: v.steps, stop_when: v.stop_when, cooldown_days: v.cooldown_days, active: false, managed: false, created_by_name: me, updated_by_name: me,
   }).select("id").single();
   if (error || !data) {
     return { error: error?.code === "23505" ? "Já existe uma máquina com esse nome." : dbMessage(error ?? { message: "" }, "Não foi possível criar a máquina.") };
@@ -180,7 +182,7 @@ export async function saveMachine(_prev: MachineFormState, form: FormData): Prom
   const emailProblem = await emailStepsProblem(supabase, client.id, v.steps, v.trigger);
   if (emailProblem) return { error: emailProblem };
   const { error } = await supabase.from("automations").update({
-    name: v.name, description: v.description, layer: v.layer, trigger_event: v.trigger, channels: v.channels, steps: v.steps, updated_by_name: await myName(supabase, client.id),
+    name: v.name, description: v.description, layer: v.layer, trigger_event: v.trigger, channels: v.channels, steps: v.steps, stop_when: v.stop_when, cooldown_days: v.cooldown_days, updated_by_name: await myName(supabase, client.id),
   }).eq("id", id).eq("client_id", client.id).eq("kind", "personalizada");
   if (error) return { error: error.code === "23505" ? "Já existe uma máquina com esse nome." : dbMessage(error, "Não foi possível salvar a máquina.") };
   done(client.slug, "Máquina salva. Atraso, gatilho e canais valem para os próximos eventos; o texto vale também para a fila.", back);

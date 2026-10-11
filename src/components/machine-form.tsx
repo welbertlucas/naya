@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition, type FormEvent } from "reac
 import { createMachine, saveMachine, type MachineFormState } from "@/app/c/[slug]/maquinas/actions";
 import { buttonClass, ChannelBadge, inputClass } from "@/components/ui";
 import {
-  DELAY_UNITS, MACHINE_LAYERS, MACHINE_LIMITS, MACHINE_TRIGGERS, MACHINE_VARS, machineWarnings, splitDelay, type MachineTrigger,
+  DELAY_UNITS, MACHINE_LAYERS, MACHINE_LIMITS, MACHINE_TRIGGERS, MACHINE_VARS, STOP_WHEN, machineWarnings, splitDelay, type MachineTrigger, type StopWhen,
 } from "@/lib/maquinas-rules";
 
 const LAYER_LABEL: Record<string, string> = {
@@ -15,6 +15,7 @@ export type MachineFormValue = {
   id?: string; name: string; description: string; layer: string; trigger: string;
   channels: string[]; // canais padrão: valem para o passo antigo (C.1) que não tem canal próprio
   steps: { text?: string; delay_minutes: number; channels?: string[]; email_template_id?: string }[];
+  stop_when?: string[] | null; cooldown_days?: number | null;
 };
 // "status" troca o texto padrão (conectado / não conectado), usado no E-mail (serviço ligado / ainda não ligado).
 // "attention" mostra o estado em laranja mesmo com o canal selecionável (E-mail com o serviço ainda desligado).
@@ -156,6 +157,23 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
         {steps.length < MACHINE_LIMITS.maxSteps && (
           <button type="button" onClick={() => setSteps((all) => [...all, { text: "", email_template_id: defaultTemplate, value: 1, unit: "dias", channels: all[all.length - 1]?.channels ?? [] }])} className="self-start rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">+ Adicionar passo</button>
         )}
+      </div>
+
+      <div className="flex flex-col gap-3 rounded-xl border border-line p-3">
+        <h3 className="text-sm font-semibold">Quando parar e com que frequência</h3>
+        <fieldset className="flex flex-col gap-1.5 text-sm">
+          <legend className="mb-1 text-xs text-muted">Parar quando (a mensagem que ainda não saiu é cancelada)</legend>
+          {(Object.keys(STOP_WHEN) as StopWhen[]).map((k) => (
+            <label key={k} className="flex items-center gap-2">
+              <input type="checkbox" name="stop_when" value={k} defaultChecked={(value.stop_when ?? []).includes(k)} /> {STOP_WHEN[k].label}
+            </label>
+          ))}
+          <p className="text-xs text-muted">“O contato responder” vale para qualquer canal. “O contato agendar” vale para gatilhos sem agendamento (como a conversa encerrada); nos demais, a máquina já para sozinha se o agendamento mudar.</p>
+        </fieldset>
+        <label className="flex flex-col gap-1 text-xs text-muted">Intervalo mínimo entre envios (dias)
+          <input type="number" name="cooldown_days" min={0} max={MACHINE_LIMITS.maxCooldownDays} step={1} defaultValue={value.cooldown_days ?? ""} placeholder="Sem intervalo" className={`${inputClass} w-40`} />
+          <span>Se o contato já recebeu esta máquina há menos dias que isso, ela não começa de novo. Vazio ou 0 = sem intervalo.</span>
+        </label>
       </div>
 
       <ul className="list-disc space-y-1 pl-5 text-xs text-muted">

@@ -9,6 +9,7 @@ export const MACHINE_LIMITS = {
   maxName: 80,
   maxDescription: 300,
   maxDelayMinutes: 30 * 24 * 60, // 30 dias
+  maxCooldownDays: 365, // intervalo mínimo entre envios da mesma máquina para o mesmo contato
   perContactPerChannelPerDay: 3, // mensagens de máquinas por contato, por canal, por dia (no fuso da empresa)
   whatsappWindowMs: 24 * 60 * 60 * 1000,
 } as const;
@@ -52,6 +53,28 @@ export const isMachineTrigger = (v: string): v is MachineTrigger => v in MACHINE
 
 // "channels" ausente (máquinas da C.1) = o passo sai por todos os canais da máquina.
 // "text" é do chat (WhatsApp); passo só de e-mail usa o template (email_template_id), sem texto.
+// "Parar quando": a execução pendente é pulada na hora do envio se o contato respondeu (em QUALQUER canal) ou agendou algo
+// depois do evento que iniciou a máquina. Em gatilho de agendamento o "agendamento mudou" já é coberto por triggerStillHolds.
+export const STOP_WHEN = {
+  respondeu: { label: "O contato responder" },
+  agendamento_mudou: { label: "O contato agendar" },
+} as const;
+export type StopWhen = keyof typeof STOP_WHEN;
+export const isStopWhen = (v: string): v is StopWhen => v in STOP_WHEN;
+
+export function machineStopReason(
+  stopWhen: readonly string[] | null | undefined, trigger: MachineTrigger,
+  signals: { repliedSinceEvent: boolean; appointmentCreatedSinceEvent: boolean },
+): string | null {
+  const stops = stopWhen ?? [];
+  if (stops.includes("respondeu") && signals.repliedSinceEvent) return "O contato respondeu depois do evento: a mensagem ficou desnecessária.";
+  // Gatilho de agendamento: o cancelamento já existe em triggerStillHolds (sem duplicar a regra aqui).
+  if (stops.includes("agendamento_mudou") && MACHINE_TRIGGERS[trigger].source !== "agendamento" && signals.appointmentCreatedSinceEvent) {
+    return "O contato agendou depois do evento: a mensagem ficou desnecessária.";
+  }
+  return null;
+}
+
 export type MachineStep = { delay_minutes: number; text?: string; channels?: StepChannel[]; email_template_id?: string };
 
 const UNIT_MINUTES: Record<string, number> = { minutos: 1, horas: 60, dias: 1440 };
@@ -82,9 +105,11 @@ export type MachineInput = {
   name: string; description: string; layer: string; trigger: string;
   channels?: string[]; // canais padrão: valem para o passo que não escolheu os seus
   steps: { text: string; delay: number; unit: string; channels?: string[]; email_template_id?: string }[];
+  stop_when?: string[]; cooldown_days?: number | null; // 'cooldown_days' vazio, nulo ou 0 = sem intervalo
 };
 export type MachineParsed = {
   name: string; description: string | null; layer: MachineLayer; trigger: MachineTrigger; channels: StepChannel[]; steps: (MachineStep & { channels: StepChannel[] })[];
+  stop_when: StopWhen[] | null; cooldown_days: number | null;
 };
 
 // null em "error" = pode salvar. Devolve o dado já normalizado (canais sem repetição, atraso em minutos).
@@ -96,6 +121,14 @@ export function validateMachine(input: MachineInput): { ok: true; value: Machine
   if (description.length > MACHINE_LIMITS.maxDescription) return { ok: false, error: `A descrição pode ter até ${MACHINE_LIMITS.maxDescription} caracteres.` };
   if (!(MACHINE_LAYERS as readonly string[]).includes(input.layer)) return { ok: false, error: "Escolha a camada da máquina." };
   if (!isMachineTrigger(input.trigger)) return { ok: false, error: "Escolha quando a máquina começa." };
+  const stopRaw = [...new Set(input.stop_when ?? [])];
+  if (stopRaw.some((v) => !isStopWhen(v))) return { ok: false, error: "Condição de parada inválida." };
+  const stop_when = (Object.keys(STOP_WHEN) as StopWhen[]).filter((k) => stopRaw.includes(k));
+  const cooldownRaw = input.cooldown_days;
+  if (cooldownRaw !== null && cooldownRaw !== undefined && (!Number.isInteger(cooldownRaw) || cooldownRaw < 0 || cooldownRaw > MACHINE_LIMITS.maxCooldownDays)) {
+    return { ok: false, error: `O intervalo mínimo entre envios deve ser um número inteiro de 0 a ${MACHINE_LIMITS.maxCooldownDays} dias.` };
+  }
+  const cooldown_days = cooldownRaw ? cooldownRaw : null;
   const fallback = [...new Set(input.channels ?? [])];
   if (fallback.some((c) => !isStepChannel(c))) return { ok: false, error: "Canal de envio inválido. Use WhatsApp ou E-mail." };
   // Passo "preenchido" = tem texto de chat ou é de e-mail com template. Os em branco (passos 2 e 3 não usados) são ignorados.
@@ -125,7 +158,7 @@ export function validateMachine(input: MachineInput): { ok: true; value: Machine
   }
   // Canais da máquina = união dos canais dos passos (o motor confere "este canal ainda é da máquina" antes de enviar).
   const channels = STEP_CHANNELS.filter((c) => steps.some((st) => st.channels.includes(c)));
-  return { ok: true, value: { name, description: description || null, layer: input.layer as MachineLayer, trigger: input.trigger, channels, steps } };
+  return { ok: true, value: { name, description: description || null, layer: input.layer as MachineLayer, trigger: input.trigger, channels, steps, stop_when: stop_when.length ? stop_when : null, cooldown_days } };
 }
 
 // O agendamento/a conversa ainda está como estava quando o gatilho disparou? Reconferido na hora do envio.

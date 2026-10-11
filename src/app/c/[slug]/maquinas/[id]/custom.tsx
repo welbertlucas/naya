@@ -20,7 +20,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR"
 export async function CustomMachine({ slug, clientId, id, aviso }: { slug: string; clientId: string; id: string; aviso?: string }) {
   const supabase = await createClient();
   const [{ data: a }, { data: channels }, { data: templates }, { data: stats }, { data: runs }] = await Promise.all([
-    supabase.from("automations").select("id, name, description, layer, trigger_event, channels, steps, active, archived_at, archived_by_name, created_by_name, updated_by_name, updated_at").eq("id", id).eq("client_id", clientId).eq("kind", "personalizada").maybeSingle(),
+    supabase.from("automations").select("id, name, description, layer, trigger_event, channels, steps, stop_when, cooldown_days, active, archived_at, archived_by_name, created_by_name, updated_by_name, updated_at").eq("id", id).eq("client_id", clientId).eq("kind", "personalizada").maybeSingle(),
     supabase.from("channels").select("kind, status").eq("client_id", clientId),
     supabase.from("email_templates").select("id, name, active, archived_at").eq("client_id", clientId).order("is_default", { ascending: false }).order("name"),
     supabase.rpc("automation_stats", { target: clientId, since: daysAgoIso(30) }),
@@ -91,7 +91,7 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
           <MachineForm slug={slug} channelStates={machineChannelStates(channels ?? [], !emailServiceProblem())}
             emailTemplates={(templates ?? []).filter((t) => !t.archived_at).map((t) => ({ id: t.id as string, name: t.name as string, active: !!t.active }))} value={{
             id: a.id, name: a.name, description: a.description ?? "", layer: a.layer ?? "depois", trigger: a.trigger_event ?? "compareceu",
-            channels: (a.channels as string[] | null) ?? [], steps,
+            channels: (a.channels as string[] | null) ?? [], steps, stop_when: (a.stop_when as string[] | null) ?? [], cooldown_days: (a.cooldown_days as number | null) ?? null,
           }} />
         </Card>
       )}

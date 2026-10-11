@@ -2,7 +2,7 @@
 // janela de 24h do WhatsApp.
 import { describe, expect, it } from "vitest";
 import {
-  channelReady, dailyCapReached, delayLabel, hasUnfilledVariable, MACHINE_LIMITS, machineWarnings, splitDelay, triggerStillHolds, unknownVariables,
+  channelReady, dailyCapReached, delayLabel, hasUnfilledVariable, MACHINE_LIMITS, machineStopReason, machineWarnings, splitDelay, triggerStillHolds, unknownVariables,
   validateMachine, whatsappWindowOpen, type MachineInput,
 } from "@/lib/maquinas-rules";
 
@@ -161,5 +161,43 @@ describe("E-mail como canal de passo", () => {
   it("passo em branco (sem texto e sem e-mail) é ignorado", () => {
     const r = validateMachine(base({ channels: undefined, steps: [email(), { text: "", delay: 0, unit: "minutos", channels: [] }] }));
     expect(r.ok && r.value.steps).toHaveLength(1);
+  });
+});
+
+describe("stop_when e cooldown_days (F40)", () => {
+  const base = { name: "M", description: "", layer: "depois", trigger: "compareceu", channels: ["whatsapp"], steps: [{ text: "Oi", delay: 0, unit: "minutos" }] };
+  const value = (over: object) => { const r = validateMachine({ ...base, ...over }); if (!r.ok) throw new Error(r.error); return r.value; };
+
+  it("sem nada: stop_when nulo e cooldown nulo (comportamento de antes)", () => {
+    expect(value({})).toMatchObject({ stop_when: null, cooldown_days: null });
+    expect(value({ stop_when: [], cooldown_days: null })).toMatchObject({ stop_when: null, cooldown_days: null });
+  });
+  it("aceita os dois valores, sem repetição e em ordem fixa", () => {
+    expect(value({ stop_when: ["agendamento_mudou", "respondeu", "respondeu"] }).stop_when).toEqual(["respondeu", "agendamento_mudou"]);
+  });
+  it("recusa condição desconhecida", () => {
+    expect(validateMachine({ ...base, stop_when: ["abriu_email"] })).toEqual({ ok: false, error: "Condição de parada inválida." });
+  });
+  it("cooldown: inteiro de 0 a 365; 0 vira 'sem intervalo'", () => {
+    expect(value({ cooldown_days: 0 }).cooldown_days).toBeNull();
+    expect(value({ cooldown_days: 30 }).cooldown_days).toBe(30);
+    expect(value({ cooldown_days: 365 }).cooldown_days).toBe(365);
+    for (const bad of [-1, 366, 1.5, Number.NaN]) expect(validateMachine({ ...base, cooldown_days: bad }).ok).toBe(false);
+  });
+});
+
+describe("machineStopReason", () => {
+  const none = { repliedSinceEvent: false, appointmentCreatedSinceEvent: false };
+  it("sem stop_when nunca para", () => {
+    expect(machineStopReason(null, "conversa_encerrada", { repliedSinceEvent: true, appointmentCreatedSinceEvent: true })).toBeNull();
+    expect(machineStopReason([], "conversa_encerrada", { repliedSinceEvent: true, appointmentCreatedSinceEvent: true })).toBeNull();
+  });
+  it("respondeu vale em qualquer gatilho", () => {
+    for (const t of ["compareceu", "conversa_encerrada"] as const) expect(machineStopReason(["respondeu"], t, { ...none, repliedSinceEvent: true })).toMatch(/respondeu/);
+    expect(machineStopReason(["respondeu"], "compareceu", none)).toBeNull();
+  });
+  it("agendamento_mudou: só em gatilho sem agendamento; nos de agendamento quem decide é triggerStillHolds", () => {
+    expect(machineStopReason(["agendamento_mudou"], "conversa_encerrada", { ...none, appointmentCreatedSinceEvent: true })).toMatch(/agendou/);
+    expect(machineStopReason(["agendamento_mudou"], "compareceu", { ...none, appointmentCreatedSinceEvent: true })).toBeNull();
   });
 });
