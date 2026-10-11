@@ -105,3 +105,27 @@ export function GatewayConnectButton({ slug, connect, label }: { slug: string; c
     </>
   );
 }
+
+// "Refazer conexão" (credencial ausente ou ilegível): confirmação explícita antes de qualquer ação; só depois abre o mesmo modal do "Conectar", com a action de refazer no lugar
+// da de conectar (ela devolve o canal e o modal segue para o QR). Nada é feito ao abrir a confirmação.
+export const REBUILD_NOTICE = "Refazer a conexão cria uma conexão nova para este WhatsApp: as credenciais antigas deste canal são substituídas e não podem ser recuperadas. Se o celular continuar pareado à conexão antiga, ele pode continuar conectado lá: confira em “Aparelhos conectados” no WhatsApp e desconecte por lá. Depois, escaneie o novo QR Code.";
+export function GatewayRebuildView({ stage, onAsk, onConfirm, onCancel }: { stage: "ocioso" | "confirmar"; onAsk: () => void; onConfirm: () => void; onCancel: () => void }) {
+  if (stage === "confirmar") {
+    return (
+      <div role="alertdialog" aria-label="Refazer conexão do WhatsApp" className="flex flex-col gap-2 rounded-lg border border-line bg-ground p-3">
+        <p className="text-sm">{REBUILD_NOTICE}</p>
+        <div className="flex gap-2"><button type="button" onClick={onConfirm} className={`${buttonClass} bg-bad hover:bg-bad`}>Refazer conexão</button><button type="button" onClick={onCancel} className={ghostButtonClass}>Cancelar</button></div>
+      </div>
+    );
+  }
+  return <button type="button" onClick={onAsk} className={`${buttonClass} self-start`}>Refazer conexão</button>;
+}
+export function GatewayRebuildButton({ slug, rebuild }: { slug: string; rebuild: ConnectAction }) {
+  const [stage, setStage] = useState<"ocioso" | "confirmar" | "aberto">("ocioso");
+  return (
+    <>
+      <GatewayRebuildView stage={stage === "confirmar" ? "confirmar" : "ocioso"} onAsk={() => setStage("confirmar")} onConfirm={() => setStage("aberto")} onCancel={() => setStage("ocioso")} />
+      {stage === "aberto" && <Dialog slug={slug} connect={rebuild} onClose={() => setStage("ocioso")} />}
+    </>
+  );
+}

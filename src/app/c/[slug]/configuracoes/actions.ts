@@ -9,6 +9,7 @@ import { AI_PROVIDERS, type AiProvider, isProvider, PROVIDER_LABEL } from "@/lib
 import { validWhatsAppId, validWhatsAppToken, whatsappPhoneInfo, whatsappSubscribe } from "@/lib/channels/whatsapp";
 import { type ConnectResult, connectGatewayForSession } from "@/lib/gateway/connect";
 import { type DisconnectResult, disconnectGateway } from "@/lib/gateway/disconnect";
+import { rebuildGatewayForSession } from "@/lib/gateway/rebuild";
 import { ownMediaUrl } from "@/lib/media";
 import { MENU_OPTIONS } from "@/lib/reply";
 import { encrypt } from "@/lib/secrets";
@@ -343,6 +344,12 @@ export async function disconnectWhatsApp(form: FormData) {
 // (src/lib/gateway/connect.ts). Devolve o resultado (sem segredo) em vez de redirecionar: a tela de QR, na próxima fatia, precisa do channelId.
 export async function connectWhatsAppGateway(form: FormData): Promise<ConnectResult> {
   return connectGatewayForSession(str(form, "slug"));
+}
+
+// "Refazer conexão" (gateway, F44/F30): só quando a credencial do canal está ausente ou ilegível (src/lib/gateway/rebuild.ts). Mesmo formato de retorno do "Conectar":
+// a tela segue para o QR do canal. Só o slug entra; empresa, permissão e canal saem da sessão e do banco.
+export async function rebuildWhatsAppGateway(form: FormData): Promise<ConnectResult> {
+  return rebuildGatewayForSession(str(form, "slug"));
 }
 
 // Desconectar o WhatsApp pelo celular (gateway, F44): logout no gateway. Só o id do canal entra; empresa, permissão, instância e credencial saem da sessão e do banco

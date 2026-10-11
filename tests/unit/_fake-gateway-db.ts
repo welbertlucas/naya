@@ -12,7 +12,7 @@ export function builder(table: string) {
   const rows = () => (h.tables.get(table) ?? h.tables.set(table, []).get(table)!);
   const st = { op: "select", payload: null as Row | null, onConflict: "", ignore: false, filters: [] as ((r: Row) => boolean)[], order: "" };
   const run = (): { hit: Row[]; error: { code: string } | null } => {
-    if (h.fail === `${table}:${st.op}`) return { hit: [], error: { code: "XX000" } };
+    if (h.fail === `${table}:${st.op}` || (st.payload && h.fail === `${table}:${st.op}:${String(st.payload.name)}`)) return { hit: [], error: { code: "XX000" } };
     if (st.op === "insert") {
       if (clash(table, rows(), st.payload!)) return { hit: [], error: { code: "23505" } };
       rows().push({ created_at: new Date(rows().length + 1).toISOString(), ...st.payload! }); return { hit: [], error: null };
