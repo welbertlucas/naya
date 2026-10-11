@@ -164,6 +164,37 @@ export function validateMachine(input: MachineInput): { ok: true; value: Machine
   return { ok: true, value: { name, description: description || null, layer: input.layer as MachineLayer, trigger: input.trigger, channels, steps, stop_when: stop_when.length ? stop_when : null, cooldown_days } };
 }
 
+// Modelos prontos de máquina por evento (C.4): ficam no código, sem banco. "Começar deste modelo" abre o formulário de nova máquina
+// já preenchido; a pessoa confere, escolhe os canais e salva (a máquina nasce DESLIGADA, como qualquer outra). Todo modelo passa
+// por validateMachine (testado), então só usa variáveis que o gatilho oferece.
+export type MachineModel = {
+  key: string; name: string; description: string; layer: MachineLayer; trigger: MachineTrigger;
+  steps: { delay_minutes: number; text: string }[]; stop_when: StopWhen[]; cooldown_days: number | null;
+};
+export const MACHINE_MODELS: MachineModel[] = [
+  {
+    key: "aniversario", name: "Feliz aniversário", description: "Uma mensagem no dia do aniversário do contato.",
+    layer: "depois", trigger: "aniversario", stop_when: [], cooldown_days: null,
+    steps: [{ delay_minutes: 0, text: "Oi, {primeiro_nome}! Todo o time da {empresa} deseja um feliz aniversário. Que seu dia seja ótimo!" }],
+  },
+  {
+    key: "pos_atendimento", name: "Cuidado pós-atendimento", description: "No dia seguinte ao atendimento, pergunta como o cliente está.",
+    layer: "depois", trigger: "compareceu", stop_when: ["respondeu"], cooldown_days: null,
+    steps: [{ delay_minutes: 1440, text: "Oi, {primeiro_nome}! Como você está depois de {servico} com {profissional}? Se tiver qualquer dúvida, é só responder por aqui." }],
+  },
+  {
+    key: "recuperacao_falta", name: "Recuperação de falta", description: "Depois de uma falta, convida o cliente a remarcar.",
+    layer: "depois", trigger: "faltou", stop_when: ["respondeu"], cooldown_days: null,
+    steps: [{ delay_minutes: 120, text: "Oi, {primeiro_nome}! Sentimos sua falta em {servico} no dia {data}. Quer remarcar? É só responder por aqui." }],
+  },
+  {
+    key: "cancelou_remarcar", name: "Cancelou: oferecer remarcar", description: "Depois de um cancelamento, oferece outro horário.",
+    layer: "depois", trigger: "cancelou", stop_when: ["respondeu"], cooldown_days: null,
+    steps: [{ delay_minutes: 30, text: "Oi, {primeiro_nome}! Vimos que seu agendamento de {servico} foi cancelado. Quer escolher outro horário? É só responder por aqui." }],
+  },
+];
+export const machineModel = (key: string | undefined) => MACHINE_MODELS.find((m) => m.key === key) ?? null;
+
 // O agendamento/a conversa ainda está como estava quando o gatilho disparou? Reconferido na hora do envio.
 export function triggerStillHolds(trigger: MachineTrigger, state: { appointmentStatus?: string | null; appointmentStartsAt?: string | null; conversationStatus?: string | null }, now: Date): string | null {
   const spec = MACHINE_TRIGGERS[trigger];

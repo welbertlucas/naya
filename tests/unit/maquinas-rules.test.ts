@@ -2,7 +2,7 @@
 // janela de 24h do WhatsApp.
 import { describe, expect, it } from "vitest";
 import {
-  channelReady, dailyCapReached, delayLabel, hasUnfilledVariable, isMachineTrigger, MACHINE_LIMITS, MACHINE_TRIGGERS, machineStopReason, machineWarnings, splitDelay, triggerStillHolds, unknownVariables,
+  channelReady, dailyCapReached, delayLabel, hasUnfilledVariable, isMachineTrigger, MACHINE_LIMITS, MACHINE_MODELS, MACHINE_TRIGGERS, machineModel, machineStopReason, machineWarnings, splitDelay, triggerStillHolds, unknownVariables,
   validateMachine, whatsappWindowOpen, type MachineInput,
 } from "@/lib/maquinas-rules";
 
@@ -222,5 +222,38 @@ describe("gatilho aniversario (F40, parte 2)", () => {
     expect(triggerStillHolds("aniversario", {}, new Date())).toBeNull();
     expect(machineStopReason(["agendamento_mudou"], "aniversario", { repliedSinceEvent: false, appointmentCreatedSinceEvent: true })).toMatch(/agendou/);
     expect(machineStopReason(["respondeu"], "aniversario", { repliedSinceEvent: true, appointmentCreatedSinceEvent: false })).toMatch(/respondeu/);
+  });
+});
+
+describe("modelos prontos de máquina por evento (C.4)", () => {
+  it("há os 4 modelos do desenho, com chaves únicas e gatilhos válidos", () => {
+    expect(MACHINE_MODELS.map((m) => m.key)).toEqual(["aniversario", "pos_atendimento", "recuperacao_falta", "cancelou_remarcar"]);
+    expect(new Set(MACHINE_MODELS.map((m) => m.key)).size).toBe(MACHINE_MODELS.length);
+    expect(MACHINE_MODELS.map((m) => m.trigger)).toEqual(["aniversario", "compareceu", "faltou", "cancelou"]);
+  });
+  for (const m of MACHINE_MODELS) {
+    it(`modelo '${m.key}' passa na validação do formulário como está (só variáveis do gatilho, atraso válido, parar quando válido)`, () => {
+      const r = validateMachine({
+        name: m.name, description: m.description, layer: m.layer, trigger: m.trigger, channels: ["whatsapp"],
+        steps: m.steps.map((s) => ({ text: s.text, delay: splitDelay(s.delay_minutes).value, unit: splitDelay(s.delay_minutes).unit })),
+        stop_when: m.stop_when, cooldown_days: m.cooldown_days,
+      });
+      expect(r).toMatchObject({ ok: true });
+      if (r.ok) {
+        expect(r.value.steps.map((s) => s.delay_minutes)).toEqual(m.steps.map((s) => s.delay_minutes)); // o atraso volta igual
+        expect(r.value.steps.length).toBeLessThanOrEqual(MACHINE_LIMITS.maxSteps);
+        expect(r.value.stop_when).toEqual(m.stop_when.length ? m.stop_when : null);
+      }
+      expect(m.name.length).toBeLessThanOrEqual(MACHINE_LIMITS.maxName);
+    });
+  }
+  it("o modelo de aniversário não usa nenhuma informação de agendamento", () => {
+    const text = MACHINE_MODELS.find((m) => m.key === "aniversario")!.steps.map((s) => s.text).join(" ");
+    for (const v of ["servico", "data", "hora", "profissional"]) expect(text).not.toContain(`{${v}}`);
+  });
+  it("machineModel: acha pela chave; chave desconhecida ou ausente = null (formulário em branco)", () => {
+    expect(machineModel("faltou")).toBeNull();
+    expect(machineModel("recuperacao_falta")?.trigger).toBe("faltou");
+    expect(machineModel(undefined)).toBeNull();
   });
 });

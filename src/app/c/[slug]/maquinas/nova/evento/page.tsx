@@ -2,13 +2,15 @@ import { MachineForm } from "@/components/machine-form";
 import { Card, NoAccess, Notice, PageHeader } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { emailServiceProblem } from "@/lib/email-marketing";
+import { machineModel } from "@/lib/maquinas-rules";
 import { machineChannelStates } from "@/lib/maquinas-ui";
 import { createClient } from "@/lib/supabase/server";
 
 // Nova máquina: nasce desligada; só quem tem a permissão "automacoes" (Gerente e dono) chega aqui.
 export default async function NovaMaquinaPage({ params, searchParams }: PageProps<"/c/[slug]/maquinas/nova/evento">) {
   const { slug } = await params;
-  const { aviso } = await searchParams;
+  const { aviso, modelo } = await searchParams;
+  const model = machineModel(typeof modelo === "string" ? modelo : undefined);
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" />;
   const supabase = await createClient();
@@ -18,11 +20,13 @@ export default async function NovaMaquinaPage({ params, searchParams }: PageProp
   ]);
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: "Nova máquina", href: `/c/${slug}/maquinas#criar` }, { label: "Por evento" }]} title="Nova máquina por evento" subtitle="Algo acontece e a sequência de mensagens é disparada: escolha quando começa, por onde cada passo envia e o que dizer." />
+      <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: "Nova máquina", href: `/c/${slug}/maquinas#criar` }, { label: "Por evento" }]} title="Nova máquina por evento" subtitle={model ? `Começando pelo modelo “${model.name}”: confira o texto, escolha os canais e salve. A máquina nasce desligada.` : "Algo acontece e a sequência de mensagens é disparada: escolha quando começa, por onde cada passo envia e o que dizer."} />
       <Notice message={aviso} />
       <Card>
         <MachineForm slug={slug} channelStates={machineChannelStates(channels ?? [], !emailServiceProblem())} emailTemplates={templates ?? []}
-          value={{ name: "", description: "", layer: "depois", trigger: "compareceu", channels: [], steps: [{ text: "", delay_minutes: 0 }] }} />
+          value={model
+            ? { name: model.name, description: model.description, layer: model.layer, trigger: model.trigger, channels: [], steps: model.steps, stop_when: model.stop_when, cooldown_days: model.cooldown_days }
+            : { name: "", description: "", layer: "depois", trigger: "compareceu", channels: [], steps: [{ text: "", delay_minutes: 0 }] }} />
       </Card>
     </div>
   );
