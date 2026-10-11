@@ -1,4 +1,5 @@
-// F17: a resposta da IA a quem acabou de escrever obedece ao modo teste, com as mesmas regras de deliverToChannel.
+// F17 (revisto em 11/10/2026): a decisão do modo teste (decideOutbound) segue valendo para tudo que NÃO é resposta reativa. A resposta da IA a quem acabou de
+// escrever (reactive: true, só core.ts) volta ao remetente, sem modo teste. Os testes abaixo sem `reactive` cobrem o caminho proativo (deliverToChannel usa a mesma função).
 // Adaptador e banco simulados: nenhum envio real.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChannelAdapter } from "@/lib/channels/adapter";
@@ -84,11 +85,55 @@ describe("F17: resposta da IA sob o modo teste", () => {
   });
 });
 
-// O núcleo precisa usar o módulo: sem isso o teste acima não protege a resposta real.
-describe("F17: ligação no núcleo", () => {
-  it("reply() de core.ts não chama adapter.send direto", async () => {
-    const src = (await import("node:fs")).readFileSync(new URL("../../src/lib/core.ts", import.meta.url), "utf8");
-    expect(src).toMatch(/sendReply\(/);
+describe("resposta reativa: volta ao remetente, sem modo teste", () => {
+  const reactive = (kind = "whatsapp_gateway"): OutboundTarget => ({ ...target(kind), reactive: true });
+  it("modo teste com destino: vai ao remetente, sem etiqueta e nunca ao telefone de teste", async () => {
+    const r = await sendReply(db, adapter, auth, MODE, reactive(), "Oi!", null, true);
+    expect(r.ok).toBe(true);
+    expect(calls).toEqual([{ to: "contato-real", text: "Oi!", audio: false }]);
+  });
+  it("modo teste SEM destino: também vai ao remetente (não bloqueia)", async () => {
+    const r = await sendReply(db, adapter, auth, NO_DEST, reactive("whatsapp"), "Oi!", null, true);
+    expect(r.ok).toBe(true); expect(calls).toEqual([{ to: "contato-real", text: "Oi!", audio: false }]);
+  });
+  it("vale para qualquer canal da conversa (a resposta volta pelo canal de onde veio)", async () => {
+    for (const k of ["whatsapp", "whatsapp_gateway", "instagram"]) { calls.length = 0; expect((await sendReply(db, adapter, auth, NO_DEST, reactive(k), "Oi!", null, true)).ok).toBe(true); expect(calls[0].to).toBe("contato-real"); }
+  });
+  it("modo teste desligado: igual (direto, sem etiqueta)", async () => {
+    expect((await sendReply(db, adapter, auth, null, reactive(), "Oi!", null, true)).ok).toBe(true);
+    expect(calls).toEqual([{ to: "contato-real", text: "Oi!", audio: false }]);
+  });
+  it("áudio: o áudio e o texto de plano B vão ao remetente, sem etiqueta", async () => {
+    expect((await sendReply(db, adapter, auth, MODE, reactive(), "x".repeat(1100), VOICE, false)).ok).toBe(true);
+    expect(calls.map((c) => c.to)).toEqual(["contato-real", "contato-real"]); expect(calls.every((c) => !c.text.startsWith("[teste"))).toBe(true);
+  });
+  it("sem `reactive` (proativo), o modo teste continua mandando para o destino de teste ou bloqueando", async () => {
+    expect((await sendReply(db, adapter, auth, MODE, target("whatsapp_gateway"), "Oi!", null, true)).ok).toBe(true);
+    expect(calls).toEqual([{ to: DEST, text: "[teste → Ana] Oi!", audio: false }]); calls.length = 0;
+    const blocked = await sendReply(db, adapter, auth, NO_DEST, target("whatsapp_gateway"), "Oi!", null, true);
+    expect(blocked).toMatchObject({ ok: false, blocked: true }); expect(calls).toHaveLength(0);
+  });
+});
+
+// O núcleo precisa usar o módulo e SÓ ele marca `reactive`: nenhum caminho proativo pode ganhar a exceção por engano.
+describe("ligação no núcleo e isolamento dos caminhos proativos", () => {
+  const read = async (f: string) => (await import("node:fs")).readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
+  it("reply() de core.ts não chama adapter.send direto e marca a resposta como reativa", async () => {
+    const src = await read("lib/core.ts");
+    expect(src).toMatch(/sendReply\(/); expect(src).toMatch(/reactive: true/);
     expect(src.match(/adapter\.send\(auth, msg\.chatId/g)).toBeNull();
+  });
+  it("`reactive` só aparece em core.ts (resposta da IA) e nos 2 pontos de resposta humana do painel; máquinas, campanhas, lembretes, NPS, mensagem da IA e questionários seguem o modo teste", async () => {
+    for (const f of ["lib/automations.ts", "lib/email-marketing.ts", "lib/mensagem-ia.ts", "lib/nps-reply-data.ts", "app/c/[slug]/questionarios/actions.ts"]) {
+      expect(await read(f), f).not.toMatch(/reactive/);
+    }
+    expect((await read("lib/core.ts")).match(/reactive: true/g)).toHaveLength(1); // a resposta da IA
+    expect((await read("app/c/[slug]/actions.ts")).match(/\{ reactive: true \}/g)).toHaveLength(2); // texto/imagem e áudio do atendente
+  });
+  it("deliverToChannel (todo envio proativo) continua decidindo pelo modo teste", async () => {
+    const core = await read("lib/core.ts");
+    expect(core).toMatch(/decideOutbound\(db, testMode, \{ clientId, conversationId, channel: \{ \.\.\.channel \}, to: ident\.external_id, label, reactive \}\)/);
+    expect(core).toMatch(/const reactive = options\?\.reactive === true;/);
+    expect(core).not.toMatch(/contactWroteRecently|REACTIVE_WINDOW/); // o atendente humano responde a qualquer momento: nenhuma janela própria
   });
 });

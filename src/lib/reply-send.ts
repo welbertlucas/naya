@@ -6,10 +6,14 @@ import type { ChannelAdapter, ChannelAuth, Outbound, SendResult } from "@/lib/ch
 import { ensaioDirectDelivery } from "@/lib/f44-ensaio";
 import { redirectFor, type TestMode } from "@/lib/test-mode";
 
-export type OutboundTarget = { clientId: string; conversationId: string; channel: { id: string; kind: string; settings?: unknown }; to: string; label?: string | null };
+// reactive: a resposta a uma mensagem que o PRÓPRIO contato acabou de mandar nesta conversa (só core.ts, reply: quem responde é a IA, o destino é o remetente da
+// mensagem recebida). Volta ao remetente pelo mesmo canal, sem modo teste. Todo envio proativo (máquinas, campanhas, lembretes, NPS, equipe pelo painel) NUNCA passa
+// `reactive`: segue o modo teste de sempre (deliverToChannel).
+export type OutboundTarget = { clientId: string; conversationId: string; channel: { id: string; kind: string; settings?: unknown }; to: string; label?: string | null; reactive?: boolean };
 export type OutboundDecision = { ok: true; to: string; tag: string | null } | { ok: false; error: string };
 
 export async function decideOutbound(db: SupabaseClient, testMode: TestMode | null, t: OutboundTarget): Promise<OutboundDecision> {
+  if (t.reactive) return { ok: true, to: t.to, tag: null };
   const direct = testMode ? await ensaioDirectDelivery(db, t.channel, t.clientId, t.conversationId) : false;
   const redirect = direct ? null : redirectFor(testMode, t.channel.kind, t.to, t.label);
   if (!redirect) return { ok: true, to: t.to, tag: null };

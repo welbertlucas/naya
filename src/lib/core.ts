@@ -162,13 +162,10 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
       const path = `${client.id}/${conv!.id}/${randomUUID()}.ogg`;
       if (!(await db.storage.from("conversas").upload(path, spoken, { contentType: "audio/ogg" })).error) mediaPath = path;
     }
-    // Modo teste (F17): a resposta segue as mesmas regras de destino/bloqueio de deliverToChannel (reply-send.ts).
-    const testMode = testModeFromEnv();
-    const [{ data: ch }, { data: who }] = testMode
-      ? await Promise.all([db.from("channels").select("settings").eq("id", channel.id).eq("client_id", client.id).maybeSingle(), db.from("contacts").select("name").eq("id", contact.id).maybeSingle()])
-      : [{ data: null }, { data: null }];
-    const sent = await sendReply(db, adapter, auth, testMode,
-      { clientId: client.id, conversationId: conv!.id, channel: { id: channel.id, kind: channel.kind, settings: ch?.settings }, to: msg.chatId, label: who?.name as string | null | undefined },
+    // Resposta a quem acabou de escrever (decisão do dono de 11/10/2026, que substitui o F17): volta ao remetente da mensagem recebida, pelo mesmo canal, sem modo teste
+    // e sem destino fixo. O modo teste continua valendo para todo envio proativo (deliverToChannel). O destino é sempre o chatId da mensagem recebida, nunca do navegador.
+    const sent = await sendReply(db, adapter, auth, null,
+      { clientId: client.id, conversationId: conv!.id, channel: { id: channel.id, kind: channel.kind }, to: msg.chatId, reactive: true },
       out, spoken ? { data: spoken, mime: "audio/ogg", filename: "naya.ogg" } : null, out.length <= 1024);
     await db.from("messages").insert({
       client_id: client.id, conversation_id: conv!.id, channel_id: channel.id, direction: "out", author: "ia", body: out,
@@ -465,6 +462,11 @@ export const docHits = (hits: { document_id: string | null; title: string | null
 export async function deliverToChannel(
   clientId: string, conversationId: string, msg: Outbound,
   record?: { author: "ia" | "equipe" | "sistema"; payload?: Record<string, unknown> | null },
+  // reactive: SÓ a resposta do atendente humano pelo painel (src/app/c/[slug]/actions.ts: texto/imagem e áudio) ao contato da conversa que ele abriu. O atendente pode responder a
+  // qualquer momento, sem janela de tempo própria: se o canal ou o provedor recusar (ex.: janela de 24 h do WhatsApp oficial), o erro real do canal é o que aparece.
+  // O destino NUNCA é argumento: sai da conversa (empresa + id), do contato dela e da identidade dele no canal da conversa, tudo lido aqui no servidor.
+  // Máquinas, campanhas, lembretes, confirmações, NPS, questionários, mensagem da IA e demais envios proativos nunca passam `reactive` e seguem o modo teste.
+  options?: { reactive?: boolean },
 ): Promise<SendResult | null> {
   const db = createAdminClient();
   const { data: conv } = await db.from("conversations")
@@ -499,7 +501,8 @@ export async function deliverToChannel(
   // Modo teste: o envio proativo vai para o destino de teste do canal (ou é bloqueado), nunca para o contato.
   const label = testMode ? ((await db.from("contacts").select("name").eq("id", conv.contact_id).maybeSingle()).data?.name as string | null | undefined) : null;
   // Exceção do ensaio F44 (src/lib/f44-ensaio.ts): só no canal de ensaio da empresa de teste, fora de produção, e só para quem já escreveu.
-  const decision = await decideOutbound(db, testMode, { clientId, conversationId, channel: { ...channel }, to: ident.external_id, label });
+  const reactive = options?.reactive === true;
+  const decision = await decideOutbound(db, testMode, { clientId, conversationId, channel: { ...channel }, to: ident.external_id, label, reactive });
   if (!decision.ok) { if (savedId !== null) await db.from("messages").update({ delivery_status: "falhou" }).eq("id", savedId); return { ok: false, error: decision.error }; }
   const to = decision.to, out = decision.tag ? { ...msg, text: tagged(decision.tag, msg.text) } : msg;
   // Um erro lançado pelo canal (rede, tempo esgotado) não diz se a mensagem saiu: vira "incerto" em vez de estourar.
