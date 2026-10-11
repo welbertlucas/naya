@@ -7,6 +7,7 @@ import { whatsappVerifyToken } from "@/lib/channels/whatsapp";
 import { getClientBySlug } from "@/lib/data";
 import { gatewayCredentialState } from "@/lib/gateway/connection";
 import { loadGatewayPhone } from "@/lib/gateway/phone";
+import { gatewayProvisionConfig } from "@/lib/gateway/provision";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -105,7 +106,7 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
             </details>
           );
         })}
-        <GatewayChannelCard slug={slug} card={gatewayCard} phone={gatewayPhone} connect={connectWhatsAppGateway} disconnect={disconnectWhatsAppGateway} credentialUnavailable={gatewayCredentialUnavailable} rebuild={rebuildWhatsAppGateway} />
+        <GatewayChannelCard slug={slug} card={gatewayCard} phone={gatewayPhone} connect={connectWhatsAppGateway} disconnect={disconnectWhatsAppGateway} credentialUnavailable={gatewayCredentialUnavailable} rebuild={rebuildWhatsAppGateway} rebuildAvailable={gatewayProvisionConfig().ok} />
       </div>
     </div>
   );

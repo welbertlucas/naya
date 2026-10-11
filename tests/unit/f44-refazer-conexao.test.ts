@@ -247,9 +247,9 @@ describe("refazer conexão: canal sem linha em gateway_instances", () => {
 });
 
 describe("refazer conexão: tela", () => {
-  const html = (credentialUnavailable: boolean, status = "conectado") => import("@/components/gateway-channel-card").then(({ GatewayChannelCard, pickGatewayCard }) => renderToStaticMarkup(createElement(GatewayChannelCard, {
+  const html = (credentialUnavailable: boolean, status = "conectado", rebuildAvailable?: boolean) => import("@/components/gateway-channel-card").then(({ GatewayChannelCard, pickGatewayCard }) => renderToStaticMarkup(createElement(GatewayChannelCard, {
     slug: "empresa-a", card: pickGatewayCard([{ id: "a", kind: "whatsapp_gateway", name: "x", status }], [{ channel_id: "a", status }]),
-    connect: vi.fn(), disconnect: vi.fn(), credentialUnavailable, rebuild: vi.fn(),
+    connect: vi.fn(), disconnect: vi.fn(), credentialUnavailable, rebuild: vi.fn(), ...(rebuildAvailable === undefined ? {} : { rebuildAvailable }),
   })));
   const text = (x: string) => x.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
@@ -272,5 +272,29 @@ describe("refazer conexão: tela", () => {
     const ask = renderToStaticMarkup(createElement(GatewayRebuildView, { stage: "confirmar", onAsk: vi.fn(), onConfirm: vi.fn(), onCancel: vi.fn() }));
     expect(ask).toContain("alertdialog"); expect(text(ask)).toContain(REBUILD_NOTICE); expect(text(ask)).toContain("Cancelar");
     expect(REBUILD_NOTICE).toMatch(/substituídas e não podem ser recuperadas/); expect(REBUILD_NOTICE).toMatch(/pode continuar conectado/);
+  });
+  it("gateway NÃO configurado no servidor: no lugar do botão, um aviso claro (sem oferecer uma ação que o ambiente não executa), e nada de Conectar/Desconectar", async () => {
+    for (const st of ["conectado", "desconectado", "erro"]) {
+      const x = await html(true, st, false);
+      expect(x).toContain('data-recovery="gateway-nao-configurado"'); expect(text(x)).toContain("não está configurada neste ambiente");
+      expect(text(x)).not.toContain("Refazer conexão"); expect(x).not.toContain("Desconectar WhatsApp"); expect(x).not.toContain("Conectar WhatsApp");
+    }
+  });
+  it("gateway configurado: o botão Refazer conexão aparece como antes (e é o padrão quando a informação não vem)", async () => {
+    for (const x of [await html(true, "conectado", true), await html(true, "conectado")]) {
+      expect(text(x)).toContain("Refazer conexão"); expect(x).not.toContain("gateway-nao-configurado");
+    }
+  });
+  it("com a credencial em ordem, a disponibilidade do gateway não muda o card (Conectar/Desconectar seguem iguais)", async () => {
+    expect(text(await html(false, "conectado", false))).toContain("Desconectar WhatsApp");
+    expect(text(await html(false, "desconectado", false))).toContain("Conectar WhatsApp");
+  });
+  it("a página só repassa um sim/não vindo de gatewayProvisionConfig (nada de URL, chave ou token para o cliente)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/app/c/[slug]/configuracoes/canais/page.tsx", "utf8");
+    expect(src).toContain("rebuildAvailable={gatewayProvisionConfig().ok}");
+    expect(src).not.toMatch(/GATEWAY_(BASE_URL|ADMIN_KEY|WEBHOOK_BASE_URL)/);
+    const html = renderToStaticMarkup(createElement((await import("@/components/gateway-channel-card")).GatewayChannelCard, { slug: "s", card: { id: "a", status: "conectado", connectedAt: null }, connect: vi.fn(), disconnect: vi.fn(), credentialUnavailable: true, rebuild: vi.fn(), rebuildAvailable: false }));
+    for (const x of ["http", "ADMIN", "token", "secret"]) expect(html.toLowerCase()).not.toContain(x.toLowerCase());
   });
 });
