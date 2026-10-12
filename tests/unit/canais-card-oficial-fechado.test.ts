@@ -1,4 +1,4 @@
-// Configurações → Canais: o card "WhatsApp API oficial" abre FECHADO; o Instagram segue abrindo enquanto não está conectado e o card do WhatsApp pelo celular não muda.
+// Configurações → Canais: os cards "WhatsApp API oficial" e "Instagram API oficial" abrem sempre FECHADOS (com ou sem registro, em qualquer status); o card do WhatsApp pelo celular não muda.
 // A página real é renderizada no servidor (sem navegador, sem rede), com dados e ações simulados. A interação de abrir/fechar é a do próprio <details> do navegador.
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -57,12 +57,34 @@ describe("estado inicial dos cards em Configurações → Canais", () => {
   });
 });
 
-describe("os outros cards não mudam", () => {
-  it("Instagram não conectado segue abrindo; conectado, fechado", async () => {
-    expect(details(await render(), "instagram")).toEqual({ found: true, open: true });
-    h.channels = [ig("conectado")];
-    expect(details(await render(), "instagram").open).toBe(false);
+describe("Instagram API oficial também nasce fechado", () => {
+  it("sem registro: fechado", async () => {
+    expect(details(await render(), "instagram")).toEqual({ found: true, open: false });
   });
+  it.each(["conectado", "desconectado", "erro"])("com conexão real (%s): fechado", async (status) => {
+    h.channels = [ig(status)];
+    expect(details(await render(), "instagram")).toEqual({ found: true, open: false });
+  });
+});
+
+describe("abrir e fechar continua sendo do usuário", () => {
+  it.each(["whatsapp", "instagram"])("%s: é um <details> com <summary> clicável, sem trava nem estado controlado pela página", async (k) => {
+    const html = await render();
+    const card = html.slice(html.indexOf(`<details`, html.indexOf(`data-channel="${k}"`) - 40));
+    const tag = card.match(/^<details[^>]*>/)![0];
+    expect(tag).not.toMatch(/\sopen(=|\s|>)/); // recolhido de início
+    expect(tag).not.toMatch(/disabled|inert|onToggle|aria-disabled/); // nada impede o clique
+    expect(card.slice(tag.length, tag.length + 40)).toMatch(/^<summary[^>]*cursor-pointer/); // o título é o controle de abrir/fechar
+  });
+  it("o conteúdo dos dois cards continua no HTML para abrir (passos e formulário do WhatsApp; passos do Instagram)", async () => {
+    const html = await render();
+    expect(html).toContain("Onde achar os dados");
+    expect(html).toContain('name="phone_number_id"');
+    expect(html).toContain("A conta precisa ser profissional");
+  });
+});
+
+describe("os outros cards não mudam", () => {
   it("WhatsApp pelo celular: desconectado abre, conectado fecha (regra do próprio card)", async () => {
     h.channels = [gw("desconectado")];
     expect(details(await render(), "whatsapp_gateway").open).toBe(true);
