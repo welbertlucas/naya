@@ -1,4 +1,4 @@
-// F44: card "WhatsApp Gateway" e telas do modal, renderizados no servidor (sem navegador). Nada de rede nem de action real.
+// F44: card "WhatsApp API não oficial" e telas do modal, renderizados no servidor (sem navegador). Nada de rede nem de action real.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
@@ -20,10 +20,10 @@ const card = (channels: ReturnType<typeof ch>[], instances: { channel_id: string
   renderToStaticMarkup(createElement(GatewayChannelCard, { slug: "empresa-a", card: pickGatewayCard(channels, instances), connect, disconnect, ...extra }));
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
-describe("card WhatsApp Gateway", () => {
+describe("card WhatsApp API não oficial", () => {
   it("sem canal: Desconectado (vermelho) e botão Conectar WhatsApp, sem Desconectar", () => {
     const html = card([]);
-    expect(html).toContain("WhatsApp Gateway"); expect(html).toContain("Conecte um WhatsApp usando um aparelho celular.");
+    expect(html).toContain("WhatsApp API não oficial"); expect(html).not.toContain("Gateway</span>"); expect(html).toContain("Conecte um WhatsApp usando um aparelho celular.");
     expect(text(html)).toContain("Desconectado"); expect(html).toContain("bg-bad"); expect(html).toContain("Conectar WhatsApp"); expect(html).not.toContain("Reconectar"); expect(html).not.toContain("Desconectar WhatsApp");
     expect(html).toContain(RISK_NOTICE);
   });

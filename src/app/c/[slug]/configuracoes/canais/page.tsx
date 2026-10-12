@@ -1,7 +1,7 @@
 import { connectWhatsApp, disconnectInstagram, connectWhatsAppGateway, disconnectWhatsAppGateway, disconnectWhatsApp, rebuildWhatsAppGateway } from "../actions";
 import { GatewayChannelCard, pickGatewayCard } from "@/components/gateway-channel-card";
 import { CopyButton } from "@/components/copy-button";
-import { ChannelBadge, Field, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
+import { ChannelBadge, Field, Notice, OfficialApiBadge, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { instagramConfig, instagramVerifyToken } from "@/lib/channels/instagram";
 import { whatsappVerifyToken } from "@/lib/channels/whatsapp";
@@ -17,6 +17,10 @@ const HOW: Record<string, string> = {
   instagram: "Conta profissional do Instagram, conectada direto pelo login oficial (não precisa de Página do Facebook nem de anúncios).",
   messenger: "Página do Facebook. Chega depois do Instagram.",
 };
+
+// Títulos desta tela. O CHANNEL_LABEL fica como está porque alimenta listas, filtros e gráficos de outras telas.
+const TITLE: Record<string, string> = { whatsapp: "WhatsApp API oficial", instagram: "Instagram API oficial", messenger: "Messenger" };
+const OFFICIAL_API = new Set(["whatsapp", "instagram"]);
 
 const WHATSAPP_STEPS = [
   "Em developers.facebook.com, abra o app da Meta → Conectar no WhatsApp → Etapa 1. Experimente (ou Configuração da API).",
@@ -65,7 +69,7 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
           return (
             <details key={k} open={c?.status !== "conectado"} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3.5">
               <summary className="flex cursor-pointer flex-wrap items-center gap-3">
-                <span className="font-display text-base font-semibold">{CHANNEL_LABEL[k]}</span>
+                <span className="inline-flex items-center gap-1.5 font-display text-base font-semibold">{TITLE[k] ?? CHANNEL_LABEL[k]}{OFFICIAL_API.has(k) && <OfficialApiBadge />}</span>
                 <ChannelBadge kind={k} />
                 {c ? <Pill tone={c.status === "conectado" ? "ok" : c.status === "erro" ? "bad" : "muted"}>{c.status === "conectado" ? (real ? "Conectado" : client.demo ? "Conectado (exemplo)" : "Conectado") : c.status === "erro" ? "Com erro" : "Desconectado"}</Pill> : <Pill>Não conectado</Pill>}
                 {c && <span className="text-sm text-muted">{c.name}</span>}

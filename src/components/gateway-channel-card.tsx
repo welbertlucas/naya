@@ -2,7 +2,7 @@ import { GatewayConnectButton, GatewayRebuildButton, RISK_NOTICE, type ConnectAc
 import { GatewayDisconnectButton, type DisconnectAction } from "@/components/gateway-disconnect-button";
 import { ChannelBadge, Pill } from "@/components/ui";
 
-// Card "WhatsApp Gateway" (F44), separado do WhatsApp oficial. Mostra só o estado e a ação; nada de credencial, segredo ou endereço do gateway.
+// Card "WhatsApp API não oficial" (F44; o nome técnico segue sendo gateway), separado do WhatsApp oficial. Mostra só o estado e a ação; nada de credencial, segredo ou endereço do gateway.
 export type GatewayStatus = "desconectado" | "aguardando_qr" | "conectado" | "erro";
 type ChannelRow = { id: string; kind: string; name: string; status: string; settings?: unknown };
 type InstanceRow = { channel_id: string; status: string; connected_at?: string | null };
@@ -42,7 +42,7 @@ export function GatewayChannelCard({ slug, card, phone = null, connect, disconne
   return (
     <details open={status !== "conectado"} data-channel="whatsapp_gateway" data-status={status} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3.5">
       <summary className="flex cursor-pointer flex-wrap items-center gap-3">
-        <span className="font-display text-base font-semibold">WhatsApp Gateway</span>
+        <span className="font-display text-base font-semibold">WhatsApp API não oficial</span>
         <ChannelBadge kind="whatsapp_gateway" />
         <Pill tone={TONE[status]}><span aria-hidden className={`mr-1.5 inline-block size-2 rounded-full ${DOT[status]}`} />{LABEL[status]}</Pill>
       </summary>
