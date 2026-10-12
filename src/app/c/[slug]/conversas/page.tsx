@@ -15,6 +15,8 @@ import { CHANNEL_LABEL, CONVERSATION_STATUS, LEGACY_CHANNEL_NOTICE, channelName,
 import { conversationLang, languageName } from "@/lib/conversation-lang";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatTime } from "@/lib/format";
+import { ADAPTERS } from "@/lib/channels/registry";
+import { replyWindowState, windowNotice } from "@/lib/channels/reply-window";
 import { contactSummary, waitingReply } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
 import { translatorConfigured } from "@/lib/translate";
@@ -141,6 +143,11 @@ export default async function Conversations({ params, searchParams }: PageProps<
   // Conversa em outro idioma: a equipe vê o português e pode responder com tradução automática.
   const current = ((msgs ?? []) as Msg[]).filter((m) => m.conversation_id === conv?.id); // tradução vale só para o atendimento atual
   const lang = conv ? conversationLang(current) : null;
+  // Janela de resposta do canal (Instagram): calculada pela última mensagem recebida do cliente. O servidor confere de novo no envio (core.deliverToChannel).
+  const windowLimits = conv ? ADAPTERS[conv.channels?.kind ?? ""]?.replyWindow : undefined;
+  const lastIn = current.filter((m) => m.direction === "in" && m.author === "contato").at(-1)?.created_at;
+  const windowInfo = windowLimits ? replyWindowState(lastIn, windowLimits) : null;
+  const windowMsg = windowInfo ? windowNotice(windowInfo, (iso) => `${formatDay(iso)} às ${formatTime(iso)}`) : null;
   const canTranslate = !!lang && translatorConfigured();
   const untranslated = current.some((m) => m.translation === null && m.author !== "sistema");
   const timeline = [
@@ -370,7 +377,11 @@ export default async function Conversations({ params, searchParams }: PageProps<
               <li><ScrollToBottom scrollKey={conv.id} /></li>
             </ol>
             {isLegacyChannel(conv.channels?.kind) && <p className="px-4 pb-4 text-xs text-muted">{LEGACY_CHANNEL_NOTICE}</p>}
-            {conv.contact_id && canReply && conv.status !== "encerrada" && !isLegacyChannel(conv.channels?.kind) && (
+            {windowMsg && windowMsg.tone !== "info" && conv.status !== "encerrada" && (
+              <p className={`mx-4 mb-2 rounded-lg px-3 py-2 text-xs ${windowMsg.tone === "block" ? "bg-bad/10 text-bad" : "bg-accent-soft text-ink"}`} role="status">{windowMsg.text}</p>
+            )}
+            {windowMsg?.tone === "info" && conv.status !== "encerrada" && <p className="px-4 pb-1 text-[11px] text-muted">{windowMsg.text}</p>}
+            {conv.contact_id && canReply && conv.status !== "encerrada" && !isLegacyChannel(conv.channels?.kind) && windowInfo?.state !== "fechada" && (
               <ConversationComposer
                 reply={replyAsStaff.bind(null, slug, conv.id)} note={addNote.bind(null, slug, conv.id)}
                 audio={sendStaffAudio.bind(null, slug, conv.id)} clientId={client.id} conversationId={conv.id}
@@ -433,7 +444,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
 
 // Situação da entrega avisada pelo canal (WhatsApp): ✓ enviada, ✓✓ entregue, ✓✓ azul lida, ⚠️ não entregue.
 function DeliveryMark({ status, error }: { status: string; error?: string }) {
-  if (status === "falhou") return <span className="ml-1 text-bad" title={error ?? "O canal não entregou a mensagem"}>· não entregue</span>;
+  if (status === "falhou") return <span className="ml-1 text-bad" title={error ?? "O canal não entregou a mensagem"}>· não entregue{error ? `: ${error.slice(0, 160)}` : ""}</span>;
   if (status === "lida") return <span className="ml-1 text-[#53bdeb]" title="Lida">✓✓</span>;
   if (status === "entregue") return <span className="ml-1 text-muted" title="Entregue">✓✓</span>;
   return null;

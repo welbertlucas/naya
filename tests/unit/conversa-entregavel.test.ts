@@ -19,12 +19,16 @@ function fakeDb(rows: { id: string; kind: string; status: string; at: number }[]
 }
 
 describe("conversa entregável", () => {
-  it("pula o Instagram mais recente e usa o WhatsApp conectado", async () => {
-    const db = fakeDb([{ id: "ig", kind: "instagram", status: "conectado", at: 3 }, { id: "wa", kind: "whatsapp", status: "conectado", at: 2 }]);
+  it("pula o canal sem adaptador (Messenger) mais recente e usa o WhatsApp conectado", async () => {
+    const db = fakeDb([{ id: "ms", kind: "messenger", status: "conectado", at: 3 }, { id: "wa", kind: "whatsapp", status: "conectado", at: 2 }]);
     expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "wa", kind: "whatsapp" });
   });
-  it("só tem Instagram: cai na mais recente (o histórico explica o motivo)", async () => {
-    const db = fakeDb([{ id: "ig", kind: "instagram", status: "conectado", at: 3 }]);
+  it("só tem canal sem adaptador (Messenger): cai na mais recente (o histórico explica o motivo)", async () => {
+    const db = fakeDb([{ id: "ms", kind: "messenger", status: "conectado", at: 3 }]);
+    expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "ms", kind: "messenger" });
+  });
+  it("Instagram conectado tem adaptador (Instagram Direct): é entregável e vale pela mais recente", async () => {
+    const db = fakeDb([{ id: "ig", kind: "instagram", status: "conectado", at: 3 }, { id: "wa", kind: "whatsapp", status: "conectado", at: 2 }]);
     expect(await latestDeliverableConversation(db, "c", "p")).toEqual({ id: "ig", kind: "instagram" });
   });
   it("canal desconectado não conta como entregável", async () => {

@@ -128,7 +128,15 @@ describe("ligação no núcleo e isolamento dos caminhos proativos", () => {
       expect(await read(f), f).not.toMatch(/reactive/);
     }
     expect((await read("lib/core.ts")).match(/reactive: true/g)).toHaveLength(1); // a resposta da IA
-    expect((await read("app/c/[slug]/actions.ts")).match(/\{ reactive: true \}/g)).toHaveLength(2); // texto/imagem e áudio do atendente
+    expect((await read("app/c/[slug]/actions.ts")).match(/\{ reactive: true, humanAgent: true \}/g)).toHaveLength(2); // texto/imagem e áudio do atendente
+  });
+  it("`humanAgent` (tag do Instagram para atendente humano) só é ligado pelas 2 ações do painel; nenhum outro código de envio o recebe", async () => {
+    expect((await read("app/c/[slug]/actions.ts")).match(/humanAgent: true/g)).toHaveLength(2);
+    for (const f of ["lib/automations.ts", "lib/email-marketing.ts", "lib/mensagem-ia.ts", "lib/nps-reply-data.ts", "lib/reply-send.ts", "app/c/[slug]/questionarios/actions.ts", "app/c/[slug]/nps/respostas/actions.ts"]) {
+      expect(await read(f), f).not.toMatch(/humanAgent/);
+    }
+    const core = await read("lib/core.ts");
+    expect(core.match(/options\?\.humanAgent/g)).toHaveLength(1);
   });
   it("deliverToChannel (todo envio proativo) continua decidindo pelo modo teste", async () => {
     const core = await read("lib/core.ts");
