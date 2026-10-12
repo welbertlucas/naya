@@ -57,6 +57,17 @@ export async function declineAppointment(clientId: string, slug: string, contact
   return { text: cancelConfirmMessage(a), reschedule: { step: "confirmar_cancelar", appointmentId: a.id }, ok: false };
 }
 
+// "2 = reagendar" na resposta à confirmação: começa o remarcar JÁ do agendamento da pergunta (sem perguntar qual), com o mesmo texto, a mesma busca de horários livres e a mesma
+// confirmação antes de mexer de verdade do resto deste arquivo. Reaproveita o passo "escolher_agendamento" com um agendamento só (o "1" escolhe esse). null = agendamento online desligado ou
+// agendamento que não é mais deste cliente.
+export async function rescheduleAppointment(clientId: string, slug: string, contactId: string, appointmentId: string): Promise<RescheduleChatResult | null> {
+  const cfg = await bookingConfig(slug);
+  if (!cfg?.settings.enabled) return null;
+  const a = (await upcomingAppointments(clientId, contactId)).find((x) => x.id === appointmentId);
+  if (!a) return null;
+  return rescheduleChat(clientId, slug, contactId, "1", { step: "escolher_agendamento", action: "remarcar", appointments: [a] }, null);
+}
+
 export async function rescheduleChat(
   clientId: string, slug: string, contactId: string, text: string, pending: RescheduleAsk | null, cancelPolicy: string | null,
 ): Promise<RescheduleChatResult | null> {
@@ -72,7 +83,8 @@ export async function rescheduleChat(
     if (!a.offeringId) return { text: "Para remarcar esse, fale direto com a equipe por aqui. 😊", reschedule: null, ok: false };
     // Tenta achar o novo dia já na mesma mensagem ("quero remarcar para sábado de manhã").
     const day = parseDay(text, todayIso());
-    if (!day) return { text: `Para quando você quer remarcar ${a.offeringName.toLowerCase()}? Me diga o dia (ex.: "sábado" ou "amanhã").`, reschedule: null, ok: false };
+    // Sem dia na mensagem: pergunta e GUARDA a pergunta (escolher_dia), para a próxima resposta ("sábado de manhã") continuar este mesmo remarcar.
+    if (!day) return { text: `Para quando você quer remarcar ${a.offeringName.toLowerCase()}? Me diga o dia (ex.: "sábado" ou "amanhã").`, reschedule: { step: "escolher_dia", appointmentId: a.id }, ok: false };
     if (!openDays(cfg!, 400).includes(day)) return { text: `Nesse dia (${day.split("-").reverse().join("/")}) a gente não atende. Quer escolher outro dia?`, reschedule: null, ok: false };
     const professionalId = bestProfessional(text, cfg!.professionals) ?? a.professionalId;
     const period = parsePeriod(text);
@@ -118,6 +130,14 @@ export async function rescheduleChat(
       };
     }
     if (isDecline(text)) return { text: "Tudo bem, deixei como estava. 😊", reschedule: null, ok: false };
+  }
+
+  if (pending?.step === "escolher_dia") {
+    const a = findCurrent(pending.appointmentId);
+    if (!a) return notFound;
+    if (isDecline(text)) return { text: "Tudo bem, deixei como estava. 😊", reschedule: null, ok: false };
+    if (parseDay(text, todayIso())) return startAction("remarcar", a); // o dia veio: segue o remarcar de sempre (horários livres, confirmação)
+    // Sem dia nesta mensagem: tenta reinterpretar como um pedido novo, mais abaixo.
   }
 
   if (pending?.step === "escolher_horario") {

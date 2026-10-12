@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { saveAutomationSurvey, toggleAutomation } from "../actions";
 import { CustomMachine } from "./custom";
 import { AutomationTextField } from "@/components/automation-text-field";
+import { resolveConfirmacaoText } from "@/lib/confirmacao-chat-rules";
 import { FollowUpForm } from "@/components/follow-up-form";
 import { buttonClass, Card, ghostButtonClass, inputClass, NoAccess, Notice, PageHeader, Pill } from "@/components/ui";
 import { AUTOMATION_INFO, summarizeRuns } from "@/lib/automacoes-board";
@@ -39,7 +40,8 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
     a.kind === "nps" ? supabase.from("surveys").select("id, name, mode").eq("client_id", client.id).eq("status", "ativa").order("name") : Promise.resolve({ data: [] as { id: string; name: string; mode: string }[] }),
   ]);
   const s = summarizeRuns(((stats ?? []) as { automation_id: string; status: string; n: number }[]).filter((x) => x.automation_id === id));
-  const text = (a.steps as { text?: string }[] | null)?.[0]?.text ?? "";
+  const storedText = (a.steps as { text?: string }[] | null)?.[0]?.text ?? "";
+  const text = a.kind === "confirmacao" ? resolveConfirmacaoText(storedText) : storedText; // o que o cliente recebe: sem personalização, o texto padrão (igual a Configurações → Conversas)
   const always = a.kind === "falta_deteccao";
   const back = `/${id}`;
   const chosen = (surveys ?? []).find((x) => x.id === a.survey_id);
