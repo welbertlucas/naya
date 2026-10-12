@@ -26,7 +26,7 @@ describe("GatewayDriver: contrato (implementação Evolution)", () => {
   });
 
   it("expõe só os métodos do contrato mínimo", () => {
-    expect(Object.keys(d).sort()).toEqual(["connect", "connectionInfo", "connectionState", "createInstance", "downloadMedia", "idPrefix", "logout", "name", "parseWebhook", "sendText", "sendVoice", "setWebhook"]);
+    expect(Object.keys(d).sort()).toEqual(["connect", "connectionInfo", "connectionState", "createInstance", "downloadMedia", "idPrefix", "logout", "name", "parseWebhook", "sendPresence", "sendText", "sendVoice", "setWebhook"]);
   });
 
   it("parseWebhook: mensagem, outro evento, instância ausente e lixo", () => {
@@ -51,6 +51,22 @@ describe("GatewayDriver: contrato (implementação Evolution)", () => {
     const never = fakeFetch(() => { throw new Error("não devia chamar"); });
     expect(await d.sendText({ ...access, token: "curto" }, "55", "oi", never)).toEqual({ ok: false, error: "Credencial do gateway inválida" });
     expect(await d.downloadMedia({ ...access, token: "curto" }, "ID", undefined, never)).toBeNull();
+  });
+
+  it("sendPresence: rota por conversa com número, presença e duração; credencial inválida e falha não vazam nada", async () => {
+    let seen: { url: string; body: unknown } | null = null;
+    const f = (async (url: string, init: RequestInit) => { seen = { url, body: JSON.parse(String(init.body)) }; return reply({ presence: "composing" }); }) as unknown as typeof fetch;
+    expect(await d.sendPresence(access, "5511900000001", "composing", 8000, f)).toEqual({ ok: true, data: {} });
+    expect(seen).toEqual({ url: "http://gateway.interno.test:8080/chat/sendPresence/ensaio3", body: { number: "5511900000001", presence: "composing", delay: 8000 } });
+    await d.sendPresence(access, "5511900000001", "paused", 0, f);
+    expect(seen!.body).toEqual({ number: "5511900000001", presence: "paused", delay: 0 });
+    const never = fakeFetch(() => { throw new Error("não devia chamar"); });
+    expect(await d.sendPresence({ ...access, token: "curto" }, "55", "recording", 1000, never)).toEqual({ ok: false, error: "Credencial do gateway inválida" });
+    for (const [, h] of ALL_FAIL) {
+      const r = await d.sendPresence(access, "55", "composing", 1000, fakeFetch(h));
+      expect(r.ok).toBe(false);
+      expect(JSON.stringify(r)).not.toContain(TOKEN);
+    }
   });
 
   it("sendVoice recusa formato e tamanho sem chamar a rede (limite de 10 MB)", async () => {

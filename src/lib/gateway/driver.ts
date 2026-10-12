@@ -32,6 +32,8 @@ export type GatewayDriver = {
   parseWebhook(body: unknown): GatewayWebhook; // puro: sem rede, sem banco
   sendText(a: GatewayAccess, chatId: string, text: string, f?: Fetch): Promise<DriverResult<{ externalId: string | null }>>;
   sendVoice(a: GatewayAccess, chatId: string, audio: { data: Uint8Array; mime: string }, f?: Fetch): Promise<DriverResult<{ externalId: string | null }>>;
+  // Presença na conversa: a Evolution mostra o estado por durationMs e volta a "pausado" sozinha; a chamada só retorna depois desse tempo ("paused" retorna na hora).
+  sendPresence(a: GatewayAccess, chatId: string, presence: "composing" | "recording" | "paused", durationMs: number, f?: Fetch): Promise<DriverResult<Record<string, never>>>;
   downloadMedia(a: GatewayAccess, fileId: string, media?: Inbound["media"], f?: Fetch): Promise<{ data: Uint8Array; mime: string } | null>;
   connect(a: GatewayAccess, f?: Fetch): Promise<DriverResult<QrResult>>;
   connectionState(a: GatewayAccess, f?: Fetch): Promise<DriverResult<{ state: ConnectionState }>>;

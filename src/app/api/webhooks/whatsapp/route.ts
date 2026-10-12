@@ -32,7 +32,7 @@ export async function POST(request: Request) {
 
   const batches = parseWhatsApp(body);
   if (!batches.length) return Response.json({ ok: true });
-  const { data: channels } = await createAdminClient().from("channels").select("id, client_id, kind, external_id, status, active")
+  const { data: channels } = await createAdminClient().from("channels").select("id, client_id, kind, external_id, status, active, settings")
     .eq("kind", "whatsapp").in("external_id", [...new Set(batches.map((b) => b.phoneNumberId))]);
   const targets = batches.map((b) => ({ b, channel: channels?.find((c) => c.external_id === b.phoneNumberId && c.active && c.status === "conectado") }));
   // A credencial é conferida ANTES de responder: se existe mas este ambiente não consegue abri-la (ex.: NAYA_SECRET trocada), responder 200

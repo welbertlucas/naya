@@ -42,8 +42,20 @@ export const whatsappGateway: ChannelAdapter = {
     }
     return { ok: true, externalId: first };
   },
-  // O "digitando" fica para depois (a presença da Evolution é por instância, não por conversa).
-  async typing() {},
+  async typing() {}, // sem efeito: a presença (digitando / gravando) é o bloco "presence" abaixo, ligado por canal
+  // O gateway aceita presença por conversa (com o número do contato): digitando e gravando. A chamada dura o tempo pedido e depois volta a "pausado" (rota no driver).
+  presence: {
+    modes: ["composing", "recording"],
+    renewMs: 8000,
+    async start(auth, chatId, mode, o) {
+      const creds = parseGatewayCreds(auth.token);
+      return !!creds && (await driver.sendPresence(creds, chatId, mode, o.durationMs)).ok;
+    },
+    async stop(auth, chatId) {
+      const creds = parseGatewayCreds(auth.token);
+      if (creds) await driver.sendPresence(creds, chatId, "paused", 0);
+    },
+  },
   async download(auth, fileId, media) {
     const creds = parseGatewayCreds(auth.token);
     return creds ? driver.downloadMedia(creds, fileId, media) : null;
