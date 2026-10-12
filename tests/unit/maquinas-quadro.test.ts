@@ -1,7 +1,10 @@
 // Quadro único de Máquinas: as 6 camadas na ordem definida e os modelos de E-mail Marketing (só preenchem o formulário).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_ORDER } from "@/lib/automacoes-board";
 import { EMAIL_MACHINE_MODELS, describeFilters, isSchedule, validateTemplate } from "@/lib/email-marketing-rules";
+import { LOCKED_KIND, automationToggleError } from "@/lib/automacoes-rules";
 import { MACHINE_LAYERS } from "@/lib/maquinas-rules";
 
 describe("Camadas do quadro", () => {
@@ -39,3 +42,26 @@ describe("Modelos de E-mail Marketing", () => {
     expect(validateTemplate({ name: "x", subject: "s", body: "b", button_label: "", button_url: "" }).ok).toBe(true);
   });
 });
+
+describe("Detecção de falta não tem card no quadro", () => {
+  const page = readFileSync(join(process.cwd(), "src/app/c/[slug]/maquinas/page.tsx"), "utf8");
+  it("fora da ordem do quadro: não aparece como card nem entra na conta de máquinas ligadas", () => {
+    expect(BOARD_ORDER as readonly string[]).not.toContain("falta_deteccao");
+    expect(BOARD_ORDER).toEqual(["confirmacao", "lembrete", "encerramento", "lead_sem_agendamento", "nps"]);
+    expect(page).not.toContain("falta_deteccao");
+    expect(page).not.toContain("sempre ligada");
+    expect(page).toContain("BOARD_ORDER.length + liveCustoms.length + liveEmails.length"); // o total de máquinas deixa de contar a detecção
+  });
+  it("todo card que sobra é de uma máquina que o usuário pode ligar e desligar (interruptor)", () => {
+    expect(page).toContain('toggle: "system"');
+    expect(page).not.toMatch(/toggle: always/);
+  });
+  it("a regra de sistema continua: a máquina existe, segue travada contra desligar e a descrição dela é mantida", () => {
+    expect(AUTOMATION_INFO.falta_deteccao.name).toBe("Detecção de falta");
+    expect(AUTOMATION_INFO.falta_deteccao.editable).toBe(false);
+    expect(LOCKED_KIND).toBe("falta_deteccao");
+    expect(automationToggleError("falta_deteccao")).toMatch(/sempre ativa e não pode ser desligada/);
+    expect(automationToggleError("confirmacao")).toBeNull();
+  });
+});
+

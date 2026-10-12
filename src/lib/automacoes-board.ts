@@ -57,7 +57,9 @@ export const AUTOMATION_INFO: Record<string, AutomationInfo> = {
 };
 
 // Ordem em que aparecem dentro de cada camada.
-export const BOARD_ORDER = ["confirmacao", "lembrete", "encerramento", "lead_sem_agendamento", "falta_deteccao", "nps"] as const;
+// "falta_deteccao" (Detecção de falta) NÃO tem card: é uma regra de sistema sempre ligada, que não envia mensagem e não tem o que configurar. Ela continua rodando para toda empresa
+// (AUTOMATION_INFO guarda a descrição dela, e a página /maquinas/<id> segue existindo, só que sem link no quadro).
+export const BOARD_ORDER = ["confirmacao", "lembrete", "encerramento", "lead_sem_agendamento", "nps"] as const;
 
 // Ainda não existem: aparecem como "em breve" para a pessoa saber o que vem (sem botão de ligar).
 // Situações de automation_runs agrupadas para o resumo dos últimos 30 dias.
