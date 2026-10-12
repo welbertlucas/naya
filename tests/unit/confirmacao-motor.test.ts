@@ -7,6 +7,8 @@ vi.mock("server-only", () => ({}));
 type Config = { active: boolean; appointment: { id: string; starts_at: string } | null; conversation: { id: string } | null; replied: null; runs: unknown[] };
 let cfg: Config;
 const delivered: { conversationId: string; msg: { text: string }; record: unknown }[] = [];
+const runUpdates: Record<string, unknown>[] = [];
+let sendResult: { ok: true; externalId: string | null } | { ok: false; error: string; reason?: string } = { ok: true, externalId: "evolution:3EB0AAA" };
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
@@ -26,7 +28,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         if (table === "client_settings") return readChain({ quiet_start: "21:00", quiet_end: "08:00", booking_days: [0, 1, 2, 3, 4, 5, 6], booking_open: "00:00", booking_close: "23:59" });
         if (table === "conversations") return readChain(cfg.conversation);
         if (table === "messages") return readChain(cfg.replied);
-        if (table === "automation_runs") return { update: () => ({ eq: async () => ({ data: null, error: null }) }) };
+        if (table === "automation_runs") return { update: (patch: Record<string, unknown>) => { runUpdates.push(patch); return { eq: async () => ({ data: null, error: null }) }; } };
         return readChain(null);
       },
       rpc: async () => ({ data: cfg.runs, error: null }),
@@ -36,7 +38,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 vi.mock("@/lib/core", () => ({
   deliverToChannel: async (clientId: string, conversationId: string, msg: { text: string }, record: unknown) => {
     delivered.push({ conversationId, msg, record });
-    return { ok: true, externalId: "x" };
+    return sendResult;
   },
 }));
 vi.mock("@/lib/templates", () => ({ contactVars: async () => new Map([["contato-1", { hora: "10:00" }]]), renderTemplate: (b: string, v: Record<string, string>) => b.replace(/\{([a-z_]+)\}/g, (w, k) => v[k] ?? w) }));
@@ -46,6 +48,7 @@ const { processDueAutomations } = await import("@/lib/automations");
 const RUN = { id: "run-1", client_id: "empresa-1", automation_id: "auto-confirmacao", contact_id: "contato-1", appointment_id: "agendamento-1", step: 0, created_at: "2026-10-01T05:00:00Z" };
 
 describe("Motor: confirmação leva o payload que o core precisa pra reconhecer a resposta", () => {
+  beforeEach(() => { runUpdates.length = 0; sendResult = { ok: true, externalId: "evolution:3EB0AAA" }; });
   // Congela "agora" num horário de dia: sem isso, o teste fica refém da hora real de quando a suíte roda (mesma
   // classe de bug já corrigida hoje em booking_holds e nos testes do lembrete).
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-01T14:00:00-03:00")); });
@@ -75,5 +78,33 @@ describe("Motor: confirmação leva o payload que o core precisa pra reconhecer 
     expect(r.sent).toBe(0);
     expect(r.skipped).toBe(1);
     expect(delivered).toHaveLength(0);
+  });
+
+  // Auditoria da execução: o id do canal liga a execução à mensagem (messages.external_id). conversation_id fica de fora de propósito:
+  // nas máquinas presas a um agendamento ele moveria a execução para o índice único por conversa (dois agendamentos do mesmo contato colidiriam).
+  it("envio bem-sucedido grava provider_id (id do canal) e não grava conversation_id", async () => {
+    cfg = { active: true, appointment: { id: "agendamento-1", starts_at: "2026-10-01T16:00:00-03:00" }, conversation: { id: "conv-1" }, replied: null, runs: [RUN] };
+    await processDueAutomations();
+    const done = runUpdates.find((u) => u.status === "enviado");
+    expect(done).toMatchObject({ status: "enviado", provider_id: "evolution:3EB0AAA" });
+    expect(done).not.toHaveProperty("conversation_id");
+  });
+
+  it("canal que não devolve id: grava provider_id nulo, sem inventar identificador", async () => {
+    sendResult = { ok: true, externalId: null };
+    cfg = { active: true, appointment: { id: "agendamento-1", starts_at: "2026-10-01T16:00:00-03:00" }, conversation: { id: "conv-1" }, replied: null, runs: [RUN] };
+    await processDueAutomations();
+    expect(runUpdates.find((u) => u.status === "enviado")).toMatchObject({ provider_id: null });
+  });
+
+  it("falha de envio continua registrada como falhou, sem provider_id nem conversation_id", async () => {
+    sendResult = { ok: false, error: "gateway recusou" };
+    cfg = { active: true, appointment: { id: "agendamento-1", starts_at: "2026-10-01T16:00:00-03:00" }, conversation: { id: "conv-1" }, replied: null, runs: [RUN] };
+    const r = await processDueAutomations();
+    expect(r.sent).toBe(0);
+    const failed = runUpdates.find((u) => u.status === "falhou");
+    expect(failed).toMatchObject({ status: "falhou", reason: "gateway recusou" });
+    expect(runUpdates.some((u) => "provider_id" in u || "conversation_id" in u)).toBe(false);
+    expect(runUpdates.some((u) => u.status === "enviado")).toBe(false);
   });
 });

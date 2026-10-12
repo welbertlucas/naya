@@ -111,6 +111,18 @@ describe("Motor: máquinas personalizadas", () => {
     expect(statusOf("r-tg")?.status).toBe("enviado");
   });
 
+  it("auditoria: execução enviada grava provider_id e a conversa usada; execução que falha não grava nenhum dos dois", async () => {
+    cfg = base({ sendResult: { ok: true, externalId: "evolution:3EB0CUSTOM" } });
+    await processDueAutomations();
+    expect(statusOf("r-wa")).toMatchObject({ status: "enviado", provider_id: "evolution:3EB0CUSTOM", conversation_id: "conv-whatsapp" });
+    expect(statusOf("r-tg")).toMatchObject({ status: "enviado", provider_id: "evolution:3EB0CUSTOM", conversation_id: "conv-telegram" });
+    updates.length = 0;
+    cfg = base({ sendResult: { ok: false, error: "canal recusou" } });
+    await processDueAutomations();
+    expect(statusOf("r-wa")).toMatchObject({ status: "falhou" });
+    expect(updates.some((u) => "provider_id" in u.patch || "conversation_id" in u.patch)).toBe(false);
+  });
+
   it("fora da janela de 24h num canal não impede o outro: WhatsApp vira fora_da_janela (não é falha), Telegram sai", async () => {
     cfg = base({ lastInboundAt: "2026-09-29T10:00:00-03:00" });
     const r = await processDueAutomations();

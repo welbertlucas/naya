@@ -79,7 +79,7 @@ describe("Motor do agendador: processDueAutomations", () => {
     cfg = base(); updates.length = 0; deliverResult = { ok: true, externalId: "wamid.1" };
     const r = await processDueAutomations();
     expect(r).toEqual({ processed: 1, sent: 1, done: 0, postponed: 0, skipped: 0, failed: 0 });
-    expect(updates).toEqual([{ patch: { send_started_at: expect.any(String) } }, { patch: { status: "enviado", sent_at: expect.any(String) } }]);
+    expect(updates).toEqual([{ patch: { send_started_at: expect.any(String) } }, { patch: { status: "enviado", sent_at: expect.any(String), provider_id: "wamid.1" } }]);
   });
 
   it("automação desligada: pula, não manda nada", async () => {

@@ -74,6 +74,21 @@ describe("Lembrete automático de agendamento", () => {
     expect(updates.at(-1)!.patch.status).toBe("enviado");
   });
 
+  it("auditoria: o envio grava o id do canal em provider_id (sem conversation_id, que o índice por agendamento não aceita)", async () => {
+    cfg = base(); updates.length = 0; deliverResult = { ok: true, externalId: "evolution:3EB0LEMBRETE" };
+    await processDueAutomations();
+    expect(updates.at(-1)!.patch).toMatchObject({ status: "enviado", provider_id: "evolution:3EB0LEMBRETE" });
+    expect(updates.at(-1)!.patch).not.toHaveProperty("conversation_id");
+  });
+
+  it("auditoria: envio que falha fica 'falhou' e não grava provider_id", async () => {
+    cfg = base(); updates.length = 0; deliverResult = { ok: false, error: "gateway recusou" };
+    const r = await processDueAutomations();
+    expect(r.failed).toBe(1);
+    expect(updates.some((u) => "provider_id" in u.patch || u.patch.status === "enviado")).toBe(false);
+    expect(updates.at(-1)!.patch).toMatchObject({ status: "falhou", reason: "gateway recusou" });
+  });
+
   it("fora do horário de funcionamento (antes de abrir): adia pro horário permitido, não envia agora", async () => {
     cfg = base(); updates.length = 0;
     vi.setSystemTime(new Date("2026-10-01T05:00:00-03:00")); // academia abre 06h, silêncio padrão vai até 08h: adia pras 08h

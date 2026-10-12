@@ -12,7 +12,8 @@ import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, se
 import { refreshContactPhoto } from "@/lib/contact-photo";
 import { bookingChat } from "@/lib/booking-chat";
 import { type BookingAsk, isConfirm, isDecline, readBookingAsk } from "@/lib/booking-chat-rules";
-import { type ConfirmacaoAsk, readConfirmacaoAsk } from "@/lib/confirmacao-chat-rules";
+import { type ConfirmacaoAsk, confirmedReply, readConfirmacaoAsk } from "@/lib/confirmacao-chat-rules";
+import { confirmAppointment, confirmWhileHuman } from "@/lib/confirmacao-chat";
 import { declineAppointment, rescheduleChat } from "@/lib/reschedule-chat";
 import { type RescheduleAsk, readRescheduleAsk, wantsRescheduleFlow } from "@/lib/reschedule-chat-rules";
 import { askedTimes, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
@@ -184,7 +185,11 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
     await reply(OPT_OUT_REPLY);
     return "saiu";
   }
-  if (conv.status === "humano") return "com a equipe"; // a equipe está atendendo: a Naya não se mete
+  if (conv.status === "humano") {
+    // A equipe está atendendo: a Naya não responde, não chama a IA e não muda o status. Única exceção, sem mensagem: o "confirmo" curto à pergunta de confirmação do agendador.
+    if (msg.kind === "texto" && (await confirmWhileHuman(db, { clientId: client.id, conversationId: conv.id, contactId: contact.id, text: body }).catch(() => false))) return "com a equipe: presença confirmada";
+    return "com a equipe";
+  }
   const { count } = await db.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", conv.id).eq("direction", "in").gte("created_at", new Date(Date.now() - 60000).toISOString());
   if (rateLimited(count ?? 0)) return "limite por minuto";
   if (msg.kind !== "texto" && msg.kind !== "audio") { await reply(NOT_TEXT_REPLY); return "não é texto"; }
@@ -292,11 +297,9 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   // (resposta ambígua) segue o fluxo normal da conversa sem assumir confirmação nem recusa (sem "return" aqui).
   if (gates && confirmacaoPending) {
     if (isConfirm(said)) {
-      const { data: appt } = await db.from("appointments").select("id").eq("id", confirmacaoPending.appointmentId).eq("client_id", client.id)
-        .in("status", ["marcado", "confirmado"]).maybeSingle();
-      if (appt) {
-        await db.rpc("change_appointment", { target: appt.id, new_status: "confirmado", p_client_id: client.id });
-        await reply("Prontinho, confirmado! ✅ Te esperamos.", { layer: "dados", source: "Confirmação de agendamento" });
+      const done = await confirmAppointment(db, client.id, contact.id, confirmacaoPending.appointmentId);
+      if (done) {
+        await reply(confirmedReply({ name: saved?.name ?? person?.name, service: done.service, startsAt: done.startsAt, timezone: done.timezone }), { layer: "dados", source: "Confirmação de agendamento" });
         return "confirmou presença";
       }
       await reply("Não achei mais esse agendamento ativo. Posso ajudar com outra coisa?", { layer: "dados", source: "Confirmação de agendamento" });
