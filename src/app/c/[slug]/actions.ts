@@ -120,7 +120,8 @@ export async function replyAsStaff(slug: string, id: string, form: FormData) {
   const sent = await deliverToChannel(client.id, id, { text: body, imageUrl: image }, undefined, { reactive: true, humanAgent: true }); // resposta humana ao contato da conversa (reactive: sem modo teste; o destino sai da conversa, no servidor)
   // A resposta da equipe pode virar sugestão em "Ensine a Naya" (o dono aprova antes de valer).
   if (!image) after(() => learnFromStaff({ clientId: client.id, conversationId: id, answer: text }).catch(() => undefined));
-  if (sent && saved) await supabase.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", saved.id);
+  // Recusa do canal (janela fechada, Meta recusou): o motivo fica na mensagem e aparece no painel (DeliveryMark), junto do "falhou".
+  if (sent && saved) await supabase.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou", payload: { ...(translated ? { lang_code: to } : {}), delivery_error: sent.error } }).eq("id", saved.id);
   await supabase.from("conversations").update({ last_message_at: now, status: "humano", assignee: user.id }).eq("id", id);
   // Resposta que veio do botão "WhatsApp" de uma avaliação: o retorno só conta quando o canal aceitou a mensagem.
   if (sent?.ok) await registerSatisfactionReturn(supabase, client.id, conv, str(form, "nps_ref"), text, (me as string | null) ?? "Equipe");
@@ -164,8 +165,8 @@ export async function sendStaffAudio(slug: string, id: string, path: string, sec
     const ext = path.split(".").pop() ?? "webm";
     const mime = ext === "m4a" ? "audio/mp4" : ext === "ogg" ? "audio/ogg" : "audio/webm";
     const sent = await deliverToChannel(client.id, id, { text: "", audio: { data: new Uint8Array(await file.arrayBuffer()), mime, filename: `audio.${ext}` } }, undefined, { reactive: true, humanAgent: true });
-    if (sent && saved) await supabase.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou" }).eq("id", saved.id);
-    if (sent && !sent.ok) return { ok: false, error: "O áudio ficou no painel, mas o canal não aceitou o envio." };
+    if (sent && saved) await supabase.from("messages").update(sent.ok ? { external_id: sent.externalId } : { delivery_status: "falhou", payload: { delivery_error: sent.error } }).eq("id", saved.id);
+    if (sent && !sent.ok) return { ok: false, error: `O áudio ficou no painel, mas o canal não aceitou o envio. ${sent.error}` };
   }
   await supabase.from("conversations").update({ last_message_at: now, status: "humano", assignee: user.id }).eq("id", id);
   revalidatePath(`/c/${slug}`, "layout");

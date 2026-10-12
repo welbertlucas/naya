@@ -195,3 +195,12 @@ describe("deliverToChannel (Instagram): janela no servidor", () => {
     expect(await send()).toMatchObject({ ok: false, reason: "uncertain" });
   });
 });
+
+describe("painel: o motivo da recusa fica visível", () => {
+  it("as duas ações do atendente gravam delivery_error quando o canal recusa (janela fechada ou recusa da Meta)", async () => {
+    const src = (await import("node:fs")).readFileSync(new URL("../../src/app/c/[slug]/actions.ts", import.meta.url), "utf8");
+    expect(src.match(/delivery_error: sent\.error/g)).toHaveLength(2);
+    const page = (await import("node:fs")).readFileSync(new URL("../../src/app/c/[slug]/conversas/page.tsx", import.meta.url), "utf8");
+    expect(page).toMatch(/não entregue\{error \?/);
+  });
+});

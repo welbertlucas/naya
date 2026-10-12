@@ -444,7 +444,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
 
 // Situação da entrega avisada pelo canal (WhatsApp): ✓ enviada, ✓✓ entregue, ✓✓ azul lida, ⚠️ não entregue.
 function DeliveryMark({ status, error }: { status: string; error?: string }) {
-  if (status === "falhou") return <span className="ml-1 text-bad" title={error ?? "O canal não entregou a mensagem"}>· não entregue</span>;
+  if (status === "falhou") return <span className="ml-1 text-bad" title={error ?? "O canal não entregou a mensagem"}>· não entregue{error ? `: ${error.slice(0, 160)}` : ""}</span>;
   if (status === "lida") return <span className="ml-1 text-[#53bdeb]" title="Lida">✓✓</span>;
   if (status === "entregue") return <span className="ml-1 text-muted" title="Entregue">✓✓</span>;
   return null;
