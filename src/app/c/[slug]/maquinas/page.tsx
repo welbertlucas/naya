@@ -159,15 +159,11 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                       <div className="text-xs text-muted">Ainda não criada para esta empresa.</div>
                     </div>
                   );
-                  const s = statsOf(a.id);
-                  const always = kind === "falta_deteccao";
                   return card({
-                    key: kind, id: a.id, toggle: always ? undefined : "system", href: `${base}/${a.id}`, edit: EDITABLE_SYSTEM.has(kind) ? `${base}/${a.id}#mensagem` : undefined, active: a.active, status: always ? "sempre ligada" : undefined, name: info.name,
-                    desc: always ? `${info.trigger} · ${info.channel}` : `${info.trigger} · ${info.timing}${kind === "nps" ? ` · envia ${a.survey_id ? "pesquisa escolhida" : "NPS Padrão"}` : ""}`,
-                    stats: always
-                      ? <span className="text-[11px] text-muted"><b className="text-ink">{s.done}</b> faltas corrigidas (30 dias)</span>
-                      : statsLine(a.id),
-                  });
+                    key: kind, id: a.id, toggle: "system", href: `${base}/${a.id}`, edit: EDITABLE_SYSTEM.has(kind) ? `${base}/${a.id}#mensagem` : undefined, active: a.active, name: info.name,
+                    desc: `${info.trigger} · ${info.timing}${kind === "nps" ? ` · envia ${a.survey_id ? "pesquisa escolhida" : "NPS Padrão"}` : ""}`,
+                    stats: statsLine(a.id),
+                });
                 })}
                 {liveCustoms.filter((c) => (LEGACY_LAYERS.has(c.layer) ? "depois" : c.layer) === layer.key).map(customCard)}
                 {isEmail && liveEmails.map(emailCard)}
