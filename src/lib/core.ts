@@ -11,6 +11,7 @@ import { AI_FAILED_REPLY, audioHandoff, replyNotDeliveredSummary, type DeliveryS
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { refreshContactPhoto } from "@/lib/contact-photo";
 import { bookingChat } from "@/lib/booking-chat";
+import { type PresenceHandle, startPresence } from "@/lib/presence";
 import { type BookingAsk, isConfirm, isDecline, readBookingAsk } from "@/lib/booking-chat-rules";
 import { type ConfirmacaoAsk, confirmedReply, readConfirmacaoAsk } from "@/lib/confirmacao-chat-rules";
 import { confirmAppointment, confirmWhileHuman } from "@/lib/confirmacao-chat";
@@ -23,7 +24,7 @@ import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, pars
 import { decideReply, detectLanguage, knownLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
 import { decrypt, UndecryptableSecretError } from "@/lib/secrets";
-import { recognize, synthesize } from "@/lib/speech";
+import { recognize, speechConfigured, synthesize } from "@/lib/speech";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
 import { decideOutbound, needsHandoffAfterSend, sendReply, tagged } from "@/lib/reply-send";
@@ -36,7 +37,7 @@ import type { createClient } from "@/lib/supabase/server";
 // Roda sem ninguém logado: usa o acesso do servidor, sempre filtrando pela empresa do canal.
 
 type Db = Awaited<ReturnType<typeof createClient>>;
-export type Channel = { id: string; client_id: string; kind: string; external_id: string | null };
+export type Channel = { id: string; client_id: string; kind: string; external_id: string | null; settings?: unknown };
 
 // Token do canal (criptografado no banco) + a conta no canal (no WhatsApp, o Phone Number ID).
 // Três estados, que não são equivalentes: "missing" (canal sem credencial gravada), "unreadable" (existe, mas este ambiente não consegue abrir:
@@ -88,7 +89,7 @@ export async function storeInboundAudio(db: ReturnType<typeof createAdminClient>
 }
 
 // Rastro de uma mensagem em processamento: diz se ela já foi gravada e se o cliente já recebeu alguma resposta.
-type InboundTrace = { conversationId: string | null; answered: boolean };
+type InboundTrace = { conversationId: string | null; answered: boolean; presence?: PresenceHandle | null };
 
 // Se o processamento falhar depois de a mensagem do cliente já estar gravada, a conversa vai para a equipe (humano, com aviso no
 // resumo) em vez de ficar sem resposta e sem ninguém saber. Não há reprocessamento automático: a mensagem continua na conversa.
@@ -101,6 +102,8 @@ export async function handleInbound(channel: Channel, adapter: ChannelAdapter, a
   } catch (e) {
     if (trace.conversationId && !trace.answered) await escalateFailedInbound(channel.client_id, trace.conversationId).catch(() => undefined);
     throw e;
+  } finally {
+    trace.presence?.stop(trace.answered); // erro, sem resposta ou resposta enviada: o indicador nunca sobrevive ao processamento
   }
 }
 
@@ -220,6 +223,10 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
     await db.from("messages").update({ transcript: heard }).eq("channel_id", channel.id).eq("external_id", msg.externalId);
   }
   const askedForVoice = wantsVoiceReply(said); // o pedido de áudio vale para esta mensagem, digitada ou falada
+  // "Digitando" / "gravando áudio" (WhatsApp, quando o canal está configurado): daqui em diante a Naya vai preparar a resposta (conversa fora do atendimento humano, mensagem aceita).
+  // "Gravando" só com voz liberada na empresa E síntese configurada no servidor (speechConfigured, a mesma checagem do synthesize). O que só se sabe depois de gerar o texto e sintetizar
+  // (texto acima de SPEECH_MAX_CHARS, teto mensal, idioma sem voz) continua podendo levar a uma resposta em texto depois de "gravando": limite conhecido, sem antecipar essas regras aqui.
+  trace.presence = startPresence({ adapter, auth, chatId: msg.chatId, messageId: msg.externalId, settings: channel.settings, replyIsVoice: askedForVoice && ai.voiceReply && speechConfigured() });
   const ordered = (rows ?? []).reverse().slice(0, -1); // sem a mensagem que acabou de chegar
   const history = toTurns(ordered);
 

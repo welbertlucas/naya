@@ -95,6 +95,13 @@ export const evolutionDriver: GatewayDriver = {
     return r.ok ? { ok: true, data: { externalId: sentId(r.data) } } : r;
   },
 
+  async sendPresence(a, chatId, presence, durationMs, f = fetch) {
+    if (!validAccess(a)) return { ok: false, error: "Credencial do gateway inválida" };
+    const delay = Math.max(0, Math.round(durationMs));
+    const r = await http(f, "POST", `${base(a.baseUrl)}/chat/sendPresence/${a.instance}`, a.token, { number: chatId, presence, delay }, { timeoutMs: delay + 10000 });
+    return r.ok ? { ok: true, data: {} } : r;
+  },
+
   async downloadMedia(a, fileId, media, f = fetch) {
     if (!validAccess(a)) return null;
     const r = await call(f, a, "/chat/getBase64FromMediaMessage", { message: mediaRef(media?.ref, fileId) ?? { key: { id: fileId } } }, MAX_MEDIA_RESPONSE);

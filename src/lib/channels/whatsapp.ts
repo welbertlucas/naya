@@ -156,7 +156,17 @@ export const whatsapp: ChannelAdapter = {
     return { ok: true, externalId: first };
   },
   // O "digitando" do WhatsApp precisa do id da mensagem recebida; por enquanto, sem ele.
-  async typing() {},
+  async typing() {}, // sem efeito: ver "presence" abaixo
+  // API oficial: só "digitando". POST /{phone-number-id}/messages com status "read" + typing_indicator {type: "text"} sobre a mensagem recebida. Efeitos que a Meta impõe:
+  // marca a mensagem como lida e o indicador dura até ~25 s ou até a resposta sair, sem como cancelar. Gravando áudio NÃO existe na API oficial: não é simulado.
+  presence: {
+    modes: ["composing"],
+    async start(auth, _chatId, mode, o) {
+      if (mode !== "composing" || !auth.account || !o.messageId) return false;
+      const r = await graph(auth.token, `${auth.account}/messages`, { json: { messaging_product: "whatsapp", status: "read", message_id: o.messageId, typing_indicator: { type: "text" } } });
+      return r.ok;
+    },
+  },
   async download(auth, mediaId) {
     const info = await graph<{ url?: string; mime_type?: string; file_size?: number }>(auth.token, mediaId);
     if (!info.ok || !info.data.url || (info.data.file_size ?? 0) > 10 * 1024 * 1024) return null; // até 10 MB

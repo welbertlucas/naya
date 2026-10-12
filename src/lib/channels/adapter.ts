@@ -21,12 +21,23 @@ export type SendResult = { ok: true; externalId: string | null } | { ok: false; 
 // Acesso ao canal: o token (criptografado no banco) e a conta no canal (channels.external_id; no WhatsApp, o Phone Number ID).
 export type ChannelAuth = { token: string; account: string | null };
 
+// Indicador de presença na conversa, antes da resposta. Só o que o canal realmente mostra: o canal diz em "modes" (composing = digitando; recording = gravando áudio).
+// Melhor esforço: nunca lança e nunca atrasa a resposta. start devolve false se o canal recusou (quem chamou para de insistir).
+export type PresenceMode = "composing" | "recording";
+export type ChannelPresence = {
+  modes: PresenceMode[];
+  renewMs?: number; // o estado some sozinho depois disso e a chamada só retorna então: repetir enquanto a resposta é preparada. Sem renewMs, uma chamada basta.
+  start(auth: ChannelAuth, chatId: string, mode: PresenceMode, o: { messageId: string; durationMs: number }): Promise<boolean>;
+  stop?(auth: ChannelAuth, chatId: string): Promise<void>; // apaga o indicador antes de ele expirar, quando o canal sabe fazer isso
+};
+
 export type ChannelAdapter = {
   kind: string;
   capabilities: { maxText: number; buttons: boolean; audio: boolean };
   parse(body: unknown): Inbound | null;
   send(auth: ChannelAuth, chatId: string, msg: Outbound): Promise<SendResult>;
   typing(auth: ChannelAuth, chatId: string): Promise<void>;
+  presence?: ChannelPresence; // digitando / gravando áudio (WhatsApp); ligado por canal em channels.settings.presence (src/lib/presence.ts)
   download?(auth: ChannelAuth, fileId: string, media?: Inbound["media"]): Promise<{ data: Uint8Array; mime: string } | null>;
   profilePhoto?(auth: ChannelAuth, userId: string): Promise<{ data: Uint8Array; mime: string } | null>; // foto de perfil do cliente, quando o canal entrega
   replyWindow?: { standardMs: number; humanMs: number }; // canal com janela de resposta (Instagram: 24 h, e até 7 dias só para atendente humano); sem ele, o canal não tem janela própria aqui
