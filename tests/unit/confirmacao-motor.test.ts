@@ -6,6 +6,7 @@ vi.mock("server-only", () => ({}));
 
 type Config = { active: boolean; appointment: { id: string; starts_at: string } | null; conversation: { id: string } | null; replied: null; runs: unknown[] };
 let cfg: Config;
+let stepText: string | undefined = "Confirma {hora}?";
 const delivered: { conversationId: string; msg: { text: string }; record: unknown }[] = [];
 const runUpdates: Record<string, unknown>[] = [];
 let sendResult: { ok: true; externalId: string | null } | { ok: false; error: string; reason?: string } = { ok: true, externalId: "evolution:3EB0AAA" };
@@ -21,7 +22,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     };
     return {
       from: (table: string) => {
-        if (table === "automations") return readChain({ kind: "confirmacao", active: cfg.active, steps: [{ text: "Confirma {hora}?" }] });
+        if (table === "automations") return readChain({ kind: "confirmacao", active: cfg.active, steps: [stepText === undefined ? {} : { text: stepText }] });
         if (table === "appointments") return readChain(cfg.appointment);
         if (table === "contacts") return readChain({ opted_out_at: null });
         if (table === "clients") return readChain({ timezone: "America/Sao_Paulo" });
@@ -41,14 +42,14 @@ vi.mock("@/lib/core", () => ({
     return sendResult;
   },
 }));
-vi.mock("@/lib/templates", () => ({ contactVars: async () => new Map([["contato-1", { hora: "10:00" }]]), renderTemplate: (b: string, v: Record<string, string>) => b.replace(/\{([a-z_]+)\}/g, (w, k) => v[k] ?? w) }));
+vi.mock("@/lib/templates", () => ({ contactVars: async () => new Map([["contato-1", { hora: "10:00", primeiro_nome: "Carla" }]]), renderTemplate: (b: string, v: Record<string, string>) => b.replace(/\{([a-z_]+)\}/g, (w, k) => v[k] ?? w) }));
 
 const { processDueAutomations } = await import("@/lib/automations");
 
 const RUN = { id: "run-1", client_id: "empresa-1", automation_id: "auto-confirmacao", contact_id: "contato-1", appointment_id: "agendamento-1", step: 0, created_at: "2026-10-01T05:00:00Z" };
 
 describe("Motor: confirmação leva o payload que o core precisa pra reconhecer a resposta", () => {
-  beforeEach(() => { runUpdates.length = 0; sendResult = { ok: true, externalId: "evolution:3EB0AAA" }; });
+  beforeEach(() => { stepText = "Confirma {hora}?"; runUpdates.length = 0; sendResult = { ok: true, externalId: "evolution:3EB0AAA" }; });
   // Congela "agora" num horário de dia: sem isso, o teste fica refém da hora real de quando a suíte roda (mesma
   // classe de bug já corrigida hoje em booking_holds e nos testes do lembrete).
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-01T14:00:00-03:00")); });
@@ -107,4 +108,53 @@ describe("Motor: confirmação leva o payload que o core precisa pra reconhecer 
     expect(runUpdates.some((u) => "provider_id" in u || "conversation_id" in u)).toBe(false);
     expect(runUpdates.some((u) => u.status === "enviado")).toBe(false);
   });
+
+  // Opções numeradas (1 confirma, 2 reagenda, 3 cancela): o payload só marca "numbered" quando o texto ENVIADO mostra as três opções.
+  const NUMERADA = "Olá, {primeiro_nome}! {servico} em {data}, às {hora}.\n\n1. Confirmar agendamento\n2. Reagendar\n3. Cancelar";
+  const run1 = (appt: Config["appointment"] = { id: "agendamento-1", starts_at: "2026-10-01T16:00:00-03:00" }) => {
+    cfg = { active: true, appointment: appt, conversation: { id: "conv-1" }, replied: null, runs: [RUN] };
+    delivered.length = 0;
+    return processDueAutomations();
+  };
+
+  it("texto com as três opções: o payload leva numbered: true", async () => {
+    stepText = NUMERADA;
+    await run1();
+    expect(delivered[0].record).toEqual({ author: "sistema", payload: { confirmacao: { appointmentId: "agendamento-1", numbered: true } } });
+    expect(delivered[0].msg.text).toContain("1. Confirmar agendamento\n2. Reagendar\n3. Cancelar");
+  });
+  it("texto próprio sem as opções: payload só com o agendamento (as respostas por texto seguem valendo)", async () => {
+    stepText = "Oi {primeiro_nome}, confirma {hora}? Responda sim ou não.";
+    await run1();
+    expect(delivered[0].record).toEqual({ author: "sistema", payload: { confirmacao: { appointmentId: "agendamento-1" } } });
+  });
+  it("sem personalização (texto vazio ou o automático antigo): sai o texto padrão com as opções numeradas e o payload numbered", async () => {
+    for (const t of [undefined, "", "Oi, {primeiro_nome}! Passando para confirmar seu horário de {servico} hoje às {hora} com {profissional}. Você confirma sua presença?"]) {
+      stepText = t;
+      const r = await run1({ id: "agendamento-1", starts_at: "2026-10-01T16:00:00-03:00", offerings: { name: "Avaliação de pele" } } as never);
+      expect(r.sent).toBe(1);
+      expect(delivered[0].msg.text).toContain("Olá, Carla! 💜");
+      expect(delivered[0].msg.text).toContain("Seu horário de Avaliação de pele está marcado para 01/10, às 16:00.");
+      expect(delivered[0].msg.text).toContain("1. Confirmar agendamento\n2. Reagendar\n3. Cancelar");
+      expect(delivered[0].record).toMatchObject({ payload: { confirmacao: { appointmentId: "agendamento-1", numbered: true } } });
+    }
+  });
+  it("serviço, data e hora são os do agendamento DESTA execução, não os do próximo agendamento do contato", async () => {
+    stepText = "{servico} em {data} às {hora} com {profissional}";
+    await run1({ id: "agendamento-1", starts_at: "2026-10-05T09:30:00-03:00", offerings: { name: "Massagem" }, professionals: { name: "Bia" } } as never);
+    // contactVars (mock) diz "hora 10:00": a hora vem do agendamento da execução
+    expect(delivered[0].msg.text).toBe("Massagem em 05/10 às 09:30 com Bia");
+  });
+  it("agendamento sem serviço ou profissional cadastrado: usa palavras neutras, nunca 'undefined' nem chave solta", async () => {
+    stepText = "{servico} com {profissional} às {hora}";
+    await run1();
+    expect(delivered[0].msg.text).toBe("seu atendimento com nossa equipe às 16:00");
+    expect(delivered[0].msg.text).not.toMatch(/undefined|\{|\}/);
+  });
+  it("o fuso é o da empresa: 16:00 em São Paulo sai 16:00 mesmo com o servidor em UTC", async () => {
+    stepText = "{hora}";
+    await run1({ id: "agendamento-1", starts_at: "2026-10-01T19:00:00.000Z" });
+    expect(delivered[0].msg.text).toBe("16:00");
+  });
 });
+

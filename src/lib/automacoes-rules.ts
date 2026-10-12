@@ -1,6 +1,8 @@
 // Regras puras da tela /automacoes: nenhuma dependência de servidor, pra poder testar sem banco nem sessão —
 // mesmo padrão já usado para isConfirm/isDecline/readXAsk em outros fluxos deste projeto.
 
+import { confirmacaoTextError } from "@/lib/confirmacao-chat-rules";
+
 // falta_deteccao é informativa e sempre ativa: a action nunca aceita alteração dela, mesmo com o id certo.
 export const LOCKED_KIND = "falta_deteccao";
 
@@ -8,6 +10,7 @@ export const LOCKED_KIND = "falta_deteccao";
 export function automationTextError(kind: string, text: string): string | null {
   if (kind === LOCKED_KIND) return "A detecção de falta não manda mensagem: não há texto para editar.";
   if (!text.trim()) return "Escreva o texto da mensagem.";
+  if (kind === "confirmacao") return confirmacaoTextError(text); // mesma regra da tela de Conversas: variável inexistente e chaves duplas não vão para o cliente
   return null;
 }
 

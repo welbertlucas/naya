@@ -29,10 +29,11 @@ export function chooseAppointment(text: string, list: UpcomingAppointment[]): Up
 // O que a Naya perguntou por último (guardado em "payload" da resposta), para continuar na próxima mensagem.
 export type RescheduleAsk =
   | { step: "escolher_agendamento"; action: RescheduleAction; appointments: UpcomingAppointment[] }
+  | { step: "escolher_dia"; appointmentId: string }
   | { step: "escolher_horario"; appointmentId: string; offeringId: string; day: string; slots: BookingSlot[] }
   | { step: "confirmar_cancelar"; appointmentId: string }
   | { step: "confirmar_remarcar"; appointmentId: string; day: string; time: string; professionalId: string };
-const STEPS = new Set(["escolher_agendamento", "escolher_horario", "confirmar_cancelar", "confirmar_remarcar"]);
+const STEPS = new Set(["escolher_agendamento", "escolher_dia", "escolher_horario", "confirmar_cancelar", "confirmar_remarcar"]);
 export function readRescheduleAsk(payload: unknown): RescheduleAsk | null {
   const r = (payload as { reschedule?: { step?: string } } | null)?.reschedule as RescheduleAsk | undefined;
   return r && STEPS.has(r.step) ? r : null;

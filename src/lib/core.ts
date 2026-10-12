@@ -13,9 +13,9 @@ import { refreshContactPhoto } from "@/lib/contact-photo";
 import { bookingChat } from "@/lib/booking-chat";
 import { type PresenceHandle, startPresence } from "@/lib/presence";
 import { type BookingAsk, isConfirm, isDecline, readBookingAsk } from "@/lib/booking-chat-rules";
-import { type ConfirmacaoAsk, confirmedReply, readConfirmacaoAsk } from "@/lib/confirmacao-chat-rules";
+import { type ConfirmacaoAsk, confirmedReply, numberedChoice, readConfirmacaoAsk } from "@/lib/confirmacao-chat-rules";
 import { confirmAppointment, confirmWhileHuman } from "@/lib/confirmacao-chat";
-import { declineAppointment, rescheduleChat } from "@/lib/reschedule-chat";
+import { declineAppointment, rescheduleAppointment, rescheduleChat } from "@/lib/reschedule-chat";
 import { type RescheduleAsk, readRescheduleAsk, wantsRescheduleFlow } from "@/lib/reschedule-chat-rules";
 import { askedTimes, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
 import { ASK_EMAIL_AGAIN, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
@@ -303,7 +303,15 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   // encaminha pro fluxo de cancelar/remarcar já existente — nunca os dois ao mesmo tempo, e qualquer outra coisa
   // (resposta ambígua) segue o fluxo normal da conversa sem assumir confirmação nem recusa (sem "return" aqui).
   if (gates && confirmacaoPending) {
-    if (isConfirm(said)) {
+    // 1/2/3 (confirmar, reagendar, cancelar) só valem se a pergunta enviada mostrava essas opções (payload.numbered) e é a ÚLTIMA mensagem enviada na conversa; reaproveitam
+    // exatamente os caminhos de "confirmo", "remarcar" e "não vou": confirmar é a mesma função, reagendar e cancelar seguem pedindo as confirmações deles.
+    const choice = confirmacaoPending.numbered ? numberedChoice(said) : null;
+    if (choice === 2) {
+      const res = await rescheduleAppointment(client.id, client.slug, contact.id, confirmacaoPending.appointmentId);
+      await reply(res?.text ?? "Para remarcar, fale direto com a equipe por aqui. 😊", { layer: "dados", source: "Confirmação de agendamento", ...(res?.reschedule ? { reschedule: res.reschedule } : {}) });
+      return res ? "reagendar: seguindo" : "reagendar: com a equipe";
+    }
+    if (choice === 1 || isConfirm(said)) {
       const done = await confirmAppointment(db, client.id, contact.id, confirmacaoPending.appointmentId);
       if (done) {
         await reply(confirmedReply({ name: saved?.name ?? person?.name, service: done.service, startsAt: done.startsAt, timezone: done.timezone }), { layer: "dados", source: "Confirmação de agendamento" });
@@ -312,11 +320,15 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
       await reply("Não achei mais esse agendamento ativo. Posso ajudar com outra coisa?", { layer: "dados", source: "Confirmação de agendamento" });
       return "confirmação: agendamento não encontrado";
     }
-    if (isDecline(said)) {
+    if (choice === 3 || isDecline(said)) {
       const res = await declineAppointment(client.id, client.slug, contact.id, confirmacaoPending.appointmentId);
       if (res) {
         await reply(res.text, { layer: "dados", source: "Confirmação de agendamento", ...(res.reschedule ? { reschedule: res.reschedule } : {}) });
         return res.ok ? "recusou presença" : "recusa: seguindo";
+      }
+      if (choice === 3) { // "3" nunca vira pergunta nova para a IA: sem agendamento online (ou agendamento que não é mais deste cliente), a equipe cuida
+        await reply("Para cancelar, fale direto com a equipe por aqui. 😊", { layer: "dados", source: "Confirmação de agendamento" });
+        return "cancelar: com a equipe";
       }
       // Agendamento online desligado ou agendamento não encontrado: segue como pergunta nova, abaixo.
     }

@@ -1,5 +1,5 @@
 import "server-only";
-import { type ConfirmacaoAsk, isPlainConfirm, readConfirmacaoAsk } from "@/lib/confirmacao-chat-rules";
+import { type ConfirmacaoAsk, isPlainConfirm, numberedChoice, readConfirmacaoAsk } from "@/lib/confirmacao-chat-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type Db = ReturnType<typeof createAdminClient>;
@@ -28,9 +28,11 @@ export async function confirmAppointment(db: Db, clientId: string, contactId: st
 // Conversa com atendente humano: a Naya não responde nem reativa a IA. Aqui só se registra, sem mensagem alguma, a confirmação que o
 // cliente deu à pergunta do agendador (a última mensagem enviada na conversa tem de ser essa pergunta e a resposta tem de ser curta e clara).
 export async function confirmWhileHuman(db: Db, i: { clientId: string; conversationId: string; contactId: string; text: string }): Promise<boolean> {
-  if (!isPlainConfirm(i.text)) return false;
+  const digit = numberedChoice(i.text) === 1; // "1" só vale se a pergunta enviada mostrava as opções numeradas (conferido abaixo); 2 e 3 ficam com o atendente
+  if (!isPlainConfirm(i.text) && !digit) return false;
   const { data: last } = await db.from("messages").select("payload, delivery_status").eq("client_id", i.clientId).eq("conversation_id", i.conversationId).eq("direction", "out")
     .order("created_at", { ascending: false }).limit(1).maybeSingle();
   const ask: ConfirmacaoAsk | null = last?.delivery_status === "falhou" ? null : readConfirmacaoAsk(last?.payload); // pergunta que não chegou ao cliente não vale como pergunta
-  return !!ask && (await confirmAppointment(db, i.clientId, i.contactId, ask.appointmentId)) !== null;
+  if (!ask || (digit && !ask.numbered)) return false;
+  return (await confirmAppointment(db, i.clientId, i.contactId, ask.appointmentId)) !== null;
 }

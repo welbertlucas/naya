@@ -4,6 +4,7 @@ import { latestDeliverableConversation } from "@/lib/conversation-pick";
 import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from "@/lib/core-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureNpsLink } from "@/lib/automacoes-rules";
+import { hasNumberedOptions, resolveConfirmacaoText } from "@/lib/confirmacao-chat-rules";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { dailyCapReached, hasUnfilledVariable, isMachineTrigger, retryDelayMinutes, triggerStillHolds, type MachineTrigger, WINDOW_CLOSED_REASON, whatsappWindowOpen } from "@/lib/maquinas-rules";
 import type { Outbound } from "@/lib/channels/adapter";
@@ -399,6 +400,19 @@ async function stopGate(
   return "failed";
 }
 
+// Dados do PRÓPRIO agendamento da execução (não o "próximo" do contato, que pode ser outro): serviço, profissional, data e hora no fuso da empresa. Data inválida: não mexe nas variáveis.
+type ApptForVars = { starts_at: string; offerings?: unknown; professionals?: unknown };
+function appointmentVars(appt: ApptForVars, timezone: string): Record<string, string> {
+  const when = new Date(appt.starts_at);
+  if (Number.isNaN(when.getTime())) return {};
+  return {
+    servico: (appt.offerings as { name: string } | null)?.name ?? "seu atendimento",
+    profissional: (appt.professionals as { name: string } | null)?.name ?? "nossa equipe",
+    data: when.toLocaleDateString("pt-BR", { timeZone: timezone, day: "2-digit", month: "2-digit" }),
+    hora: when.toLocaleTimeString("pt-BR", { timeZone: timezone, hour: "2-digit", minute: "2-digit" }),
+  };
+}
+
 async function processMessage(db: Db, run: Run, automation: { kind: string; active: boolean; steps: unknown; stop_when?: string[] | null }): Promise<Outcome> {
   const skip = async (reason: string): Promise<Outcome> => {
     await db.from("automation_runs").update({ status: "pulado", reason }).eq("id", run.id);
@@ -411,7 +425,8 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
 
   if (!automation.active) return skip("Máquina desligada.");
   const step = (automation.steps as Step[] | null)?.[run.step];
-  if (!step?.text) return skip("Sem texto definido para este passo.");
+  // Confirmação sem texto (ou ainda com o texto automático antigo, nunca personalizado) usa o texto padrão com as opções numeradas.
+  if (!step?.text && automation.kind !== "confirmacao") return skip("Sem texto definido para este passo.");
 
   // Follow-up de contato sem agendamento: parar quando o contato responde (qualquer canal) ou agenda, na hora do envio.
   if (automation.kind === FOLLOW_UP_KIND) {
@@ -426,12 +441,15 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
   // Também reconfere o HORÁRIO real do agendamento, não só o status: se o motor ficar atrasado o suficiente
   // (cron fora do ar, ou backlog por volume), devido_at vencido não significa due_at ainda fazer sentido — mandar
   // "lembrete, seu horário é daqui a 2h" quando o horário já começou (ou já passou) é pior do que não mandar.
+  let runAppt: ApptForVars | null = null;
   if (NEEDS_VALID_APPOINTMENT.has(automation.kind)) {
     if (!run.appointment_id) return fail("Tarefa sem agendamento vinculado.");
-    const { data: appt } = await db.from("appointments").select("id, starts_at").eq("id", run.appointment_id).eq("client_id", run.client_id)
-      .in("status", ["marcado", "confirmado"]).maybeSingle();
+    const { data: appt } = await db.from("appointments")
+      .select("id, starts_at, offerings:offerings!appointments_offering_id_fkey(name), professionals:professionals!appointments_professional_id_fkey(name)")
+      .eq("id", run.appointment_id).eq("client_id", run.client_id).in("status", ["marcado", "confirmado"]).maybeSingle();
     if (!appt) return skip("Agendamento não existe mais, ou não está mais marcado/confirmado.");
     if (new Date(appt.starts_at).getTime() <= Date.now()) return skip("Agendamento já começou ou passou: fora de contexto pra lembrar/confirmar.");
+    runAppt = appt;
   }
 
   const [{ data: contact }, { data: client }, { data: settings }] = await Promise.all([
@@ -478,13 +496,16 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
     if (dailyCapReached(sentToday ?? 0)) return skip("Limite diário de mensagens para este cliente atingido.");
   }
 
-  const vars = (await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {};
+  const vars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}) };
+  // Confirmação: serviço, data e hora são os do agendamento DESTA execução (as opções 1/2/3 do cliente agem sobre ele), não os do "próximo" agendamento do contato.
+  if (automation.kind === "confirmacao" && runAppt) Object.assign(vars, appointmentVars(runAppt, client?.timezone ?? "America/Sao_Paulo"));
   // "record": o agendador é quem grava a própria mensagem em "messages" (deliverToChannel não grava sozinho, pra
   // não duplicar com quem já grava na mão, como a resposta manual da equipe). Confirmação leva um payload que o
   // core.ts usa pra reconhecer a próxima resposta do cliente como resposta a ESTE agendamento específico; o
   // lembrete não precisa de payload nenhum (não espera resposta), só precisa aparecer no histórico.
-  const payload = automation.kind === "confirmacao" ? { confirmacao: { appointmentId: run.appointment_id } } : null;
-  const messageText = renderTemplate(step.text, vars);
+  const messageText = renderTemplate(automation.kind === "confirmacao" ? resolveConfirmacaoText(step?.text) : (step?.text ?? ""), vars);
+  // numbered: só quando a mensagem enviada realmente mostra as opções 1, 2 e 3; sem isso, "1", "2" e "3" do cliente nunca são lidos como resposta a ela.
+  const payload = automation.kind === "confirmacao" ? { confirmacao: { appointmentId: run.appointment_id, ...(hasNumberedOptions(messageText) ? { numbered: true } : {}) } } : null;
   if (automation.kind === FOLLOW_UP_KIND && hasUnfilledVariable(messageText)) return skip("A mensagem usa uma informação que não existe para este follow-up.");
   // Só a Confirmação 24h e o Lembrete 2h (agendamento já conferido acima como marcado/confirmado) podem pedir a exceção controlada do modo teste (TEST_MODE_DIRECT_CLIENT_IDS).
   const transactional = automation.kind === "confirmacao" || automation.kind === "lembrete";
@@ -582,13 +603,7 @@ async function processCustom(
 
   // Dados do cliente; nas máquinas de agendamento, os do atendimento que disparou (não o "próximo" do cliente).
   const vars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}) };
-  if (appt) {
-    const when = new Date(appt.starts_at);
-    vars.servico = (appt.offerings as { name: string } | null)?.name ?? "seu atendimento";
-    vars.profissional = (appt.professionals as { name: string } | null)?.name ?? "nossa equipe";
-    vars.data = when.toLocaleDateString("pt-BR", { timeZone: timezone, day: "2-digit", month: "2-digit" });
-    vars.hora = when.toLocaleTimeString("pt-BR", { timeZone: timezone, hour: "2-digit", minute: "2-digit" });
-  }
+  if (appt) Object.assign(vars, appointmentVars(appt, timezone));
   const text = renderTemplate(step.text, vars);
   if (hasUnfilledVariable(text)) return skip("A mensagem usa uma informação que não existe para este gatilho.");
 

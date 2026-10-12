@@ -1,8 +1,10 @@
 import { addCloseReason, deleteMenuItem, deleteQuickReply, saveMenuItem, saveMenuSettings, saveQuickReply, toggleCloseReason } from "../actions";
+import { ConfirmacaoMessageField } from "@/components/confirmacao-message-field";
 import { ImageField } from "@/components/image-field";
 import { MenuItemsOrder } from "@/components/menu-items-order";
 import { MenuOptionsOrder } from "@/components/menu-options-order";
 import { Card, DragHandleIcon, Field, Notice, buttonClass, inputClass } from "@/components/ui";
+import { resolveConfirmacaoText } from "@/lib/confirmacao-chat-rules";
 import { getClientBySlug } from "@/lib/data";
 import { MENU_OPTIONS } from "@/lib/reply";
 import { createClient } from "@/lib/supabase/server";
@@ -13,18 +15,33 @@ export default async function ConversationSettings({ params, searchParams }: Pag
   const { aviso, editar } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const [{ data: quick }, { data: reasons }, { data: ai }, { data: items }] = await Promise.all([
+  const [{ data: quick }, { data: reasons }, { data: ai }, { data: items }, { data: confirmacao }] = await Promise.all([
     supabase.from("quick_replies").select("id, shortcut, title, body, category, image_url, created_by_name").eq("client_id", client.id).order("category").order("shortcut"),
     supabase.from("close_reasons").select("id, name, active").eq("client_id", client.id).order("sort"),
     supabase.from("ai_settings").select("menu_enabled, menu_options, menu_greeting").eq("client_id", client.id).maybeSingle(),
     supabase.from("menu_items").select("id, label, answer").eq("client_id", client.id).order("sort").order("created_at"),
+    supabase.from("automations").select("id, active, steps").eq("client_id", client.id).eq("kind", "confirmacao").order("created_at").limit(1).maybeSingle(),
   ]);
+  // O que o cliente recebe: o texto salvo da máquina "Confirmação 24h antes" (ou o padrão, se nunca foi personalizado). A mesma mensagem que a tela de Máquinas edita.
+  const confirmacaoText = resolveConfirmacaoText((confirmacao?.steps as { text?: string }[] | null)?.[0]?.text);
   const editing = (quick ?? []).find((q) => q.id === editar) ?? null;
   const hidden = <input type="hidden" name="slug" value={slug} />;
 
   return (
     <div className="flex flex-col gap-5">
       <Notice message={aviso} />
+      {confirmacao && (
+        <Card title="Respostas automáticas" note="mensagens que a Naya manda sozinha para o cliente">
+          <div data-auto-reply="confirmacao" className="flex flex-col gap-3">
+            <h3 className="font-display text-base font-semibold">Confirmação de agendamento</h3>
+            <p className="text-sm text-muted">
+              Enviada 24 horas antes do horário pela máquina “Confirmação 24h antes” ({confirmacao.active ? "ligada" : "desligada"}; ligue ou desligue em <a className="underline" href={`/c/${slug}/maquinas`}>Máquinas</a>).
+              O cliente responde com o número da opção ou por texto.
+            </p>
+            <ConfirmacaoMessageField slug={slug} text={confirmacaoText} />
+          </div>
+        </Card>
+      )}
       <Card title="Usar o menu com números" note="quando o Cérebro não acha a resposta, a Naya manda esse menu para o cliente escolher com um número">
         <form id="menu-novo" action={saveMenuItem}>{hidden}</form>
         {(items ?? []).map((m) => (
