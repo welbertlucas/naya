@@ -50,6 +50,7 @@ vi.mock("@/lib/core", () => ({ channelAuth: async () => h.auth }));
 import { GET as callback } from "@/app/api/instagram/callback/route";
 import { GET as connectRoute } from "@/app/api/instagram/connect/route";
 import { connectInstagramAccount, disconnectInstagramChannel, readInstagramState, signInstagramState } from "@/lib/channels/instagram-connect";
+import { instagramExchangeCode, scopeList } from "@/lib/channels/instagram";
 import { decrypt } from "@/lib/secrets";
 
 const CFG = { appId: "123", appSecret: "ig-secret", redirectUri: "https://naya.test/api/instagram/callback" };
@@ -180,6 +181,21 @@ describe("connectInstagramAccount", () => {
     expect(await connectInstagramAccount(CFG, "cli-A", "c")).toMatchObject({ ok: false });
     expect(h.tables.channels).toHaveLength(0);
     expect(h.tables.secrets).toHaveLength(0);
+  });
+  it("a Meta devolvendo as permissões como lista (e não como texto) conecta normalmente", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string | URL) => {
+      const u = String(url);
+      if (u.includes("oauth/access_token")) return Response.json({ data: [{ access_token: "s", user_id: "9", permissions: ["instagram_business_basic", "instagram_business_manage_messages"] }] });
+      if (u.includes("/access_token")) return Response.json({ access_token: "L", expires_in: 100 });
+      return Response.json(account);
+    }));
+    expect(await instagramExchangeCode(CFG, "c")).toMatchObject({ ok: true, scopes: ["instagram_business_basic", "instagram_business_manage_messages"] });
+  });
+  it("permissões em formato inesperado não derrubam o servidor: viram lista vazia", () => {
+    expect(scopeList(undefined)).toEqual([]);
+    expect(scopeList(42)).toEqual([]);
+    expect(scopeList(["a", 1, " b "])).toEqual(["a", "b"]);
+    expect(scopeList("a, b,,c")).toEqual(["a", "b", "c"]);
   });
   it("a Meta não ligando os avisos deixa o canal em erro, e não conectado", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string | URL) => {

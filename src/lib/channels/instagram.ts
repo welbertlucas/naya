@@ -201,15 +201,18 @@ export function instagramAuthorizeUrl(cfg: InstagramConfig, state: string) {
   return u.toString();
 }
 
+// A Meta devolve as permissões como texto separado por vírgula ou como lista (visto em produção): aceita os dois e ignora qualquer outra coisa.
+export const scopeList = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : []).filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter(Boolean);
+
 // Troca o código do login por um token de 60 dias. Os dois passos (código → token curto → token longo) acontecem só no servidor, porque levam a chave secreta do app.
 export async function instagramExchangeCode(cfg: InstagramConfig, code: string): Promise<{ ok: true; token: string; expiresIn: number; scopes: string[] } | { ok: false; error: string }> {
   const form = new FormData();
   form.set("client_id", cfg.appId); form.set("client_secret", cfg.appSecret); form.set("grant_type", "authorization_code"); form.set("redirect_uri", cfg.redirectUri); form.set("code", code);
   const short = await fetch("https://api.instagram.com/oauth/access_token", { method: "POST", body: form, signal: AbortSignal.timeout(15000) }).catch(() => null);
-  const sj = (await short?.json().catch(() => null)) as { access_token?: string; data?: { access_token?: string; permissions?: string }[]; permissions?: string; error_message?: string } | null;
+  const sj = (await short?.json().catch(() => null)) as { access_token?: string; data?: { access_token?: string; permissions?: string | string[] }[]; permissions?: string | string[]; error_message?: string } | null;
   const first = sj?.data?.[0] ?? sj; // a Meta já respondeu nos dois formatos
   if (!short?.ok || !first?.access_token) return { ok: false, error: sj?.error_message ?? "A Meta recusou o código de login" };
-  const scopes = (first.permissions ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const scopes = scopeList(first.permissions);
   const long = await fetch(`${GRAPH.replace(/\/v[\d.]+$/, "")}/access_token?${new URLSearchParams({ grant_type: "ig_exchange_token", client_secret: cfg.appSecret, access_token: first.access_token })}`, { signal: AbortSignal.timeout(15000) }).catch(() => null);
   const lj = (await long?.json().catch(() => null)) as { access_token?: string; expires_in?: number } | null;
   if (!long?.ok || !lj?.access_token) return { ok: false, error: "A Meta não entregou o token de longa duração" };
