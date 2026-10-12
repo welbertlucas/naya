@@ -287,6 +287,21 @@ export function ChannelBadge({ kind, short = false }: { kind: string; short?: bo
   );
 }
 
+// Selo "API oficial": indica só que a integração usa a API oficial da Meta. Não é verificação concedida à conta da empresa e não usa nenhum logotipo da Meta.
+// Azul só aqui; o tooltip abre ao passar o mouse ou ao focar pelo teclado, e o texto também está no aria-label.
+export function OfficialApiBadge({ label = "API oficial da Meta" }: { label?: string }) {
+  return (
+    <span role="img" aria-label={label} tabIndex={0} data-official-api className="group relative inline-flex shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#1d9bf0]/50">
+      <svg viewBox="0 0 24 24" className="size-[1.05em] text-[#1d9bf0]" aria-hidden>
+        <rect x="4.2" y="4.2" width="15.6" height="15.6" rx="4.6" fill="currentColor" />
+        <rect x="4.2" y="4.2" width="15.6" height="15.6" rx="4.6" fill="currentColor" transform="rotate(45 12 12)" />
+        <path d="m8.4 12.3 2.5 2.5 4.8-5.1" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <span role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-xs font-normal text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">{label}</span>
+    </span>
+  );
+}
+
 const PILL: Record<string, string> = {
   ok: "bg-ok-soft text-ok", bad: "bg-bad-soft text-bad", warn: "bg-warn-soft text-warn", brand: "bg-accent-soft text-accent-ink", muted: "bg-ground text-muted",
 };
