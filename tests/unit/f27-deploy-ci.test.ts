@@ -41,6 +41,21 @@ describe("testes.yml: concorrência", () => {
   });
 });
 
+describe("testes.yml: versões fixas no CI", () => {
+  it("o Supabase CLI usa uma versão explícita (x.y.z), nunca 'latest'", () => {
+    const cli = noComments(wf).match(/uses: supabase\/setup-cli@v1\n\s+with:\n\s+version: (\S+)/);
+    expect(cli).not.toBeNull();
+    expect(cli![1]).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(cli![1]).not.toBe("latest");
+  });
+  it("nenhum workflow depende de 'latest' para ferramenta (só ubuntu-latest como runner)", () => {
+    for (const f of ["testes.yml", "backup.yml"]) {
+      const t = noComments(readFileSync(join(root, ".github/workflows", f), "utf8"));
+      expect(t.replace(/ubuntu-latest/g, "")).not.toMatch(/\blatest\b/);
+    }
+  });
+});
+
 describe("testes.yml: o job de deploy", () => {
   it("existe, depende dos dois jobs de teste e só roda na main (push ou disparo manual)", () => {
     expect(Object.keys(jobs)).toEqual(["unit", "supabase", "deploy"]);

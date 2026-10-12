@@ -54,9 +54,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Versão FIXA (a mesma do desenvolvimento local, 2.119.0): "latest" faz o setup-cli consultar a API do GitHub a cada execução e já falhou por limite de requisições.
+      # Para atualizar, troque aqui e rode o job (o teste f27-deploy-ci.test.ts só exige uma versão explícita).
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.119.0
       - run: supabase db start
       - run: npm run test:integration
         env:
