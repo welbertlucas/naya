@@ -1,4 +1,6 @@
 // Selo "API oficial" e nomes da tela de Canais, renderizados no servidor (sem navegador, sem rede, sem action real).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -40,5 +42,27 @@ describe("WhatsApp não oficial sem a palavra Gateway na tela", () => {
     const html = renderToStaticMarkup(createElement(GatewayChannelCard, { slug: "empresa-a", card: null, connect: noop, disconnect: noop }));
     expect(html).toContain("WhatsApp API não oficial");
     expect(html).not.toContain("data-official-api");
+  });
+});
+
+const read = (f: string) => readFileSync(join(process.cwd(), f), "utf8");
+
+describe("limpeza de canais na interface", () => {
+  it("Canais: o cartão oficial só mostra a conexão de verdade, nunca o canal de exemplo", () => {
+    const page = read("src/app/c/[slug]/configuracoes/canais/page.tsx");
+    expect(page).toContain('const c = k === "whatsapp" ? wa : ig;');
+    expect(page).not.toContain("(exemplo)");
+    expect(page).not.toContain("byKind");
+  });
+  it("Messenger saiu dos nomes, das cores, do quadro de automações e da busca do menu", () => {
+    expect(Object.keys(CHANNEL_LABEL)).not.toContain("messenger");
+    for (const f of ["src/lib/channels.ts", "src/lib/automacoes-board.ts", "src/components/client-nav.tsx"]) expect(read(f)).not.toMatch(/messenger/i);
+  });
+  it("Conversas: o Telegram não aparece no filtro, na lista nem nas contagens (os dados ficam no banco)", () => {
+    const page = read("src/app/c/[slug]/conversas/page.tsx");
+    expect(page).toContain('const CHANNELS = ["whatsapp", "instagram"];');
+    expect(page).toContain('.neq("channels.kind", HIDDEN_CHANNEL)');
+    expect((page.match(/neq\("channels\.kind", HIDDEN_CHANNEL\)/g) ?? []).length).toBe(2); // contagens e lista
+    expect(page).not.toMatch(/delete\(|\.from\("(messages|conversations)"\)\.delete/);
   });
 });

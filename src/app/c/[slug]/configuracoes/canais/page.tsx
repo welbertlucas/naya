@@ -15,11 +15,10 @@ import { createClient } from "@/lib/supabase/server";
 const HOW: Record<string, string> = {
   whatsapp: "API oficial da Meta. No começo, a equipe Naya faz a conexão com você na implantação.",
   instagram: "Conta profissional do Instagram, conectada direto pelo login oficial (não precisa de Página do Facebook nem de anúncios).",
-  messenger: "Página do Facebook. Chega depois do Instagram.",
 };
 
 // Títulos desta tela. O CHANNEL_LABEL fica como está porque alimenta listas, filtros e gráficos de outras telas.
-const TITLE: Record<string, string> = { whatsapp: "WhatsApp API oficial", instagram: "Instagram API oficial", messenger: "Messenger" };
+const TITLE: Record<string, string> = { whatsapp: "WhatsApp API oficial", instagram: "Instagram API oficial" };
 const OFFICIAL_API = new Set(["whatsapp", "instagram"]);
 
 const WHATSAPP_STEPS = [
@@ -47,7 +46,6 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
   const gatewayPhone = gatewayCard?.status === "conectado" ? await loadGatewayPhone(createAdminClient(), { clientId: client.id, channelId: gatewayCard.id }) : null;
   // Credencial do canal do card ausente ou ilegível (ex.: cifrada antes da troca da NAYA_SECRET): o card oferece "Refazer conexão". Só o estado; o valor nunca é lido aqui.
   const gatewayCredentialUnavailable = gatewayCard ? (await gatewayCredentialState(createAdminClient(), { clientId: client.id, channelId: gatewayCard.id })).status !== "ok" : false;
-  const byKind = new Map((data ?? []).map((c) => [c.kind, c]));
   const hidden = <input type="hidden" name="slug" value={slug} />;
   // WhatsApp de verdade (Phone Number ID da Meta, só dígitos), e não o canal de exemplo.
   const wa = (data ?? []).filter((c) => c.kind === "whatsapp" && /^\d+$/.test(c.external_id ?? "")).at(-1) ?? null;
@@ -63,15 +61,15 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
     <div className="flex flex-col gap-4">
       <Notice message={aviso} />
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-        {["whatsapp", "instagram", "messenger"].map((k) => {
-          const c = k === "whatsapp" ? wa ?? byKind.get(k) : k === "instagram" ? ig ?? byKind.get(k) : byKind.get(k);
-          const real = (k === "whatsapp" && wa) || (k === "instagram" && ig);
+        {["whatsapp", "instagram"].map((k) => {
+          // Só a conexão de verdade conta: o canal de exemplo da empresa de demonstração não aparece mais como "Conectado".
+          const c = k === "whatsapp" ? wa : ig;
           return (
             <details key={k} open={c?.status !== "conectado"} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3.5">
               <summary className="flex cursor-pointer flex-wrap items-center gap-3">
                 <span className="inline-flex items-center gap-1.5 font-display text-base font-semibold">{TITLE[k] ?? CHANNEL_LABEL[k]}{OFFICIAL_API.has(k) && <OfficialApiBadge />}</span>
                 <ChannelBadge kind={k} />
-                {c ? <Pill tone={c.status === "conectado" ? "ok" : c.status === "erro" ? "bad" : "muted"}>{c.status === "conectado" ? (real ? "Conectado" : client.demo ? "Conectado (exemplo)" : "Conectado") : c.status === "erro" ? "Com erro" : "Desconectado"}</Pill> : <Pill>Não conectado</Pill>}
+                {c ? <Pill tone={c.status === "conectado" ? "ok" : c.status === "erro" ? "bad" : "muted"}>{c.status === "conectado" ? "Conectado" : c.status === "erro" ? "Com erro" : "Desconectado"}</Pill> : <Pill>Não conectado</Pill>}
                 {c && <span className="text-sm text-muted">{c.name}</span>}
               </summary>
               <p className="text-sm text-muted">{HOW[k]}</p>
@@ -138,7 +136,6 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
                   )}
                 </div>
               )}
-              {k === "messenger" && <p className="text-xs text-muted">Disponível em breve.</p>}
             </details>
           );
         })}

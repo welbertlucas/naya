@@ -25,7 +25,9 @@ const STATUS_FILTERS = [
   { key: "todas", label: "Todas" }, { key: "nao_lidas", label: "Não lidas" }, { key: "minhas", label: "Minhas conversas" }, { key: "espera", label: "Esperando" },
   { key: "humano", label: "Com a equipe" }, { key: "ia", label: "Com a IA" }, { key: "encerrada", label: "Encerradas" },
 ];
-const CHANNELS = ["whatsapp", "instagram", "telegram"];
+// O Telegram foi encerrado: some da tela (filtro, lista e contagens). As conversas antigas continuam no banco.
+const CHANNELS = ["whatsapp", "instagram"];
+const HIDDEN_CHANNEL = "telegram";
 const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
 
 type Row = {
@@ -55,7 +57,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
     const clear = supabase.from("conversations").update({ unread_at: null }).eq("client_id", client.id).not("unread_at", "is", null);
     await (oc?.contact_id ? clear.eq("contact_id", oc.contact_id) : clear.eq("id", openId));
   }
-  const base0 = () => supabase.from("conversations").select("id", { count: "exact", head: true }).eq("client_id", client.id);
+  const base0 = () => supabase.from("conversations").select("id, channels:channels!conversations_channel_id_fkey!inner(kind)", { count: "exact", head: true }).eq("client_id", client.id).neq("channels.kind", HIDDEN_CHANNEL);
   const [perms, waiting, tags, cTodas, cIa, cHumano, cEncerrada, cMinhas, cNaoLidas, members] = await Promise.all([
     myPerms(client.id), waitingReply(client.id), tagsInUse(client.id),
     base0().then((r) => r.count ?? 0),
@@ -83,6 +85,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
 
   const etiqueta = typeof sp.etiqueta === "string" ? sp.etiqueta.slice(0, 30) : "";
   let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, unread_at, contact_id, contacts:contacts!conversations_contact_id_fkey" + (etiqueta ? "!inner" : "") + "(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(240);
+  q = q.neq("channels.kind", HIDDEN_CHANNEL);
   if (canal) q = q.eq("channels.kind", canal);
   // Busca única por protocolo, nome, telefone ou CPF (os dois últimos comparados só pelos números). O PostgREST não
   // filtra uma tabela relacionada (contacts.name) dentro de um "or"; por isso acha os contatos antes, à parte.
@@ -221,7 +224,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
               <ChannelBadge kind={k} short /> {CHANNEL_LABEL[k]}
             </Link>
           ))}
-          {/* Chat da equipe: logo abaixo do Telegram, fechado; ao clicar abre os grupos. */}
+          {/* Chat da equipe: logo abaixo dos canais, fechado; ao clicar abre os grupos. */}
           <TeamChatMenu slug={slug} rooms={teamRooms} unread={teamUnreadTotal} unreadByRoom={Object.fromEntries(teamUnreadBy)} />
         </aside>
 

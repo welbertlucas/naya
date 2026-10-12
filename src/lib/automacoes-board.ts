@@ -73,6 +73,5 @@ export type ChannelDelivery = { level: "sim" | "parcial" | "nao"; note: string }
 export const CHANNEL_DELIVERY: Record<string, ChannelDelivery> = {
   whatsapp: { level: "sim", note: "Envia pela API do WhatsApp. Fora de 24h depois da última mensagem do cliente, a Meta exige um modelo de mensagem aprovado." },
   instagram: { level: "nao", note: "Ainda não envia mensagens automáticas." },
-  messenger: { level: "nao", note: "Ainda não envia mensagens automáticas." },
   simulado: { level: "nao", note: "Canal de teste: não envia de verdade." },
 };
