@@ -1,4 +1,4 @@
-import { connectWhatsApp, disconnectInstagram, connectWhatsAppGateway, disconnectWhatsAppGateway, disconnectWhatsApp, rebuildWhatsAppGateway } from "../actions";
+import { connectWhatsApp, disconnectInstagram, connectWhatsAppGateway, disconnectWhatsAppGateway, disconnectWhatsApp, rebuildWhatsAppGateway, setWhatsAppGatewayPresence } from "../actions";
 import { GatewayChannelCard, pickGatewayCard } from "@/components/gateway-channel-card";
 import { CopyButton } from "@/components/copy-button";
 import { ChannelBadge, Field, Notice, OfficialApiBadge, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
@@ -6,6 +6,7 @@ import { CHANNEL_LABEL } from "@/lib/channels";
 import { instagramConfig, instagramVerifyToken } from "@/lib/channels/instagram";
 import { whatsappVerifyToken } from "@/lib/channels/whatsapp";
 import { getClientBySlug } from "@/lib/data";
+import { presenceEnabled } from "@/lib/presence";
 import { gatewayCredentialState } from "@/lib/gateway/connection";
 import { loadGatewayPhone } from "@/lib/gateway/phone";
 import { gatewayProvisionConfig } from "@/lib/gateway/provision";
@@ -20,6 +21,12 @@ const HOW: Record<string, string> = {
 // Títulos desta tela. O CHANNEL_LABEL fica como está porque alimenta listas, filtros e gráficos de outras telas.
 const TITLE: Record<string, string> = { whatsapp: "WhatsApp API oficial", instagram: "Instagram API oficial" };
 const OFFICIAL_API = new Set(["whatsapp", "instagram"]);
+
+// Canais sem a opção "Mostrar digitando/gravando antes de responder" (só o WhatsApp pelo celular tem), com o motivo. Nada é simulado.
+const PRESENCE_NOTE: Record<string, string> = {
+  whatsapp: "Mostrar digitando/gravando antes de responder: indisponível neste canal. A API oficial da Meta só tem “digitando” (que marca a mensagem como lida e não pode ser cancelado) e não tem “gravando”.",
+  instagram: "Mostrar digitando/gravando antes de responder: não se aplica. O Instagram já mostra “digitando” sozinho e não tem “gravando”.",
+};
 
 const WHATSAPP_STEPS = [
   "Em developers.facebook.com, abra o app da Meta → Conectar no WhatsApp → Etapa 1. Experimente (ou Configuração da API).",
@@ -46,6 +53,8 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
   const gatewayPhone = gatewayCard?.status === "conectado" ? await loadGatewayPhone(createAdminClient(), { clientId: client.id, channelId: gatewayCard.id }) : null;
   // Credencial do canal do card ausente ou ilegível (ex.: cifrada antes da troca da NAYA_SECRET): o card oferece "Refazer conexão". Só o estado; o valor nunca é lido aqui.
   const gatewayCredentialUnavailable = gatewayCard ? (await gatewayCredentialState(createAdminClient(), { clientId: client.id, channelId: gatewayCard.id })).status !== "ok" : false;
+  // Valor da opção "digitando/gravando": lido do banco, ligado só com presence === "typing".
+  const gatewayPresence = gatewayCard ? presenceEnabled((data ?? []).find((c) => c.id === gatewayCard.id)?.settings) : false;
   const hidden = <input type="hidden" name="slug" value={slug} />;
   // WhatsApp de verdade (Phone Number ID da Meta, só dígitos), e não o canal de exemplo.
   const wa = (data ?? []).filter((c) => c.kind === "whatsapp" && /^\d+$/.test(c.external_id ?? "")).at(-1) ?? null;
@@ -73,6 +82,7 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
                 {c && <span className="text-sm text-muted">{c.name}</span>}
               </summary>
               <p className="text-sm text-muted">{HOW[k]}</p>
+              <p data-presence-unavailable={k} className="text-xs text-muted">{PRESENCE_NOTE[k]}</p>
               {k === "whatsapp" && (
                 <div className="flex flex-col gap-3">
                   {wa && wa.status !== "desconectado" && (
@@ -139,7 +149,7 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
             </details>
           );
         })}
-        <GatewayChannelCard slug={slug} card={gatewayCard} phone={gatewayPhone} connect={connectWhatsAppGateway} disconnect={disconnectWhatsAppGateway} credentialUnavailable={gatewayCredentialUnavailable} rebuild={rebuildWhatsAppGateway} rebuildAvailable={gatewayProvisionConfig().ok} />
+        <GatewayChannelCard slug={slug} card={gatewayCard} phone={gatewayPhone} connect={connectWhatsAppGateway} disconnect={disconnectWhatsAppGateway} credentialUnavailable={gatewayCredentialUnavailable} rebuild={rebuildWhatsAppGateway} presence={{ enabled: gatewayPresence, action: setWhatsAppGatewayPresence }} rebuildAvailable={gatewayProvisionConfig().ok} />
       </div>
     </div>
   );

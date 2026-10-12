@@ -10,6 +10,15 @@ export const PRESENCE_MAX_MS = 45_000; // teto: um indicador nunca fica ativo in
 export const presenceEnabled = (settings: unknown) =>
   !!settings && typeof settings === "object" && !Array.isArray(settings) && (settings as Record<string, unknown>).presence === "typing";
 
+// Gravação da opção (tela Configurações → Canais): MESCLA em channels.settings. Liga = presence "typing"; desliga = remove só a chave. Todas as outras chaves
+// (ai_reply, f44_*, waba_id...) passam intactas; nunca se devolve um objeto só com presence. Entrada que não é objeto vira {} (nada a preservar).
+export function mergePresence(settings: unknown, on: boolean): Record<string, unknown> {
+  const base = settings && typeof settings === "object" && !Array.isArray(settings) ? { ...(settings as Record<string, unknown>) } : {};
+  if (on) base.presence = "typing";
+  else delete base.presence;
+  return base;
+}
+
 // "Gravando" só quando a resposta será mesmo uma mensagem de voz E o canal sabe mostrar isso; sem o recurso (API oficial da Meta), não se imita com "digitando".
 export function pickPresence(adapter: ChannelAdapter, replyIsVoice: boolean): PresenceMode | null {
   const modes = adapter.presence?.modes ?? [];

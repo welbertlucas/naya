@@ -12,11 +12,14 @@ Sinal visual enquanto a Naya prepara a resposta a uma mensagem recebida. Não en
 - Meta: marca a mensagem recebida como **lida** e o indicador dura até cerca de 25 s ou até a resposta sair, **sem como cancelar**.
 
 ## Como funciona a configuração
-- Chave `presence` em `channels.settings` (JSON do canal). **Só `"typing"` liga.** Ausente, `"off"` ou qualquer outro valor = desligado (comportamento de sempre). Nada liga sozinho: não há tela nem migração.
+- Chave `presence` em `channels.settings` (JSON do canal). **Só `"typing"` liga.** Ausente, `"off"` ou qualquer outro valor = desligado (comportamento de sempre). Nada liga sozinho; não há migração.
 - `"typing"` liga os dois estados: o núcleo mostra "gravando" no lugar de "digitando" apenas quando a resposta será voz (o cliente pediu áudio, a empresa liberou voz e a síntese está configurada no servidor) e o canal sabe mostrar isso. `"recording"` não é um valor de configuração.
 - Nunca aparece com a conversa em atendimento humano, descadastro, limite por minuto ou mensagem que não é texto/áudio.
 
-## Ligar e desligar SEM apagar `ai_reply` nem outras chaves
+## Onde ligar pela Naya
+**Configurações → Canais → card "WhatsApp API não oficial" → "Mostrar digitando/gravando antes de responder"** (interruptor Ligado/Desligado, para quem tem a permissão de configurações). O valor mostrado é o do banco; ligar grava `presence: "typing"` e desligar remove só essa chave, preservando `ai_reply` e as demais (a tela só muda depois que o servidor confirma o que gravou). Os cards da API oficial da Meta (WhatsApp) e do Instagram não têm o controle e mostram o motivo. A reconexão do canal oficial regrava o `settings` dele, mas ele não tem esta opção.
+
+## Ligar e desligar por SQL (alternativa), SEM apagar `ai_reply` nem outras chaves
 `settings` guarda outras chaves (no gateway, `ai_reply: true` é o que faz a IA responder; no oficial, `waba_id` e `verified_name`). **Nunca grave `settings` inteiro**: `UPDATE ... SET settings = '{"presence":"typing"}'` apagaria `ai_reply` e a IA pararia de responder naquele canal. Mescle a chave. Modelo para o dono rodar no SQL Editor do Supabase (a Naya não executa isto), uma linha por vez, sempre filtrando empresa e canal:
 
 ```sql
