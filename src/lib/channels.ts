@@ -1,9 +1,9 @@
 // Nomes e cores dos canais na tela.
 export const CHANNEL_LABEL: Record<string, string> = {
-  whatsapp: "WhatsApp", instagram: "Instagram", messenger: "Messenger", telegram: "Telegram", simulado: "Simulador",
+  whatsapp: "WhatsApp", instagram: "Instagram", telegram: "Telegram", simulado: "Simulador",
 };
 export const CHANNEL_COLOR: Record<string, string> = {
-  whatsapp: "#25a55f", whatsapp_gateway: "#25a55f", instagram: "#d6307a", messenger: "#2f6bff", telegram: "#2a9fd6", simulado: "#6b6178",
+  whatsapp: "#25a55f", whatsapp_gateway: "#25a55f", instagram: "#d6307a", telegram: "#2a9fd6", simulado: "#6b6178",
 };
 // Canais LEGADOS (encerrados): sem adaptador, sem conexão e sem envio. O histórico continua consultável (nome, cor e logo seguem aqui só para isso);
 // nada novo pode ser conectado nem enviado por eles. Hoje: o Telegram, que a Naya não usa mais.
