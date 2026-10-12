@@ -33,3 +33,9 @@ Depois: abra o Preview de uma PR; o esperado é a página "Ambiente bloqueado" (
 - O build roda na Vercel com as variáveis de produção que já estão lá; nenhum segredo de produção vai para o GitHub. Segredos do repositório: `VERCEL_TOKEN`, `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID`, só nos passos que os usam.
 - Reverter: tirar o bloco `git` de `vercel.json` devolve o deploy automático da Vercel.
 - Se o commit mais novo reprovar no CI, nada publica: a produção fica no último commit aprovado e publicado. PR só de documentação não roda o CI e não publica.
+
+## Conferir o modo de teste de produção nos logs (F16)
+- `src/instrumentation.ts` (o `register()` do Next.js, uma vez por instância nova do servidor) chama `testModeFromEnv`, que escreve UMA linha: `modo teste: ligado|desligado (ambiente: production|outro)`. Só esses dois estados enumerados; nunca valor de variável, destino, id de cliente, telefone ou e-mail. Só roda no runtime do Node e nunca impede o servidor de subir.
+- "ambiente: production" significa que `VERCEL_ENV === "production"` no runtime; "ambiente: outro" significa que não (e então o modo fica SEMPRE ligado). "ligado" em produção vem de `TEST_MODE_EMAIL` ou `TEST_MODE_WHATSAPP` com valor.
+- Como verificar depois de um deploy (leitura): no painel da Vercel, projeto naya > Logs, período "Last hour" (o plano Hobby só guarda 1 hora), busca `modo teste`. A linha sai no começo de cada instância nova e aparece nas mensagens da requisição que a acordou; se não aparecer, abra uma página qualquer do app (por exemplo /login) para acordar uma instância e atualize a busca dentro da hora. A CLI `vercel logs` NÃO mostra essas linhas.
+- Esperado hoje, com `TEST_MODE_EMAIL` presente em Production: `modo teste: ligado (ambiente: production)`. Só isso comprova que `VERCEL_ENV` chega como production; "ambiente: outro" significa parar e investigar antes do F15.
