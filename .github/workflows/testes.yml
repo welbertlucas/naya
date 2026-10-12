@@ -1,12 +1,14 @@
 name: Testes
 
-# paths-ignore: mudança só em documentação (*.md, docs/) não roda o CI. Atenção: um workflow que não roda não
-# reporta status nenhum — se um dia o merge passar a EXIGIR este CI (proteção de branch ou "deploy só com CI verde"),
-# um PR só de docs ficaria esperando para sempre. Rever o paths-ignore quando isso acontecer.
+# F27: a produção só recebe um commit da main depois que os DOIS jobs de teste passam (job "deploy" abaixo). O deploy automático da Vercel para a main fica
+# desligado em vercel.json (git.deploymentEnabled); os previews dos PRs continuam pela Vercel. Reverter vercel.json devolve o fluxo antigo.
+# paths-ignore: mudança só em documentação (*.md, docs/) não roda o CI, e por isso também não publica (o código é o mesmo). Atenção: um workflow que não roda não
+# reporta status nenhum — se um dia o merge passar a EXIGIR este CI (proteção de branch), um PR só de docs ficaria esperando para sempre. Rever o paths-ignore quando isso acontecer.
 on:
   push:
     branches: [main]
     paths-ignore: ["**/*.md", "docs/**"]
+  workflow_dispatch: # reexecuta testes e deploy do HEAD da main (só vale na main; em outra branch o deploy não roda)
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review] # ready_for_review: rascunho marcado como pronto
     paths-ignore: ["**/*.md", "docs/**"]
@@ -39,8 +41,8 @@ jobs:
 
   supabase:
     name: Isolamento no Supabase completo
-    # Job pesado: na main sempre; em PR só quando não é rascunho (aberto pronto ou marcado como pronto).
-    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    # Job pesado: na main e no disparo manual sempre; em PR só quando não é rascunho (aberto pronto ou marcado como pronto).
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -57,3 +59,54 @@ jobs:
       - run: npm run test:integration
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+
+  # F27: publica em produção SÓ se os dois jobs acima passaram, só na main, e só o commit mais novo. O build roda na Vercel com as variáveis de produção que já ficam lá
+  # (nenhum segredo de produção vem para o GitHub; o token de deploy só existe nos dois passos que o usam), então VERCEL_ENV chega como "production" e o modo teste segue a regra normal.
+  # Segredos do repositório (criados pelo dono): VERCEL_TOKEN, VERCEL_ORG_ID e VERCEL_PROJECT_ID. Sem eles o job falha com mensagem clara (e a produção não atualiza).
+  deploy:
+    name: Publicar em produção (só com testes verdes)
+    needs: [unit, supabase]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Um deploy de cada vez; o que ainda não começou é substituído pelo mais novo.
+    concurrency:
+      group: deploy-producao
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Conferir os segredos do deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [ -z "${!v}" ]; then echo "::error::Falta o segredo $v no GitHub (Settings > Secrets and variables > Actions). Sem ele a produção não é atualizada."; exit 1; fi
+          done
+      # Fila fora de ordem: um commit mais velho com testes mais lentos não pode sobrescrever um mais novo. Só conta diferença de código (docs e *.md não mudam o que vai ao ar).
+      - name: Só o commit mais novo da main vai ao ar
+        id: latest
+        run: |
+          git fetch --quiet origin main
+          newer="$(git diff --name-only "$GITHUB_SHA" origin/main -- . ':!docs' ':!*.md')"
+          if [ -n "$newer" ]; then
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::A main já tem código mais novo que $GITHUB_SHA; a execução desse commit é quem publica."
+          else
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.latest.outputs.stale != 'true'
+        with:
+          node-version: 24
+      # Build na Vercel (sem "vercel pull"): as variáveis de produção não saem de lá. A CLI espera o fim do build e falha se ele falhar.
+      - name: Publicar em produção
+        if: steps.latest.outputs.stale != 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx --yes vercel@63.1.2 deploy --prod --yes

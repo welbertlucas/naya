@@ -23,3 +23,10 @@ Painel Vercel > projeto naya > Settings > Environment Variables. Para cada vari�
 4. `RESEND_API_KEY`, `CRON_SECRET` e chaves de IA/Azure/Meta: remover de Preview e Development.
 5. NÃO remover `TEST_MODE_*` (F15 é só no dia do piloto).
 Depois: abra o Preview de uma PR; o esperado é a página "Ambiente bloqueado" (503) e, nos Logs, "Ambiente bloqueado (F18)".
+
+## Deploy de produção só com testes verdes (F27)
+- O deploy automático da Vercel para a `main` está DESLIGADO em `vercel.json` (`git.deploymentEnabled.main = false`); os previews dos PRs continuam pela Vercel.
+- Quem publica é o job `deploy` de `.github/workflows/testes.yml`: roda em push na `main` (ou no disparo manual "Run workflow" na `main`), só depois dos jobs `unit` e `supabase` passarem, uma execução de cada vez, e só para o commit mais novo (se a `main` já tem código mais novo, a execução desse é quem publica). O build roda na Vercel com as variáveis de produção que já estão lá; nenhum segredo de produção vai para o GitHub.
+- O dono cria, em GitHub > Settings > Secrets and variables > Actions, os segredos `VERCEL_TOKEN` (token da Vercel da equipe projetonaya), `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID`. Criar ANTES do merge que traz esta mudança: sem eles o job falha cedo e a produção não atualiza.
+- Reverter: tirar o bloco `git` de `vercel.json` devolve o deploy automático da Vercel.
+- Se o commit mais novo reprovar no CI, nada publica: a produção fica no último commit aprovado. PR só de documentação não roda o CI e não publica.
