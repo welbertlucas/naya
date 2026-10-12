@@ -5,6 +5,7 @@ import { chat, transcribe } from "@/lib/ai";
 import { type AiProvider, buildInstructions, pickContext } from "@/lib/ai-prompt";
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS } from "@/lib/channels/registry";
+import { decideWindowSend, replyWindowState } from "@/lib/channels/reply-window";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { AI_FAILED_REPLY, audioHandoff, replyNotDeliveredSummary, type DeliveryStatus, INBOUND_FAILED_SUMMARY, deliveryBlockReason, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, inboundBody, toTurns, wantsVoiceReply } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
@@ -480,7 +481,9 @@ export async function deliverToChannel(
   // Máquinas, campanhas, lembretes, confirmações, NPS, questionários, mensagem da IA e demais envios proativos nunca passam `reactive` e seguem o modo teste.
   // transactional: SÓ a Confirmação 24h e o Lembrete 2h (automations.ts, processMessage). Vale apenas se TODAS as condições abaixo forem verdadeiras (conferidas aqui, no servidor): modo
   // teste ligado, empresa em TEST_MODE_DIRECT_CLIENT_IDS, canal whatsapp_gateway (o oficial segue as regras do provedor) e entrada real pelo webhook neste canal.
-  options?: { reactive?: boolean; transactional?: boolean },
+  // humanAgent: SÓ as ações do painel em que um atendente escreve a resposta (src/app/c/[slug]/actions.ts). Em canal com janela de resposta (adapter.replyWindow, hoje o Instagram), libera o envio
+  // entre a janela padrão (24 h) e o limite humano (7 dias) com a tag oficial. Nunca vem do navegador (é um argumento de código, não de formulário), nunca da IA, de automação, campanha ou NPS.
+  options?: { reactive?: boolean; transactional?: boolean; humanAgent?: boolean },
 ): Promise<SendResult | null> {
   const db = createAdminClient();
   const { data: conv } = await db.from("conversations")
@@ -504,6 +507,18 @@ export async function deliverToChannel(
   }
   if (!ident || !auth) return null;
 
+  // Janela de resposta do canal (Instagram): vale para TODO envio por aqui. Calculada no servidor, a partir da última mensagem recebida do cliente nesta conversa.
+  // `humanAgent` de quem chamou dentro de `msg` é descartado: só o resultado desta regra liga a tag.
+  const { humanAgent: _ignored, ...plain } = msg; void _ignored;
+  msg = plain;
+  let windowBlock: string | null = null;
+  if (adapter.replyWindow) {
+    const { data: last } = await db.from("messages").select("created_at").eq("client_id", clientId).eq("conversation_id", conversationId)
+      .eq("direction", "in").eq("author", "contato").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const d = decideWindowSend(replyWindowState(last?.created_at as string | undefined, adapter.replyWindow), options?.humanAgent === true);
+    if (!d.ok) windowBlock = d.error; else if (d.humanAgent) msg = { ...msg, humanAgent: true };
+  }
+
   let savedId: number | null = null;
   if (record) {
     const { data: saved } = await db.from("messages").insert({
@@ -512,6 +527,7 @@ export async function deliverToChannel(
     }).select("id").single();
     savedId = (saved?.id as number | undefined) ?? null;
   }
+  if (windowBlock) { if (savedId !== null) await db.from("messages").update({ delivery_status: "falhou" }).eq("id", savedId); return { ok: false, error: windowBlock, reason: "window" }; }
   // Modo teste: o envio proativo vai para o destino de teste do canal (ou é bloqueado), nunca para o contato.
   const label = testMode ? ((await db.from("contacts").select("name").eq("id", conv.contact_id).maybeSingle()).data?.name as string | null | undefined) : null;
   // Exceção do ensaio F44 (src/lib/f44-ensaio.ts): só no canal de ensaio da empresa de teste, fora de produção, e só para quem já escreveu.

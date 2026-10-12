@@ -4,6 +4,7 @@
 // A Meta assina o corpo com a chave secreta do app do Instagram (INSTAGRAM_APP_SECRET) no cabeçalho X-Hub-Signature-256.
 // Só API oficial: nada de scraping, login simulado nem sessão não oficial.
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { INSTAGRAM_WINDOW } from "@/lib/channels/reply-window";
 import { type ChannelAdapter, type ChannelAuth, type Inbound, type SendFailure } from "@/lib/channels/adapter";
 import { linkSigningSecret, linkVerifySecrets } from "@/lib/link-secret";
 
@@ -114,9 +115,15 @@ export function splitBytes(text: string, maxBytes = INSTAGRAM_MAX_BYTES): string
   return out;
 }
 
-async function post(auth: ChannelAuth, to: string, message: Record<string, unknown>) {
+// Tag oficial para o atendente humano responder entre 24 h e 7 dias. ATENÇÃO: a documentação do Instagram Login (messaging-api) diz só "tag the response"
+// e NÃO traz o JSON; este formato (messaging_type + tag) é o da Messenger Platform, que a Meta documenta para o Instagram Messaging com Login do Facebook.
+// NÃO CONFIRMADO para o Instagram Login: validar no teste real (e o app precisa ter o recurso "Human Agent" aprovado). Se a Meta recusar, o envio falha
+// de forma definitiva e a equipe vê o erro; nada é reenviado. É o único lugar que monta a tag.
+export const HUMAN_AGENT_FIELDS = { messaging_type: "MESSAGE_TAG", tag: "HUMAN_AGENT" } as const;
+
+async function post(auth: ChannelAuth, to: string, message: Record<string, unknown>, humanAgent = false) {
   // "me" = a conta dona do token: evita confundir o id do login com o id da conta.
-  const r = await graph<{ message_id?: string }>(auth.token, "me/messages", { json: { recipient: { id: to }, message } });
+  const r = await graph<{ message_id?: string }>(auth.token, "me/messages", { json: { recipient: { id: to }, message, ...(humanAgent ? HUMAN_AGENT_FIELDS : {}) } });
   return r.ok ? { ok: true as const, id: r.data.message_id ?? null } : r;
 }
 
@@ -126,16 +133,19 @@ const CDN_HOST = /(^|\.)(cdninstagram\.com|fbcdn\.net|fbsbx\.com)$/;
 export const instagram: ChannelAdapter = {
   kind: "instagram",
   capabilities: { maxText: INSTAGRAM_MAX_BYTES, buttons: false, audio: false }, // áudio de saída exigiria hospedar o arquivo: a resposta vai em texto
+  replyWindow: INSTAGRAM_WINDOW,
   parse: (body) => parseInstagram(body)[0]?.messages[0] ?? null,
   async send(auth, chatId, msg) {
     let first: string | null = null;
+    if (!msg.text.trim() && !msg.imageUrl) return { ok: false, error: msg.audio ? "O Instagram não aceita áudio enviado pelo painel: escreva a resposta." : "Mensagem vazia" };
+    const human = msg.humanAgent === true;
     if (msg.imageUrl) {
-      const r = await post(auth, chatId, { attachment: { type: "image", payload: { url: msg.imageUrl } } });
+      const r = await post(auth, chatId, { attachment: { type: "image", payload: { url: msg.imageUrl } } }, human);
       if (!r.ok) return { ok: false, error: r.error, ...("reason" in r && r.reason ? { reason: r.reason } : {}) };
       first = r.id;
     }
     for (const part of msg.text ? splitBytes(msg.text) : []) {
-      const r = await post(auth, chatId, { text: part });
+      const r = await post(auth, chatId, { text: part }, human);
       if (!r.ok) return { ok: false, error: r.error, ...("reason" in r && r.reason ? { reason: r.reason } : {}) };
       first ??= r.id;
     }
