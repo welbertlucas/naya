@@ -19,8 +19,11 @@ export function pickPresence(adapter: ChannelAdapter, replyIsVoice: boolean): Pr
 
 export type PresenceHandle = { stop(replied: boolean): void };
 
+// Registro técnico mínimo: canal (tipo do adaptador), modo e o que aconteceu. Nunca telefone, id de mensagem, texto, credencial nem a mensagem do erro (que pode trazer URL).
+const warn = (adapter: ChannelAdapter, mode: PresenceMode, what: string) => console.warn("presença:", what, { canal: adapter.kind, modo: mode });
+
 // Começa sem esperar (o núcleo segue direto para a resposta). Falha do canal nunca sobe. stop(replied): para de renovar; se a resposta não saiu, apaga o indicador na hora
-// (quando o canal sabe); se saiu, o próprio WhatsApp já o apagou.
+// (quando o canal sabe); se saiu, o próprio WhatsApp já o apagou. O tempo total pedido ao canal nunca passa de PRESENCE_MAX_MS: o último passo é encurtado.
 export function startPresence(i: { adapter: ChannelAdapter; auth: ChannelAuth; chatId: string; messageId: string; settings: unknown; replyIsVoice: boolean }): PresenceHandle | null {
   const p = i.adapter.presence;
   const mode = presenceEnabled(i.settings) ? pickPresence(i.adapter, i.replyIsVoice) : null;
@@ -29,16 +32,22 @@ export function startPresence(i: { adapter: ChannelAdapter; auth: ChannelAuth; c
   const t0 = Date.now();
   void (async () => {
     try {
-      do {
-        if (!(await p.start(i.auth, i.chatId, mode, { messageId: i.messageId, durationMs: PRESENCE_STEP_MS }))) break; // recusado: não insiste
-      } while (active && p.renewMs && Date.now() - t0 < PRESENCE_MAX_MS);
-    } catch { /* indicador é melhor esforço */ }
+      for (;;) {
+        const left = PRESENCE_MAX_MS - (Date.now() - t0);
+        if (!active || left <= 0) break;
+        if (!(await p.start(i.auth, i.chatId, mode, { messageId: i.messageId, durationMs: Math.min(PRESENCE_STEP_MS, left) }))) { warn(i.adapter, mode, "canal recusou o indicador"); break; } // recusado: não insiste
+        if (!p.renewMs) break;
+      }
+    } catch (e) { warn(i.adapter, mode, `falha ao ativar o indicador (${e instanceof Error ? e.name : "erro"})`); } // melhor esforço
   })();
   return {
     stop(replied) {
       if (!active) return;
       active = false;
-      if (!replied) void Promise.resolve(p.stop?.(i.auth, i.chatId)).catch(() => undefined);
+      if (replied) return;
+      try { // uma exceção síncrona do adaptador não pode escapar (o stop roda no finally de handleInbound)
+        void Promise.resolve(p.stop?.(i.auth, i.chatId)).catch(() => warn(i.adapter, mode, "falha ao apagar o indicador"));
+      } catch { warn(i.adapter, mode, "falha ao apagar o indicador"); }
     },
   };
 }

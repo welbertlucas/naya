@@ -1,6 +1,6 @@
 // Presença ("digitando" / "gravando áudio") no núcleo de verdade (handleInbound), com banco em memória: só liga quando o canal está configurado e a Naya
 // vai mesmo responder; nunca com atendimento humano; sempre encerrada ao fim (resposta enviada, resposta que não saiu ou erro).
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
 const h = vi.hoisted(() => ({ tables: new Map<string, Row[]>(), generateText: vi.fn(), seq: 0, failEmbed: false, failOutInsert: false }));
@@ -90,10 +90,11 @@ const adapter: ChannelAdapter = {
 const text = (t: string, id = "m-1"): Inbound => ({ externalId: id, from: { id: "5511900000001", name: null }, chatId: "5511900000001", kind: "texto", text: t });
 const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(() => {
   h.tables.clear(); h.seq = 0; h.failEmbed = false; h.failOutInsert = false; sent.length = 0; starts.length = 0; stops.length = 0; sendOk = true;
   h.generateText.mockReset();
-  vi.stubEnv("GOOGLE_EMBEDDING_KEY", ""); vi.stubEnv("AZURE_TRANSLATOR_KEY", ""); vi.stubEnv("AZURE_SPEECH_KEY", "");
+  vi.stubEnv("GOOGLE_EMBEDDING_KEY", ""); vi.stubEnv("AZURE_TRANSLATOR_KEY", ""); vi.stubEnv("AZURE_SPEECH_KEY", ""); vi.stubEnv("AZURE_SPEECH_REGION", "");
   h.tables.set("clients", [{ id: CLIENT, slug: "studio", name: "Studio Exemplo" }]);
   h.tables.set("ai_settings", [{ client_id: CLIENT, chat_provider: "sistema", fallback: [], provider_models: {}, reply_mode: "cerebro_primeiro", menu_enabled: true, menu_options: null, menu_greeting: null, languages: ["pt"], voice_reply: true }]);
   h.tables.set("brain_items", [{ id: "b1", client_id: CLIENT, layer: "operations", key: "horarios", question: "Horário", answer: "Seg a sáb, 9h às 18h", approved: true }]);
@@ -108,13 +109,22 @@ describe("presença: ativação", () => {
     expect(stops).toHaveLength(0); // a resposta saiu: o próprio WhatsApp apaga o indicador, sem chamada extra
   });
 
-  it("pedido de resposta em áudio com voz liberada: mostra 'gravando'", async () => {
+  it("pedido de resposta em áudio com voz liberada e síntese configurada: mostra 'gravando'", async () => {
+    vi.stubEnv("AZURE_SPEECH_KEY", "chave-de-mentira"); vi.stubEnv("AZURE_SPEECH_REGION", "brazilsouth");
     await handleInbound(channel({ presence: "typing" }), adapter, AUTH, text("Me responde em áudio: qual o horário?"));
     await settle();
     expect(starts.map((s) => s.mode)).toEqual(["recording"]);
   });
 
+  it("pedido de áudio com voz liberada, mas síntese NÃO configurada no servidor: 'digitando' (a resposta será texto)", async () => {
+    // beforeEach já zera AZURE_SPEECH_KEY
+    await handleInbound(channel({ presence: "typing" }), adapter, AUTH, text("Me responde em áudio: qual o horário?"));
+    await settle();
+    expect(starts.map((s) => s.mode)).toEqual(["composing"]);
+  });
+
   it("pedido de áudio sem voz liberada na empresa: continua 'digitando' (a resposta será texto)", async () => {
+    vi.stubEnv("AZURE_SPEECH_KEY", "chave-de-mentira"); vi.stubEnv("AZURE_SPEECH_REGION", "brazilsouth");
     h.tables.get("ai_settings")![0].voice_reply = false;
     await handleInbound(channel({ presence: "typing" }), adapter, AUTH, text("Me responde em áudio: qual o horário?"));
     await settle();

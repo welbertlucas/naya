@@ -23,7 +23,7 @@ import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, pars
 import { decideReply, detectLanguage, knownLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
 import { decrypt, UndecryptableSecretError } from "@/lib/secrets";
-import { recognize, synthesize } from "@/lib/speech";
+import { recognize, speechConfigured, synthesize } from "@/lib/speech";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
 import { decideOutbound, needsHandoffAfterSend, sendReply, tagged } from "@/lib/reply-send";
@@ -219,7 +219,9 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   }
   const askedForVoice = wantsVoiceReply(said); // o pedido de áudio vale para esta mensagem, digitada ou falada
   // "Digitando" / "gravando áudio" (WhatsApp, quando o canal está configurado): daqui em diante a Naya vai preparar a resposta (conversa fora do atendimento humano, mensagem aceita).
-  trace.presence = startPresence({ adapter, auth, chatId: msg.chatId, messageId: msg.externalId, settings: channel.settings, replyIsVoice: askedForVoice && ai.voiceReply });
+  // "Gravando" só com voz liberada na empresa E síntese configurada no servidor (speechConfigured, a mesma checagem do synthesize). O que só se sabe depois de gerar o texto e sintetizar
+  // (texto acima de SPEECH_MAX_CHARS, teto mensal, idioma sem voz) continua podendo levar a uma resposta em texto depois de "gravando": limite conhecido, sem antecipar essas regras aqui.
+  trace.presence = startPresence({ adapter, auth, chatId: msg.chatId, messageId: msg.externalId, settings: channel.settings, replyIsVoice: askedForVoice && ai.voiceReply && speechConfigured() });
   const ordered = (rows ?? []).reverse().slice(0, -1); // sem a mensagem que acabou de chegar
   const history = toTurns(ordered);
 

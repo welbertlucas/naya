@@ -95,13 +95,18 @@ describe("startPresence: ativação, renovação limitada e encerramento", () =>
     expect(n - before).toBeLessThanOrEqual(1); // a chamada em andamento termina, nenhuma nova começa
   });
 
-  it("nunca fica ativo indefinidamente: teto de tempo total", async () => {
+  it("teto exato: o tempo total pedido ao canal é 45 s, o último passo é encurtado e nada é pedido depois", async () => {
     const { calls, adapter } = make({ renewMs: 8000 });
-    adapter.presence!.start = async (_a, _c, mode, o) => { calls.push({ mode, ...o }); vi.setSystemTime(Date.now() + 8000); return true; };
+    const t0 = Date.now();
+    adapter.presence!.start = async (_a, _c, mode, o) => { calls.push({ mode, ...o }); vi.setSystemTime(Date.now() + o.durationMs); return true; }; // a chamada dura o que foi pedido
     run(adapter);
-    await flush(); await flush(); await flush(); await flush(); await flush(); await flush(); await flush();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(calls.length).toBeLessThanOrEqual(Math.ceil(PRESENCE_MAX_MS / 8000) + 1);
+    for (let i = 0; i < 30; i++) await flush();
+    expect(calls.map((c) => c.durationMs)).toEqual([8000, 8000, 8000, 8000, 8000, 5000]);
+    expect(calls.reduce((n, c) => n + c.durationMs, 0)).toBe(PRESENCE_MAX_MS);
+    expect(Date.now() - t0).toBe(PRESENCE_MAX_MS);
+    vi.setSystemTime(Date.now() + 60_000);
+    for (let i = 0; i < 10; i++) await flush();
+    expect(calls).toHaveLength(6); // passado o teto, nenhuma renovação
   });
 
   it("canal recusou: não insiste", async () => {
@@ -135,6 +140,45 @@ describe("startPresence: ativação, renovação limitada e encerramento", () =>
     const h = run(adapter)!; await flush();
     expect(() => h.stop(false)).not.toThrow();
     await flush();
+  });
+});
+
+describe("startPresence: falhas não vazam e são registradas sem dados pessoais", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-12T15:00:00Z")); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  const adapter = (presence: Partial<ChannelPresence>) => adapterWith({ modes: ["composing"], start: async () => true, ...presence });
+  const run = (a: ChannelAdapter) => startPresence({ adapter: a, auth: { token: "TOKEN-SECRETO", account: "123" }, chatId: "5511999990000", messageId: "wamid.SECRETO", settings: { presence: "typing" }, replyIsVoice: false })!;
+
+  it("stop com exceção SÍNCRONA do adaptador não escapa (o finally de handleInbound não pode mascarar nada) e segue idempotente", async () => {
+    const stop = vi.fn(() => { throw new Error("falha síncrona"); });
+    const h = run(adapter({ stop: stop as unknown as ChannelPresence["stop"] }));
+    await flush();
+    expect(() => h.stop(false)).not.toThrow();
+    expect(() => h.stop(false)).not.toThrow();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("recusa do canal e exceção na ativação viram um aviso técnico mínimo (canal e modo), sem telefone, id, token nem texto do erro", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    run(adapter({ start: async () => false }));
+    run(adapter({ start: async () => { throw new Error("POST https://gw.interno/chat/sendPresence/x apikey=TOKEN-SECRETO 5511999990000"); } }));
+    await flush();
+    expect(warn).toHaveBeenCalledTimes(2);
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).toContain("canal recusou");
+    expect(logged).toContain("falha ao ativar");
+    expect(logged).toContain('"canal":"x"');
+    for (const secret of ["5511999990000", "wamid.SECRETO", "TOKEN-SECRETO", "gw.interno", "apikey"]) expect(logged).not.toContain(secret);
+  });
+
+  it("falha ao apagar o indicador também só gera aviso mínimo", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const h = run(adapter({ stop: async () => { throw new Error("TOKEN-SECRETO"); } }));
+    await flush();
+    h.stop(false);
+    await flush();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("TOKEN-SECRETO");
   });
 });
 
