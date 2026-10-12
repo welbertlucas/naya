@@ -73,8 +73,9 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
         {["whatsapp", "instagram"].map((k) => {
           // Só a conexão de verdade conta: o canal de exemplo da empresa de demonstração não aparece mais como "Conectado".
           const c = k === "whatsapp" ? wa : ig;
+          // Os cards das APIs oficiais (WhatsApp e Instagram) nascem sempre recolhidos, com ou sem registro e em qualquer status; abrir e fechar é o clique normal do <details>.
           return (
-            <details key={k} open={c?.status !== "conectado"} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3.5">
+            <details key={k} data-channel={k} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3.5">
               <summary className="flex cursor-pointer flex-wrap items-center gap-3">
                 <span className="inline-flex items-center gap-1.5 font-display text-base font-semibold">{TITLE[k] ?? CHANNEL_LABEL[k]}{OFFICIAL_API.has(k) && <OfficialApiBadge />}</span>
                 <ChannelBadge kind={k} />
