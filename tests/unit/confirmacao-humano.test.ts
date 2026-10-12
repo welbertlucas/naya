@@ -92,6 +92,7 @@ const text = (t: string, id = "m-1"): Inbound => ({ externalId: id, from: { id: 
 
 const FUTURE = "2099-10-13T15:00:00.000Z"; // 12:00 em São Paulo
 const ASK = { confirmacao: { appointmentId: "ag-1" } };
+let statusWrites: string[] = [];
 const appointment = () => table("appointments").find((a) => a.id === "ag-1")!;
 const conversation = () => table("conversations")[0];
 const outgoing = () => table("messages").filter((m) => m.direction === "out");
@@ -101,14 +102,18 @@ function seed(opts: { status: "ia" | "humano"; lastOut?: Record<string, unknown>
   h.tables.set("contacts", [{ id: "ct-1", client_id: CLIENT, name: opts.name ?? "Welbert Lucas", phone: "5511900000001", email: "welbert@exemplo.com" }]);
   h.tables.set("contact_identities", [{ id: "ci-1", client_id: CLIENT, contact_id: "ct-1", channel_kind: "simulado", external_id: "5511900000001" }]);
   h.tables.set("conversations", [{ id: "cv-1", client_id: CLIENT, contact_id: "ct-1", channel_id: CHANNEL.id, status: opts.status, last_message_at: "2026-01-01T00:00:00Z" }]);
-  h.tables.set("appointments", [{ id: "ag-1", client_id: CLIENT, contact_id: "ct-1", status: "marcado", starts_at: FUTURE, offerings: { name: "Avaliação de pele" }, ...opts.appt }]);
+  // "status" com contador: cada gravação do status do agendamento fica registrada (prova que não há efeito duplicado).
+  const row: Record<string, unknown> = { id: "ag-1", client_id: CLIENT, contact_id: "ct-1", starts_at: FUTURE, offerings: { name: "Avaliação de pele" }, ...opts.appt };
+  let status = (opts.appt?.status as string | undefined) ?? "marcado";
+  Object.defineProperty(row, "status", { enumerable: true, get: () => status, set: (v: string) => { statusWrites.push(v); status = v; } });
+  h.tables.set("appointments", [row]);
   h.tables.set("messages", [
     { id: "m-ask", client_id: CLIENT, conversation_id: "cv-1", channel_id: CHANNEL.id, direction: "out", author: "sistema", body: "Confirma?", payload: opts.lastOut === undefined ? ASK : opts.lastOut, created_at: "2026-01-01T10:00:00Z" },
   ]);
 }
 
 beforeEach(() => {
-  h.tables.clear(); h.seq = 0; h.failEmbed = false; h.rpcCalls.length = 0; sent.length = 0;
+  h.tables.clear(); h.seq = 0; h.failEmbed = false; h.rpcCalls.length = 0; sent.length = 0; statusWrites = [];
   h.generateText.mockReset();
   vi.stubEnv("GOOGLE_EMBEDDING_KEY", ""); vi.stubEnv("AZURE_TRANSLATOR_KEY", ""); vi.stubEnv("AZURE_SPEECH_KEY", "");
   h.tables.set("ai_settings", [{ client_id: CLIENT, chat_provider: "sistema", fallback: [], provider_models: {}, reply_mode: "cerebro_primeiro", menu_enabled: true, menu_options: null, menu_greeting: null, languages: ["pt"] }]);
@@ -121,7 +126,7 @@ describe("atendimento humano: confirmação determinística sem tirar o controle
     const result = await handleInbound(CHANNEL, adapter, AUTH, text("Confirmo"));
     expect(result).toBe("com a equipe: presença confirmada");
     expect(appointment().status).toBe("confirmado");
-    expect(h.rpcCalls.filter((c) => c.fn === "change_appointment")).toEqual([{ fn: "change_appointment", args: { target: "ag-1", new_status: "confirmado", p_client_id: CLIENT } }]);
+    expect(statusWrites).toEqual(["confirmado"]);
     expect(conversation().status).toBe("humano");
     expect(sent).toHaveLength(0);
     expect(outgoing()).toHaveLength(1); // só a pergunta original
@@ -132,7 +137,7 @@ describe("atendimento humano: confirmação determinística sem tirar o controle
   it("repetir 'confirmo' não muda nada de novo (já confirmado)", async () => {
     seed({ status: "humano", appt: { status: "confirmado" } });
     await handleInbound(CHANNEL, adapter, AUTH, text("Confirmo"));
-    expect(h.rpcCalls.filter((c) => c.fn === "change_appointment")).toHaveLength(0);
+    expect(statusWrites).toHaveLength(0);
     expect(appointment().status).toBe("confirmado");
     expect(sent).toHaveLength(0);
   });
@@ -147,7 +152,7 @@ describe("atendimento humano: confirmação determinística sem tirar o controle
     const result = await handleInbound(CHANNEL, adapter, AUTH, text(said));
     expect(result).toBe("com a equipe");
     expect(appointment().status).toBe("marcado");
-    expect(h.rpcCalls).toHaveLength(0);
+    expect(statusWrites).toHaveLength(0);
     expect(sent).toHaveLength(0);
     expect(h.generateText).not.toHaveBeenCalled();
     expect(conversation().status).toBe("humano");
@@ -175,17 +180,43 @@ describe("atendimento humano: confirmação determinística sem tirar o controle
     seed({ status: "humano", appt });
     expect(await handleInbound(CHANNEL, adapter, AUTH, text("Confirmo"))).toBe("com a equipe");
     expect(appointment().status).toBe((appt as { status?: string }).status ?? "marcado");
-    expect(h.rpcCalls.filter((c) => c.fn === "change_appointment")).toHaveLength(0);
+    expect(statusWrites).toHaveLength(0);
     expect(sent).toHaveLength(0);
   });
+});
 
-  it("falha ao gravar a confirmação: a mensagem do cliente não se perde e a conversa segue com a equipe", async () => {
+describe("atendimento humano: repetição e simultaneidade", () => {
+  it("duas mensagens 'Confirmo' ao mesmo tempo: o agendamento muda uma vez só, sem mensagem e sem IA", async () => {
     seed({ status: "humano" });
-    const original = h.tables.get("appointments")![0];
-    h.tables.set("appointments", [{ ...original, id: "ag-1", client_id: "cli-x" }]); // a função do banco não acha a linha: devolve erro
-    await expect(handleInbound(CHANNEL, adapter, AUTH, text("Confirmo"))).resolves.toBe("com a equipe");
+    const r = await Promise.all([handleInbound(CHANNEL, adapter, AUTH, text("Confirmo", "m-a")), handleInbound(CHANNEL, adapter, AUTH, text("Confirmo", "m-b"))]);
+    expect(r).toEqual(["com a equipe: presença confirmada", "com a equipe: presença confirmada"]);
+    expect(statusWrites).toEqual(["confirmado"]);
+    expect(sent).toHaveLength(0);
+    expect(h.generateText).not.toHaveBeenCalled();
     expect(conversation().status).toBe("humano");
-    expect(table("messages").filter((m) => m.direction === "in")).toHaveLength(1);
+  });
+
+  it("'Confirmo' em sequência: a segunda não escreve nada", async () => {
+    seed({ status: "humano" });
+    await handleInbound(CHANNEL, adapter, AUTH, text("Confirmo", "m-a"));
+    await handleInbound(CHANNEL, adapter, AUTH, text("sim", "m-b"));
+    expect(statusWrites).toEqual(["confirmado"]);
+  });
+
+  it("cancelado antes da resposta do cliente: o cancelamento não é desfeito", async () => {
+    seed({ status: "humano" });
+    appointment().status = "cancelado"; // a equipe cancelou depois da pergunta
+    statusWrites = [];
+    expect(await handleInbound(CHANNEL, adapter, AUTH, text("Confirmo"))).toBe("com a equipe");
+    expect(appointment().status).toBe("cancelado");
+    expect(statusWrites).toHaveLength(0);
+  });
+
+  it("pergunta de confirmação cuja entrega falhou: não vale como pergunta", async () => {
+    seed({ status: "humano" });
+    table("messages")[0].delivery_status = "falhou";
+    expect(await handleInbound(CHANNEL, adapter, AUTH, text("Confirmo"))).toBe("com a equipe");
+    expect(appointment().status).toBe("marcado");
   });
 });
 

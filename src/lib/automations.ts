@@ -598,6 +598,7 @@ async function processCustom(
   const sentAt = new Date().toISOString();
   await db.from("conversations").update({ last_message_at: sentAt }).eq("id", conv.id);
   // Máquina personalizada tem event_key: fica fora dos índices únicos por agendamento e por conversa, então conversation_id pode ser gravado.
-  await db.from("automation_runs").update({ status: "enviado", sent_at: sentAt, provider_id: out.externalId, conversation_id: conv.id }).eq("id", run.id);
+  // Só quando a execução ainda não tem conversa: a do gatilho (quando existe) não é sobrescrita.
+  await db.from("automation_runs").update({ status: "enviado", sent_at: sentAt, provider_id: out.externalId, ...(run.conversation_id ? {} : { conversation_id: conv.id }) }).eq("id", run.id);
   return "sent";
 }

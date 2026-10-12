@@ -123,6 +123,13 @@ describe("Motor: máquinas personalizadas", () => {
     expect(updates.some((u) => "provider_id" in u.patch || "conversation_id" in u.patch)).toBe(false);
   });
 
+  it("auditoria: a conversa do gatilho, quando a execução já tem uma, não é sobrescrita", async () => {
+    cfg = base({ runs: [{ ...run("r-wa", "whatsapp"), conversation_id: "conv-do-gatilho" }] });
+    await processDueAutomations();
+    expect(statusOf("r-wa")).toMatchObject({ status: "enviado", provider_id: "x" });
+    expect(statusOf("r-wa")).not.toHaveProperty("conversation_id");
+  });
+
   it("fora da janela de 24h num canal não impede o outro: WhatsApp vira fora_da_janela (não é falha), Telegram sai", async () => {
     cfg = base({ lastInboundAt: "2026-09-29T10:00:00-03:00" });
     const r = await processDueAutomations();
