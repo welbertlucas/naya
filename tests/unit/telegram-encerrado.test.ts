@@ -41,7 +41,7 @@ describe("Telegram: código operacional removido", () => {
     expect(existsSync(join(root, "src/lib/channels/telegram.ts"))).toBe(false);
     expect(existsSync(join(root, "src/app/api/webhooks/telegram"))).toBe(false);
     const { ADAPTERS } = await import("@/lib/channels/registry");
-    expect(Object.keys(ADAPTERS).sort()).toEqual(["whatsapp", "whatsapp_gateway"]);
+    expect(Object.keys(ADAPTERS).sort()).toEqual(["instagram", "whatsapp", "whatsapp_gateway"]);
   });
   it("não existe mais conectar nem desconectar Telegram, e a tela de Canais não oferece o canal", () => {
     const actions = readFileSync(join(root, "src/app/c/[slug]/configuracoes/actions.ts"), "utf8");

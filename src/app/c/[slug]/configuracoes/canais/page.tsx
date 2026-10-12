@@ -1,8 +1,9 @@
-import { connectWhatsApp, connectWhatsAppGateway, disconnectWhatsAppGateway, disconnectWhatsApp, rebuildWhatsAppGateway } from "../actions";
+import { connectWhatsApp, disconnectInstagram, connectWhatsAppGateway, disconnectWhatsAppGateway, disconnectWhatsApp, rebuildWhatsAppGateway } from "../actions";
 import { GatewayChannelCard, pickGatewayCard } from "@/components/gateway-channel-card";
 import { CopyButton } from "@/components/copy-button";
 import { ChannelBadge, Field, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
+import { instagramConfig, instagramVerifyToken } from "@/lib/channels/instagram";
 import { whatsappVerifyToken } from "@/lib/channels/whatsapp";
 import { getClientBySlug } from "@/lib/data";
 import { gatewayCredentialState } from "@/lib/gateway/connection";
@@ -13,7 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 
 const HOW: Record<string, string> = {
   whatsapp: "API oficial da Meta. No começo, a equipe Naya faz a conexão com você na implantação.",
-  instagram: "Conta profissional do Instagram, conectada direto (não precisa de página do Facebook).",
+  instagram: "Conta profissional do Instagram, conectada direto pelo login oficial (não precisa de Página do Facebook nem de anúncios).",
   messenger: "Página do Facebook. Chega depois do Instagram.",
 };
 
@@ -48,6 +49,10 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
   const wa = (data ?? []).filter((c) => c.kind === "whatsapp" && /^\d+$/.test(c.external_id ?? "")).at(-1) ?? null;
   const hookUrl = `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/api/webhooks/whatsapp`;
   const verifyToken = wa ? whatsappVerifyToken() : null;
+  // Instagram de verdade (id numérico da conta profissional), e não o canal de exemplo.
+  const ig = (data ?? []).filter((c) => c.kind === "instagram" && /^\d+$/.test(c.external_id ?? "")).at(-1) ?? null;
+  const igHookUrl = `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/api/webhooks/instagram`;
+  const igReady = !!instagramConfig();
   const appSecretReady = !!process.env.META_APP_SECRET;
 
   return (
@@ -55,8 +60,8 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
       <Notice message={aviso} />
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
         {["whatsapp", "instagram", "messenger"].map((k) => {
-          const c = k === "whatsapp" ? wa ?? byKind.get(k) : byKind.get(k);
-          const real = k === "whatsapp" && wa;
+          const c = k === "whatsapp" ? wa ?? byKind.get(k) : k === "instagram" ? ig ?? byKind.get(k) : byKind.get(k);
+          const real = (k === "whatsapp" && wa) || (k === "instagram" && ig);
           return (
             <details key={k} open={c?.status !== "conectado"} className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3.5">
               <summary className="flex cursor-pointer flex-wrap items-center gap-3">
@@ -102,7 +107,34 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
                   )}
                 </div>
               )}
-              {k !== "whatsapp" && <p className="text-xs text-muted">{k === "messenger" ? "Disponível em breve." : "A conexão fica disponível na próxima fase."}</p>}
+              {k === "instagram" && (
+                <div className="flex flex-col gap-3">
+                  {igReady && (
+                    <div className="flex flex-col gap-2 rounded-lg border border-line p-3">
+                      <span className="text-sm font-semibold">Avisos de mensagem (webhook) na Meta, uma vez só para o app da Naya</span>
+                      <span className="text-xs font-medium">URL de callback</span>
+                      <span className="flex flex-wrap items-center gap-2"><code className="break-all rounded-lg bg-ground px-3 py-2 font-mono text-xs">{igHookUrl}</code><CopyButton text={igHookUrl} label="Copiar" /></span>
+                      <span className="text-xs font-medium">Verificar token</span>
+                      <span className="flex flex-wrap items-center gap-2"><code className="break-all rounded-lg bg-ground px-3 py-2 font-mono text-xs">{instagramVerifyToken()}</code><CopyButton text={instagramVerifyToken() ?? ""} label="Copiar" /></span>
+                      {ig && ig.status !== "desconectado" && <form action={disconnectInstagram}>{hidden}<input type="hidden" name="id" value={ig.id} /><button className={`${ghostButtonClass} text-bad`}>Desconectar</button></form>}
+                    </div>
+                  )}
+                  {(!ig || ig.status !== "conectado") && (
+                    <>
+                      <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm">
+                        <li>A conta precisa ser profissional (comercial ou criador). No Instagram: Configurações → Tipo de conta e ferramentas.</li>
+                        <li>Clique em Conectar, entre com o Instagram da empresa e aceite as permissões de mensagens.</li>
+                        <li>Não precisa de Página do Facebook nem de anúncios.</li>
+                      </ol>
+                      {igReady
+                        ? <a href={`/api/instagram/connect?slug=${encodeURIComponent(slug)}`} className={`${buttonClass} self-start`}>Conectar Instagram</a>
+                        : <p className="text-xs text-bad">O app do Instagram ainda não está configurado no servidor (INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET). Fale com a equipe Naya.</p>}
+                      <p className="text-xs text-muted">O acesso fica criptografado e nunca aparece na tela. Só a API oficial da Meta. A Naya responde até 24 horas depois da última mensagem do cliente (regra do Instagram).</p>
+                    </>
+                  )}
+                </div>
+              )}
+              {k === "messenger" && <p className="text-xs text-muted">Disponível em breve.</p>}
             </details>
           );
         })}

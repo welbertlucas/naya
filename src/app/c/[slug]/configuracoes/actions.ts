@@ -7,6 +7,7 @@ import { aiKeys } from "@/lib/ai";
 import { parseAnswerMode, resolveAiMode } from "@/lib/ai-mode-rules";
 import { AI_PROVIDERS, type AiProvider, isProvider, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { validWhatsAppId, validWhatsAppToken, whatsappPhoneInfo, whatsappSubscribe } from "@/lib/channels/whatsapp";
+import { disconnectInstagramChannel } from "@/lib/channels/instagram-connect";
 import { type ConnectResult, connectGatewayForSession } from "@/lib/gateway/connect";
 import { type DisconnectResult, disconnectGateway } from "@/lib/gateway/disconnect";
 import { rebuildGatewayForSession } from "@/lib/gateway/rebuild";
@@ -338,6 +339,12 @@ export async function disconnectWhatsApp(form: FormData) {
   await admin.from("secrets").delete().eq("client_id", client.id).eq("owner_kind", "channel").eq("owner_id", channel.id);
   await admin.from("channels").update({ status: "desconectado" }).eq("id", channel.id);
   done(client.slug, "/canais", "WhatsApp desconectado. A Naya para de responder por ele; as conversas continuam guardadas.");
+}
+
+export async function disconnectInstagram(form: FormData) {
+  const { client } = await context(form);
+  const ok = await disconnectInstagramChannel(client.id, str(form, "id", 40));
+  done(client.slug, "/canais", ok ? "Instagram desconectado. A Naya para de responder por ele; as conversas continuam guardadas." : "Canal não encontrado.");
 }
 
 // WhatsApp pelo celular (gateway, F44): prepara canal, instância e webhook da empresa. Só o slug da tela entra; a empresa e a permissão são decididas pela sessão
