@@ -16,10 +16,12 @@ on:
 permissions:
   contents: read
 
-# Em PR: um grupo por PR, e um push novo cancela a execução antiga do mesmo PR.
-# Na main: um grupo por commit (github.sha), então nenhuma execução da main é cancelada.
+# Em PR: um grupo por PR, e um push novo cancela a execução antiga do mesmo PR (PRs nunca bloqueiam a main).
+# Fora de PR (push na main e disparo manual): um grupo por branch, sem cancelar o que está rodando (F27). As execuções da main passam a andar uma de cada vez, então o deploy de um
+# commit não corre junto com o do seguinte. NÃO é uma fila FIFO garantida: o GitHub mantém só UMA execução pendente por grupo e cancela a pendente mais velha quando chega outra.
+# Isso é seguro porque a execução que sobra testa e publica o estado ATUAL da main (que já contém o commit descartado), e porque o deploy tem uma guarda própria (scripts/f27-guarda-deploy.sh).
 concurrency:
-  group: testes-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.sha }}
+  group: testes-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -60,23 +62,32 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
 
-  # F27: publica em produção SÓ se os dois jobs acima passaram, só na main, e só o commit mais novo. O build roda na Vercel com as variáveis de produção que já ficam lá
-  # (nenhum segredo de produção vem para o GitHub; o token de deploy só existe nos dois passos que o usam), então VERCEL_ENV chega como "production" e o modo teste segue a regra normal.
-  # Segredos do repositório (criados pelo dono): VERCEL_TOKEN, VERCEL_ORG_ID e VERCEL_PROJECT_ID. Sem eles o job falha com mensagem clara (e a produção não atualiza).
+  # F27: publica em produção SÓ se os dois jobs acima passaram, só na main. Garantias, em ordem:
+  #  1. guarda: nunca publica um SHA que seja ANTERIOR ao último publicado (lido dos deployments "Production" do GitHub); histórico incompleto ou divergente FALHA, não adivinha;
+  #  2. publica o SHA testado (checkout do commit do evento) com --meta deployedSha=<SHA>; o build roda na Vercel com as variáveis de produção que já ficam lá
+  #     (nenhum segredo de produção vem para o GitHub, VERCEL_ENV chega como "production");
+  #  3. CONFIRMA pela API da Vercel que existe um deployment de produção READY com esse deployedSha ("a CLI terminou sem erro" não basta);
+  #  4. só então registra o deployment no GitHub (é o que a guarda lê na próxima vez) e escreve o resumo: SHA testado, SHA publicado e URL.
+  # Segredos do repositório (criados pelo dono): VERCEL_TOKEN, VERCEL_ORG_ID e VERCEL_PROJECT_ID, só nos passos que os usam. Sem eles o job falha com mensagem clara (e a produção não atualiza).
   deploy:
     name: Publicar em produção (só com testes verdes)
     needs: [unit, supabase]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # Um deploy de cada vez; o que ainda não começou é substituído pelo mais novo.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      deployments: write # só para registrar a publicação confirmada
+    # Segunda trava: um deploy de cada vez, sem cancelar o que está em andamento.
     concurrency:
       group: deploy-producao
       cancel-in-progress: false
+    env:
+      VERCEL_CLI: vercel@63.1.2
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0 # a guarda precisa do histórico para comparar este SHA com o último publicado
       - name: Conferir os segredos do deploy
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -86,27 +97,58 @@ jobs:
           for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
             if [ -z "${!v}" ]; then echo "::error::Falta o segredo $v no GitHub (Settings > Secrets and variables > Actions). Sem ele a produção não é atualizada."; exit 1; fi
           done
-      # Fila fora de ordem: um commit mais velho com testes mais lentos não pode sobrescrever um mais novo. Só conta diferença de código (docs e *.md não mudam o que vai ao ar).
-      - name: Só o commit mais novo da main vai ao ar
-        id: latest
-        run: |
-          git fetch --quiet origin main
-          newer="$(git diff --name-only "$GITHUB_SHA" origin/main -- . ':!docs' ':!*.md')"
-          if [ -n "$newer" ]; then
-            echo "stale=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::A main já tem código mais novo que $GITHUB_SHA; a execução desse commit é quem publica."
-          else
-            echo "stale=false" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Guarda - nunca publicar por cima de um commit mais novo
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/f27-guarda-deploy.sh
       - uses: actions/setup-node@v4
-        if: steps.latest.outputs.stale != 'true'
+        if: steps.guard.outputs.publish == 'true'
         with:
           node-version: 24
-      # Build na Vercel (sem "vercel pull"): as variáveis de produção não saem de lá. A CLI espera o fim do build e falha se ele falhar.
       - name: Publicar em produção
-        if: steps.latest.outputs.stale != 'true'
+        id: publish
+        if: steps.guard.outputs.publish == 'true'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: npx --yes vercel@63.1.2 deploy --prod --yes
+        run: |
+          url="$(npx --yes "$VERCEL_CLI" deploy --prod --yes --meta "deployedSha=$GITHUB_SHA")"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Confirmar na Vercel que o SHA testado é o publicado
+        id: confirm
+        if: steps.guard.outputs.publish == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          url="$(npx --yes "$VERCEL_CLI" api "/v6/deployments?projectId=$VERCEL_PROJECT_ID&teamId=$VERCEL_ORG_ID&target=production&limit=10&meta-deployedSha=$GITHUB_SHA" --raw | bash scripts/f27-confirmar-publicacao.sh)"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Registrar a publicação confirmada no GitHub
+        if: steps.guard.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_URL: ${{ steps.confirm.outputs.url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash scripts/f27-registrar-deploy.sh
+      - name: Resumo - SHA testado e SHA publicado
+        if: always()
+        env:
+          PUBLISH: ${{ steps.guard.outputs.publish }}
+          LAST: ${{ steps.guard.outputs.last }}
+          URL: ${{ steps.confirm.outputs.url }}
+          CONFIRM: ${{ steps.confirm.outcome }}
+        run: |
+          {
+            echo "### Deploy de produção"
+            echo "- SHA testado: \`$GITHUB_SHA\`"
+            if [ "$PUBLISH" = "true" ] && [ "$CONFIRM" = "success" ]; then
+              echo "- SHA publicado (confirmado na Vercel): \`$GITHUB_SHA\` → $URL"
+            elif [ "$PUBLISH" = "false" ]; then
+              echo "- NÃO publicado: o último SHA publicado (\`$LAST\`) é mais novo que este commit."
+            else
+              echo "- Publicação NÃO confirmada (veja os passos anteriores). Produção não deve ser considerada atualizada."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

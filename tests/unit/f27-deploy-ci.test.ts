@@ -1,30 +1,43 @@
-// F27: produção só recebe commit da main depois do CI verde. Verificação estática do workflow e do vercel.json (sem rede, sem Vercel) e execução, num repositório
-// temporário, do comando que decide se o commit ainda é o mais novo.
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// F27: produção só recebe commit da main depois do CI verde, nunca por cima de um commit mais novo, e só é considerada publicada depois de confirmada na Vercel.
+// Verificação estática do workflow e do vercel.json (sem rede) e execução REAL dos três scripts (guarda, confirmação, registro) com `gh` simulado e um repositório Git temporário.
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 const root = process.cwd();
 const wf = readFileSync(join(root, ".github/workflows/testes.yml"), "utf8");
 const vercel = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8"));
+const noComments = (t: string) => t.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n"); // valem só os comandos, não os comentários
 // Cada job começa em "  nome:" (2 espaços) dentro de "jobs:".
 const jobs = (() => {
   const body = wf.slice(wf.indexOf("\njobs:\n") + 7);
   const out: Record<string, string> = {};
-  for (const part of body.split(/\n(?=  [a-z][a-z-]*:\n)/)) out[part.trim().split(":")[0]] = part.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n"); // sem comentários: valem só os comandos
+  for (const part of body.split(/\n(?=  [a-z][a-z-]*:\n)/)) out[part.trim().split(":")[0]] = noComments(part);
   return out;
 })();
 const deploy = jobs.deploy;
+const stepNames = [...deploy.matchAll(/^      - (?:name: (.+)|uses: (.+))$/gm)].map((m) => m[1] ?? m[2]);
+const at = (re: RegExp) => deploy.search(re);
 
 describe("vercel.json: deploy automático da main desligado", () => {
-  it("git.deploymentEnabled.main é false e o resto da configuração fica", () => {
+  it("git.deploymentEnabled.main é false, só a main, e o resto da configuração fica", () => {
     expect(vercel.git).toEqual({ deploymentEnabled: { main: false } });
     expect(vercel.regions).toEqual(["gru1"]);
   });
-  it("só a main: PRs continuam com preview pela Vercel", () => {
-    expect(Object.keys(vercel.git.deploymentEnabled)).toEqual(["main"]);
+});
+
+describe("testes.yml: concorrência", () => {
+  const top = noComments(wf.slice(0, wf.indexOf("\njobs:\n")));
+  it("PR: um grupo por PR, cancelando o antigo; fora de PR: um grupo por branch (ref), sem cancelar", () => {
+    expect(top).toMatch(/group: testes-\$\{\{ github\.event_name == 'pull_request' && format\('pr-\{0\}', github\.event\.pull_request\.number\) \|\| github\.ref \}\}/);
+    expect(top).toMatch(/cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
+    expect(top).not.toContain("github.sha"); // não é mais um grupo por commit
+  });
+  it("não promete fila FIFO: o comentário diz que só uma execução fica pendente e que a guarda é a segunda trava", () => {
+    expect(wf).toContain("NÃO é uma fila FIFO garantida");
+    expect(wf).toContain("scripts/f27-guarda-deploy.sh");
   });
 });
 
@@ -35,90 +48,183 @@ describe("testes.yml: o job de deploy", () => {
     expect(deploy).toMatch(/if: github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch'\)/);
     expect(deploy).not.toContain("pull_request");
   });
-  it("o disparo manual existe e não pula o job pesado dos testes (senão o deploy nunca rodaria)", () => {
+  it("o disparo manual existe e o job pesado dos testes não é pulado nele (senão o deploy nunca rodaria)", () => {
     expect(wf).toMatch(/^  workflow_dispatch:/m);
     expect(jobs.supabase).toMatch(/if: github\.event_name != 'pull_request' \|\| github\.event\.pull_request\.draft == false/);
   });
-  it("publica com a CLI da Vercel em versão FIXA, --prod, build na Vercel (sem vercel pull nem variáveis de produção no GitHub)", () => {
-    expect(deploy).toMatch(/npx --yes vercel@\d+\.\d+\.\d+ deploy --prod --yes/);
-    expect(deploy).not.toMatch(/vercel pull|vercel build|--prebuilt|vercel@latest|vercel deploy(?! )/);
+  it("permissões mínimas: o workflow só lê; o deploy lê e escreve só deployments", () => {
+    expect(noComments(wf.slice(0, wf.indexOf("\njobs:\n")))).toMatch(/^permissions:\n  contents: read\n/m);
+    expect(deploy).toMatch(/permissions:\n      contents: read\n      deployments: write[^\n]*\n/);
+    expect(deploy).not.toMatch(/contents: write|id-token|packages: write|actions: write/);
   });
-  it("os segredos só existem como env dos passos que os usam, nunca no job inteiro, em run ou em echo", () => {
-    const beforeSteps = deploy.slice(0, deploy.indexOf("    steps:"));
-    expect(beforeSteps).not.toContain("secrets.");
-    const withSecret = deploy.split("\n").filter((l) => l.includes("secrets."));
-    expect(withSecret).toHaveLength(6); // 3 segredos x 2 passos (conferência e publicação)
-    for (const l of withSecret) expect(l).toMatch(/^\s{10}VERCEL_(TOKEN|ORG_ID|PROJECT_ID): \$\{\{ secrets\.VERCEL_(TOKEN|ORG_ID|PROJECT_ID) \}\}$/);
-    expect(deploy).not.toMatch(/echo[^\n]*(VERCEL_TOKEN|secrets\.)/);
-  });
-  it("sem os segredos, falha cedo com mensagem clara (não deixa a produção parada em silêncio)", () => {
-    expect(deploy).toMatch(/for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID/);
-    expect(deploy).toContain("::error::Falta o segredo");
-    expect(deploy).toContain("exit 1");
-  });
-  it("um deploy de cada vez, sem cancelar o que está em andamento", () => {
+  it("sem o passo 'latest', sem 'stale' e sem cancelar deploy em andamento; histórico completo para a guarda", () => {
+    expect(deploy).not.toMatch(/stale|id: latest/);
+    expect(deploy).toMatch(/fetch-depth: 0/);
     expect(deploy).toMatch(/concurrency:\n\s+group: deploy-producao\n\s+cancel-in-progress: false/);
   });
-  it("só publica o commit mais novo: o passo de checagem vem antes e controla a publicação", () => {
-    expect(deploy.indexOf("id: latest")).toBeGreaterThan(-1);
-    expect(deploy.indexOf("id: latest")).toBeLessThan(deploy.indexOf("Publicar em produção\n"));
-    expect(deploy).toMatch(/Publicar em produção\n\s+if: steps\.latest\.outputs\.stale != 'true'/);
-    expect(deploy).toMatch(/fetch-depth: 0/);
+  it("ordem dos passos: segredos → guarda → publicar → confirmar → registrar → resumo; publicar/confirmar/registrar só se a guarda liberou", () => {
+    expect(stepNames).toEqual([
+      "actions/checkout@v4", "Conferir os segredos do deploy", "Guarda - nunca publicar por cima de um commit mais novo", "actions/setup-node@v4",
+      "Publicar em produção", "Confirmar na Vercel que o SHA testado é o publicado", "Registrar a publicação confirmada no GitHub", "Resumo - SHA testado e SHA publicado",
+    ]);
+    for (const name of ["Publicar em produção", "Confirmar na Vercel", "Registrar a publicação confirmada"]) expect(deploy).toMatch(new RegExp(`${name}[^\\n]*\\n(?:\\s+id: \\w+\\n)?\\s+if: steps\\.guard\\.outputs\\.publish == 'true'`));
+    expect(at(/Registrar a publicação/)).toBeGreaterThan(at(/Confirmar na Vercel/));
+    expect(deploy).toMatch(/Resumo[^\n]*\n\s+if: always\(\)/);
   });
-  it("as permissões continuam mínimas e os jobs de teste não publicam nada", () => {
-    expect(wf).toMatch(/^permissions:\n  contents: read/m);
+  it("publica o SHA testado com CLI em versão FIXA, marca o deploy com deployedSha e confirma pelo mesmo filtro", () => {
+    expect(deploy).toMatch(/VERCEL_CLI: vercel@\d+\.\d+\.\d+/);
+    expect(deploy).toContain('deploy --prod --yes --meta "deployedSha=$GITHUB_SHA"');
+    expect(deploy).toContain("meta-deployedSha=$GITHUB_SHA");
+    expect(deploy).toContain("scripts/f27-confirmar-publicacao.sh");
+    expect(deploy).not.toMatch(/vercel pull|vercel build|--prebuilt|vercel@latest/);
+  });
+  it("o registro no GitHub só usa o URL CONFIRMADO (saída do passo de confirmação), nunca o da publicação", () => {
+    expect(deploy).toContain("DEPLOY_URL: ${{ steps.confirm.outputs.url }}");
+    expect(deploy).not.toContain("steps.publish.outputs.url }}");
+  });
+  it("segredos: só como env de passo (3 passos x 3 segredos), nunca no job inteiro, em run ou em echo; GH_TOKEN é o token do próprio workflow", () => {
+    expect(deploy.slice(0, deploy.indexOf("    steps:"))).not.toContain("secrets.");
+    const withSecret = deploy.split("\n").filter((l) => l.includes("secrets."));
+    expect(withSecret).toHaveLength(9); // conferência, publicação e confirmação
+    for (const l of withSecret) expect(l).toMatch(/^\s{10}VERCEL_(TOKEN|ORG_ID|PROJECT_ID): \$\{\{ secrets\.VERCEL_(TOKEN|ORG_ID|PROJECT_ID) \}\}$/);
+    expect(deploy).not.toMatch(/echo[^\n]*(VERCEL_TOKEN|secrets\.)/);
+    expect(deploy.match(/GH_TOKEN: \$\{\{ github\.token \}\}/g)).toHaveLength(2); // guarda e registro
+    expect(deploy).not.toMatch(/VERCEL_TOKEN[^\n]*github\.token|GH_TOKEN: \$\{\{ secrets/);
+  });
+  it("sem os segredos, falha cedo com mensagem clara", () => {
+    expect(deploy).toMatch(/for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID/);
+    expect(deploy).toContain("::error::Falta o segredo");
+  });
+  it("o resumo mostra o SHA testado e o publicado (confirmado), e diz quando NÃO publicou", () => {
+    expect(deploy).toContain("SHA testado");
+    expect(deploy).toContain("SHA publicado (confirmado na Vercel)");
+    expect(deploy).toContain("NÃO publicado");
+    expect(deploy).toContain("Publicação NÃO confirmada");
+  });
+  it("os jobs de teste não publicam nada", () => {
     expect(jobs.unit).not.toMatch(/vercel/i);
     expect(jobs.supabase).not.toMatch(/vercel/i);
   });
 });
 
-describe("a checagem de 'commit mais novo' (comando real do workflow, num repositório temporário)", () => {
-  const cmd = deploy.match(/newer="\$\((git diff[^\n]+)\)"/)![1];
-  const git = (dir: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir, encoding: "utf8" }).trim();
-  const commit = (dir: string, file: string, text: string, msg: string) => {
-    mkdirSync(join(dir, file, ".."), { recursive: true });
-    writeFileSync(join(dir, file), text);
-    git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", msg);
-    return git(dir, "rev-parse", "HEAD");
+// --- execução real dos scripts -------------------------------------------------------------------------------------------------------------------
+const tmp: string[] = [];
+afterEach(() => { while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true }); });
+const mk = () => { const d = mkdtempSync(join(tmpdir(), "f27-")); tmp.push(d); return d; };
+const git = (dir: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir, encoding: "utf8" }).trim();
+const commit = (dir: string, file: string, text: string) => { mkdirSync(join(dir, file, ".."), { recursive: true }); writeFileSync(join(dir, file), text); git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", file + text); return git(dir, "rev-parse", "HEAD"); };
+const script = (n: string) => join(root, "scripts", n);
+const stubGh = (bin: string, body: string) => { mkdirSync(bin, { recursive: true }); writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\n${body}\n`); chmodSync(join(bin, "gh"), 0o755); };
+
+describe("f27-guarda-deploy.sh (nunca publica por cima de um commit mais novo)", () => {
+  // O gh simulado devolve o que a API devolveria DEPOIS do --jq: "id sha" por linha e, para cada id, o estado do último status.
+  const run = (dir: string, sha: string, records: { id: string; sha: string; state: string }[] | "erro") => {
+    const bin = join(dir, "bin"); const out = join(dir, "out");
+    stubGh(bin, records === "erro" ? "exit 1" : `case "$2" in
+  repos/*/deployments\\?environment=Production*) printf '%s\\n' ${records.map((r) => `'${r.id} ${r.sha}'`).join(" ") || "''"} ;;
+  repos/*/deployments/*/statuses*) id="\${2#*/deployments/}"; id="\${id%%/*}"; case "$id" in ${records.map((r) => `${r.id}) echo '${r.state}' ;;`).join(" ")} *) echo '' ;; esac ;;
+  *) exit 1 ;;
+esac`);
+    const r = spawnSync("bash", [script("f27-guarda-deploy.sh")], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_SHA: sha, GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: out } });
+    return { status: r.status, text: r.stdout + r.stderr, out: existsSync(out) ? readFileSync(out, "utf8") : "" };
   };
-  const setup = () => {
-    const dir = mkdtempSync(join(tmpdir(), "f27-"));
-    git(dir, "init", "-q", "-b", "main");
-    const base = commit(dir, "src/a.ts", "1", "base");
-    return { dir, base };
+  const repo = () => { const dir = mk(); git(dir, "init", "-q", "-b", "main"); const a = commit(dir, "src/a.ts", "1"); const b = commit(dir, "src/b.ts", "2"); const c = commit(dir, "src/c.ts", "3"); return { dir, a, b, c }; };
+
+  it("sem nenhuma publicação registrada: publica", () => {
+    const { dir, c } = repo();
+    const r = run(dir, c, []);
+    expect(r.status).toBe(0); expect(r.out).toContain("publish=true");
+  });
+  it("o último publicado é mais velho: publica", () => {
+    const { dir, a, c } = repo();
+    const r = run(dir, c, [{ id: "9", sha: a, state: "success" }]);
+    expect(r.status).toBe(0); expect(r.out).toContain("publish=true"); expect(r.out).toContain(`last=${a}`);
+  });
+  it("o último publicado é o MESMO commit: publica de novo (redeploy)", () => {
+    const { dir, c } = repo();
+    const r = run(dir, c, [{ id: "9", sha: c, state: "success" }]);
+    expect(r.status).toBe(0); expect(r.out).toContain("publish=true");
+  });
+  it("o commit testado é ANTERIOR ao último publicado: não publica (e não é erro)", () => {
+    const { dir, a, c } = repo();
+    const r = run(dir, a, [{ id: "9", sha: c, state: "success" }]);
+    expect(r.status).toBe(0); expect(r.out).toContain("publish=false"); expect(r.out).toContain(`last=${c}`); expect(r.text).toContain("ANTERIOR");
+  });
+  it("registros sem sucesso (falhou, pendente) são ignorados: vale o primeiro com success", () => {
+    const { dir, a, b, c } = repo();
+    // o mais novo do registro (c) falhou; o último publicado de verdade é b, então a é anterior e c é mais novo
+    expect(run(dir, a, [{ id: "9", sha: c, state: "failure" }, { id: "8", sha: b, state: "success" }]).out).toContain("publish=false");
+    expect(run(dir, c, [{ id: "9", sha: c, state: "failure" }, { id: "8", sha: b, state: "success" }]).out).toContain("publish=true");
+    expect(run(dir, c, [{ id: "9", sha: a, state: "pending" }]).out).toContain("publish=true"); // só pendente = nada publicado ainda
+  });
+  it("o último publicado não está no histórico do checkout: falha em voz alta (não adivinha)", () => {
+    const { dir, c } = repo();
+    const r = run(dir, c, [{ id: "9", sha: "1234567890123456789012345678901234567890", state: "success" }]);
+    expect(r.status).not.toBe(0); expect(r.text).toContain("não está no histórico"); expect(r.out).not.toContain("publish=");
+  });
+  it("histórico divergente (nenhum é ancestral do outro): falha em voz alta", () => {
+    const { dir, a, c } = repo();
+    git(dir, "checkout", "-q", "-b", "outro", a);
+    const d = commit(dir, "src/d.ts", "4");
+    git(dir, "checkout", "-q", "main");
+    const r = run(dir, c, [{ id: "9", sha: d, state: "success" }]);
+    expect(r.status).not.toBe(0); expect(r.text).toContain("divergiram"); expect(r.out).not.toContain("publish=");
+  });
+  it("API do GitHub com erro: falha (na dúvida, não publica)", () => {
+    const { dir, c } = repo();
+    const r = run(dir, c, "erro");
+    expect(r.status).not.toBe(0); expect(r.out).not.toContain("publish=true");
+  });
+});
+
+describe("f27-confirmar-publicacao.sh (publicado = confirmado na Vercel, não 'a CLI terminou sem erro')", () => {
+  const SHA = "a".repeat(40);
+  const dep = (over: Record<string, unknown> = {}) => ({ url: "naya-x-projetonaya.vercel.app", target: "production", state: "READY", readyState: "READY", meta: { deployedSha: SHA }, ...over });
+  const confirm = (json: string, sha = SHA) => spawnSync("bash", [script("f27-confirmar-publicacao.sh")], { input: json, encoding: "utf8", env: { ...process.env, GITHUB_SHA: sha } });
+  it("deployment de produção READY com o deployedSha do commit testado: imprime a URL", () => {
+    const r = confirm(JSON.stringify({ deployments: [dep({ url: "outro.vercel.app", meta: { deployedSha: "b".repeat(40) } }), dep()] }));
+    expect(r.status).toBe(0); expect(r.stdout.trim()).toBe("naya-x-projetonaya.vercel.app");
+  });
+  it("ignora linhas de aviso antes do JSON", () => {
+    expect(confirm(`aviso qualquer\n${JSON.stringify({ deployments: [dep()] })}`).stdout.trim()).toBe("naya-x-projetonaya.vercel.app");
+  });
+  it.each([
+    ["SHA diferente", { deployments: [dep({ meta: { deployedSha: "c".repeat(40) } })] }],
+    ["ainda construindo", { deployments: [dep({ state: "BUILDING", readyState: "BUILDING" })] }],
+    ["com erro", { deployments: [dep({ state: "ERROR", readyState: "ERROR" })] }],
+    ["não é produção", { deployments: [dep({ target: null })] }],
+    ["sem meta", { deployments: [dep({ meta: {} })] }],
+    ["lista vazia", { deployments: [] }],
+    ["resposta sem deployments", { error: { code: "forbidden" } }],
+  ])("%s: NÃO confirma (erro)", (_n, body) => {
+    const r = confirm(JSON.stringify(body));
+    expect(r.status).not.toBe(0); expect(r.stderr).toContain("NÃO está confirmada"); expect(r.stdout.trim()).toBe("");
+  });
+  it("resposta que não é JSON: NÃO confirma", () => {
+    expect(confirm("<html>erro</html>").status).not.toBe(0);
+  });
+});
+
+describe("f27-registrar-deploy.sh (grava o deployment Production só com a URL confirmada)", () => {
+  const registrar = (env: Record<string, string>) => {
+    const dir = mk(); const bin = join(dir, "bin"); const log = join(dir, "log");
+    stubGh(bin, `echo "ARGS: $*" >> "${log}"; if [ -t 0 ]; then :; else cat >> "${log}"; echo >> "${log}"; fi; case "$*" in *--jq*) echo 4242 ;; esac`);
+    const r = spawnSync("bash", [script("f27-registrar-deploy.sh")], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_SHA: "d".repeat(40), GITHUB_REPOSITORY: "o/r", RUN_URL: "https://github.com/o/r/actions/runs/1", ...env } });
+    return { status: r.status, log: existsSync(log) ? readFileSync(log, "utf8") : "", text: r.stdout + r.stderr };
   };
-  // Roda o comando do workflow com origin/main apontando para o HEAD do repositório temporário.
-  const newer = (dir: string, sha: string) => {
-    git(dir, "update-ref", "refs/remotes/origin/main", git(dir, "rev-parse", "HEAD"));
-    return execFileSync("bash", ["-ec", `GITHUB_SHA=${sha}; newer="$(${cmd})"; if [ -n "$newer" ]; then echo stale; else echo ok; fi`], { cwd: dir, encoding: "utf8" }).trim();
-  };
-  it("o comando extraído é o git diff do workflow", () => {
-    expect(cmd).toContain('git diff --name-only "$GITHUB_SHA" origin/main');
+  it("cria o deployment Production do SHA e depois o status success com a URL (https)", () => {
+    const r = registrar({ DEPLOY_URL: "naya-x-projetonaya.vercel.app" });
+    expect(r.status).toBe(0);
+    const calls = r.log.split("ARGS: ").slice(1);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toContain("api -X POST repos/o/r/deployments --input - --jq .id");
+    const first = JSON.parse(calls[0].slice(calls[0].indexOf("{")));
+    expect(first).toMatchObject({ ref: "d".repeat(40), environment: "Production", production_environment: true, transient_environment: false, auto_merge: false, required_contexts: [] });
+    expect(calls[1]).toContain("repos/o/r/deployments/4242/statuses");
+    expect(JSON.parse(calls[1].slice(calls[1].indexOf("{")))).toMatchObject({ state: "success", environment_url: "https://naya-x-projetonaya.vercel.app", log_url: "https://github.com/o/r/actions/runs/1" });
   });
-  it("commit é o HEAD da main: pode publicar", () => {
-    const { dir, base } = setup();
-    try { expect(newer(dir, base)).toBe("ok"); } finally { rmSync(dir, { recursive: true, force: true }); }
-  });
-  it("a main só ganhou documentação depois (docs/ e *.md): ainda pode publicar", () => {
-    const { dir, base } = setup();
-    try {
-      commit(dir, "docs/FALTA.md", "x", "docs");
-      commit(dir, "README.md", "y", "readme");
-      expect(newer(dir, base)).toBe("ok");
-    } finally { rmSync(dir, { recursive: true, force: true }); }
-  });
-  it("a main ganhou código depois: este commit é velho e não publica (o mais novo publica)", () => {
-    const { dir, base } = setup();
-    try {
-      commit(dir, "src/b.ts", "2", "codigo novo");
-      expect(newer(dir, base)).toBe("stale");
-    } finally { rmSync(dir, { recursive: true, force: true }); }
-  });
-  it("mudança em arquivo de workflow ou configuração também conta como código", () => {
-    const { dir, base } = setup();
-    try {
-      commit(dir, "vercel.json", "{}", "cfg");
-      expect(newer(dir, base)).toBe("stale");
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+  it("sem URL confirmada não registra nada", () => {
+    const r = registrar({ DEPLOY_URL: "" });
+    expect(r.status).not.toBe(0); expect(r.log).toBe("");
   });
 });
