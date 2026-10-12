@@ -82,7 +82,7 @@ async function sendFromRun(
   db: Db, run: Run, conversationId: string, msg: Outbound,
   record: { author: "ia" | "equipe" | "sistema"; payload?: Record<string, unknown> | null },
   opts: { retry?: boolean; transactional?: boolean } = {},
-): Promise<{ sent: true } | { sent: false; outcome: Outcome }> {
+): Promise<{ sent: true; externalId: string | null } | { sent: false; outcome: Outcome }> {
   const finish = async (patch: Record<string, unknown>, outcome: Outcome) => {
     await db.from("automation_runs").update({ ...patch, send_started_at: null }).eq("id", run.id);
     return { sent: false as const, outcome };
@@ -101,7 +101,7 @@ async function sendFromRun(
   }
   const sent = await deliverToChannel(run.client_id, conversationId, msg, record, opts.transactional ? { transactional: true } : undefined);
   if (!sent) return finish({ status: "falhou", reason: await whyNotDelivered(run.client_id, conversationId) }, "failed"); // nada chegou a sair
-  if (sent.ok) return { sent: true };
+  if (sent.ok) return { sent: true, externalId: sent.externalId };
   if (sent.reason === "window") return { sent: false, outcome: await markOutsideWindow(db, run, sent.error) };
   if (sent.reason === "uncertain") return finish({ status: "envio_incerto", reason: UNCERTAIN_REASON, last_error: sent.error }, "failed");
   if (sent.reason === "transient" && opts.retry !== false) {
@@ -492,7 +492,9 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
   if (!out.sent) return out.outcome;
 
   await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv.id);
-  await db.from("automation_runs").update({ status: "enviado", sent_at: new Date().toISOString() }).eq("id", run.id);
+  // Auditoria: provider_id liga a execução à mensagem (messages.external_id). conversation_id NÃO é gravado aqui: nas máquinas presas a um
+  // agendamento ele tiraria a execução do índice único por agendamento e a colocaria no índice único por conversa, onde dois agendamentos do mesmo contato colidem.
+  await db.from("automation_runs").update({ status: "enviado", sent_at: new Date().toISOString(), provider_id: out.externalId }).eq("id", run.id);
   return "sent";
 }
 
@@ -595,6 +597,8 @@ async function processCustom(
 
   const sentAt = new Date().toISOString();
   await db.from("conversations").update({ last_message_at: sentAt }).eq("id", conv.id);
-  await db.from("automation_runs").update({ status: "enviado", sent_at: sentAt }).eq("id", run.id);
+  // Máquina personalizada tem event_key: fica fora dos índices únicos por agendamento e por conversa, então conversation_id pode ser gravado.
+  // Só quando a execução ainda não tem conversa: a do gatilho (quando existe) não é sobrescrita.
+  await db.from("automation_runs").update({ status: "enviado", sent_at: sentAt, provider_id: out.externalId, ...(run.conversation_id ? {} : { conversation_id: conv.id }) }).eq("id", run.id);
   return "sent";
 }

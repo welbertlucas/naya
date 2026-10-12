@@ -88,6 +88,17 @@ describe.each(["lembrete", "confirmacao"] as const)("janela de 24h do WhatsApp (
     expect(r.sent).toBe(1);
     expect(final().status).toBe("enviado");
   });
+  it("envio feito: guarda o id do canal em provider_id; envio recusado não guarda identificador", async () => {
+    cfg = base({ kind, sendResult: { ok: true, externalId: "evolution:3EB0ENVIO" } });
+    await processDueAutomations();
+    expect(final()).toMatchObject({ status: "enviado", provider_id: "evolution:3EB0ENVIO" });
+    expect(final()).not.toHaveProperty("conversation_id");
+    updates.length = 0;
+    cfg = base({ kind, sendResult: { ok: false, error: "recusado" } });
+    await processDueAutomations();
+    expect(final().status).toBe("falhou");
+    expect(updates.some((u) => "provider_id" in u.patch)).toBe(false);
+  });
 });
 
 describe("canais sem janela de 24h", () => {
