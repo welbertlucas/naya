@@ -113,6 +113,17 @@ describe("adaptador: tag human_agent", () => {
     expect(bodies.length).toBeGreaterThan(2);
     for (const b of bodies) expect(b).toMatchObject(HUMAN_AGENT_FIELDS);
   });
+  it("falha no meio (imagem já enviada, texto recusado): uncertain, avisa que parte saiu e não reenvia sozinho", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", vi.fn(async (_u: unknown, init: RequestInit) => { bodies.push(JSON.parse(String(init.body))); return ++n === 1 ? Response.json({ message_id: "mid.img" }) : Response.json({ error: { message: "x", code: 2 } }, { status: 503 }); }));
+    const r = await instagram.send(auth, "9001", { text: "legenda", imageUrl: "https://cdn.naya.test/a.png" });
+    expect(r).toMatchObject({ ok: false, reason: "uncertain", error: expect.stringContaining("parte da mensagem já foi enviada") });
+    expect(bodies).toHaveLength(2);
+  });
+  it("sem resposta da Meta: uncertain com aviso de que pode ter sido entregue", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("timeout"); }));
+    expect(await instagram.send(auth, "9001", { text: "oi" })).toMatchObject({ ok: false, reason: "uncertain", error: expect.stringContaining("pode ter sido entregue") });
+  });
   it("áudio sem texto não finge que enviou", async () => {
     expect(await instagram.send(auth, "9001", { text: "", audio: { data: new Uint8Array([1]), mime: "audio/webm", filename: "a.webm" } })).toMatchObject({ ok: false, error: expect.stringContaining("áudio") });
     expect(bodies).toHaveLength(0);
@@ -199,7 +210,7 @@ describe("deliverToChannel (Instagram): janela no servidor", () => {
 describe("painel: o motivo da recusa fica visível", () => {
   it("as duas ações do atendente gravam delivery_error quando o canal recusa (janela fechada ou recusa da Meta)", async () => {
     const src = (await import("node:fs")).readFileSync(new URL("../../src/app/c/[slug]/actions.ts", import.meta.url), "utf8");
-    expect(src.match(/delivery_error: sent\.error/g)).toHaveLength(2);
+    expect(src.match(/delivery_error: sent\.error\.slice\(0, 300\)/g)).toHaveLength(2);
     const page = (await import("node:fs")).readFileSync(new URL("../../src/app/c/[slug]/conversas/page.tsx", import.meta.url), "utf8");
     expect(page).toMatch(/não entregue\{error \?/);
   });

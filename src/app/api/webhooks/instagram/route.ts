@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { instagram, instagramVerifyTokens, parseInstagram, validInstagramSignature } from "@/lib/channels/instagram";
+import { instagram, instagramVerifyTokens, instagramWebhookSecrets, parseInstagram, validInstagramWebhookSignature } from "@/lib/channels/instagram";
 import { refreshInstagramToken, tokenRefreshDue } from "@/lib/channels/instagram-token";
 import { channelCredential, handleInbound } from "@/lib/core";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -21,13 +21,12 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const secret = process.env.INSTAGRAM_APP_SECRET;
-  if (!secret) {
-    console.error("instagram: INSTAGRAM_APP_SECRET não configurado");
+  if (!instagramWebhookSecrets().length) {
+    console.error("instagram: INSTAGRAM_APP_SECRET/META_APP_SECRET não configurado");
     return new Response(null, { status: 503 });
   }
   const raw = new Uint8Array(await request.arrayBuffer());
-  if (!validInstagramSignature(raw, request.headers.get("x-hub-signature-256"), secret)) return new Response(null, { status: 401 });
+  if (!validInstagramWebhookSignature(raw, request.headers.get("x-hub-signature-256"))) return new Response(null, { status: 401 });
   let body: unknown;
   try { body = JSON.parse(new TextDecoder().decode(raw)); } catch { return new Response(null, { status: 400 }); }
 

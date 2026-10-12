@@ -33,7 +33,7 @@ async function graph<T>(token: string, path: string, init: { method?: string; js
     body: init.json ? JSON.stringify(init.json) : undefined,
     signal: AbortSignal.timeout(15000),
   }).catch(() => null);
-  if (!res) return { ok: false, error: "A Meta não respondeu", reason: "uncertain" }; // pode ter chegado até a Meta: nunca reenviar sozinho
+  if (!res) return { ok: false, error: "A Meta não respondeu a tempo. A mensagem pode ter sido entregue: confira com o cliente antes de reenviar.", reason: "uncertain" }; // pode ter chegado até a Meta: nunca reenviar sozinho
   const data = (await res.json().catch(() => ({}))) as T & GraphError;
   if (res.ok && !data.error) return { ok: true, data };
   const e = data.error;
@@ -79,12 +79,18 @@ export function parseInstagram(body: unknown): IgBatch[] {
   return out;
 }
 
-// Assinatura da Meta: HMAC-SHA256 do corpo original com a chave secreta do app do Instagram.
+// Assinatura da Meta: HMAC-SHA256 do corpo original com o "App Secret" do app (X-Hub-Signature-256).
 export function validInstagramSignature(raw: Uint8Array | string, header: string | null, appSecret: string) {
   const got = (header ?? "").replace(/^sha256=/, "");
   const want = createHmac("sha256", appSecret).update(raw).digest("hex");
   return got.length === want.length && timingSafeEqual(Buffer.from(got), Buffer.from(want));
 }
+// A página de webhooks da Meta manda assinar com o App Secret de "App settings > Basic" (o do app principal, o mesmo META_APP_SECRET do WhatsApp); o login do Instagram
+// usa o "Instagram App Secret" (INSTAGRAM_APP_SECRET). A documentação não diz qual dos dois assina os avisos do Instagram, então o webhook aceita QUALQUER um dos dois
+// configurados no servidor (quem forja precisaria conhecer um deles). Percorre todos, sem parar no primeiro.
+export const instagramWebhookSecrets = (): string[] => [...new Set([process.env.INSTAGRAM_APP_SECRET, process.env.META_APP_SECRET].filter((v): v is string => !!v))];
+export const validInstagramWebhookSignature = (raw: Uint8Array | string, header: string | null) =>
+  instagramWebhookSecrets().map((secret) => validInstagramSignature(raw, header, secret)).some(Boolean);
 
 // Senha de verificação do webhook (a Meta a manda uma vez, ao cadastrar). Derivada da chave de link: não precisa de outra variável.
 const verifyTokenFor = (raw: string) => createHmac("sha256", raw).update("naya-instagram-webhook").digest("hex").slice(0, 32);
@@ -142,14 +148,17 @@ export const instagram: ChannelAdapter = {
     if (msg.imageUrl) {
       const r = await post(auth, chatId, { attachment: { type: "image", payload: { url: msg.imageUrl } } }, human);
       if (!r.ok) return { ok: false, error: r.error, ...("reason" in r && r.reason ? { reason: r.reason } : {}) };
-      first = r.id;
+      first = r.id ?? "enviada"; // marca que a primeira parte já saiu, mesmo que a Meta não devolva o id
     }
     for (const part of msg.text ? splitBytes(msg.text) : []) {
       const r = await post(auth, chatId, { text: part }, human);
-      if (!r.ok) return { ok: false, error: r.error, ...("reason" in r && r.reason ? { reason: r.reason } : {}) };
-      first ??= r.id;
+      // Falha no meio (imagem ou parte do texto já saiu): o cliente pode ter recebido o começo. "uncertain" = nunca reenviada sozinha, e o aviso diz isso.
+      if (!r.ok) return first !== null
+        ? { ok: false, error: `${r.error} (parte da mensagem já foi enviada: confira com o cliente antes de reenviar)`, reason: "uncertain" }
+        : { ok: false, error: r.error, ...("reason" in r && r.reason ? { reason: r.reason } : {}) };
+      first ??= r.id ?? "enviada";
     }
-    return { ok: true, externalId: first };
+    return { ok: true, externalId: first === "enviada" ? null : first };
   },
   async typing(auth, chatId) {
     await graph(auth.token, "me/messages", { json: { recipient: { id: chatId }, sender_action: "typing_on" } }).catch(() => undefined);

@@ -30,16 +30,16 @@ import { GET, POST } from "@/app/api/webhooks/instagram/route";
 import { instagramVerifyToken } from "@/lib/channels/instagram";
 import { encrypt } from "@/lib/secrets";
 
-const SAVED = { s: process.env.NAYA_SECRET, l: process.env.NAYA_LINK_SECRET, i: process.env.INSTAGRAM_APP_SECRET };
+const SAVED = { s: process.env.NAYA_SECRET, l: process.env.NAYA_LINK_SECRET, i: process.env.INSTAGRAM_APP_SECRET, m: process.env.META_APP_SECRET };
 const get = (token: string | null, mode = "subscribe") =>
   GET(new Request(`https://naya.test/api/webhooks/instagram?hub.mode=${mode}&hub.challenge=abc123${token === null ? "" : `&hub.verify_token=${encodeURIComponent(token)}`}`));
 
 beforeEach(() => {
-  process.env.NAYA_SECRET = "dGVzdGV0ZXN0ZXRlc3RldGVzdGV0ZXN0ZXRlc3RldGU="; delete process.env.NAYA_LINK_SECRET; process.env.INSTAGRAM_APP_SECRET = "ig-app-secret-teste";
+  process.env.NAYA_SECRET = "dGVzdGV0ZXN0ZXRlc3RldGVzdGV0ZXN0ZXRlc3RldGU="; delete process.env.NAYA_LINK_SECRET; process.env.INSTAGRAM_APP_SECRET = "ig-app-secret-teste"; delete process.env.META_APP_SECRET;
   h.channels = []; h.secrets.clear(); h.secretQueries = 0; h.pending.length = 0; h.handleInbound.mockClear(); h.refresh.mockClear();
 });
 afterEach(() => {
-  for (const [k, v] of [["NAYA_SECRET", SAVED.s], ["NAYA_LINK_SECRET", SAVED.l], ["INSTAGRAM_APP_SECRET", SAVED.i]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  for (const [k, v] of [["NAYA_SECRET", SAVED.s], ["NAYA_LINK_SECRET", SAVED.l], ["INSTAGRAM_APP_SECRET", SAVED.i], ["META_APP_SECRET", SAVED.m]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   vi.restoreAllMocks();
 });
 
@@ -81,16 +81,23 @@ describe("POST", () => {
     expect(auth).toEqual({ token: "token-c1", account: "111" });
     expect(msg).toMatchObject({ externalId: "mid.111.0", kind: "texto" });
   });
-  it("assinatura inválida, ausente ou feita com a chave do WhatsApp: 401, sem consultar credencial nem tratar nada", async () => {
+  it("assinatura inválida, ausente ou feita com uma chave desconhecida: 401, sem consultar credencial nem tratar nada", async () => {
     channel("c1", "111");
     expect((await post(body("111"), "outra-chave")).status).toBe(401);
     expect((await post(body("111"), false)).status).toBe(401);
     expect(h.secretQueries).toBe(0);
     expect(h.handleInbound).not.toHaveBeenCalled();
   });
-  it("sem INSTAGRAM_APP_SECRET no servidor: 503", async () => {
+  it("a Meta pode assinar com o App Secret do app principal (META_APP_SECRET) ou com o do Instagram: os dois valem, qualquer outro não", async () => {
+    channel("c1", "111"); process.env.META_APP_SECRET = "meta-app-secret-teste";
+    expect((await post(body("111"), "meta-app-secret-teste")).status).toBe(200);
+    expect((await post(body("111"), "ig-app-secret-teste")).status).toBe(200);
+    expect((await post(body("111"), "terceiro")).status).toBe(401);
+    expect(h.handleInbound).toHaveBeenCalledTimes(2);
+  });
+  it("sem nenhum segredo de app no servidor: 503", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const raw = body("111"); delete process.env.INSTAGRAM_APP_SECRET;
+    const raw = body("111"); delete process.env.INSTAGRAM_APP_SECRET; delete process.env.META_APP_SECRET;
     expect((await POST(new Request("https://naya.test/x", { method: "POST", body: raw }))).status).toBe(503);
   });
   it("JSON inválido com assinatura válida: 400", async () => {

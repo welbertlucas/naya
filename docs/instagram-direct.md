@@ -3,7 +3,7 @@
 Produto: **Instagram API with Instagram Login** (login do Instagram, sem Página do Facebook, sem conta de anúncios). Permissões: `instagram_business_basic` e `instagram_business_manage_messages`. Webhook: campo `messages`.
 
 ## Variáveis (Vercel, só o dono cadastra: `npx vercel env add`)
-- `INSTAGRAM_APP_ID` e `INSTAGRAM_APP_SECRET`: em Meta for Developers → app → Instagram → "API setup with Instagram login" → "Instagram App ID" / "Instagram App Secret". São diferentes do ID/chave do app principal e do `META_APP_SECRET` do WhatsApp.
+- `INSTAGRAM_APP_ID` e `INSTAGRAM_APP_SECRET`: em Meta for Developers → app → Instagram → "API setup with Instagram login" → "Instagram App ID" / "Instagram App Secret". São diferentes do ID/chave do app principal e do `META_APP_SECRET` do WhatsApp. O webhook confere a assinatura com `INSTAGRAM_APP_SECRET` **ou** `META_APP_SECRET`: a página de webhooks da Meta manda usar o App Secret de "App settings → Basic" (app principal), e a documentação não diz qual dos dois assina o Instagram. Se `META_APP_SECRET` já existe (WhatsApp), o webhook funciona com ele mesmo antes de cadastrar a outra.
 - `NEXT_PUBLIC_SITE_URL` (já existe) forma a URL de retorno do login.
 
 ## Meta for Developers (uma vez)
@@ -11,6 +11,19 @@ Produto: **Instagram API with Instagram Login** (login do Instagram, sem Página
 2. Em "Set up Instagram business login" → URL de redirecionamento válida: `<SITE>/api/instagram/callback`.
 3. Em "Configure webhooks": URL de callback `<SITE>/api/webhooks/instagram`; token de verificação = o mostrado em Configurações → Canais → Instagram (aparece sempre no cartão do Instagram; é derivado de `NAYA_LINK_SECRET`/`NAYA_SECRET`). Assinar o campo `messages`.
 4. Modo desenvolvimento: adicionar a conta Instagram de teste em Funções do app → Instagram testers e aceitá-la no Instagram (Configurações → Apps e sites).
+
+## Quadro de status (revisão de 12/10/2026)
+| Item | Situação |
+| --- | --- |
+| Instagram Login sem Página do Facebook e sem anúncios; permissões `instagram_business_basic` + `instagram_business_manage_messages`; envio `POST /me/messages`; troca/renovação do token de 60 dias; `subscribed_apps` | **Confirmado** na documentação oficial |
+| Janela de 24 h; Human Agent existe no Instagram Login e permite resposta humana em até 7 dias; texto de até 1000 bytes | **Confirmado** na documentação oficial |
+| JSON da tag (`messaging_type: MESSAGE_TAG` + `tag: HUMAN_AGENT`) no Instagram Login | **HIPÓTESE, não documentada**: validar com envio real. Não declarar validado antes disso |
+| Tag funcionar em modo desenvolvimento/Acesso Padrão; código de erro de "fora da janela" (10/2534022) | **Não documentado**: testar |
+| Qual App Secret assina o webhook (principal ou Instagram) | **Não documentado**: o código aceita os dois |
+| Human Agent em produção; clientes externos | **Depende de App Review** (Acesso Avançado) e de credenciais/configuração feitas por você na Meta e na Vercel |
+
+## Falhas de envio (painel)
+O motivo da recusa fica na mensagem (`payload.delivery_error`, até 300 caracteres, sem token) e aparece ao lado de "não entregue". Janela fechada e recusa definitiva da Meta: não há nova tentativa. Sem resposta da Meta, ou falha no meio de uma mensagem em partes (imagem/texto já enviados): marcada como incerta, com aviso de que pode ter sido entregue, e nunca reenviada sozinha.
 
 ## Regras da Meta que o código respeita
 - Só se responde depois que o cliente escreveu. **Até 24 h** (contadas da última mensagem recebida, limite exclusivo): IA, automações e atendente. **De 24 h a 7 dias**: só o atendente, escrevendo no painel, com a tag `human_agent` (nunca IA, automação, campanha ou promoção); a decisão é do servidor (`deliverToChannel`, opção `humanAgent` que só as 2 ações do painel passam). **Depois de 7 dias**: bloqueado, com aviso na tela; o cliente precisa escrever de novo. A tela da conversa mostra o estado da janela e esconde a caixa de resposta quando fechada.
@@ -23,4 +36,4 @@ Produto: **Instagram API with Instagram Login** (login do Instagram, sem Página
 - Fora da janela padrão sem a tag a Meta recusa (código 10, subcódigo 2534022, a confirmar) e a Naya manda a conversa para a equipe.
 - Texto: no máximo **1000 bytes** por mensagem (a Naya divide). Saída: texto e imagem por URL. Entrada: texto, imagem, áudio (baixado dos servidores da Meta); vídeo/compartilhamento/reel chegam como "arquivo".
 - Token de 60 dias, renovado pelo webhook quando faltam menos de 20 dias (precisa de mais de 24 h de vida). Conta sem mensagens por mais de 60 dias precisa reconectar.
-- Clientes externos (contas que não são suas): **Acesso Avançado** + App Review (Tech Provider) + verificação de empresa. Sua própria conta: Acesso Padrão, sem revisão.
+- Clientes externos (contas que não são suas): **Acesso Avançado** + App Review (Tech Provider) + e, provavelmente, verificação de empresa (confirmar no painel da Meta). Sua própria conta: Acesso Padrão, sem revisão.
