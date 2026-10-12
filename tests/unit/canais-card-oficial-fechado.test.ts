@@ -99,3 +99,35 @@ describe("os outros cards não mudam", () => {
     expect(html).toContain('data-presence-unavailable="instagram"');
   });
 });
+
+describe("aviso do número antes de conectar o WhatsApp API oficial", () => {
+  const warning = (html: string, channel: string) => {
+    const from = html.indexOf(`data-channel="${channel}"`);
+    const next = html.indexOf("<details", from + 10);
+    const card = html.slice(from, next === -1 ? undefined : html.indexOf("data-channel=", from + 10));
+    return card.includes("data-official-number-warning") ? card.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") : null;
+  };
+  it("sem conexão: o card oficial explica que o número não pode estar em uso no WhatsApp do celular", async () => {
+    const t = warning(await render(), "whatsapp");
+    expect(t).toContain("Antes de conectar");
+    expect(t).toContain("não pode estar em uso no WhatsApp nem no WhatsApp Business do celular");
+    expect(t).toContain("a conta do WhatsApp dele precisa ser excluída antes de registrá-lo na API");
+    expect(t).toContain("deixa de funcionar no aplicativo do celular");
+  });
+  it("desconectado ou com erro: o aviso continua; conectado: não aparece mais", async () => {
+    h.channels = [wa("desconectado")];
+    expect(warning(await render(), "whatsapp")).not.toBeNull();
+    h.channels = [wa("erro")];
+    expect(warning(await render(), "whatsapp")).not.toBeNull();
+    h.channels = [wa("conectado")];
+    expect(warning(await render(), "whatsapp")).toBeNull();
+  });
+  it("só no WhatsApp oficial: Instagram e WhatsApp pelo celular não mostram esse aviso", async () => {
+    h.channels = [gw("desconectado")];
+    const html = await render();
+    expect(warning(html, "instagram")).toBeNull();
+    expect(warning(html, "whatsapp_gateway")).toBeNull();
+    expect((html.match(/data-official-number-warning/g) ?? []).length).toBe(1);
+  });
+});
+
