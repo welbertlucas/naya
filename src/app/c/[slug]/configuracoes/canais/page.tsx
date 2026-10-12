@@ -100,6 +100,11 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
                   )}
                   {(!wa || wa.status !== "conectado") && (
                     <>
+                      <div data-official-number-warning>
+                        <Notice tone="warn">
+                          <strong>Antes de conectar:</strong> o número do WhatsApp API oficial não pode estar em uso no WhatsApp nem no WhatsApp Business do celular. Pela regra padrão da Meta, use um número sem conta no WhatsApp; se o número já usa o aplicativo, a conta do WhatsApp dele precisa ser excluída antes de registrá-lo na API (o histórico de conversas do aplicativo é perdido). Depois de conectado, o número passa a ser atendido pela Naya e deixa de funcionar no aplicativo do celular.
+                        </Notice>
+                      </div>
                       <details open={!wa} className="rounded-lg border border-line p-3">
                         <summary className="cursor-pointer text-sm font-semibold">Onde achar os dados</summary>
                         <ol className="mt-2 flex list-decimal flex-col gap-1.5 pl-5 text-sm">{WHATSAPP_STEPS.map((s) => <li key={s}>{s}</li>)}</ol>
