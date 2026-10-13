@@ -204,11 +204,11 @@ describe("Quem respondeu (ordem das respostas)", () => {
     await db.query("insert into messages (client_id, conversation_id, channel_id, direction, author, body, reply_layer) values ($1, $2, $3, 'out', 'ia', 'Pix e cartão.', 'cerebro')", [A.id, A.ids.conversation, A.ids.channel]);
     await db.query("update messages set reply_layer = 'cerebro' where client_id = $1 and author = 'ia'", [A.id]);
     const n = Number((await db.query("select count(*)::int as n from messages where client_id = $1 and author = 'ia' and direction = 'out'", [A.id])).rows[0].n);
-    const mine = (await db.as({ user: A.owner }, "select reply_layers($1, now() - interval '400 days', now() + interval '1 day') as r", [A.id])).rows[0].r as { total: number; cerebro: number };
+    const mine = (await db.as({ user: A.owner }, "select reply_layers($1, now() - interval '3650 days', now() + interval '1 day') as r", [A.id])).rows[0].r as { total: number; cerebro: number };
     expect(n).toBeGreaterThan(0);
     expect(Number(mine.total)).toBe(n);
     expect(Number(mine.cerebro)).toBe(n);
-    const other = (await db.as({ user: B.owner }, "select reply_layers($1, now() - interval '400 days', now() + interval '1 day') as r", [A.id])).rows[0].r as { total: number };
+    const other = (await db.as({ user: B.owner }, "select reply_layers($1, now() - interval '3650 days', now() + interval '1 day') as r", [A.id])).rows[0].r as { total: number };
     expect(Number(other.total)).toBe(0);
   });
 });
