@@ -54,7 +54,7 @@ function Question({ q }: { q: Question }) {
   const name = `q_${q.id}`;
   const req = q.required;
   const label = (
-    <legend className="mb-2 text-xl font-bold leading-snug">{q.text}</legend>
+    <legend className="mb-2 text-xl font-bold leading-snug" style={{ fontFamily: "var(--b-font-h)" }}>{q.text}</legend>
   );
   if (q.type === "nps" || q.type === "escala_1_5") {
     const n = q.type === "nps" ? 11 : 5;
@@ -112,7 +112,7 @@ function Question({ q }: { q: Question }) {
   }
   return (
     <label className="flex flex-col gap-2 text-sm">
-      <span className="text-xl font-bold leading-snug text-[var(--b-dark)]">{q.text}</span>
+      <span className="text-xl font-bold leading-snug text-[var(--b-dark)]" style={{ fontFamily: "var(--b-font-h)" }}>{q.text}</span>
       {q.description && <span className="text-sm opacity-70">{q.description}</span>}
       <textarea name={name} rows={5} maxLength={1000} required={req} className="rounded-lg border border-black/15 px-3 py-2 text-base" />
     </label>

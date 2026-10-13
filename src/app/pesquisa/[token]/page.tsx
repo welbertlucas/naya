@@ -33,7 +33,7 @@ export default async function SurveyPage({ params, searchParams }: PageProps<"/p
     return shell(
       <div className="flex flex-col gap-3 text-center">
         <span className="text-4xl">💜</span>
-        <h1 className="text-2xl font-bold">Obrigado!</h1>
+        <h1 className="text-2xl font-bold" style={{ fontFamily: "var(--b-font-h)" }}>Obrigado!</h1>
         <p className="text-sm opacity-80">Sua opinião ajuda {company} a melhorar a cada atendimento.</p>
         {ask && <a href={s!.google_review_url!} target="_blank" rel="noreferrer" className="rounded-xl px-4 py-3 font-semibold text-white" style={{ background: "var(--b-primary)" }}>⭐ Avaliar no Google</a>}
       </div>,
@@ -48,7 +48,7 @@ export default async function SurveyPage({ params, searchParams }: PageProps<"/p
     <>
       <header className="flex flex-col gap-1">
         <p className="text-xs font-semibold uppercase tracking-wider opacity-70">{company}</p>
-        <h1 className="text-2xl font-bold">Como foi seu atendimento?</h1>
+        <h1 className="text-2xl font-bold" style={{ fontFamily: "var(--b-font-h)" }}>Como foi seu atendimento?</h1>
         <p className="text-sm opacity-70">Leva menos de 1 minuto. Notas de 0 a 10.</p>
       </header>
       <form action={submitSurvey} className="flex flex-col gap-6">
