@@ -119,6 +119,24 @@ describe(`Isolamento entre empresas`, () => {
     await rejects(db.query("insert into inbound_failures (client_id, channel_id, external_id, payload) values ($1, $2, 'mistura', '{}')", [A.id, B.ids.channel]));
   });
 
+  it("inbound_failures (F10): só o servidor grava na fila; ninguém de dentro nem de fora insere, nem na própria empresa nem na de outra", async () => {
+    const insert = "insert into inbound_failures (client_id, channel_id, external_id, payload) values ($1, $2, $3, '{}')";
+    const quem: [string, { user: string } | "anon"][] = [
+      ["dono A", { user: A.owner }],
+      ["recepção A", { user: A.reception }],
+      ["equipe Naya", { user: staff }],
+      ["visitante", "anon"],
+    ];
+    for (const [nome, who] of quem) {
+      await rejects(db.as(who, insert, [A.id, A.ids.channel, `insercao-propria-${nome}`]));
+      await rejects(db.as(who, insert, [B.id, B.ids.channel, `insercao-outra-${nome}`]));
+    }
+    // O mesmo comando feito pelo servidor funciona: a recusa acima vem da regra de acesso, não de um erro qualquer.
+    const ok = await db.query(`${insert} returning id`, [A.id, A.ids.channel, "insercao-servidor"]);
+    expect(ok.rows).toHaveLength(1);
+    await db.query("delete from inbound_failures where client_id = $1 and external_id = 'insercao-servidor'", [A.id]);
+  });
+
   it("toda ligação entre tabelas da empresa confere a empresa", async () => {
     const missing = (
       await db.query(`
