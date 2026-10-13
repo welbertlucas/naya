@@ -27,7 +27,7 @@ import { decrypt, UndecryptableSecretError } from "@/lib/secrets";
 import { recognize, speechConfigured, synthesize } from "@/lib/speech";
 import { translatorConfigured, translatorFor } from "@/lib/translate";
 import { replyWithTranslation } from "@/lib/translated-reply";
-import { decideOutbound, needsHandoffAfterSend, sendReply, tagged } from "@/lib/reply-send";
+import { decideOutbound, needsHandoffAfterSend, sendReply, sendReplyWithRetry, tagged } from "@/lib/reply-send";
 import { isDirectTransactionalClient, testModeFromEnv } from "@/lib/test-mode";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
@@ -169,9 +169,9 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
     }
     // Resposta a quem acabou de escrever (decisão do dono de 11/10/2026, que substitui o F17): volta ao remetente da mensagem recebida, pelo mesmo canal, sem modo teste
     // e sem destino fixo. O modo teste continua valendo para todo envio proativo (deliverToChannel). O destino é sempre o chatId da mensagem recebida, nunca do navegador.
-    const sent = await sendReply(db, adapter, auth, null,
+    const sent = await sendReplyWithRetry(() => sendReply(db, adapter, auth, null,
       { clientId: client.id, conversationId: conv!.id, channel: { id: channel.id, kind: channel.kind }, to: msg.chatId, reactive: true },
-      out, spoken ? { data: spoken, mime: "audio/ogg", filename: "naya.ogg" } : null, out.length <= 1024);
+      out, spoken ? { data: spoken, mime: "audio/ogg", filename: "naya.ogg" } : null, out.length <= 1024)); // falha temporária: até 2 novas tentativas (reply-send.ts)
     await db.from("messages").insert({
       client_id: client.id, conversation_id: conv!.id, channel_id: channel.id, direction: "out", author: "ia", body: out,
       ...(spoken ? { kind: "audio", media_path: mediaPath, transcript: out } : {}),

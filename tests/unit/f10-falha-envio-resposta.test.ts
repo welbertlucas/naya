@@ -32,6 +32,12 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: build
 vi.mock("@/lib/reply-data", () => ({ aiRuntime: async () => ({ chain: [], underBudget: false, voiceReply: false, voiceGender: "f" }), loadReplyContext: async () => ({ knowledge: {}, settings: {}, chunks: [] }) }));
 vi.mock("@/lib/speech", () => ({ recognize: vi.fn(async () => null), synthesize: vi.fn(async () => null), speechConfigured: () => false }));
 
+// Nova tentativa da resposta da IA (F10): sem esperar de verdade nos testes.
+vi.mock("@/lib/reply-send", async (orig) => {
+  const actual = await orig<typeof import("@/lib/reply-send")>();
+  return { ...actual, sendReplyWithRetry: (send: Parameters<typeof actual.sendReplyWithRetry>[0]) => actual.sendReplyWithRetry(send, async () => undefined) };
+});
+
 type Conv = { id: string; client_id: string; status: string; handoff_at: string | null; summary: string | null };
 const convs = () => rows("conversations") as unknown as Conv[];
 
@@ -170,11 +176,20 @@ describe("F10: handleInbound com falha no envio da resposta", () => {
     expect(outMsgs()).toHaveLength(1);
     expect(outMsgs()[0].delivery_status).toBe("falhou");
   });
-  it("falha temporária: também vai para a equipe, sem nova tentativa (1 chamada ao canal)", async () => {
+  it("falha temporária persistente: 3 chamadas ao canal (1 + 2 novas tentativas) e só então vai para a equipe", async () => {
     const { adapter, send } = mk({ ok: false, error: "HTTP 503", reason: "transient" });
     await handleInbound(CH, adapter, auth, optOut());
     expect(conv1()).toMatchObject({ status: "humano", summary: replyNotDeliveredSummary("transient") });
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(outMsgs()).toHaveLength(1); // uma só linha de saída, marcada como falhou
+  });
+  it("falha temporária que passa na 2ª tentativa: resposta entregue, conversa segue com a IA, sem resumo", async () => {
+    const { adapter, send } = mk({ ok: false, error: "HTTP 503", reason: "transient" });
+    send.mockResolvedValueOnce({ ok: false, error: "HTTP 503", reason: "transient" }).mockResolvedValue({ ok: true, externalId: "ext-2" });
+    await handleInbound(CH, adapter, auth, optOut());
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(conv1()).toMatchObject({ status: "ia", summary: null, handoff_at: null });
+    expect(outMsgs()[0].delivery_status).toBe("enviada");
   });
   it("envio incerto: resumo de 'não foi possível confirmar', nada reenviado", async () => {
     const { adapter, send } = mk({ ok: false, error: "sem resposta", reason: "uncertain" });
