@@ -16,7 +16,12 @@ beforeAll(async () => {
 }, 60000);
 afterAll(async () => db?.close());
 
-const createAppt = async (client: string, contact: string, status = "marcado", startsAt = "2026-12-01 10:00-03", endsAt = "2026-12-01 11:00-03") =>
+// O gatilho só cria o lembrete quando starts_at > now() do banco (relógio real). Datas fixas "no futuro" viram passado com o
+// tempo (este teste quebraria em 01/12/2026), então os horários futuros são calculados a partir de agora: sempre N dias à frente.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const inDays = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
+
+const createAppt = async (client: string, contact: string, status = "marcado", startsAt = inDays(30), endsAt = inDays(30 + 1 / 24)) =>
   String((await db.query(
     "insert into appointments (client_id, contact_id, starts_at, ends_at, status) values ($1, $2, $3, $4, $5) returning id",
     [client, contact, startsAt, endsAt, status],
@@ -59,7 +64,7 @@ describe("Trigger de lembrete em appointments", () => {
   it("remarcar atualiza a MESMA tarefa (novo due_at), nunca cria outra", async () => {
     const appt = await createAppt(A.id, A.ids.contact);
     const before = await taskFor(A.id, appt);
-    await db.query("select public.change_appointment($1, null, '2026-12-02 15:00-03')", [appt]);
+    await db.query("select public.change_appointment($1, null, $2)", [appt, inDays(31)]);
     const after = await taskFor(A.id, appt);
     expect(after).toHaveLength(1);
     expect(after[0].id).toBe(before[0].id);
@@ -68,7 +73,7 @@ describe("Trigger de lembrete em appointments", () => {
 
   it("várias remarcações seguidas nunca criam duplicata", async () => {
     const appt = await createAppt(A.id, A.ids.contact);
-    for (const d of ["2026-12-03 10:00-03", "2026-12-04 11:00-03", "2026-12-05 09:00-03"]) {
+    for (const d of [inDays(32), inDays(33), inDays(34)]) {
       await db.query("select public.change_appointment($1, null, $2)", [appt, d]);
     }
     const rows = await taskFor(A.id, appt);
