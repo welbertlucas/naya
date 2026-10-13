@@ -18,7 +18,7 @@ import { confirmAppointment, confirmWhileHuman } from "@/lib/confirmacao-chat";
 import { declineAppointment, rescheduleAppointment, rescheduleChat } from "@/lib/reschedule-chat";
 import { type RescheduleAsk, readRescheduleAsk, wantsRescheduleFlow } from "@/lib/reschedule-chat-rules";
 import { askedTimes, loadEmailRequestText, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
-import { ASK_EMAIL_AGAIN, EMAIL_REQUEST_AGAIN, EMAIL_REQUEST_REFUSED, renderEmailRequest, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
+import { ASK_EMAIL_AGAIN, EMAIL_REQUEST_AGAIN, EMAIL_REQUEST_HANDOFF, EMAIL_REQUEST_MAX_ASKS, EMAIL_REQUEST_REFUSED, emailRequestHandoffSummary, renderEmailRequest, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
 import { learnFromAi } from "@/lib/learning";
 import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
 import { decideReply, detectLanguage, knownLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
@@ -267,7 +267,12 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
     return "sem e-mail";
   } else if (ask?.ask === "email" && !emailed && earlyEmailBlocks) {
     // Pedido de e-mail cedo na conversa: sem um e-mail válido o atendimento não segue (a mensagem pedida explica isso). A pergunta original do cliente fica guardada
-    // e é respondida assim que o e-mail chega. Sem limite de insistências aqui: a equipe ainda pode assumir a conversa pelo painel.
+    // e é respondida assim que o e-mail chega. Depois de EMAIL_REQUEST_MAX_ASKS pedidos sem e-mail válido, a conversa vai para a equipe (nunca fica presa).
+    if ((await askedTimes(db, conv.id, "email")) >= EMAIL_REQUEST_MAX_ASKS) {
+      await reply(EMAIL_REQUEST_HANDOFF, { layer: "equipe", source: "Cadastro do cliente" });
+      await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString(), summary: emailRequestHandoffSummary(ask.pending) }).eq("id", conv.id);
+      return "e-mail inválido: com a equipe";
+    }
     await leadAsk(refusesEmail(said) ? EMAIL_REQUEST_REFUSED : EMAIL_REQUEST_AGAIN, "email", ask.pending);
     return "e-mail inválido: pedindo de novo";
   } else if (ask?.ask === "nome" && !named && gates && (await canAsk("nome"))) {

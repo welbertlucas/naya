@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  EMAIL_REQUEST_DEFAULT_TEXT, EMAIL_REQUEST_MAX_CHARS, emailFrom, emailRequestTextError, isValidEmail, renderEmailRequest, resolveEmailRequestText,
+  EMAIL_REQUEST_DEFAULT_TEXT, EMAIL_REQUEST_HANDOFF, EMAIL_REQUEST_MAX_ASKS, EMAIL_REQUEST_MAX_CHARS, emailRequestHandoffSummary, emailFrom, emailRequestTextError, isValidEmail, renderEmailRequest, resolveEmailRequestText,
 } from "@/lib/lead-rules";
 
 describe("Pedido de e-mail", () => {
@@ -33,5 +33,13 @@ describe("Pedido de e-mail", () => {
     expect(emailFrom("Loanne137@gmail.com")).toBe("loanne137@gmail.com");
     expect(emailFrom("meu email é a..b@gmail.com")).toBeNull();
     expect(emailFrom("não tenho e-mail")).toBeNull();
+  });
+  it("teto de 4 pedidos: depois disso a conversa vai para a equipe com um resumo", () => {
+    expect(EMAIL_REQUEST_MAX_ASKS).toBe(4);
+    expect(EMAIL_REQUEST_HANDOFF).toMatch(/equipe/);
+    const sum = emailRequestHandoffSummary("quanto custa a limpeza?");
+    expect(sum).toContain("4 pedidos");
+    expect(sum).toContain("quanto custa a limpeza?");
+    expect(emailRequestHandoffSummary("  ")).not.toContain("A pergunta dele era");
   });
 });

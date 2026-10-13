@@ -181,6 +181,10 @@ export function renderEmailRequest(text: string, who: { name: string | null; com
     .replace(/\{([a-z_]+)\}/g, (whole, k: string) => vars[k] ?? whole)
     .replace(/[ \t]+([!?.,])/g, "$1");
 }
+export const EMAIL_REQUEST_MAX_ASKS = 4; // pedidos de e-mail (o inicial + 3 insistências); depois a conversa vai para a equipe
+export const EMAIL_REQUEST_HANDOFF = "Não consegui validar o seu e-mail por aqui, então vou chamar alguém da equipe para continuar o seu atendimento. Já já respondemos! 😊";
+export const emailRequestHandoffSummary = (pending: string) =>
+  `⚠️ O contato não informou um e-mail válido depois de ${EMAIL_REQUEST_MAX_ASKS} pedidos.${pending.trim() ? ` A pergunta dele era: “${pending.trim().slice(0, 300)}”.` : ""} Continue o atendimento pelo painel.`;
 export const EMAIL_REQUEST_AGAIN = "Não consegui identificar um e-mail válido na sua mensagem. Para continuar o atendimento eu preciso de um e-mail no formato nome@exemplo.com. Pode me enviar? 😊";
 export const EMAIL_REQUEST_REFUSED = "Entendo! Mas sem um e-mail válido eu não consigo continuar o atendimento por aqui. Quando puder, é só me enviar o seu e-mail (no formato nome@exemplo.com) que eu sigo com você. 😊";
 

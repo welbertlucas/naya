@@ -208,19 +208,19 @@ export default async function Conversations({ params, searchParams }: PageProps<
         <Link href={`/c/${slug}/equipe`} className="rounded-full border border-line bg-surface px-3 py-1 text-sm">Chat da equipe{teamUnreadTotal ? ` (${teamUnreadTotal})` : ""}</Link>
       </div>
 
-      <div className={`grid grid-cols-1 gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[max-content_300px_1fr] ${conv ? "2xl:grid-cols-[max-content_300px_1fr_260px]" : ""}`}>
+      <div className={`grid grid-cols-1 gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[max-content_280px_1fr] ${conv ? "2xl:grid-cols-[max-content_280px_1fr_240px]" : ""}`}>
         {/* Largura automática (max-content): o mais fina possível sem cortar o nome dos filtros. */}
         <aside className="hidden flex-col gap-0.5 overflow-y-auto lg:flex">
           {STATUS_FILTERS.map((f) => (
-            <Link key={f.key} href={link({ status: f.key, c: null })} className={`flex items-center justify-between gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-sm ${status === f.key ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>
+            <Link key={f.key} href={link({ status: f.key, c: null })} className={`flex items-center justify-between gap-2 whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] ${status === f.key ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>
               <span>{f.label}</span>
               <span className="text-xs tabular-nums opacity-70">{counts[f.key]}</span>
             </Link>
           ))}
           <div className="my-1.5 h-px bg-line" />
-          <Link href={link({ canal: null, c: null })} className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm ${!canal ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>Todos os canais</Link>
+          <Link href={link({ canal: null, c: null })} className={`whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] ${!canal ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>Todos os canais</Link>
           {CHANNELS.map((k) => (
-            <Link key={k} href={link({ canal: k, c: null })} className={`flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm ${canal === k ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>
+            <Link key={k} href={link({ canal: k, c: null })} className={`flex items-center gap-2 whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] ${canal === k ? "bg-accent-soft font-medium text-accent-ink" : "text-muted hover:bg-ground hover:text-ink"}`}>
               <ChannelBadge kind={k} short /> {CHANNEL_LABEL[k]}
             </Link>
           ))}
@@ -312,16 +312,25 @@ export default async function Conversations({ params, searchParams }: PageProps<
                   </div>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-12 text-xs text-muted">
-                <span>{channelName(conv.channels?.kind ?? "")} · {whoStatus(conv)}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</span>
-                {conv.protocol && <span className="flex items-center gap-1">· Protocolo <b className="font-mono text-ink">{conv.protocol}</b> <CopyButton text={conv.protocol} label="copiar" /></span>}
-                {conv.contact_id ? (
-                  <>
-                    <ConversationTags key={conv.contact_id} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.tags ?? []} suggestions={tags.map((t) => t.tag)} canEdit={canReply} />
-                    <TemperatureSelect key={`${conv.contact_id}-temp`} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.temperature ?? null} canEdit={canReply} />
-                  </>
-                ) : <span>· Histórico preservado: o contato foi excluído e não recebe mais mensagens.</span>}
-              </div>
+              <details className="group pl-12 text-xs text-muted" data-conversation-details>
+                {/* Recolhido por padrão: só canal e status; protocolo, etiquetas e temperatura aparecem ao expandir (mais espaço para as mensagens). */}
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+                  <span>{channelName(conv.channels?.kind ?? "")} · {whoStatus(conv)}{conv.status === "encerrada" && conv.close_reason ? ` (${conv.close_reason}${conv.closed_by_name ? `, por ${conv.closed_by_name}` : ""})` : ""}</span>
+                  <span className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] hover:bg-ground">
+                    <span className="group-open:hidden">detalhes</span><span className="hidden group-open:inline">recolher</span>
+                    <svg viewBox="0 0 16 16" className="size-3 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" /></svg>
+                  </span>
+                </summary>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {conv.protocol && <span className="flex items-center gap-1">Protocolo <b className="font-mono text-ink">{conv.protocol}</b> <CopyButton text={conv.protocol} label="copiar" /></span>}
+                  {conv.contact_id ? (
+                    <>
+                      <ConversationTags key={conv.contact_id} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.tags ?? []} suggestions={tags.map((t) => t.tag)} canEdit={canReply} />
+                      <TemperatureSelect key={`${conv.contact_id}-temp`} slug={slug} contactId={conv.contact_id} initial={conv.contacts?.temperature ?? null} canEdit={canReply} />
+                    </>
+                  ) : <span>Histórico preservado: o contato foi excluído e não recebe mais mensagens.</span>}
+                </div>
+              </details>
             </header>
             {conv.summary && <p className="mx-5 mt-4 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn"><strong>Resumo para a equipe:</strong> {conv.summary}</p>}
             {canTranslate && untranslated && (
@@ -403,7 +412,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
 
         {/* Mais informações do contato (como no Motriz): só em telas bem largas, para não tomar espaço do chat nas demais. */}
         {conv && (
-          <aside className="hidden w-[260px] shrink-0 flex-col gap-4 overflow-y-auto rounded-2xl border border-line bg-surface p-4 2xl:flex">
+          <aside className="hidden w-[240px] shrink-0 flex-col gap-4 overflow-y-auto rounded-2xl border border-line bg-surface p-4 2xl:flex">
             <div>
               <p className="text-xs font-medium uppercase tracking-wide text-muted">Contato</p>
               <div className="mt-2 flex items-center gap-2.5">
