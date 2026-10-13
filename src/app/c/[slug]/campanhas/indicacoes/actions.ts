@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { addDaysISO } from "@/lib/csv";
 import { cleanCode, DEFAULT_INVITE, FRIEND_TYPES, newCode, REWARD_TYPES, rewardText, TRIGGERS } from "@/lib/referrals";
 import { createClient } from "@/lib/supabase/server";
 
@@ -124,7 +125,7 @@ export async function registerReferral(form: FormData) {
       client_id: client.id, referral_id: referral.id, beneficiary: "indicado", contact_id: contactId,
       description: rewardText(p.friend_reward_type, p.friend_reward_value, (p.friend as unknown as { name: string } | null)?.name ?? null, p.friend_reward_description),
       value: p.friend_reward_type === "desconto_valor" ? p.friend_reward_value : null,
-      expires_on: p.reward_valid_days ? new Date(Date.now() + p.reward_valid_days * 86400000).toISOString().slice(0, 10) : null,
+      expires_on: p.reward_valid_days ? addDaysISO(p.reward_valid_days) : null,
     });
   }
   done(client.slug, count ? "Registrada, mas não vale: o contato já era cliente." : "Indicação registrada.");
