@@ -9,6 +9,9 @@ export function csvCell(v: unknown) {
 export const csvMoney = (v: number | string | null | undefined) => (v === null || v === undefined ? "" : Number(v).toFixed(2).replace(".", ","));
 export const toCsv = (rows: unknown[][]) => "﻿" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n");
 export const todayISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+// Data (AAAA-MM-DD) de hoje em Brasília somada a n dias; ao meio-dia para a conta não depender da hora do servidor (UTC).
+export const addDaysISO = (n: number, from: Date = new Date()) =>
+  new Date(Date.parse(`${from.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })}T12:00:00-03:00`) + n * 86400000).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 
 // Lê uma planilha (CSV) enviada pela pessoa: aceita ; ou , como separador (Excel varia por idioma/região),
 // campos entre aspas (com "" para aspas dentro do texto) e ignora o BOM e linhas totalmente em branco.

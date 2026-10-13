@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { resolveContact } from "@/lib/contact-resolve";
+import { addDaysISO } from "@/lib/csv";
 import { normalizeBrPhone } from "@/lib/phone";
 import { rewardText } from "@/lib/referrals";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -45,7 +46,7 @@ export async function joinReferral(form: FormData) {
         client_id: ref!.client_id, referral_id: referral.id, beneficiary: "indicado", contact_id: contactId,
         description: rewardText(program!.friend_reward_type, program!.friend_reward_value, program!.friend?.name ?? null, program!.friend_reward_description),
         value: program!.friend_reward_type === "desconto_valor" ? program!.friend_reward_value : null,
-        expires_on: program!.reward_valid_days ? new Date(Date.now() + program!.reward_valid_days * 86400000).toISOString().slice(0, 10) : null,
+        expires_on: program!.reward_valid_days ? addDaysISO(program!.reward_valid_days) : null,
       });
     }
     await admin.from("crm_tasks").insert({
