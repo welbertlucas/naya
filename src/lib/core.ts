@@ -17,8 +17,8 @@ import { type ConfirmacaoAsk, confirmedReply, numberedChoice, readConfirmacaoAsk
 import { confirmAppointment, confirmWhileHuman } from "@/lib/confirmacao-chat";
 import { declineAppointment, rescheduleAppointment, rescheduleChat } from "@/lib/reschedule-chat";
 import { type RescheduleAsk, readRescheduleAsk, wantsRescheduleFlow } from "@/lib/reschedule-chat-rules";
-import { askedTimes, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
-import { ASK_EMAIL_AGAIN, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
+import { askedTimes, loadEmailRequestText, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
+import { ASK_EMAIL_AGAIN, EMAIL_REQUEST_AGAIN, EMAIL_REQUEST_REFUSED, renderEmailRequest, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
 import { learnFromAi } from "@/lib/learning";
 import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
 import { decideReply, detectLanguage, knownLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
@@ -252,6 +252,8 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   // No máximo 2 pedidos de cada dado (o inicial + uma insistência) na conversa inteira: depois disso a Naya desiste
   // e segue o atendimento, mesmo que o cliente peça para agendar ou falar com a equipe de novo (fica "cadastro incompleto").
   const canAsk = async (what: "nome" | "telefone" | "email") => (await askedTimes(db, conv.id, what)) < MAX_ASKS;
+  // E-mail cedo e bloqueante: só para quem ainda não tem e-mail, com o pedido ligado e sem a regra de pedir só na hora de agendar (lead.emailRequired).
+  const earlyEmailBlocks = gates && lead.emailEnabled && !lead.emailRequired;
   let prefix = "";
   if (ask && ((ask.ask === "nome" && got.name) || (ask.ask === "telefone" && got.phone) || (ask.ask === "email" && got.email))) {
     prefix = ask.ask === "nome" ? greetName(got.name!) : ask.ask === "telefone" ? PHONE_THANKS : EMAIL_THANKS;
@@ -263,6 +265,11 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   } else if (ask?.ask === "email" && !emailed && lead.emailRequired && refusesEmail(said)) {
     await reply(EMAIL_REFUSED, { layer: "dados", source: "Cadastro do cliente" });
     return "sem e-mail";
+  } else if (ask?.ask === "email" && !emailed && earlyEmailBlocks) {
+    // Pedido de e-mail cedo na conversa: sem um e-mail válido o atendimento não segue (a mensagem pedida explica isso). A pergunta original do cliente fica guardada
+    // e é respondida assim que o e-mail chega. Sem limite de insistências aqui: a equipe ainda pode assumir a conversa pelo painel.
+    await leadAsk(refusesEmail(said) ? EMAIL_REQUEST_REFUSED : EMAIL_REQUEST_AGAIN, "email", ask.pending);
+    return "e-mail inválido: pedindo de novo";
   } else if (ask?.ask === "nome" && !named && gates && (await canAsk("nome"))) {
     await leadAsk(ASK_NAME_AGAIN, "nome", said.includes("?") ? said : ask.pending);
     return "pediu o nome";
@@ -343,9 +350,10 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
     await leadAsk(`${prefix ? `${prefix} ` : ""}${askPhone("cadastro")}`, "telefone", said);
     return "pediu o telefone";
   }
-  // E-mail opcional (não obrigatório): pedido cedo na conversa, igual o nome, mas nunca trava nada.
-  if (gates && !emailed && lead.emailEnabled && !lead.emailRequired && inCount >= from && (await canAsk("email"))) {
-    await leadAsk(`${prefix ? `${prefix} ` : ""}${askEmail("cadastro")}`, "email", said);
+  // E-mail cedo na conversa (só para quem ainda não tem): uma mensagem com o nome, o pedido e o aviso de que o e-mail precisa ser válido para o atendimento seguir.
+  if (earlyEmailBlocks && !emailed && inCount >= from && (await canAsk("email"))) {
+    const text = renderEmailRequest(await loadEmailRequestText(db, client.id), { name: named ? saved?.name ?? null : null, company: client.name });
+    await leadAsk(text, "email", said); // sem o "prefix" (ex.: "Prazer, Ana!"): a própria mensagem já chama o contato pelo nome
     return "pediu o e-mail";
   }
   const settings = { ...ctx.settings, aiAvailable: ctx.settings.aiAvailable && ai.chain.length > 0 };
