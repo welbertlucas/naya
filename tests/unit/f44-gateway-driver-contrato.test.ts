@@ -26,7 +26,7 @@ describe("GatewayDriver: contrato (implementação Evolution)", () => {
   });
 
   it("expõe só os métodos do contrato mínimo", () => {
-    expect(Object.keys(d).sort()).toEqual(["connect", "connectionInfo", "connectionState", "createInstance", "downloadMedia", "idPrefix", "logout", "name", "parseWebhook", "sendPresence", "sendText", "sendVoice", "setWebhook"]);
+    expect(Object.keys(d).sort()).toEqual(["connect", "connectionInfo", "connectionState", "createInstance", "downloadMedia", "idPrefix", "logout", "name", "parseWebhook", "profilePicture", "sendPresence", "sendText", "sendVoice", "setWebhook"]);
   });
 
   it("parseWebhook: mensagem, outro evento, instância ausente e lixo", () => {
