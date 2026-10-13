@@ -17,6 +17,7 @@ import { type ConfirmacaoAsk, confirmedReply, numberedChoice, readConfirmacaoAsk
 import { confirmAppointment, confirmWhileHuman } from "@/lib/confirmacao-chat";
 import { declineAppointment, rescheduleAppointment, rescheduleChat } from "@/lib/reschedule-chat";
 import { type RescheduleAsk, readRescheduleAsk, wantsRescheduleFlow } from "@/lib/reschedule-chat-rules";
+import { parkInbound } from "@/lib/inbound-failures";
 import { askedTimes, loadEmailRequestText, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
 import { ASK_EMAIL_AGAIN, EMAIL_REQUEST_AGAIN, EMAIL_REQUEST_HANDOFF, EMAIL_REQUEST_MAX_ASKS, EMAIL_REQUEST_REFUSED, emailRequestHandoffSummary, renderEmailRequest, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
 import { learnFromAi } from "@/lib/learning";
@@ -98,9 +99,14 @@ type InboundTrace = { conversationId: string | null; answered: boolean; presence
 export async function handleInbound(channel: Channel, adapter: ChannelAdapter, auth: ChannelAuth, msg: Inbound): Promise<string> {
   const trace: InboundTrace = { conversationId: null, answered: false };
   try {
-    return await processInbound(channel, adapter, auth, msg, trace);
+    const result = await processInbound(channel, adapter, auth, msg, trace);
+    // O insert da mensagem de entrada falhou (não a duplicada): nada foi gravado, então a mensagem vai para a fila de reprocesso em vez de se perder.
+    if (result.startsWith("erro ao gravar")) await parkInbound(channel, msg, result);
+    return result;
   } catch (e) {
     if (trace.conversationId && !trace.answered) await escalateFailedInbound(channel.client_id, trace.conversationId).catch(() => undefined);
+    // Falhou ANTES de gravar a mensagem de entrada (contato, conversa, mídia...): sem conversa para a equipe assumir, então a fila de reprocesso é a rede de segurança.
+    if (!trace.conversationId) await parkInbound(channel, msg, e);
     throw e;
   } finally {
     trace.presence?.stop(trace.answered); // erro, sem resposta ou resposta enviada: o indicador nunca sobrevive ao processamento

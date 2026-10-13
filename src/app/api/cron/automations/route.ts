@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { processDueAutomations } from "@/lib/automations";
+import { retryParkedInbound } from "@/lib/inbound-retry";
 import { processEmailMarketing, startDueExecutions } from "@/lib/email-marketing";
 import { heartbeatErrorText, heartbeatFinish, heartbeatStart } from "@/lib/worker-heartbeat";
 
@@ -29,6 +30,8 @@ export async function POST(request: Request) {
   const started = await startDueExecutions().catch((e) => { emailError ??= heartbeatErrorText(e); return 0; });
   const processed = await processEmailMarketing().catch((e) => { emailError ??= heartbeatErrorText(e); return null; });
   const email = { started, ...processed };
-  await heartbeatFinish({ ...result, email }, emailError ? `e-mail marketing: ${emailError}` : null);
-  return Response.json({ ...result, email });
+  // F10: mensagens recebidas que não chegaram a ser gravadas voltam à fila (inbound-retry.ts). Falha aqui nunca derruba o worker.
+  const inbound = await retryParkedInbound().catch((e) => { emailError ??= `reprocesso de entradas: ${heartbeatErrorText(e)}`; return null; });
+  await heartbeatFinish({ ...result, email, inbound }, emailError ? `e-mail marketing: ${emailError}` : null);
+  return Response.json({ ...result, email }); // a resposta da rota segue igual; o reprocesso de entradas aparece só no batimento (last_result)
 }

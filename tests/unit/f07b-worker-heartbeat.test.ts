@@ -145,6 +145,7 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
   const processDueAutomations = vi.fn();
   const startDueExecutions = vi.fn();
   const processEmailMarketing = vi.fn();
+  const retryParkedInbound = vi.fn();
 
   beforeEach(() => {
     vi.resetModules();
@@ -153,6 +154,7 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
     processDueAutomations.mockReset().mockImplementation(async () => { order.push("trabalho"); return RESULT; });
     startDueExecutions.mockReset().mockResolvedValue(1);
     processEmailMarketing.mockReset().mockResolvedValue({ processed: 3, sent: 3, skipped: 0, failed: 0, postponed: 0 });
+    retryParkedInbound.mockReset().mockResolvedValue({ retried: 0, resolved: 0, failed: 0, gaveUp: 0 });
     vi.stubEnv("CRON_SECRET", "segredo-de-teste");
     vi.doMock("@/lib/supabase/admin", () => ({
       createAdminClient: () => {
@@ -163,8 +165,9 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
     }));
     vi.doMock("@/lib/automations", () => ({ processDueAutomations }));
     vi.doMock("@/lib/email-marketing", () => ({ processEmailMarketing, startDueExecutions }));
+    vi.doMock("@/lib/inbound-retry", () => ({ retryParkedInbound }));
   });
-  afterEach(() => { vi.unstubAllEnvs(); vi.doUnmock("@/lib/supabase/admin"); vi.doUnmock("@/lib/automations"); vi.doUnmock("@/lib/email-marketing"); vi.spyOn(console, "error").mockRestore(); });
+  afterEach(() => { vi.unstubAllEnvs(); vi.doUnmock("@/lib/supabase/admin"); vi.doUnmock("@/lib/automations"); vi.doUnmock("@/lib/email-marketing"); vi.doUnmock("@/lib/inbound-retry"); vi.spyOn(console, "error").mockRestore(); });
 
   const post = async (auth?: string) => {
     const { POST } = await import("@/app/api/cron/automations/route");
@@ -194,6 +197,19 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
     expect(fim.last_finished_at).toEqual(expect.any(String));
     expect(fim.last_error).toBeNull();
     expect(fim.last_result).toMatchObject({ processed: 2, email: { started: 1 } });
+  });
+
+  it("F10: reprocesso das entradas não gravadas entra no batimento; se ele falhar, a resposta não muda e o batimento registra o erro", async () => {
+    retryParkedInbound.mockResolvedValue({ retried: 2, resolved: 1, failed: 1, gaveUp: 0 });
+    const res = await post("Bearer segredo-de-teste");
+    expect(await res.json()).toEqual({ ...RESULT, email: { started: 1, processed: 3, sent: 3, skipped: 0, failed: 0, postponed: 0 } });
+    expect(state.writes[1].row.last_result).toMatchObject({ inbound: { retried: 2, resolved: 1 } });
+    state.writes.length = 0;
+    retryParkedInbound.mockRejectedValue(new Error("tabela fora do ar"));
+    expect((await post("Bearer segredo-de-teste")).status).toBe(200);
+    const fim = state.writes[1].row;
+    expect(fim).not.toHaveProperty("last_ok_at");
+    expect(String(fim.last_error)).toContain("tabela fora do ar");
   });
 
   it("falha no processamento principal: registra o erro, NÃO atualiza last_ok_at e a rota continua falhando como antes (500)", async () => {

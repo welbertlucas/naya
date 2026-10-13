@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChannelAdapter, Inbound, SendResult } from "@/lib/channels/adapter";
 
 type Row = Record<string, unknown>;
-const h = vi.hoisted(() => ({ tables: new Map<string, Record<string, unknown>[]>(), seq: 0 }));
+const h = vi.hoisted(() => ({ tables: new Map<string, Record<string, unknown>[]>(), seq: 0, failTable: null as string | null, failInsert: null as string | null, parked: [] as unknown[][] }));
 const rows = (t: string) => (h.tables.get(t) ?? h.tables.set(t, []).get(t)!);
 function builder(table: string) {
   const st = { op: "select", payload: null as Row | null, filters: [] as ((r: Row) => boolean)[], head: false };
   const run = (): Row[] => {
+    if (h.failTable === table) throw new Error("banco fora do ar");
+    if (st.op === "insert" && h.failInsert === table) return [];
     if (st.op === "insert") { const made = { id: `id-${++h.seq}`, created_at: new Date().toISOString(), ...st.payload! }; rows(table).push(made); return [made]; }
     const hit = rows(table).filter((r) => st.filters.every((f) => f(r)));
     if (st.op === "update") hit.forEach((r) => Object.assign(r, st.payload));
@@ -32,6 +34,9 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: build
 vi.mock("@/lib/reply-data", () => ({ aiRuntime: async () => ({ chain: [], underBudget: false, voiceReply: false, voiceGender: "f" }), loadReplyContext: async () => ({ knowledge: {}, settings: {}, chunks: [] }) }));
 vi.mock("@/lib/speech", () => ({ recognize: vi.fn(async () => null), synthesize: vi.fn(async () => null), speechConfigured: () => false }));
 
+// Fila de reprocesso (F10): aqui só se confere QUANDO a mensagem é guardada.
+vi.mock("@/lib/inbound-failures", () => ({ parkInbound: async (...a: unknown[]) => { h.parked.push(a); } }));
+
 // Nova tentativa da resposta da IA (F10): sem esperar de verdade nos testes.
 vi.mock("@/lib/reply-send", async (orig) => {
   const actual = await orig<typeof import("@/lib/reply-send")>();
@@ -48,7 +53,7 @@ import { evolutionDriver } from "@/lib/gateway/evolution";
 import { whatsappGateway } from "@/lib/channels/whatsapp-gateway";
 
 const conv = (status = "ia"): Conv => ({ id: "c1", client_id: "e1", status, handoff_at: null, summary: null });
-beforeEach(() => { h.tables.clear(); h.seq = 0; h.tables.set("conversations", [conv()]); });
+beforeEach(() => { h.tables.clear(); h.seq = 0; h.failTable = null; h.failInsert = null; h.parked.length = 0; h.tables.set("conversations", [conv()]); });
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("F10: transferência quando a resposta não sai", () => {
@@ -175,6 +180,18 @@ describe("F10: handleInbound com falha no envio da resposta", () => {
     expect(conv1().handoff_at).toBeTruthy();
     expect(outMsgs()).toHaveLength(1);
     expect(outMsgs()[0].delivery_status).toBe("falhou");
+  });
+  it("falha ANTES de gravar a mensagem de entrada: o erro continua subindo e a mensagem vai para a fila de reprocesso", async () => {
+    h.failTable = "contact_identities";
+    const { adapter } = mk({ ok: true, externalId: "x" });
+    await expect(handleInbound(CH, adapter, auth, optOut())).rejects.toThrow("banco fora do ar");
+    expect(h.parked).toHaveLength(1);
+    expect(h.parked[0][1]).toMatchObject({ externalId: expect.any(String) });
+  });
+  it("falha DEPOIS de gravar a entrada não vai para a fila (a mensagem já está na conversa)", async () => {
+    const { adapter } = mk({ ok: true, externalId: "x" });
+    await handleInbound(CH, adapter, auth, optOut());
+    expect(h.parked).toHaveLength(0);
   });
   it("falha temporária persistente: 3 chamadas ao canal (1 + 2 novas tentativas) e só então vai para a equipe", async () => {
     const { adapter, send } = mk({ ok: false, error: "HTTP 503", reason: "transient" });
