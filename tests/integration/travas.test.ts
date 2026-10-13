@@ -1,5 +1,6 @@
 // Travas do banco que protegem o atendimento: horário duplo, mensagem repetida, status que volta, envio repetido.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addDaysISO } from "@/lib/csv";
 import { openDb, rejects, type TestDb } from "./db";
 import { company, type Company } from "./fixtures";
 
@@ -187,7 +188,7 @@ describe("Indicações", () => {
     expect(await status()).toBe("compareceu");
     const r = (await db.query("select contact_id, description from referral_rewards where referral_id = $1 and beneficiary = 'indicador'", [C.ids.referral])).rows;
     expect(r).toEqual([{ contact_id: C.ids.contact, description: "10% de desconto" }]);
-    const s = (await db.as({ user: C.owner }, "select public.referral_summary($1, '2026-01-01', '2027-01-01') as s", [C.id])).rows[0].s as Record<string, unknown>;
+    const s = (await db.as({ user: C.owner }, "select public.referral_summary($1, '2026-01-01', $2) as s", [C.id, addDaysISO(30)])).rows[0].s as Record<string, unknown>;
     expect(s).toMatchObject({ referrals: 1, scheduled: 1, attended: 1, rewards_to_deliver: 2 });
     expect(Number(s.conversion)).toBe(1);
   });
@@ -195,7 +196,7 @@ describe("Indicações", () => {
   it("a recepção (sem Campanhas) não vê as indicações; outra empresa também não", async () => {
     expect((await db.as({ user: A.reception }, "select count(*)::int as n from referrals where client_id = $1", [A.id])).rows[0].n).toBe(0);
     const other = await company(db, "J");
-    const s = (await db.as({ user: other.owner }, "select * from public.referral_stats($1, '2026-01-01', '2027-01-01')", [A.id])).rows;
+    const s = (await db.as({ user: other.owner }, "select * from public.referral_stats($1, '2026-01-01', $2)", [A.id, addDaysISO(30)])).rows;
     expect(s).toEqual([]);
   });
 });

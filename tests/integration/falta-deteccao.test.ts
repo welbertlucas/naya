@@ -96,7 +96,8 @@ describe("Trigger de detecção de falta em appointments", () => {
 
   it("remarcar pro futuro: o due_at reflete o novo horário, e a tarefa não fica elegível antes dele", async () => {
     const appt = await createAppt(A.id, A.ids.contact);
-    await db.query("select public.change_appointment($1, null, '2027-01-15 11:00-03')", [appt]);
+    // 45 dias à frente do relógio (F28: data fixa deixaria de ser "bem no futuro" com o calendário andando).
+    await db.query("select public.change_appointment($1, null, $2)", [appt, new Date(Date.now() + 1000 * 60 * 60 * 24 * 45).toISOString()]);
     const [task] = await taskFor(A.id, appt);
     expect(new Date(task.due_at as string).getTime()).toBeGreaterThan(Date.now() + 1000 * 60 * 60 * 24 * 30); // bem no futuro
     const claimed = await db.query("select id from claim_automation_runs(50)");

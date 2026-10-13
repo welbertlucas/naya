@@ -1,6 +1,7 @@
 // Trigger de appointments que cria/atualiza/cancela a tarefa de confirmação — mesmo padrão do lembrete, com a
 // diferença do due_at (-24h) e da regra de não criar quando o agendamento já tem menos de 24h de antecedência.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addDaysISO } from "@/lib/csv";
 import { openDb, type TestDb } from "./db";
 import { company, type Company } from "./fixtures";
 
@@ -29,8 +30,10 @@ const taskFor = async (client: string, appointment: string) =>
   )).rows;
 
 // Datas bem no futuro (mais de 24h de qualquer "agora" real), pra não depender da hora em que a suíte roda.
-const FAR_FUTURE_STARTS = "2027-06-10 10:00-03";
-const FAR_FUTURE_ENDS = "2027-06-10 11:00-03";
+// Calculadas a partir do relógio (F28): uma data fixa deixa de ser "bem no futuro" quando o calendário anda.
+const FAR_FUTURE_STARTS = `${addDaysISO(200)} 10:00-03`;
+const FAR_FUTURE_ENDS = `${addDaysISO(200)} 11:00-03`;
+const RESCHEDULED_STARTS = `${addDaysISO(205)} 15:00-03`;
 
 describe("Trigger de confirmação em appointments", () => {
   it("toda empresa já nasce com a automação 'Confirmação 24h antes', desligada por padrão", async () => {
@@ -64,7 +67,7 @@ describe("Trigger de confirmação em appointments", () => {
   it("remarcação ANTES do envio: atualiza a mesma tarefa pro novo horário, nunca duplica", async () => {
     const appt = await createAppt(A.id, A.ids.contact, "marcado", FAR_FUTURE_STARTS, FAR_FUTURE_ENDS);
     const before = await taskFor(A.id, appt);
-    await db.query("select public.change_appointment($1, null, '2027-06-15 15:00-03')", [appt]);
+    await db.query("select public.change_appointment($1, null, $2)", [appt, RESCHEDULED_STARTS]);
     const after = await taskFor(A.id, appt);
     expect(after).toHaveLength(1);
     expect(after[0].id).toBe(before[0].id);

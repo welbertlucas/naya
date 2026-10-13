@@ -5,7 +5,11 @@
 // pode tentar de novo dentro do limite de passos do tool-calling): cada chamada só cria outro pedido pendente,
 // nenhuma tem caminho de execução direta.
 import { describe, expect, it, vi } from "vitest";
+import { addDaysISO } from "@/lib/csv";
 vi.mock("server-only", () => ({}));
+
+// Dia sempre no futuro: a ferramenta recusa horário já passado (F28: nada de data fixa).
+const DIA = addDaysISO(30);
 
 let calls: string[] = [];
 vi.mock("@/lib/supabase/admin", () => ({
@@ -37,7 +41,7 @@ function fakeCtxSupabase() {
     from: (table: string) => {
       calls.push(`ctx:from:${table}`);
       if (table === "contacts") return readChain({ id: "contato-1", name: "Carla" });
-      if (table === "appointments") return readChain({ id: "agendamento-1", starts_at: "2026-12-01T13:00:00-03:00", contacts: { name: "Carla" } });
+      if (table === "appointments") return readChain({ id: "agendamento-1", starts_at: `${DIA}T13:00:00-03:00`, contacts: { name: "Carla" } });
       return readChain(null);
     },
     rpc: async (fn: string) => { calls.push(`ctx:rpc:${fn}`); return { data: null, error: null }; },
@@ -54,7 +58,7 @@ describe("Achado IA-01: agendar/desmarcar pelo MCP nunca executam direto", () =>
   it("agendar cria um pedido pendente, nunca insere em appointments", async () => {
     calls = [];
     const tools = toolSpecs(ctx as never, "mcp", [], { userId: "user-1", name: "Claude" });
-    const msg = await tools.agendar.execute({ contato_id: "00000000-0000-0000-0000-000000000001", dia: "2026-12-01", hora: "13:00" } as never);
+    const msg = await tools.agendar.execute({ contato_id: "00000000-0000-0000-0000-000000000001", dia: DIA, hora: "13:00" } as never);
     expect(calls).toContain("admin:insert:pending_actions");
     noDirectWrite();
     expect(msg).toMatch(/[Pp]edido registrado/);
@@ -74,7 +78,7 @@ describe("Achado IA-01: agendar/desmarcar pelo MCP nunca executam direto", () =>
     calls = [];
     const tools = toolSpecs(ctx as never, "mcp", [], { userId: "user-1", name: "Claude" });
     for (let i = 0; i < 4; i++) {
-      await tools.agendar.execute({ contato_id: "00000000-0000-0000-0000-000000000001", dia: "2026-12-01", hora: "13:00" } as never);
+      await tools.agendar.execute({ contato_id: "00000000-0000-0000-0000-000000000001", dia: DIA, hora: "13:00" } as never);
     }
     expect(calls.filter((c) => c === "admin:insert:pending_actions")).toHaveLength(4);
     noDirectWrite();
@@ -84,7 +88,7 @@ describe("Achado IA-01: agendar/desmarcar pelo MCP nunca executam direto", () =>
     calls = [];
     const pending: unknown[] = [];
     const tools = toolSpecs(ctx as never, "painel", pending as never);
-    const msg = await tools.propor_agendamento.execute({ contato_id: "00000000-0000-0000-0000-000000000001", dia: "2026-12-01", hora: "13:00" } as never);
+    const msg = await tools.propor_agendamento.execute({ contato_id: "00000000-0000-0000-0000-000000000001", dia: DIA, hora: "13:00" } as never);
     expect(pending).toHaveLength(1);
     expect(calls.some((c) => c.startsWith("admin:insert:pending_actions"))).toBe(false); // painel não usa esta tabela
     noDirectWrite();
@@ -139,7 +143,7 @@ function fakeDecideSupabase(row: { id: string; status: string; payload: unknown;
 describe("Confirmar um pedido pendente (decidePendingAction)", () => {
   it("executa com exatamente os parâmetros gravados no pedido, e devolve sucesso", async () => {
     calls = [];
-    const payload = { kind: "agendar", label: "Agendar Carla", contactId: "contato-1", startsAt: "2026-12-01T13:00:00-03:00", durationMin: 60, professionalId: null, offeringId: null };
+    const payload = { kind: "agendar", label: "Agendar Carla", contactId: "contato-1", startsAt: `${DIA}T13:00:00-03:00`, durationMin: 60, professionalId: null, offeringId: null };
     const row = { id: "pedido-1", status: "pendente", payload, clientId: "empresa-1" };
     const supabase = fakeDecideSupabase(row);
     const r = await decidePendingAction({ supabase, client: { id: "empresa-1", slug: "loja", name: "Loja" } } as never, "pedido-1", "aprovada", "Dona");
