@@ -1,4 +1,5 @@
 import "server-only";
+import { countAbandonedInbound } from "@/lib/inbound-failures-view";
 import { alerts as fetchAlerts } from "@/lib/metrics";
 
 // Central de avisos (como no Motriz): o que pede atenção agora, conforme as permissões de quem está logado.
@@ -7,9 +8,10 @@ export type Alert = { key: string; icon: string; title: string; detail: string; 
 
 export async function getAlerts(clientId: string, slug: string, perms: string[]): Promise<Alert[]> {
   const can = (p: string) => perms.includes("*") || perms.includes(p);
-  const a = await fetchAlerts(clientId);
+  const [a, lost] = await Promise.all([fetchAlerts(clientId), can("conversas") ? countAbandonedInbound(clientId).catch(() => 0) : Promise.resolve(0)]);
   const b = `/c/${slug}`;
   const list: (Alert | false)[] = [
+    lost > 0 && { key: "nao-recebidas", icon: "📨", title: "Mensagens de clientes que não chegaram", detail: "A Naya não conseguiu guardar: leia e responda por fora", count: lost, href: `${b}/conversas/nao-recebidas`, tone: "bad" },
     can("conversas") && a.waiting > 0 && { key: "espera", icon: "💬", title: "Esperando resposta da equipe", detail: "Conversas transferidas pela Naya", count: a.waiting, href: `${b}/conversas?status=espera`, tone: "bad" },
     can("nps") && a.detractors > 0 && { key: "detratores", icon: "😟", title: "Notas baixas sem resposta", detail: "Últimos 30 dias na Satisfação", count: a.detractors, href: `${b}/nps`, tone: "bad" },
     can("agenda") && a.pending_approval > 0 && { key: "aprovacao", icon: "🔔", title: "Agendamentos esperando aprovação", detail: "Pedidos pelo site ou pela Naya", count: a.pending_approval, href: `${b}/agenda`, tone: "warn" },
