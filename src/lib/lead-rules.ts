@@ -91,7 +91,16 @@ export function phoneFrom(text: string): string | null {
 }
 export function emailFrom(text: string): string | null {
   const m = text.match(/[^\s@<>(),;:]{1,64}@[^\s@<>(),;:]{1,190}\.[a-z]{2,24}/i);
-  return m ? m[0].toLowerCase().replace(/[.]+$/, "") : null;
+  const e = m ? m[0].toLowerCase().replace(/[.]+$/, "") : null;
+  return e && isValidEmail(e) ? e : null;
+}
+// E-mail que dá para usar: parte local sem pontos soltos ou repetidos, domínio com rótulos de letras/números/hífen (sem hífen nas pontas) e final com 2+ letras.
+export function isValidEmail(e: string): boolean {
+  const at = e.lastIndexOf("@");
+  if (at < 1 || e.indexOf("@") !== at) return false;
+  const local = e.slice(0, at), domain = e.slice(at + 1);
+  if (local.length > 64 || local.startsWith(".") || local.endsWith(".") || local.includes("..")) return false;
+  return /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}$/i.test(domain);
 }
 export const refusesPhone = (text: string) =>
   /^(nao|n|nop|nope|agora nao|nao quero|prefiro nao)$|\b(nao (quero|vou|posso|prefiro|gosto de) (passar|dar|informar|deixar)|prefiro nao|sem (telefone|whats\w*|numero|zap)|nao tenho (whats\w*|zap|telefone|celular))\b/.test(clean(text));
@@ -132,6 +141,53 @@ export const askEmail = (why: "agendar" | "equipe" | "cadastro") => why === "age
   : why === "equipe"
     ? "Claro! E qual é o seu e-mail, para a equipe também poder falar com você por lá?"
     : "Você pode deixar seu e-mail também? A gente usa para avisar sobre novidades e promoções.";
+// --- Pedido de e-mail cedo na conversa (contato sem e-mail cadastrado) ----------------------------------------------------------------------------------
+// Mensagem única: chama o contato pelo nome, pede o e-mail e explica que ele precisa ser válido para o atendimento seguir. A empresa pode personalizar o texto
+// (Configurações → Conversas → Respostas automáticas); sem personalização vale o padrão abaixo, que não precisa estar gravado em lugar nenhum.
+export const EMAIL_REQUEST_DEFAULT_TEXT = `Olá, {primeiro_nome}! 😊
+
+Para continuar o seu atendimento, preciso do seu e-mail. Ele precisa ser um e-mail válido (por exemplo, nome@gmail.com): sem ele eu não consigo seguir por aqui.
+
+Qual é o seu e-mail?`;
+export const EMAIL_REQUEST_MAX_CHARS = 600;
+export const EMAIL_REQUEST_VARS: Record<string, { label: string; example: string }> = {
+  primeiro_nome: { label: "Primeiro nome do cliente", example: "Carla" },
+  nome: { label: "Nome completo do cliente", example: "Carla Mendes" },
+  empresa: { label: "Nome da empresa", example: "Studio Exemplo" },
+};
+export const resolveEmailRequestText = (stored: unknown): string => {
+  const t = typeof stored === "string" ? stored.trim() : "";
+  return t || EMAIL_REQUEST_DEFAULT_TEXT;
+};
+// null = pode salvar; string = motivo da recusa (variável que não existe ou chaves duplas sairiam literais para o cliente).
+export function emailRequestTextError(text: string): string | null {
+  const t = text.trim();
+  if (!t) return "Escreva o texto da mensagem.";
+  if (t.length > EMAIL_REQUEST_MAX_CHARS) return `A mensagem tem ${t.length} caracteres; o máximo é ${EMAIL_REQUEST_MAX_CHARS}.`;
+  if (/\{\{|\}\}/.test(t)) return "Use uma chave de cada lado, como {primeiro_nome}, e não duas ({{ }}).";
+  const unknown = [...new Set([...t.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]).filter((k) => !EMAIL_REQUEST_VARS[k]))];
+  if (unknown.length) return `Esta informação não existe: ${unknown.map((k) => `{${k}}`).join(", ")}. Use: ${Object.keys(EMAIL_REQUEST_VARS).map((k) => `{${k}}`).join(", ")}.`;
+  if (/[{}]/.test(t.replace(/\{[a-z_]+\}/g, ""))) return "Há uma chave { ou } solta no texto. Para inserir uma informação use, por exemplo, {primeiro_nome}.";
+  if (!/e-?mail/i.test(t)) return "A mensagem precisa pedir o e-mail do cliente.";
+  return null;
+}
+// Sem nome conhecido, o nome some junto com a vírgula que o antecede ("Olá, {primeiro_nome}!" vira "Olá!").
+export function renderEmailRequest(text: string, who: { name: string | null; company: string }): string {
+  const name = who.name?.trim() || "";
+  const first = name.split(/\s+/)[0] ?? "";
+  const vars: Record<string, string> = { primeiro_nome: first, nome: name, empresa: who.company };
+  return text
+    .replace(/,?[ \t]*\{(primeiro_nome|nome)\}/g, (whole, k: string) => (vars[k] ? whole.replace(/\{[a-z_]+\}/, vars[k]) : ""))
+    .replace(/\{([a-z_]+)\}/g, (whole, k: string) => vars[k] ?? whole)
+    .replace(/[ \t]+([!?.,])/g, "$1");
+}
+export const EMAIL_REQUEST_MAX_ASKS = 4; // pedidos de e-mail (o inicial + 3 insistências); depois a conversa vai para a equipe
+export const EMAIL_REQUEST_HANDOFF = "Não consegui validar o seu e-mail por aqui, então vou chamar alguém da equipe para continuar o seu atendimento. Já já respondemos! 😊";
+export const emailRequestHandoffSummary = (pending: string) =>
+  `⚠️ O contato não informou um e-mail válido depois de ${EMAIL_REQUEST_MAX_ASKS} pedidos.${pending.trim() ? ` A pergunta dele era: “${pending.trim().slice(0, 300)}”.` : ""} Continue o atendimento pelo painel.`;
+export const EMAIL_REQUEST_AGAIN = "Não consegui identificar um e-mail válido na sua mensagem. Para continuar o atendimento eu preciso de um e-mail no formato nome@exemplo.com. Pode me enviar? 😊";
+export const EMAIL_REQUEST_REFUSED = "Entendo! Mas sem um e-mail válido eu não consigo continuar o atendimento por aqui. Quando puder, é só me enviar o seu e-mail (no formato nome@exemplo.com) que eu sigo com você. 😊";
+
 export const ASK_EMAIL_AGAIN = "Não consegui entender o e-mail. Pode mandar de novo?";
 export const EMAIL_REFUSED = "Tudo bem! Sem o e-mail eu não consigo agendar nem chamar a equipe, mas sigo tirando suas dúvidas por aqui. 😊";
 export const EMAIL_THANKS = "Anotado! 😊";

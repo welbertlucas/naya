@@ -1,6 +1,6 @@
 import "server-only";
 import { resolveContact } from "@/lib/contact-resolve";
-import { hasRealName, leadSettings, withTags } from "@/lib/lead-rules";
+import { hasRealName, leadSettings, resolveEmailRequestText, withTags } from "@/lib/lead-rules";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -61,6 +61,12 @@ export async function saveLead(db: Admin, clientId: string, person: Person, got:
 export async function loadLeadSettings(db: Admin, clientId: string) {
   const { data } = await db.from("client_settings").select("lead_name_at, lead_phone_at, lead_email_enabled, lead_email_required").eq("client_id", clientId).maybeSingle();
   return leadSettings(data as { lead_name_at?: string; lead_phone_at?: string; lead_email_enabled?: boolean; lead_email_required?: boolean } | null);
+}
+
+// Texto personalizado do pedido de e-mail (Configurações → Conversas). Consulta separada e tolerante: se a coluna ainda não existir no banco ou o texto estiver vazio, vale o padrão.
+export async function loadEmailRequestText(db: Admin, clientId: string) {
+  const { data } = await db.from("client_settings").select("lead_email_message").eq("client_id", clientId).maybeSingle();
+  return resolveEmailRequestText((data as { lead_email_message?: string | null } | null)?.lead_email_message);
 }
 
 // Quantas vezes a Naya já pediu este dado nesta conversa (pede uma vez; se não entender, mais uma; depois disso, desiste).

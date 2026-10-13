@@ -42,7 +42,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), red
 vi.mock("@/lib/data", () => ({ getClientBySlug: async () => ({ id: "emp-a", slug: "emp-a", name: "Empresa A" }) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => fakeSupabase }));
 vi.mock("@/app/c/[slug]/configuracoes/actions", () => ({
-  addCloseReason: h.noop, deleteMenuItem: h.noop, deleteQuickReply: h.noop, saveMenuItem: h.noop, saveMenuSettings: h.noop, saveQuickReply: h.noop, toggleCloseReason: h.noop, saveConfirmacaoMessage: h.noop,
+  addCloseReason: h.noop, deleteMenuItem: h.noop, deleteQuickReply: h.noop, saveMenuItem: h.noop, saveMenuSettings: h.noop, saveQuickReply: h.noop, toggleCloseReason: h.noop, saveConfirmacaoMessage: h.noop, saveEmailRequestMessage: h.noop,
 }));
 
 import ConversationSettings from "@/app/c/[slug]/configuracoes/conversas/page";

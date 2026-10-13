@@ -52,9 +52,9 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
             </select>
           </Field>
           <p className="text-xs text-muted">A pergunta do cliente fica guardada e é respondida assim que ele informa. Se ele não quiser passar o WhatsApp, a Naya segue tirando dúvidas, mas não agenda nem chama a equipe. No WhatsApp o número já vem sozinho.</p>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="lead_email_enabled" defaultChecked={s.lead_email_enabled ?? true} /> Pedir o e-mail também (para o mail marketing)</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="lead_email_required" defaultChecked={s.lead_email_required ?? false} /> Só agendar ou chamar a equipe depois do e-mail</label>
-          <p className="text-xs text-muted">Sem marcar a segunda opção, a Naya pede o e-mail cedo na conversa, mas nunca deixa de agendar ou chamar a equipe por falta dele — é só para a sua lista de e-mail marketing.</p>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="lead_email_enabled" defaultChecked={s.lead_email_enabled ?? true} /> Pedir o e-mail logo no início (só de quem ainda não tem)</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="lead_email_required" defaultChecked={s.lead_email_required ?? false} /> Pedir o e-mail só na hora de agendar ou chamar a equipe</label>
+          <p className="text-xs text-muted">Com o pedido ligado, a Naya chama o contato pelo nome e pede o e-mail na mesma mensagem (você personaliza o texto em Conversas → Respostas automáticas). O atendimento só continua depois de um e-mail válido. Quem já tem e-mail cadastrado nunca é perguntado. Marcando a segunda opção, o pedido não vem no início: só aparece quando o cliente quer agendar ou falar com a equipe, e trava só esses dois.</p>
         </Card>
 
         <Card title="Agenda" note="usada pela IA para oferecer horários">
