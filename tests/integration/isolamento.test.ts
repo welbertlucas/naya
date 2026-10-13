@@ -115,6 +115,8 @@ describe(`Isolamento entre empresas`, () => {
     await rejects(db.query("insert into appointments (client_id, contact_id, starts_at, ends_at) values ($1, $2, now(), now() + interval '1h')", [A.id, B.ids.contact]));
     await rejects(db.query("insert into messages (client_id, conversation_id, channel_id, direction, author, body) values ($1, $2, $3, 'out', 'ia', 'x')", [A.id, B.ids.conversation, A.ids.channel]));
     await rejects(db.query("update members set role_id = (select id from roles where client_id = $1 and is_owner) where user_id = $2", [B.id, A.reception]));
+    // F10: a fila de mensagens não gravadas também não aceita canal de outra empresa (migração 20261212000002).
+    await rejects(db.query("insert into inbound_failures (client_id, channel_id, external_id, payload) values ($1, $2, 'mistura', '{}')", [A.id, B.ids.channel]));
   });
 
   it("toda ligação entre tabelas da empresa confere a empresa", async () => {
