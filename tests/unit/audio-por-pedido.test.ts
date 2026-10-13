@@ -21,6 +21,20 @@ describe("Resposta em áudio só quando o cliente pede", () => {
       "Me manda uma mensagem de voz",
       "Quero ouvir a resposta",
       "Quero ouvir você falando",
+      "Me mande um áudio informando se vocês atendem sábado.",
+      "Me mande em áudio, estou dirigindo agora, não posso ler.",
+      "Me mande um áudio se vocês tem estacionamento",
+      "Mande a resposta em áudio, por favor",
+      "Pode me mandar um áudio?",
+      "Grava um áudio pra mim",
+      "Envie por voz",
+      "Em áudio",
+      "Por áudio!",
+      "Áudio",
+      "Sim, em áudio",
+      "Prefiro receber em áudio",
+      "Só por áudio",
+      "Não consigo ler agora",
     ]) expect(wantsVoiceReply(t)).toBe(true);
   });
   it("não confunde com mensagens comuns, mesmo mencionando áudio", () => {
@@ -36,6 +50,10 @@ describe("Resposta em áudio só quando o cliente pede", () => {
       "E aos domingos?",
       "Gostei da sua voz no vídeo",
       "Não consigo ouvir a resposta",
+      "vocês mandaram um áudio ontem?",
+      "Mandei um áudio agora há pouco",
+      "O áudio ficou ruim",
+      "Quero saber o preço",
       "Oi, tudo bem? Queria saber o horário da aula de sábado", // áudio transcrito sem pedido de resposta em áudio
     ]) expect(wantsVoiceReply(t)).toBe(false);
   });

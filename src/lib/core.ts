@@ -411,7 +411,8 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   let text = r.text, layer: ReplyLayer = r.layer, handoff = !!r.handoff, unanswered = !!r.unanswered, aiFailed = false;
   // Ordem da IA: idioma da MENSAGEM atual (tradutor, ou palavras típicas de pt/en/es); null = a IA acompanha o cliente. NÃO herda o idioma da conversa:
   // r.language pode vir da última resposta da Naya (regra de "3", "ok" em decideReply), e uma frase em francês depois de respostas em inglês não é inglês.
-  const msgLang = r.langCode ?? knownLanguage(said);
+  const onlyPt = !settings.languages?.some((l) => l !== "pt"); // só português marcado em Idiomas: mensagem sem pista de idioma ("Em áudio") nunca puxa a IA para outro idioma
+  const msgLang = r.langCode ?? knownLanguage(said) ?? (onlyPt ? "pt" : null);
   // Voz: segue a conversa (r.language herdado vale para "ok", "3"); sem nada, a detecção de sempre.
   const voiceLang = r.langCode ?? r.language ?? detectLanguage(said);
   if (r.layer === "ia") {
