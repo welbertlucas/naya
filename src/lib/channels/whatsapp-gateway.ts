@@ -42,6 +42,11 @@ export const whatsappGateway: ChannelAdapter = {
     }
     return { ok: true, externalId: first };
   },
+  // Foto de perfil do contato (consulta ao gateway; contact-photo.ts guarda e só repete depois de 7 dias).
+  async profilePhoto(auth, chatId) {
+    const creds = parseGatewayCreds(auth.token);
+    return creds ? driver.profilePicture(creds, chatId) : null;
+  },
   async typing() {}, // sem efeito: a presença (digitando / gravando) é o bloco "presence" abaixo, ligado por canal
   // O gateway aceita presença por conversa (com o número do contato): digitando e gravando. A chamada dura o tempo pedido e depois volta a "pausado" (rota no driver).
   presence: {
