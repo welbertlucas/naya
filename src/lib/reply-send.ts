@@ -43,3 +43,18 @@ export async function sendReply(
   if (sent.ok && !fitsCaption) await adapter.send(auth, d.to, text(out));
   return sent;
 }
+
+// Nova tentativa da resposta da IA em falha TEMPORÁRIA do canal (429/5xx da Meta ou do gateway: "transient" = o canal recusou, nada saiu). Só neste caso e só na mesma requisição, com
+// esperas curtas (2 s e 6 s: a requisição do webhook vive até 60 s). NUNCA repete "uncertain" (tempo esgotado: pode ter chegado), "window", falha definitiva nem o bloqueio do modo teste.
+export const REPLY_RETRY_WAITS_MS = [2000, 6000] as const;
+export async function sendReplyWithRetry(
+  send: () => Promise<ReplyResult>, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): Promise<ReplyResult> {
+  let sent = await send();
+  for (const ms of REPLY_RETRY_WAITS_MS) {
+    if (sent.ok || "blocked" in sent || !("reason" in sent) || sent.reason !== "transient") return sent;
+    await wait(ms);
+    sent = await send();
+  }
+  return sent;
+}
