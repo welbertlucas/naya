@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { checkBackend } from "@/lib/env-guard";
 
-const PUBLIC_PATHS = ["/login", "/auth", "/api/health", "/convite", "/indicacao", "/minhas-indicacoes", "/arte/", "/agendar", "/pesquisa", "/q/", "/privacidade", "/sair-email", "/api/email/descadastro"];
+const PUBLIC_PATHS = ["/login", "/auth", "/api/health", "/convite", "/indicacao", "/minhas-indicacoes", "/arte/", "/agendar", "/pesquisa", "/q/", "/privacidade", "/sair-email", "/api/email/descadastro", "/api/email/resend-webhook"];
 
 // Verificação de saúde do banco para o monitor externo: não usa sessão, então nem monta o cliente do Supabase (caminho exato, sem prefixo).
 export const HEALTH_DB_PATH = "/api/health/db";
