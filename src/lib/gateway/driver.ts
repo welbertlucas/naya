@@ -42,6 +42,8 @@ export type GatewayDriver = {
   // Desconecta a sessão do WhatsApp (logout no gateway) SEM apagar a instância nem as credenciais: dá para reconectar depois pelo QR (connect), com o mesmo nome.
   // Já desconectada: ok com alreadyDisconnected. O estado novo chega depois pelo connection.update (e por connectionState); quem grava é syncGatewayStatus.
   logout(a: GatewayAccess, f?: Fetch): Promise<DriverResult<{ alreadyDisconnected: boolean }>>;
+  // Foto de perfil do contato (consulta, sem efeito na sessão). null = sem foto, perfil privado, falha ou arquivo fora do limite: a conversa nunca depende dela.
+  profilePicture(a: GatewayAccess, chatId: string, f?: Fetch): Promise<{ data: Uint8Array; mime: string } | null>;
   // Número da sessão conectada, como o gateway informa (consulta, sem efeito na sessão).
   connectionInfo(a: GatewayAccess, f?: Fetch): Promise<DriverResult<GatewayConnectionInfo>>;
   // Configura (ou sobrescreve) o webhook da instância; repetir com os mesmos dados é seguro.

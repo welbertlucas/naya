@@ -6,6 +6,7 @@ import { parseEvolutionMessage } from "@/lib/gateway/evolution-parser";
 
 const NAME = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_BODY = 1_000_000;
+const MAX_PHOTO = 1048576; // o limite do bucket das fotos (contact-photo.ts)
 const MAX_MEDIA = 10 * 1024 * 1024; // até 10 MB, como no WhatsApp oficial
 const MAX_MEDIA_RESPONSE = Math.ceil((MAX_MEDIA * 4) / 3) + 64 * 1024; // o base64 é um terço maior que o arquivo, mais o JSON em volta
 const GATEWAY_AUDIO = /ogg|mpeg|mp3|mp4|m4a|aac|amr/; // a Evolution reconverte para OGG/Opus (mensagem de voz) com o ffmpeg dela
@@ -93,6 +94,23 @@ export const evolutionDriver: GatewayDriver = {
     if (audio.data.byteLength === 0 || audio.data.byteLength > MAX_MEDIA) return { ok: false, error: "Áudio vazio ou grande demais para o WhatsApp" };
     const r = await call(f, a, "/message/sendWhatsAppAudio", { number: chatId, audio: Buffer.from(audio.data).toString("base64") });
     return r.ok ? { ok: true, data: { externalId: sentId(r.data) } } : r;
+  },
+
+  // Foto de perfil: a Evolution devolve só a URL (CDN do WhatsApp); a Naya baixa o arquivo. A URL vem do gateway e NÃO é confiável: só https, só hosts do WhatsApp/Meta, até 1 MB.
+  async profilePicture(a, chatId, f = fetch) {
+    if (!validAccess(a)) return null;
+    const r = await call(f, a, "/chat/fetchProfilePictureUrl", { number: chatId });
+    const raw = r.ok ? (r.data.profilePictureUrl ?? r.data.profilePicUrl ?? r.data.picture) : null;
+    if (typeof raw !== "string") return null;
+    let url: URL;
+    try { url = new URL(raw); } catch { return null; }
+    if (url.protocol !== "https:" || url.username || url.password || !/(^|\.)(whatsapp\.net|fbcdn\.net|whatsapp\.com)$/i.test(url.hostname)) return null;
+    const res = await f(url.toString(), { signal: AbortSignal.timeout(8000), cache: "no-store", redirect: "error" }).catch(() => null);
+    if (!res || !res.ok) { await res?.body?.cancel().catch(() => undefined); return null; }
+    if (Number(res.headers.get("content-length") ?? 0) > MAX_PHOTO) { await res.body?.cancel().catch(() => undefined); return null; }
+    const data = new Uint8Array(await res.arrayBuffer().catch(() => new ArrayBuffer(0)));
+    const mime = (res.headers.get("content-type") ?? "image/jpeg").split(";")[0].trim();
+    return data.byteLength > 0 && data.byteLength <= MAX_PHOTO && /^image\//.test(mime) ? { data, mime } : null;
   },
 
   async sendPresence(a, chatId, presence, durationMs, f = fetch) {
