@@ -92,6 +92,10 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   if ((await db.query("select to_regclass('public.contact_deletion_log') as t")).rows[0].t) {
     await db.query("insert into contact_deletion_log (client_id, contact_id, deleted_by_user_id, deleted_by_name, result) values ($1, $2, $3, 'Dona', '{}')", [c, randomUUID(), owner]);
   }
+  // Fila de mensagens recebidas que não chegaram a ser gravadas (F10): só o servidor lê. Payload vazio e erro genérico, sem dado pessoal.
+  if ((await db.query("select to_regclass('public.inbound_failures') as t")).rows[0].t) {
+    await db.query("insert into inbound_failures (client_id, channel_id, external_id, payload, error) values ($1, $2, $3, '{}', 'erro de exemplo')", [c, ids.channel, `falha-${s}`]);
+  }
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
   await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);
