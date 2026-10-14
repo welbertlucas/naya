@@ -26,7 +26,7 @@ type Cfg = {
   runs: Record<string, unknown>[];
   replied?: boolean; // 'parar quando': o contato escreveu depois do evento
   stopError?: "conversas" | "mensagens"; // 'parar quando': a leitura dessa tabela falha
-  sendResult: { ok: true; id: string } | { ok: false; error: string };
+  sendResult: { ok: true; id: string } | { ok: false; error: string; quota?: "daily" | "monthly" };
 };
 let cfg: Cfg;
 const updates: { id: unknown; patch: Record<string, unknown> }[] = [];
@@ -190,6 +190,20 @@ describe("Erros do Resend", () => {
     const r = await go({ sendResult: { ok: false, error: "Too many requests. rate_limit_exceeded" } });
     expect(r.postponed).toBe(1);
     expect(patch()).toMatchObject({ status: "agendado", claimed_at: null });
+  });
+});
+
+describe("Cota global do Resend (F21)", () => {
+  it("cota diária esgotada: volta para a fila para o dia seguinte, sem contar tentativa nem falhar", async () => {
+    const r = await go({ sendResult: { ok: false, error: "limite", quota: "daily" }, runs: [{ ...run(), attempts: 2 }] });
+    expect(r).toMatchObject({ postponed: 1, failed: 0 });
+    expect(patch()).toMatchObject({ status: "agendado", claimed_at: null });
+    expect(patch()?.attempts).toBeUndefined();
+  });
+  it("cota mensal esgotada: adia para o mês seguinte", async () => {
+    const r = await go({ sendResult: { ok: false, error: "limite", quota: "monthly" } });
+    expect(r.postponed).toBe(1);
+    expect(new Date(String(patch()?.due_at)).getUTCDate()).toBe(1);
   });
 });
 
