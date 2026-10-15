@@ -32,7 +32,7 @@ const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgâni
 
 type Row = {
   id: string; status: string; assignee: string | null; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; unread_at: string | null; contact_id: string | null;
-  contacts: { name: string | null; photo_path: string | null; tags: string[]; source: string | null; temperature: string | null; ads: { name: string } | null } | null;
+  contacts: { name: string | null; photo_path: string | null; tags: string[]; source: string | null; temperature: string | null} | null;
   channels: { kind: string } | null;
 };
 // Contato excluído (LGPD): a conversa fica como histórico, sem contato. Aparece assim em toda a tela.
@@ -84,7 +84,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const counts: Record<string, number> = { todas: cTodas, nao_lidas: cNaoLidas, minhas: cMinhas, espera: waiting.length, humano: cHumano, ia: cIa, encerrada: cEncerrada };
 
   const etiqueta = typeof sp.etiqueta === "string" ? sp.etiqueta.slice(0, 30) : "";
-  let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, unread_at, contact_id, contacts:contacts!conversations_contact_id_fkey" + (etiqueta ? "!inner" : "") + "(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(240);
+  let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, unread_at, contact_id, contacts:contacts!conversations_contact_id_fkey" + (etiqueta ? "!inner" : "") + "(name, photo_path, tags, source, temperature), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(240);
   q = q.neq("channels.kind", HIDDEN_CHANNEL);
   if (canal) q = q.eq("channels.kind", canal);
   // Busca única por protocolo, nome, telefone ou CPF (os dois últimos comparados só pelos números). O PostgREST não
@@ -118,7 +118,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const selectedId = typeof sp.c === "string" ? sp.c : null;
   const selected = selectedId ? rows.find((r) => r.id === selectedId) ?? null : null;
   const { data: sel } = selectedId && !selected
-    ? await supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, unread_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, photo_path, tags, source, temperature, ads:ads!contacts_ad_id_fkey(name)), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
+    ? await supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, unread_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, photo_path, tags, source, temperature), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
     : { data: null };
   // Abriu uma conversa antiga (link do perfil do contato)? Mostra o contato pela conversa mais recente dele, com o histórico todo.
   const base0Conv = (selected ?? (sel as unknown as Row | null));
@@ -423,7 +423,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
             </div>
             <dl className="flex flex-col gap-2 text-sm">
               <div className="flex justify-between gap-2"><dt className="text-muted">Canal</dt><dd className="text-right">{channelName(conv.channels?.kind ?? "") ?? "—"}</dd></div>
-              <div className="flex justify-between gap-2"><dt className="text-muted">Origem</dt><dd className="text-right">{SOURCE[conv.contacts?.source ?? ""] ?? "—"}{conv.contacts?.ads ? ` · ${conv.contacts.ads.name}` : ""}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-muted">Origem</dt><dd className="text-right">{SOURCE[conv.contacts?.source ?? ""] ?? "—"}</dd></div>
               <div className="flex justify-between gap-2"><dt className="text-muted">Visitas</dt><dd className="text-right">{contactInfo?.visits ?? 0}</dd></div>
               <div className="flex justify-between gap-2"><dt className="text-muted">Receita</dt><dd className="text-right">{contactInfo && contactInfo.revenue > 0 ? contactInfo.revenue.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—"}</dd></div>
               <div className="flex justify-between gap-2"><dt className="text-muted">Última nota (NPS)</dt><dd className="text-right">{contactInfo?.last_nps ?? "—"}</dd></div>

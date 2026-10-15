@@ -36,7 +36,6 @@ export function renderDailySummaryEmail(clientName: string, slug: string, d: Con
       <tr>${tile("Novos contatos", formatInt(s.new_contacts))}${tile("Resolvidas só pela IA", aiRate)}</tr>
     </table>
     ${d.waiting.length ? `<p style="background:#6B46E5;color:#ffffff;padding:12px 16px;border-radius:10px;font-weight:600;">${d.waiting.length === 1 ? "1 pessoa espera" : `${d.waiting.length} pessoas esperam`} resposta sua.</p>` : ""}
-    ${d.topAd ? `<p>📣 O anúncio <strong>“${esc(d.topAd.name)}”</strong> trouxe ${formatInt(d.topAd.contacts)} contato(s) ontem.</p>` : ""}
     <p style="font-weight:700;margin-bottom:4px;">Com quem falar hoje</p>
     <ul style="padding-left:18px;font-size:14px;">${talkList}</ul>
     <p><a href="${esc(siteUrl)}/c/${esc(slug)}/conversas" style="display:inline-block;background:#6B46E5;color:#ffffff;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:600;">Abrir a caixa de entrada</a></p>

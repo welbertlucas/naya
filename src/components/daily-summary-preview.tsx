@@ -42,7 +42,6 @@ export async function DailySummaryPreview({ clientId, clientName, slug, to }: { 
             {d.waiting.length === 1 ? "1 pessoa espera" : `${d.waiting.length} pessoas esperam`} resposta sua.
           </p>
         )}
-        {d.topAd && <p>📣 O anúncio <strong>“{d.topAd.name}”</strong> trouxe {plural(d.topAd.contacts, "contato", "contatos")} ontem.</p>}
 
         <div>
           <p className="mb-2 font-display font-semibold">Com quem falar hoje</p>
