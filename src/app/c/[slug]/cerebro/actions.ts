@@ -452,7 +452,7 @@ export async function runBrainExam(input: { slug: string; provider?: string }): 
       results[i] = { id: q.id, question: q.text, kind: q.kind, answer: reply.text.slice(0, 1500), layer: reply.layer ?? "ia", ...g };
     }
   }));
-  const { data: spent } = await createAdminClient().from("ai_usage").select("cost_micros").eq("client_id", client.id).gte("created_at", since);
+  const { data: spent } = await createAdminClient().from("ai_usage").select("cost_micros").eq("client_id", client.id).eq("cost_owner", "company").gte("created_at", since);
   const sc = examScore(results);
   const { data: saved } = await createAdminClient().from("brain_exams").insert({
     client_id: client.id, provider: chain[0].provider, model: chain[0].model, segment: info?.segment ?? "outro",
