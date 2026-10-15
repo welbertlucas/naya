@@ -44,7 +44,8 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 let deliverResult: unknown;
-vi.mock("@/lib/core", () => ({ deliverToChannel: async () => deliverResult }));
+let delivered = 0;
+vi.mock("@/lib/core", () => ({ deliverToChannel: async () => { delivered++; return deliverResult; } }));
 vi.mock("@/lib/templates", () => ({
   contactVars: async () => new Map([["contato-1", { primeiro_nome: "Carla", hora: "10:00", servico: "Limpeza de pele", profissional: "Ana" }]]),
   renderTemplate: (body: string, vars: Record<string, string>) => body.replace(/\{([a-z_]+)\}/g, (w, k) => vars[k] ?? w),
@@ -129,6 +130,61 @@ describe("Lembrete automático de agendamento", () => {
     const r = await processDueAutomations();
     expect(r.skipped).toBe(1);
     expect(updates[0].patch.reason).toMatch(/já começou ou passou/);
+  });
+
+  // 1 hora antes (antes era 2h) e silêncio: o motor só adia para um horário permitido que ainda seja ANTES do início.
+  describe("antecedência de 1h e silêncio", () => {
+    const wide = (s: Config["settings"]) => ({ ...s!, booking_days: [0, 1, 2, 3, 4, 5, 6], booking_open: "00:00", booking_close: "23:59" });
+
+    it("agendamento às 9h, silêncio até 8h: o lembrete ideal (8h) já é permitido e é enviado", async () => {
+      cfg = base(); cfg.settings = wide(cfg.settings); cfg.appointment!.starts_at = "2026-10-02T09:00:00-03:00"; updates.length = 0; delivered = 0; deliverResult = { ok: true, externalId: "x" };
+      vi.setSystemTime(new Date("2026-10-02T08:00:05-03:00"));
+      const r = await processDueAutomations();
+      expect(r).toEqual({ processed: 1, sent: 1, done: 0, postponed: 0, skipped: 0, failed: 0 });
+      expect(delivered).toBe(1);
+    });
+
+    it("horário ideal dentro do silêncio e próximo horário permitido ainda antes do início: adia uma vez, sem enviar agora", async () => {
+      cfg = base(); cfg.settings = { ...wide(cfg.settings), quiet_end: "09:00" }; cfg.appointment!.starts_at = "2026-10-02T10:00:00-03:00"; updates.length = 0; delivered = 0;
+      vi.setSystemTime(new Date("2026-10-02T08:50:00-03:00"));
+      const r = await processDueAutomations();
+      expect(r).toEqual({ processed: 1, sent: 0, done: 0, postponed: 1, skipped: 0, failed: 0 });
+      expect(delivered).toBe(0);
+      expect(updates).toHaveLength(1); // uma só atualização, na própria tarefa (sem criar outra): sem duplicidade
+      expect(updates[0].patch).toMatchObject({ status: "agendado", claimed_at: null });
+      expect(new Date(updates[0].patch.due_at as string).getTime()).toBeLessThan(new Date("2026-10-02T10:00:00-03:00").getTime());
+    });
+
+    it("sem horário permitido antes do início (silêncio até 8h, agendamento às 7h30): pulado com motivo explícito, sem adiar nem enviar", async () => {
+      cfg = base(); cfg.settings = wide(cfg.settings); cfg.appointment!.starts_at = "2026-10-02T07:30:00-03:00"; updates.length = 0; delivered = 0;
+      vi.setSystemTime(new Date("2026-10-02T06:30:00-03:00")); // 1h antes, dentro do silêncio
+      const r = await processDueAutomations();
+      expect(r).toEqual({ processed: 1, sent: 0, done: 0, postponed: 0, skipped: 1, failed: 0 });
+      expect(delivered).toBe(0);
+      expect(updates).toHaveLength(1);
+      expect(updates[0].patch).toMatchObject({ status: "pulado" });
+      expect(updates[0].patch.reason).toMatch(/Sem horário permitido antes do início/);
+    });
+
+    it("fora do expediente sem horário permitido antes do início (abre às 9h, agendamento às 9h): pulado, não vira adiamento até depois do horário", async () => {
+      cfg = base(); cfg.settings = { ...cfg.settings!, booking_open: "09:00" }; cfg.appointment!.starts_at = "2026-10-02T09:00:00-03:00"; updates.length = 0; delivered = 0;
+      vi.setSystemTime(new Date("2026-10-02T08:00:05-03:00"));
+      const r = await processDueAutomations();
+      expect(r.skipped).toBe(1);
+      expect(r.postponed).toBe(0);
+      expect(updates[0].patch.reason).toMatch(/Sem horário permitido antes do início/);
+      expect(delivered).toBe(0);
+    });
+
+    it("tarefa adiada, processada de novo no horário permitido: envia uma vez só (nada de laço de reagendamento)", async () => {
+      cfg = base(); cfg.settings = { ...wide(cfg.settings), quiet_end: "09:00" }; cfg.appointment!.starts_at = "2026-10-02T10:00:00-03:00"; updates.length = 0; delivered = 0; deliverResult = { ok: true, externalId: "x" };
+      vi.setSystemTime(new Date("2026-10-02T08:50:00-03:00"));
+      expect((await processDueAutomations()).postponed).toBe(1);
+      vi.setSystemTime(new Date(updates[0].patch.due_at as string)); // a tarefa volta no horário que o motor marcou
+      const r = await processDueAutomations();
+      expect(r).toEqual({ processed: 1, sent: 1, done: 0, postponed: 0, skipped: 0, failed: 0 });
+      expect(delivered).toBe(1);
+    });
   });
 
   it("opt-out: não envia", async () => {

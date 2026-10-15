@@ -42,7 +42,7 @@ export function redirectFor(mode: TestMode | null, channel: string, original: st
   return { ok: true, to, tag: tagFor(original, label) };
 }
 
-// Exceção CONTROLADA do modo teste para os dois envios transacionais do F12 (Confirmação 24h e Lembrete 2h): TEST_MODE_DIRECT_CLIENT_IDS = UUIDs de empresas, separados por vírgula
+// Exceção CONTROLADA do modo teste para os dois envios transacionais do F12 (Confirmação 24h e Lembrete 1h): TEST_MODE_DIRECT_CLIENT_IDS = UUIDs de empresas, separados por vírgula
 // ou espaço, definido SÓ no ambiente (Vercel), nunca pelo banco nem pelo navegador. FECHADA por padrão: variável ausente, vazia ou com QUALQUER item que não seja um UUID
 // (erro de digitação) não libera nenhuma empresa. Só vale para a empresa listada; as demais seguem integralmente o modo teste. Não desliga o modo teste nem toca nos outros canais.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

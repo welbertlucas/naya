@@ -9,7 +9,7 @@ import { redirectFor, type TestMode } from "@/lib/test-mode";
 // reactive: a resposta a uma mensagem que o PRÓPRIO contato acabou de mandar nesta conversa (só core.ts, reply: quem responde é a IA, o destino é o remetente da
 // mensagem recebida). Volta ao remetente pelo mesmo canal, sem modo teste. Todo envio proativo (máquinas, campanhas, lembretes, NPS, equipe pelo painel) NUNCA passa
 // `reactive`: segue o modo teste de sempre (deliverToChannel).
-// transactionalDirect: decidido SÓ por deliverToChannel (nunca por quem chama): Confirmação 24h/Lembrete 2h da empresa listada em TEST_MODE_DIRECT_CLIENT_IDS, no canal gateway, para
+// transactionalDirect: decidido SÓ por deliverToChannel (nunca por quem chama): Confirmação 24h/Lembrete 1h da empresa listada em TEST_MODE_DIRECT_CLIENT_IDS, no canal gateway, para
 // contato com entrada real pelo webhook. Mesmo efeito de `reactive` aqui (vai direto ao contato), mas por um caminho com conferências próprias.
 export type OutboundTarget = { clientId: string; conversationId: string; channel: { id: string; kind: string; settings?: unknown }; to: string; label?: string | null; reactive?: boolean; transactionalDirect?: boolean };
 export type OutboundDecision = { ok: true; to: string; tag: string | null } | { ok: false; error: string };
