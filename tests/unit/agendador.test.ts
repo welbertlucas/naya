@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 type Config = {
-  automation: { active: boolean; steps: { text?: string }[] } | null;
+  automation: { active: boolean; kind?: string; steps: { text?: string }[] } | null;
+  appointment?: { id: string; starts_at: string } | null;
   contact: { opted_out_at: string | null } | null;
   client: { timezone: string } | null;
   settings: { quiet_start: string; quiet_end: string } | null;
@@ -28,6 +29,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     return {
       from: (table: string) => {
         if (table === "automations") return readChain(cfg.automation);
+        if (table === "appointments") return readChain(cfg.appointment ?? null);
         if (table === "contacts") return readChain(cfg.contact);
         if (table === "clients") return readChain(cfg.client);
         if (table === "client_settings") return readChain(cfg.settings);
@@ -101,6 +103,21 @@ describe("Motor do agendador: processDueAutomations", () => {
     const r = await processDueAutomations();
     expect(r.skipped).toBe(1);
     expect(updates[0].patch.reason).toMatch(/já respondeu/);
+  });
+
+  // Regressão (14/10/2026): o cliente respondia "Confirmo" à confirmação 24h antes e o lembrete era pulado como
+  // "Cliente já respondeu". O lembrete avisa de um horário válido e não pode ser cancelado por mensagem do cliente.
+  it("lembrete: cliente respondeu (ex.: 'Confirmo') depois que a tarefa foi criada, e o lembrete É enviado", async () => {
+    cfg = base();
+    cfg.automation = { active: true, kind: "lembrete", steps: [{ text: "Oi {primeiro_nome}, seu horário é daqui a pouco." }] };
+    cfg.appointment = { id: "ag-1", starts_at: "2026-10-01T16:00:00-03:00" };
+    cfg.settings = { quiet_start: "21:00", quiet_end: "08:00", booking_days: [0, 1, 2, 3, 4, 5, 6], booking_open: "00:00", booking_close: "23:59" } as Config["settings"];
+    cfg.replied = { id: "msg-confirmo" };
+    cfg.runs = [{ ...RUN, appointment_id: "ag-1" }];
+    updates.length = 0; deliverResult = { ok: true, externalId: "wamid.2" };
+    const r = await processDueAutomations();
+    expect(r).toEqual({ processed: 1, sent: 1, done: 0, postponed: 0, skipped: 0, failed: 0 });
+    expect(updates.at(-1)?.patch).toMatchObject({ status: "enviado", provider_id: "wamid.2" });
   });
 
   it("horário silencioso: adia para depois do silêncio, continua agendado (não conta como enviado nem falhou)", async () => {
