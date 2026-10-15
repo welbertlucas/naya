@@ -73,6 +73,7 @@ D08 Decidir a hospedagem do gateway (F44). Fatia 1 decidida em 06/10/2026: Docke
 
 ### Engenharia (com commit)
 [x] Teste do resumo diário com fuso UTC e anticolisão (b5e2d54). [x] CI com cancelamento, paths-ignore, timeouts e permissões (19a3d53). [x] CLAUDE.md curto, skills, hook e settings (0f26f9d). [x] PLANO_BOT.md renomeado para PLANO_NAYA.md (e4461ac). [x] Backlog verificado (2c6e62c). [x] F16 código (1ad48c6). [x] F04 código (b7cdfc7).
+[x] Lembrete de agendamento 1h antes (era 2h) e correção do descarte (15/10/2026): PR #112 (0c68768; migration 20261213000003_lembrete_1h.sql aplicada em produção, gatilho appointments_lembrete em 1 hora e máquina "Lembrete 1h antes"; sem tarefa existente a atualizar) e PR #113 (22ca139; o lembrete deixa de ser pulado quando o cliente escreve depois da criação da tarefa). A Confirmação 24h não mudou. DECISÃO DO DONO (15/10/2026): o lembrete segue respeitando o silêncio E o horário de funcionamento da empresa, sem exceção para enviar fora do expediente; se não houver horário permitido antes do início do agendamento, a execução fica 'pulado' com o motivo "Sem horário permitido antes do início do agendamento (silêncio ou fora do expediente): lembrete não enviado." (consequência: agendamento logo na abertura do expediente fica sem lembrete).
 
 ## Obsoleto (removido do produto)
 Aviso ao profissional por e-mail ao marcar, remarcar ou cancelar. Atribuição por anúncio.
