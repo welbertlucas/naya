@@ -485,9 +485,13 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
   if (!conv) return fail("Contato sem conversa em nenhum canal.");
 
   // Cliente já respondeu depois que a tarefa foi criada: a mensagem agendada ficou obsoleta.
-  const { data: replied } = await db.from("messages").select("id").eq("conversation_id", conv.id).eq("direction", "in")
-    .gt("created_at", run.created_at).limit(1).maybeSingle();
-  if (replied) return skip("Cliente já respondeu desde que a tarefa foi criada.");
+  // EXCEÇÃO: o lembrete. Ele avisa de um horário que continua valendo (a validade do agendamento já foi conferida acima)
+  // e não espera resposta; "Confirmo" ao pedido de confirmação 24h antes, ou qualquer outra mensagem do cliente, não o torna obsoleto.
+  if (automation.kind !== "lembrete") {
+    const { data: replied } = await db.from("messages").select("id").eq("conversation_id", conv.id).eq("direction", "in")
+      .gt("created_at", run.created_at).limit(1).maybeSingle();
+    if (replied) return skip("Cliente já respondeu desde que a tarefa foi criada.");
+  }
 
   // WhatsApp oficial: texto livre só até 24h depois da última mensagem do cliente (lembrete e confirmação também).
   // Fora disso a Meta recusaria: nem chama o canal. O Telegram e o gateway não têm essa janela.
