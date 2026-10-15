@@ -28,6 +28,8 @@ const INTERNAL_FUNCTIONS: [string, string][] = [
   ["invite_window_guard", ""],
   ["nps_touchpoints_defaults", ""],
   ["referral_reward_text", "text, numeric, uuid, text"],
+  ["release_email_quota", ""],
+  ["reserve_email_quota", "integer, integer, integer"],
   ["team_messages_author", ""],
   ["team_rooms_department", ""],
   ["team_rooms_general", ""],

@@ -9,6 +9,7 @@ import {
 } from "@/lib/email-marketing-rules";
 import { unsubscribeOneClickUrl, unsubscribeUrl } from "@/lib/email-unsubscribe";
 import { machineStopSkip, STOP_UNREADABLE_REASON } from "@/lib/machine-stop";
+import { quotaRetryAt } from "@/lib/email-quota-rules";
 import { dailyCapReached as machineDailyCapReached, isMachineTrigger, MAX_SEND_ATTEMPTS, triggerStillHolds } from "@/lib/maquinas-rules";
 import { linkSigningSecret } from "@/lib/link-secret";
 import { dayStart } from "@/lib/period";
@@ -213,7 +214,7 @@ export async function sendMarketingMail(
   });
   const sender = client.sender!;
   return sendEmail(contact.email, opts.test ? `[TESTE] ${subject}` : subject, mail.html, {
-    from: formatFrom(sender.from_name!, sender.from_address!), replyTo: sender.reply_to ?? undefined, text: mail.text, idempotencyKey, testLabel: vars.nome,
+    from: formatFrom(sender.from_name!, sender.from_address!), replyTo: sender.reply_to ?? undefined, text: mail.text, idempotencyKey, testLabel: vars.nome, bulk: true,
     ...(contact.id && !opts.test ? { headers: { "List-Unsubscribe": `<${unsubscribeOneClickUrl(contact.id)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
   });
 }
@@ -221,6 +222,8 @@ export async function sendMarketingMail(
 async function deliver(ctx: Ctx, run: Run, client: ClientCtx, contact: { id: string; email: string | null }, template: TemplateRow, vars: Record<string, string>, h: Helpers): Promise<Outcome> {
   const r = await sendMarketingMail(client, { id: contact.id, email: contact.email! }, template, vars, `naya-mkt-${run.id}`);
   if (!r.ok && "unfilled" in r) return h.skip("O template usa uma informação que não existe para este contato.");
+  // Cota global do Resend acabou: nada saiu; a linha volta para a fila e tenta quando a cota renova (não conta como tentativa).
+  if (!r.ok && "quota" in r && r.quota) return h.postpone(quotaRetryAt(r.quota, ctx.now));
   if (!r.ok) {
     // Erro temporário: tenta de novo em 2 min, no máximo MAX_SEND_ATTEMPTS vezes no total (a chave de idempotência evita duplicar).
     if (TRANSIENT.test(r.error)) {
