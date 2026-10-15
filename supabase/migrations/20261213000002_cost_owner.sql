@@ -9,8 +9,10 @@ alter table public.ai_usage
   add column if not exists cost_owner text not null default 'company' check (cost_owner in ('company', 'platform'));
 update public.ai_usage set cost_owner = 'platform' where task = 'embed' and cost_owner <> 'platform';
 
+-- audio_ms: duração do áudio ouvido (Speech to Text cobra por hora de áudio); 0 nas falas geradas (cobradas por caractere).
 alter table public.speech_usage
-  add column if not exists cost_micros bigint not null default 0 check (cost_micros >= 0);
+  add column if not exists cost_micros bigint not null default 0 check (cost_micros >= 0),
+  add column if not exists audio_ms int not null default 0 check (audio_ms >= 0);
 alter table public.translation_usage
   add column if not exists cost_micros bigint not null default 0 check (cost_micros >= 0);
 

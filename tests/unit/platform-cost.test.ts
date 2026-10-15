@@ -21,6 +21,6 @@ describe("custo estimado da plataforma (F22)", () => {
     }
   });
   it("preços ficam num lugar só", () => {
-    expect(Object.keys(PLATFORM_PRICES).sort()).toEqual(["embeddingPerMTokens", "speechPerMChars", "translatePerMChars"]);
+    expect(Object.keys(PLATFORM_PRICES).sort()).toEqual(["embeddingPerMTokens", "speechPerMChars", "sttPerHour", "translatePerMChars"]);
   });
 });

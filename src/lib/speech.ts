@@ -1,5 +1,6 @@
 import "server-only";
-import { speechCostMicros } from "@/lib/platform-cost";
+import { audioSeconds } from "@/lib/audio-duration";
+import { speechCostMicros, sttCostMicros } from "@/lib/platform-cost";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // A Naya fala: Azure Speech (voz neural), com uma chave da Naya para todas as empresas.
@@ -82,6 +83,7 @@ export async function recognize(input: { clientId: string; audio: Uint8Array; mi
   const type = input.mime.includes("wav") ? "audio/wav; codecs=audio/pcm; samplerate=16000" : input.mime.includes("ogg") ? "audio/ogg; codecs=opus" : null;
   if (!speechConfigured() || !type) return null; // outros formatos: fica para o Gemini
   let ok = false;
+  const seconds = audioSeconds(input.audio, input.mime);
   try {
     const res = await fetch(`https://${process.env.AZURE_SPEECH_REGION}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=${locale}&format=simple`, {
       method: "POST",
@@ -96,6 +98,6 @@ export async function recognize(input: { clientId: string; audio: Uint8Array; mi
   } catch {
     return null;
   } finally {
-    await createAdminClient().from("speech_usage").insert({ client_id: input.clientId, conversation_id: input.conversationId ?? null, chars: 0, lang: `ouvir:${locale}`, ok });
+    await createAdminClient().from("speech_usage").insert({ client_id: input.clientId, conversation_id: input.conversationId ?? null, chars: 0, lang: `ouvir:${locale}`, ok, audio_ms: Math.round(seconds * 1000), cost_micros: ok ? sttCostMicros(seconds) : 0 });
   }
 }

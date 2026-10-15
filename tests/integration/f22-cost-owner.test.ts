@@ -57,6 +57,24 @@ describe("cost_owner", () => {
     expect(Number(o.totals.platform_cost_micros)).toBeGreaterThanOrEqual(5900);
   });
 
+  it("ouvir áudio guarda a duração e o custo; valores negativos são recusados", async () => {
+    await db.query("insert into speech_usage (client_id, chars, lang, audio_ms, cost_micros) values ($1, 0, 'ouvir:pt-BR', 12000, 3333)", [A.id]);
+    const r = await db.query("select audio_ms, cost_micros from speech_usage where client_id = $1 and lang = 'ouvir:pt-BR'", [A.id]);
+    expect(Number(r.rows[0].audio_ms)).toBe(12000);
+    await expect(db.query("insert into speech_usage (client_id, chars, lang, audio_ms) values ($1, 0, 'x', -1)", [A.id])).rejects.toThrow();
+    await expect(db.query("insert into translation_usage (client_id, chars, to_lang, cost_micros) values ($1, 1, 'pt', -1)", [A.id])).rejects.toThrow();
+  });
+
+  it("o custo de ouvir entra no custo da plataforma da empresa, e só nela", async () => {
+    const staff = await staffUser(db);
+    const run = async () => (await db.as({ user: staff }, "select staff_overview(now() - interval '1 day', now() + interval '1 day') as o")).rows[0].o as { clients: { id: string; platform_cost_micros: number | string }[] };
+    const before = Number((await run()).clients.find((c) => c.id === B.id)!.platform_cost_micros);
+    await db.query("insert into speech_usage (client_id, chars, lang, audio_ms, cost_micros) values ($1, 0, 'ouvir:pt-BR', 6000, 1667)", [A.id]);
+    const after = await run();
+    expect(Number(after.clients.find((c) => c.id === B.id)!.platform_cost_micros)).toBe(before);
+    expect(Number(after.clients.find((c) => c.id === A.id)!.platform_cost_micros)).toBeGreaterThanOrEqual(1667);
+  });
+
   it("dono de empresa não vê o custo da plataforma de ninguém", async () => {
     const o = (await db.as({ user: A.owner }, "select staff_overview(now() - interval '1 day', now() + interval '1 day') as o")).rows[0].o as { clients: unknown[]; totals: { platform_cost_micros: number | string } };
     expect(o.clients).toEqual([]);
