@@ -10,7 +10,6 @@ export type Summary = {
   sales: number; revenue: number; ticket: number | null; nps: number | null; nps_responses: number;
   by_channel: { channel: string; conversations: number }[];
 };
-export type AdReturn = { ad_id: string; name: string; contacts: number; booked: number; sales: number; revenue: number };
 export type Waiting = { conversation_id: string; contact_id: string; contact_name: string; channel: string; since: string; last_text: string };
 export type TalkItem = { contact_id: string; contact_name: string; reason: "confirmar" | "faltou" | "sem_agendamento" | "insatisfeito"; detail: string; priority: number };
 export type Maturity = { score: number; faqs: number; drafts: number; offerings: number; professionals: number; documents: number; pending: number; answered: string[]; next_steps: string[] };
@@ -41,11 +40,6 @@ export async function panelSummary(clientId: string, from: string, to: string, d
   const { data, error } = await (db ?? await createClient()).rpc("panel_summary", { target: clientId, date_from: from, date_to: to });
   if (error) throw error;
   return toSummary(data as Record<string, unknown>);
-}
-
-export async function adsReturn(clientId: string, from: string, to: string, db?: Db): Promise<AdReturn[]> {
-  const { data } = await (db ?? await createClient()).rpc("ads_return", { target: clientId, date_from: from, date_to: to });
-  return ((data ?? []) as AdReturn[]).map((a) => ({ ...a, contacts: Number(a.contacts), booked: Number(a.booked), sales: Number(a.sales), revenue: Number(a.revenue) }));
 }
 
 // Com a sessão da pessoa (sem "db" explícito) o resultado é guardado durante a requisição: o layout e a página

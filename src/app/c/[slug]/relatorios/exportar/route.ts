@@ -26,8 +26,6 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/c/[slug]/rel
       ...(await rows("report_professionals")).map((r) => [r.name, r.total, r.attended, r.no_show, r.canceled, pct(r.no_show_rate), r.nps_avg === null ? "" : String(r.nps_avg).replace(".", ","), r.nps_responses])] },
     servicos: { title: "Por serviço", rows: async () => [["Serviço", "Horários", "Atendimentos", "Faltas"],
       ...(await rows("report_offerings")).map((o) => [o.name, o.total, o.attended, o.no_show])] },
-    anuncios: { title: "Anúncios", rows: async () => [["Anúncio", "Contatos", "Agendamentos"],
-      ...(await rows("ads_return")).map((a) => [a.name, a.contacts, a.booked])] },
     contatos: { title: "Quem mais veio", rows: async () => [["Contato", "Visitas", "Faltas"],
       ...(await rows("report_top_visitors", { lim: 500 })).map((t) => [t.name, t.visits, t.no_shows])] },
   };

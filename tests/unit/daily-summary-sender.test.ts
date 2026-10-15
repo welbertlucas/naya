@@ -72,7 +72,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 
 vi.mock("@/lib/daily-summary", () => ({
   dailySummary: async () => ({
-    day: "2026-09-30", summary: { conversations: 3, booked: 2, new_contacts: 1, ai_only_rate: 0.5 }, waiting: [], talk: [], topAd: null,
+    day: "2026-09-30", summary: { conversations: 3, booked: 2, new_contacts: 1, ai_only_rate: 0.5 }, waiting: [], talk: [],
   }),
 }));
 vi.mock("@/lib/daily-summary-email", () => ({

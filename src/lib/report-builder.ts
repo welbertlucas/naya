@@ -7,18 +7,17 @@ export const SECTIONS = [
   { key: "evolucao", title: "Evolução", text: "Conversas, contatos novos, agendamentos e comparecimentos por dia ou mês." },
   { key: "agenda", title: "Agenda", text: "Comparecimento, faltas e cancelamentos por profissional." },
   { key: "servicos", title: "Serviços", text: "Os serviços mais procurados e as faltas de cada um." },
-  { key: "anuncios", title: "Anúncios", text: "Contatos e agendamentos que cada anúncio trouxe." },
   { key: "clientes", title: "Contatos", text: "Novos, quem voltou, quem sumiu e quem mais veio." },
   { key: "nps", title: "Satisfação (NPS)", text: "Nota, mês a mês, por profissional e avaliações no Google." },
   { key: "cerebro", title: "Cérebro da IA", text: "Quanto a IA conhece a empresa e o que ela ainda não soube responder." },
-  { key: "sugestoes", title: "Sugestões do Cérebro da IA", text: "Atendimento, agenda, anúncios, satisfação e oportunidades." },
+  { key: "sugestoes", title: "Sugestões do Cérebro da IA", text: "Atendimento, agenda, satisfação e oportunidades." },
 ] as const;
 export type SectionKey = (typeof SECTIONS)[number]["key"];
 
 export const TEMPLATES = [
-  { key: "dono", title: "Reunião com o dono", text: "Visão do negócio para decidir o próximo mês.", sections: ["resumo", "atendimento", "evolucao", "agenda", "anuncios", "clientes", "nps", "sugestoes"] },
+  { key: "dono", title: "Reunião com o dono", text: "Visão do negócio para decidir o próximo mês.", sections: ["resumo", "atendimento", "evolucao", "agenda", "clientes", "nps", "sugestoes"] },
   { key: "atendimento", title: "Atendimento e IA", text: "Como a Naya e a equipe atenderam.", sections: ["resumo", "atendimento", "agenda", "nps", "cerebro", "sugestoes"] },
-  { key: "marketing", title: "Marketing e anúncios", text: "O que os anúncios e os canais trouxeram.", sections: ["resumo", "atendimento", "anuncios", "clientes", "sugestoes"] },
+  { key: "marketing", title: "Marketing e canais", text: "O que os canais trouxeram.", sections: ["resumo", "atendimento", "clientes", "sugestoes"] },
   { key: "completo", title: "Completo", text: "Todas as seções.", sections: SECTIONS.map((s) => s.key) },
 ] as const satisfies readonly { key: string; title: string; text: string; sections: readonly SectionKey[] }[];
 export type TemplateKey = (typeof TEMPLATES)[number]["key"];

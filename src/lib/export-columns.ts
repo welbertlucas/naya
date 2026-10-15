@@ -28,6 +28,5 @@ export const REPORT_SHEETS = [
   { key: "canais", title: "Por canal", columns: ["Canal", "Conversas", "Só pela IA", "Transferidas", "Novos contatos"] },
   { key: "profissionais", title: "Por profissional", columns: ["Profissional", "Horários", "Compareceram", "Faltas", "Cancelados", "% faltas", "Nota média", "Respostas"] },
   { key: "servicos", title: "Por serviço", columns: ["Serviço", "Horários", "Atendimentos", "Faltas"] },
-  { key: "anuncios", title: "Anúncios", columns: ["Anúncio", "Contatos", "Agendamentos"] },
   { key: "contatos", title: "Quem mais veio", columns: ["Contato", "Visitas", "Faltas"] },
 ] as const;

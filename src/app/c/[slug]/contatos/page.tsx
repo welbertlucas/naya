@@ -16,7 +16,7 @@ import { createClient } from "@/lib/supabase/server";
 const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
 type Row = {
   id: string; name: string | null; phone: string | null; email: string | null; source: string; tags: string[]; needs_review: boolean; last_message_at: string | null; created_at: string;
-  contact_identities: { channel_kind: string }[]; ads: { name: string | null } | null;
+  contact_identities: { channel_kind: string }[];
 };
 const PAGE_SIZE = 50;
 const phoneBR = (p: string) => (p.length === 13 ? `(${p.slice(2, 4)}) ${p.slice(4, 9)}-${p.slice(9)}` : `(${p.slice(2, 4)}) ${p.slice(4, 8)}-${p.slice(8)}`);
@@ -34,7 +34,7 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
   const canEdit = hasPerm(perms, "clientes");
   const canExport = hasPerm(perms, "exportar_dados");
   const supabase = await createClient();
-  let q = supabase.from("contacts").select("id, name, phone, email, source, tags, needs_review, last_message_at, created_at, contact_identities:contact_identities!contact_identities_contact_id_fkey(channel_kind), ads:ads!contacts_ad_id_fkey(name)", { count: "exact" })
+  let q = supabase.from("contacts").select("id, name, phone, email, source, tags, needs_review, last_message_at, created_at, contact_identities:contact_identities!contact_identities_contact_id_fkey(channel_kind)", { count: "exact" })
     .eq("client_id", client.id).order("last_message_at", { ascending: false, nullsFirst: false }).order("id") // "id" desempata: sem ele, a mesma pessoa pode cair em duas páginas
     .range((pagina - 1) * PAGE_SIZE, pagina * PAGE_SIZE - 1);
   q = applyContactFilter(q, { ...(busca ? { busca } : {}), ...(incompletos ? { filtro: "incompletos" as const } : {}), ...(etiqueta ? { etiqueta } : {}) });
@@ -151,7 +151,7 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
                   <td className="px-4 py-3 text-muted">{r.phone ? phoneBR(r.phone) : "—"}</td>
                   <td className="px-4 py-3 text-muted">{r.email ?? "—"}</td>
                   <td className="px-4 py-3"><span className="flex gap-2">{r.contact_identities.map((i) => <ChannelBadge key={i.channel_kind} kind={i.channel_kind} />)}</span></td>
-                  <td className="px-4 py-3">{SOURCE[r.source] ?? r.source}{r.ads?.name ? ` · ${r.ads.name}` : ""}</td>
+                  <td className="px-4 py-3">{SOURCE[r.source] ?? r.source}</td>
                   <td className="px-4 py-3 text-muted">{r.last_message_at ? formatDay(r.last_message_at) : "—"}</td>
                 </tr>
               ))}

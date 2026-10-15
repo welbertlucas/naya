@@ -1,7 +1,7 @@
 import "server-only";
 import { reportSuggestions } from "@/lib/advisor";
 import { CHANNEL_LABEL } from "@/lib/channels";
-import { adsReturn, brainMaturity, change, npsReport, panelCompare } from "@/lib/metrics";
+import { brainMaturity, change, npsReport, panelCompare } from "@/lib/metrics";
 import { type Block, type Chart, type Kpi, type ReportDoc, type SectionKey, SECTIONS } from "@/lib/report-builder";
 import { monthLabel, type ReportPeriod } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
@@ -38,13 +38,12 @@ export async function buildReport(client: { id: string; name: string }, p: Repor
   const range = { target: id, date_from: p.from, date_to: p.to };
   const prev = { target: id, date_from: p.prevFrom, date_to: p.prevTo };
 
-  const [cmp, series, channels, pros, offers, ads, cust, prevCust, top, nps, brain, pending] = await Promise.all([
+  const [cmp, series, channels, pros, offers, cust, prevCust, top, nps, brain, pending] = await Promise.all([
     need("resumo", "atendimento", "evolucao", "agenda") ? panelCompare(id, p.from, p.to) : null,
     need("evolucao") ? rpc("report_series", { ...range, grain: daily ? "day" : "month" }) : null,
     need("atendimento") ? rpc("report_channels", range) : null,
     need("agenda", "nps") ? rpc("report_professionals", range) : null,
     want("servicos") ? rpc("report_offerings", range) : null,
-    need("resumo", "anuncios") ? adsReturn(id, p.from, p.to) : [],
     need("resumo", "clientes") ? rpc("report_customers", range) : null,
     want("clientes") ? rpc("report_customers", prev) : null,
     want("clientes") ? rpc("report_top_visitors", { ...range, lim: 10 }) : null,
@@ -67,8 +66,6 @@ export async function buildReport(client: { id: string; name: string }, p: Repor
     const dConv = change(s.conversations, b.conversations);
     if (s.conversations) insights.push(`A Naya atendeu ${int(s.conversations)} conversa(s) e resolveu ${rate(s.ai_only_rate)} delas sem precisar da equipe.`);
     if (dConv !== null) insights.push(`As conversas ${trend(dConv)} em relação a ${p.compareLabel}.`);
-    const bestAd = ads.find((a) => a.contacts > 0);
-    if (bestAd) insights.push(`O anúncio “${bestAd.name}” foi o que mais trouxe contatos: ${int(bestAd.contacts)}, com ${int(bestAd.booked)} agendamento(s).`);
     if (s.attendance_rate !== null && s.attendance_rate < 0.85) insights.push(`O comparecimento foi de ${rate(s.attendance_rate)}: vale reforçar a confirmação na véspera.`);
     if (nps?.nps !== null && nps?.nps !== undefined) insights.push(`NPS de ${nps.nps} com ${int(nps.responses)} resposta(s)${nps.nps >= 75 ? ": clientes muito satisfeitos" : nps.nps >= 50 ? ": bom, com espaço para melhorar" : ": atenção à experiência do cliente"}.`);
 
@@ -149,16 +146,6 @@ export async function buildReport(client: { id: string; name: string }, p: Repor
       table: { title: "Serviços", head: ["Serviço", "Horários", "Atendimentos", "Faltas"],
         rows: ofs.map((o) => [o.name, int(o.total), int(o.attended), int(o.no_show)]) },
       insights: (() => { const top = [...ofs].sort((x, y) => y.total - x.total)[0]; return top?.total ? [`${top.name} foi o serviço mais procurado (${int(top.total)} horários).`] : []; })(),
-    });
-  }
-
-  if (want("anuncios")) {
-    const used = ads.filter((a) => a.contacts || a.booked);
-    add("anuncios", {
-      kpis: [kpi("Contatos por anúncio", int(used.reduce((t, a) => t + a.contacts, 0))), kpi("Agendamentos", int(used.reduce((t, a) => t + a.booked, 0)))],
-      charts: used.length ? [{ type: "bars", title: "Contatos por anúncio", items: used.filter((a) => a.contacts).map((a) => ({ label: a.name, value: a.contacts })) }] : [],
-      table: { title: "Anúncios", head: ["Anúncio", "Contatos", "Agendamentos"], rows: used.map((a) => [a.name, int(a.contacts), int(a.booked)]) },
-      insights: used.length ? [] : ["Nenhum anúncio trouxe contatos no período. Quando o cliente chega por um anúncio que abre o WhatsApp, a Meta informa qual foi."],
     });
   }
 

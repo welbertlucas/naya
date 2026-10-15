@@ -18,7 +18,7 @@ Períodos sempre no fuso da empresa, com início incluído e fim excluído.
 | NPS | % de notas 9–10 menos % de notas 0–6, no período | `panel_summary.nps` |
 | Por canal | Conversas do período por canal | `panel_summary.by_channel` |
 | Comparação | Mesmo período imediatamente anterior, do mesmo tamanho | `panel_compare` |
-| Retorno por anúncio | Contatos que chegaram pelo anúncio, agendamentos e vendas deles no período | `ads_return` |
+| Retorno por anúncio (fora do produto, F25) | Nenhuma tela, e-mail ou relatório usa; a função `ads_return` segue no banco, sem chamadas | `ads_return` |
 | Esperando resposta | Conversa com humano cuja última mensagem é do cliente (agora) | `waiting_reply` |
 | Com quem falar hoje | Nota baixa (7 dias), amanhã sem confirmar, faltou sem remarcar (7 dias), conversou e não agendou (7 dias) | `talk_today` |
 | Maturidade do Cérebro | 70 pontos pelo questionário (com pesos) + até 15 por FAQ + 10 por serviços + 5 por documento | `brain_maturity` |

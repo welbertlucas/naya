@@ -34,7 +34,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
   const { aviso, pesquisa } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const { data: c } = await supabase.from("contacts").select("id, merged_into, merged_at, merged_by_name, needs_review, name, phone, email, cpf, source, tags, consent_at, opted_out_at, created_at, birthday, assigned_to, temperature, pipeline_stage, notes, cep, street, street_number, complement, neighborhood, city, ads:ads!contacts_ad_id_fkey(name)").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data: c } = await supabase.from("contacts").select("id, merged_into, merged_at, merged_by_name, needs_review, name, phone, email, cpf, source, tags, consent_at, opted_out_at, created_at, birthday, assigned_to, temperature, pipeline_stage, notes, cep, street, street_number, complement, neighborhood, city").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!c) notFound();
   const [s, p, perms, { data: ids }, { data: appts }, { data: convs }, { data: memory }, { data: nps }] = await Promise.all([
     contactSummary(id), contactProfile(id), myPerms(client.id),
@@ -53,7 +53,6 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
   const qSender = canQuestionnaires ? await emailSender(supabase, client.id, slug) : { own: false, address: "" };
   // Canal WhatsApp disponível para este contato (só existe envio por onde já há conversa conectada).
   const waConversation = canQuestionnaires && (convs ?? []).some((v) => (v.channels as unknown as { kind: string } | null)?.kind === "whatsapp");
-  const ad = (c.ads as unknown as { name: string | null } | null)?.name;
   const merged = c.merged_into as string | null;
   const { data: mergedInto } = merged ? await supabase.from("contacts").select("id, name").eq("id", merged).eq("client_id", client.id).maybeSingle() : { data: null };
   const canEdit = hasPerm(perms, "clientes") && !merged;
@@ -115,7 +114,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card title="Origem">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-            <dt className="text-muted">Como chegou</dt><dd>{SOURCE[c.source] ?? c.source}{ad ? ` · ${ad}` : ""}</dd>
+            <dt className="text-muted">Como chegou</dt><dd>{SOURCE[c.source] ?? c.source}</dd>
             <dt className="text-muted">Primeiro canal</dt><dd>{p.first_channel ? CHANNEL_LABEL[p.first_channel] ?? p.first_channel : "—"}</dd>
             <dt className="text-muted">Indicado por</dt>
             <dd>{p.referred_by ? <><Link href={`/c/${slug}/contatos/${p.referred_by.contact_id}`} className="text-accent hover:underline">{p.referred_by.name ?? "Sem nome"}</Link> <span className="text-muted">(código {p.referred_by.code}, {formatDay(p.referred_by.at)})</span></> : "Ninguém"}</dd>
