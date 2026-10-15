@@ -25,9 +25,9 @@ export const AUTOMATION_INFO: Record<string, AutomationInfo> = {
     channel: "Canal da conversa mais recente do cliente",
   },
   lembrete: {
-    layer: "antes", name: "Lembrete 2h antes",
-    description: "Manda uma mensagem 2h antes do horário marcado, lembrando o cliente — só se o agendamento continuar marcado/confirmado e dentro do horário permitido.",
-    trigger: "Quando um agendamento é criado ou remarcado", timing: "2h antes do horário", variables: ["primeiro_nome", "hora", "servico", "profissional"], editable: true,
+    layer: "antes", name: "Lembrete 1h antes",
+    description: "Manda uma mensagem 1h antes do horário marcado, lembrando o cliente — só se o agendamento continuar marcado/confirmado e dentro do horário permitido.",
+    trigger: "Quando um agendamento é criado ou remarcado", timing: "1h antes do horário", variables: ["primeiro_nome", "hora", "servico", "profissional"], editable: true,
     channel: "Canal da conversa mais recente do cliente",
   },
   encerramento: {

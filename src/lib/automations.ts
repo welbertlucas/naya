@@ -440,7 +440,7 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
   //
   // Também reconfere o HORÁRIO real do agendamento, não só o status: se o motor ficar atrasado o suficiente
   // (cron fora do ar, ou backlog por volume), devido_at vencido não significa due_at ainda fazer sentido — mandar
-  // "lembrete, seu horário é daqui a 2h" quando o horário já começou (ou já passou) é pior do que não mandar.
+  // "lembrete, seu horário é daqui a 1h" quando o horário já começou (ou já passou) é pior do que não mandar.
   let runAppt: ApptForVars | null = null;
   if (NEEDS_VALID_APPOINTMENT.has(automation.kind)) {
     if (!run.appointment_id) return fail("Tarefa sem agendamento vinculado.");
@@ -469,8 +469,13 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
     const outOfHours = isQuietNow(new Date(), client.timezone, settings.quiet_start, settings.quiet_end)
       || (business !== null && !isBusinessOpen(new Date(), client.timezone, business));
     if (outOfHours) {
-      const due_at = nextAllowedSend(new Date(), client.timezone, { start: settings.quiet_start, end: settings.quiet_end }, business).toISOString();
-      await db.from("automation_runs").update({ status: "agendado", claimed_at: null, due_at }).eq("id", run.id);
+      const next = nextAllowedSend(new Date(), client.timezone, { start: settings.quiet_start, end: settings.quiet_end }, business);
+      // Lembrete: adiar só se o próximo horário permitido ainda for ANTES do início do agendamento. Senão ele chegaria
+      // depois do horário marcado (e seria pulado de qualquer forma): registra já, com o motivo, em vez de adiar à toa.
+      if (automation.kind === "lembrete" && runAppt && next.getTime() >= new Date(runAppt.starts_at).getTime()) {
+        return skip("Sem horário permitido antes do início do agendamento (silêncio ou fora do expediente): lembrete não enviado.");
+      }
+      await db.from("automation_runs").update({ status: "agendado", claimed_at: null, due_at: next.toISOString() }).eq("id", run.id);
       return "postponed";
     }
   }
@@ -507,7 +512,7 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
   // numbered: só quando a mensagem enviada realmente mostra as opções 1, 2 e 3; sem isso, "1", "2" e "3" do cliente nunca são lidos como resposta a ela.
   const payload = automation.kind === "confirmacao" ? { confirmacao: { appointmentId: run.appointment_id, ...(hasNumberedOptions(messageText) ? { numbered: true } : {}) } } : null;
   if (automation.kind === FOLLOW_UP_KIND && hasUnfilledVariable(messageText)) return skip("A mensagem usa uma informação que não existe para este follow-up.");
-  // Só a Confirmação 24h e o Lembrete 2h (agendamento já conferido acima como marcado/confirmado) podem pedir a exceção controlada do modo teste (TEST_MODE_DIRECT_CLIENT_IDS).
+  // Só a Confirmação 24h e o Lembrete 1h (agendamento já conferido acima como marcado/confirmado) podem pedir a exceção controlada do modo teste (TEST_MODE_DIRECT_CLIENT_IDS).
   const transactional = automation.kind === "confirmacao" || automation.kind === "lembrete";
   const out = await sendFromRun(db, run, conv.id, { text: messageText }, { author: "sistema", payload }, { transactional });
   if (!out.sent) return out.outcome;

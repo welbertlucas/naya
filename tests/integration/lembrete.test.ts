@@ -35,17 +35,17 @@ const taskFor = async (client: string, appointment: string) =>
   )).rows;
 
 describe("Trigger de lembrete em appointments", () => {
-  it("toda empresa já nasce com a automação 'Lembrete 2h antes', desligada por padrão", async () => {
+  it("toda empresa já nasce com a automação 'Lembrete 1h antes', desligada por padrão", async () => {
     const rows = await db.query("select kind, active, steps from automations where client_id = $1 and kind = 'lembrete'", [A.id]);
     expect(rows.rows).toHaveLength(1);
     expect(rows.rows[0].active).toBe(false);
     expect(rows.rows[0].steps).toHaveLength(1);
   });
 
-  it("criar um agendamento 'marcado' no futuro cria exatamente uma tarefa, vencendo 2h antes do starts_at", async () => {
+  it("criar um agendamento 'marcado' no futuro cria exatamente uma tarefa, vencendo 1h antes do starts_at", async () => {
     const appt = await createAppt(A.id, A.ids.contact);
     const check = await db.query(
-      `select ar.status, (ar.due_at = a.starts_at - interval '2 hours') as certo
+      `select ar.status, (ar.due_at = a.starts_at - interval '1 hour') as certo
        from automation_runs ar join appointments a on a.id = ar.appointment_id join automations au on au.id = ar.automation_id
        where ar.client_id = $1 and ar.appointment_id = $2 and ar.step = 0 and au.kind = 'lembrete'`,
       [A.id, appt],

@@ -521,7 +521,7 @@ export async function deliverToChannel(
   // qualquer momento, sem janela de tempo própria: se o canal ou o provedor recusar (ex.: janela de 24 h do WhatsApp oficial), o erro real do canal é o que aparece.
   // O destino NUNCA é argumento: sai da conversa (empresa + id), do contato dela e da identidade dele no canal da conversa, tudo lido aqui no servidor.
   // Máquinas, campanhas, lembretes, confirmações, NPS, questionários, mensagem da IA e demais envios proativos nunca passam `reactive` e seguem o modo teste.
-  // transactional: SÓ a Confirmação 24h e o Lembrete 2h (automations.ts, processMessage). Vale apenas se TODAS as condições abaixo forem verdadeiras (conferidas aqui, no servidor): modo
+  // transactional: SÓ a Confirmação 24h e o Lembrete 1h (automations.ts, processMessage). Vale apenas se TODAS as condições abaixo forem verdadeiras (conferidas aqui, no servidor): modo
   // teste ligado, empresa em TEST_MODE_DIRECT_CLIENT_IDS, canal whatsapp_gateway (o oficial segue as regras do provedor) e entrada real pelo webhook neste canal.
   // humanAgent: SÓ as ações do painel em que um atendente escreve a resposta (src/app/c/[slug]/actions.ts). Em canal com janela de resposta (adapter.replyWindow, hoje o Instagram), libera o envio
   // entre a janela padrão (24 h) e o limite humano (7 dias) com a tag oficial. Nunca vem do navegador (é um argumento de código, não de formulário), nunca da IA, de automação, campanha ou NPS.
