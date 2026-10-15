@@ -2,6 +2,7 @@ import "server-only";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { embed, embedMany } from "ai";
 import type { SemanticBest } from "@/lib/reply";
+import { embeddingCostMicros } from "@/lib/platform-cost";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Busca híbrida do Cérebro: palavras (sempre, grátis, funciona mesmo sem IA) + significado (vetores).
@@ -18,9 +19,10 @@ const options = (taskType: "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY") => ({ googl
 const asVector = (v: number[]) => `[${v.join(",")}]`;
 
 // O Gemini nem sempre informa os tokens dos vetores: sem número, registra zero (senão o banco recusa o registro).
+// Custo estimado em dólar e dono 'platform': a chave dos vetores é da Naya (D0), então não entra no teto diário da empresa.
 async function logUsage(clientId: string, tokens: number | undefined, ms: number, ok: boolean) {
   const { error } = await createAdminClient().from("ai_usage").insert({
-    client_id: clientId, task: "embed", provider: "google", model: EMBEDDING_MODEL, input_tokens: Number.isFinite(tokens) ? Math.round(tokens!) : 0, cost_micros: 0, ms, ok,
+    client_id: clientId, task: "embed", provider: "google", model: EMBEDDING_MODEL, input_tokens: Number.isFinite(tokens) ? Math.round(tokens!) : 0, cost_micros: embeddingCostMicros(Number.isFinite(tokens) ? tokens! : 0), cost_owner: "platform", ms, ok,
   });
   if (error) console.error("vetores: falha ao registrar o uso", clientId, error.message);
 }

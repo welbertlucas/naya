@@ -42,11 +42,12 @@ export function StaffDashboard({ data, period, nowMs, aviso }: { data: StaffOver
         ))}
       </nav>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Kpi label="Empresas" value={formatInt(t.clients ?? 0)} hint={`${t.paying ?? 0} pagantes · ${t.trial ?? 0} em teste · ${t.demo ?? 0} exemplo`} />
         <Kpi label="Conversas" value={formatInt(t.conversations ?? 0)} hint={`${formatPct(t.ai_only ?? 0, t.conversations ?? 0)} resolvidas só pela IA`} />
         <Kpi label="Agendamentos feitos" value={formatInt(t.booked ?? 0)} hint={`${formatInt(t.new_contacts ?? 0)} contatos novos`} />
-        <Kpi label="Custo de IA" value={usd(t.ai_cost_micros ?? 0)} hint={`${formatInt(t.messages ?? 0)} mensagens no período`} />
+        <Kpi label="Custo de IA das empresas" value={usd(t.ai_cost_micros ?? 0)} hint={`estimativa; ${formatInt(t.messages ?? 0)} mensagens no período`} />
+        <Kpi label="Custo da Naya (vetores, voz e tradução)" value={usd(t.platform_cost_micros ?? 0)} hint="estimativa pelo preço de tabela, antes da cota grátis" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">

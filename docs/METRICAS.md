@@ -22,7 +22,8 @@ Períodos sempre no fuso da empresa, com início incluído e fim excluído.
 | Esperando resposta | Conversa com humano cuja última mensagem é do cliente (agora) | `waiting_reply` |
 | Com quem falar hoje | Nota baixa (7 dias), amanhã sem confirmar, faltou sem remarcar (7 dias), conversou e não agendou (7 dias) | `talk_today` |
 | Maturidade do Cérebro | 70 pontos pelo questionário (com pesos) + até 15 por FAQ + 10 por serviços + 5 por documento | `brain_maturity` |
-| Gasto de IA no dia | Soma do custo das chamadas desde 0h, contra o teto da empresa | `ai_spend_today` |
+| Gasto de IA no dia | Soma do custo das chamadas da EMPRESA (`cost_owner = 'company'`) desde 0h, contra o teto da empresa; vetores, voz e tradução (plataforma) não entram | `ai_spend_today` |
+| Custo da plataforma (painel da equipe) | Estimativa em dólar do que a Naya paga: vetores (`ai_usage` com `cost_owner = 'platform'`) + voz + tradução no período | `staff_overview.platform_cost_micros` |
 | Satisfação (tela, relatórios) | NPS, promotores/passivos/detratores (quantidade e %), taxa de resposta (respostas ÷ pesquisas enviadas), por profissional, por canal, mês a mês, convites e cliques do Google | `nps_report` |
 | Números do cliente (perfil) | Visitas, faltas, compras, quanto gastou, ticket, última e próxima visita, última nota | `contact_summary` |
 | Radar (CRM) | Por cliente: canal, compras, faturamento, dias sem contato/compra/atendimento, dias até o aniversário, próximo horário, esperando resposta, etapa do funil, temperatura, NPS | visão `contact_crm` |

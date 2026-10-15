@@ -1,4 +1,5 @@
 import "server-only";
+import { translationCostMicros } from "@/lib/platform-cost";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Tradução sem IA: Microsoft Translator (Azure), com uma chave da Naya para todas as empresas.
@@ -49,7 +50,7 @@ export async function translate(
     return null;
   } finally {
     await createAdminClient().from("translation_usage").insert({
-      client_id: input.clientId, conversation_id: input.conversationId ?? null, chars, from_lang: input.from ?? null, to_lang: input.to, ok,
+      client_id: input.clientId, conversation_id: input.conversationId ?? null, chars, from_lang: input.from ?? null, to_lang: input.to, ok, cost_micros: ok ? translationCostMicros(chars) : 0,
     });
   }
 }

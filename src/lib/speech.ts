@@ -1,4 +1,5 @@
 import "server-only";
+import { speechCostMicros } from "@/lib/platform-cost";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // A Naya fala: Azure Speech (voz neural), com uma chave da Naya para todas as empresas.
@@ -70,7 +71,7 @@ export async function synthesize(input: { clientId: string; text: string; lang: 
   } catch {
     return null;
   } finally {
-    await createAdminClient().from("speech_usage").insert({ client_id: input.clientId, conversation_id: input.conversationId ?? null, chars: text.length, lang: voice.locale, ok });
+    await createAdminClient().from("speech_usage").insert({ client_id: input.clientId, conversation_id: input.conversationId ?? null, chars: text.length, lang: voice.locale, ok, cost_micros: ok ? speechCostMicros(text.length) : 0 });
   }
 }
 

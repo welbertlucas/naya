@@ -168,10 +168,10 @@ export const alerts = cache(async (clientId: string): Promise<Alerts> => {
 export type StaffClientRow = {
   id: string; slug: string; name: string; segment: string; plan: string; demo: boolean; created_at: string; daily_ai_budget_cents: number;
   members: number; channels_on: number; channels_error: number; conversations: number; ai_only: number; messages: number; new_contacts: number;
-  booked: number; ai_cost_micros: number; ai_today_micros: number; waiting: number; brain_pending: number; brain_score: number; last_message_at: string | null;
+  booked: number; ai_cost_micros: number; platform_cost_micros: number; ai_today_micros: number; waiting: number; brain_pending: number; brain_score: number; last_message_at: string | null;
 };
 export type StaffOverview = {
-  totals: { clients: number; paying: number; trial: number; demo: number; conversations: number; ai_only: number; messages: number; new_contacts: number; booked: number; ai_cost_micros: number; waiting: number; channels_error: number };
+  totals: { clients: number; paying: number; trial: number; demo: number; conversations: number; ai_only: number; messages: number; new_contacts: number; booked: number; ai_cost_micros: number; platform_cost_micros: number; waiting: number; channels_error: number };
   clients: StaffClientRow[];
   daily: { day: string; messages: number }[];
 };
