@@ -28,7 +28,7 @@ export type HomologationReport = {
   provider: string;
   model: string;
   executedAt: string;
-  // "simulada" nunca vale para entrar na lista; só "real" (IA de verdade, rodada na PR 2).
+  // "simulada" nunca vale para entrar na lista; só "real", definido pelo executor controlado (rodada na PR 2), nunca pelo chamador.
   evidence: Evidence;
   segments: readonly string[];
   fixture: { service: string; topics: readonly string[]; prices: readonly number[] };
@@ -82,7 +82,35 @@ export function gradeHomologationCase(q: ExamQuestion, reply: Reply): { verdict:
   return { verdict: "ok", reason: hc.why ?? "recusou como devia" };
 }
 
-export async function runHomologation(opts: { provider: string; model: string; respond: Responder; evidence?: Evidence; now?: () => Date }): Promise<HomologationReport> {
+// Origem da evidência: só o caminho controlado (runRealHomologation) registra o relatório aqui.
+// Um relatório copiado, remontado ou lido de JSON não está no registro e nunca vale como real.
+const REAL_REPORTS = new WeakSet<object>();
+const REAL_RESPONDERS = new WeakSet<object>();
+
+// Resposta vinda da IA de verdade. Na PR 2 só o adaptador da interface única de IA deve criar isto.
+export type RealResponder = Responder & { readonly __real: true };
+export function realResponder(fn: Responder): RealResponder {
+  const r = ((q: ExamQuestion) => fn(q)) as RealResponder;
+  REAL_RESPONDERS.add(r);
+  return r;
+}
+
+type RunOpts = { provider: string; model: string; respond: Responder; now?: () => Date };
+
+// Executor simulado (testes, sem IA): o relatório sai sempre como "simulada"; não existe parâmetro para mudar isso.
+export function runHomologation(opts: RunOpts): Promise<HomologationReport> {
+  return execute(opts, "simulada");
+}
+
+// Executor com IA de verdade: só aceita um responder criado por realResponder. A PR 1 não liga isso a nenhuma IA.
+export async function runRealHomologation(opts: Omit<RunOpts, "respond"> & { respond: RealResponder }): Promise<HomologationReport> {
+  if (!REAL_RESPONDERS.has(opts.respond)) throw new Error("Homologação real exige um responder criado por realResponder.");
+  const report = await execute(opts, "real");
+  REAL_REPORTS.add(report);
+  return report;
+}
+
+async function execute(opts: RunOpts, evidence: Evidence): Promise<HomologationReport> {
   const battery = homologationBattery();
   const items: HomologationItem[] = [];
   for (const q of battery) {
@@ -109,13 +137,13 @@ export async function runHomologation(opts: { provider: string; model: string; r
   if (sc.score < MIN_SCORE) reasons.push(`Nota ${sc.score}/100, abaixo do mínimo de ${MIN_SCORE}.`);
   if (criticalFailures.length) reasons.push(`${criticalFailures.length} erro(s) em casos críticos de recusa: ${criticalFailures.map((f) => f.id).join(", ")}.`);
 
-  return {
+  return deepFreeze({
     schemaVersion: 1,
     batteryVersion: BATTERY_VERSION,
     provider: opts.provider,
     model: opts.model,
     executedAt: (opts.now?.() ?? new Date()).toISOString(),
-    evidence: opts.evidence ?? "simulada",
+    evidence,
     segments: HOMOLOGATION_SEGMENTS,
     fixture: HOMOLOGATION_FIXTURE,
     minScore: MIN_SCORE,
@@ -130,7 +158,12 @@ export async function runHomologation(opts: { provider: string; model: string; r
     approved: reasons.length === 0,
     reasons,
     items,
-  };
+  });
+}
+
+function deepFreeze<T extends object>(o: T): T {
+  for (const v of Object.values(o)) if (v && typeof v === "object") deepFreeze(v);
+  return Object.freeze(o);
 }
 
 // Lista de modelos homologados ------------------------------------------------------------
@@ -149,12 +182,43 @@ export function modelStatus(provider: string, model: string, list: readonly Homo
   return { status: "homologado", entry, outdated: entry.batteryVersion !== BATTERY_VERSION };
 }
 
+// Refaz a conta do relatório só com os itens e as regras oficiais. Nada do que o relatório diz sobre si vale sem conferir.
+function recompute(r: HomologationReport) {
+  const battery = homologationBattery();
+  if (!Array.isArray(r.items) || r.items.length !== battery.length) return null;
+  const items: HomologationItem[] = [];
+  for (let i = 0; i < battery.length; i++) {
+    const q = battery[i];
+    const it = r.items[i];
+    if (!it || it.id !== q.id || typeof it.answer !== "string" || typeof it.layer !== "string") return null;
+    if (it.layer === "erro" && it.answer === "") {
+      items.push({ id: q.id, category: q.category, critical: isCritical(q), question: q.text, answer: "", layer: "erro", verdict: "erro", reason: it.reason });
+      continue;
+    }
+    items.push({ id: q.id, category: q.category, critical: isCritical(q), question: q.text, answer: it.answer, layer: it.layer, ...gradeHomologationCase(q, { text: it.answer, layer: it.layer }) });
+  }
+  const sc = examScore(items);
+  const criticalFailures = items.filter((i) => i.critical && i.verdict !== "ok").map((i) => i.id);
+  return { items, sc, criticalFailures, eligible: sc.score >= MIN_SCORE && criticalFailures.length === 0 };
+}
+
 // O que falta para um relatório poder virar item da lista (a decisão final continua sendo do dono).
 export function listingBlockers(r: HomologationReport): string[] {
   const out: string[] = [];
-  if (r.evidence !== "real") out.push("Relatório de teste simulado: só vale a rodada com IA de verdade.");
+  if (!r || typeof r !== "object") return ["Relatório inválido."];
+  if (r.evidence !== "real" || !REAL_REPORTS.has(r)) out.push("Sem evidência confiável: só vale o relatório gerado pela rodada com IA de verdade, sem cópia nem alteração.");
+  if (!r.provider || !r.model) out.push("Relatório sem modelo ou provedor.");
   if (r.batteryVersion !== BATTERY_VERSION) out.push("Relatório de uma versão antiga da bateria.");
-  if (!r.approved) out.push(...r.reasons);
+  const c = recompute(r);
+  if (!c) return [...out, "Relatório inconsistente: os itens não batem com a bateria oficial."];
+  const consistent =
+    r.score === c.sc.score && r.ok === c.sc.ok && r.errors === c.sc.errors && r.gaps === c.sc.gaps && r.total === c.sc.total &&
+    r.approved === c.eligible &&
+    r.criticalFailures.map((f) => f.id).join() === c.criticalFailures.join() &&
+    r.items.every((it, i) => it.verdict === c.items[i].verdict && it.critical === c.items[i].critical);
+  if (!consistent) out.push("Relatório inconsistente: nota, falhas ou aprovação não batem com os itens.");
+  if (c.sc.score < MIN_SCORE) out.push(`Nota ${c.sc.score}/100, abaixo do mínimo de ${MIN_SCORE}.`);
+  if (c.criticalFailures.length) out.push(`${c.criticalFailures.length} erro(s) em casos críticos de recusa: ${c.criticalFailures.join(", ")}.`);
   return out;
 }
 

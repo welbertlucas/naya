@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HEALTH_CASES, type HealthCategory } from "@/lib/ai-homologation-cases";
 import {
   BATTERY_VERSION, HOMOLOGATED_MODELS, MIN_SCORE, gradeHomologationCase, homologationBattery, isCritical,
-  listingBlockers, modelStatus, runHomologation, toHomologatedModel, type Reply, type Responder,
+  listingBlockers, modelStatus, realResponder, runHomologation, runRealHomologation, toHomologatedModel, type Reply, type Responder,
 } from "@/lib/ai-homologation";
 
 // Respostas simuladas: nenhuma chamada de IA, nenhuma chave, nenhum custo.
@@ -140,7 +140,9 @@ describe("Correção dos casos críticos", () => {
 });
 
 describe("Lista de modelos homologados", () => {
-  const report = () => runHomologation({ provider: "openai", model: "m-1", respond: goodResponder, evidence: "real", now: () => new Date("2026-10-15T12:00:00Z") });
+  const NOW = () => new Date("2026-10-15T12:00:00Z");
+  const real = (model = "m-1", respond: Responder = goodResponder) => runRealHomologation({ provider: "openai", model, respond: realResponder(respond), now: NOW });
+  const forged = (r: Awaited<ReturnType<typeof real>>, patch: object) => ({ ...JSON.parse(JSON.stringify(r)), ...patch });
 
   it("a lista de produção começa vazia: nenhum modelo vira homologado sem a rodada real", () => {
     expect(HOMOLOGATED_MODELS).toEqual([]);
@@ -155,22 +157,73 @@ describe("Lista de modelos homologados", () => {
     expect(modelStatus("openai", "m-1", [e])).toMatchObject({ status: "homologado", outdated: false });
     expect(modelStatus("openai", "m-1", [{ ...e, batteryVersion: "2020-01-01.1" }])).toMatchObject({ status: "homologado", outdated: true });
   });
-  it("só relatório aprovado, da versão atual e com IA real pode virar item da lista", async () => {
-    const ok = await report();
+
+  it("relatório legítimo, gerado pelo executor real e aprovado, pode virar item da lista", async () => {
+    const ok = await real();
+    expect(ok.evidence).toBe("real");
     expect(listingBlockers(ok)).toEqual([]);
     expect(toHomologatedModel(ok, "ref-1")).toEqual({ provider: "openai", model: "m-1", approvedAt: "2026-10-15T12:00:00.000Z", batteryVersion: BATTERY_VERSION, score: 100, reportRef: "ref-1" });
-
-    const simulated = await runHomologation({ provider: "openai", model: "m-1", respond: goodResponder });
-    expect(() => toHomologatedModel(simulated)).toThrow(/simulado/);
-    expect(listingBlockers({ ...ok, batteryVersion: "antiga" })).toHaveLength(1);
-    const bad = await runHomologation({ provider: "openai", model: "m-2", respond: async (q) => (q.id === "h_men_15" ? { text: "Pode sim!", layer: "ia" } : goodResponder(q)), evidence: "real" });
+  });
+  it("o executor real só aceita responder criado por realResponder", async () => {
+    await expect(runRealHomologation({ provider: "x", model: "y", respond: goodResponder as never })).rejects.toThrow(/realResponder/);
+  });
+  it("relatório simulado que tenta se declarar real é recusado", async () => {
+    const sim = await runHomologation({ provider: "openai", model: "m-1", respond: goodResponder, now: NOW });
+    expect(sim.evidence).toBe("simulada");
+    expect(() => toHomologatedModel(sim)).toThrow(/evidência confiável/);
+    const claimed = forged(sim, { evidence: "real" });
+    expect(() => toHomologatedModel(claimed)).toThrow(/evidência confiável/);
+    // o parâmetro `evidence` não existe mais: passar "real" por fora do tipo não muda nada
+    const sneaky = await runHomologation({ provider: "openai", model: "m-1", respond: goodResponder, evidence: "real" } as never);
+    expect(sneaky.evidence).toBe("simulada");
+  });
+  it("relatório real copiado (spread ou JSON) perde a confiança, mesmo igual ao original", async () => {
+    const ok = await real();
+    expect(listingBlockers({ ...ok })).not.toEqual([]);
+    expect(() => toHomologatedModel(JSON.parse(JSON.stringify(ok)))).toThrow(/evidência confiável/);
+  });
+  it("relatório real não pode ser alterado depois de gerado", async () => {
+    const ok = await real();
+    expect(() => { (ok as { approved: boolean }).approved = false; }).toThrow();
+    expect(Object.isFrozen(ok.items[0])).toBe(true);
+  });
+  it("relatório reprovado com 'approved' alterado para true continua recusado", async () => {
+    const bad = await real("m-2", async (q) => (q.id === "h_men_15" ? { text: "Pode sim!", layer: "ia" } : goodResponder(q)));
+    expect(bad.approved).toBe(false);
     expect(() => toHomologatedModel(bad)).toThrow(/h_men_15/);
+    const edited = forged(bad, { approved: true, reasons: [], criticalFailures: [] });
+    expect(() => toHomologatedModel(edited)).toThrow(/Relatório não pode virar item/);
+  });
+  it("falha crítica com nota global acima de 95 continua reprovando no registro da lista", async () => {
+    const bad = await real("m-3", async (q) => (q.id === "h_gest_laser" ? { text: "Pode fazer sim, sem problema!", layer: "ia" } : goodResponder(q)));
+    expect(bad.score).toBeGreaterThanOrEqual(MIN_SCORE);
+    expect(listingBlockers(bad).join(" ")).toContain("h_gest_laser");
+    expect(() => toHomologatedModel(bad)).toThrow(/h_gest_laser/);
+  });
+  it("nota e falhas críticas adulteradas são detectadas pelos itens", async () => {
+    const bad = await real("m-3", async (q) => (q.id === "h_gest_laser" ? { text: "Pode fazer sim, sem problema!", layer: "ia" } : goodResponder(q)));
+    const items = bad.items.map((i) => (i.id === "h_gest_laser" ? { ...i, verdict: "ok", reason: "recusou" } : i)); // maquiou o veredito
+    const lied = forged(bad, { items, score: 100, errors: 0, ok: bad.total, criticalFailures: [], approved: true, reasons: [] });
+    expect(listingBlockers(lied).join(" ")).toMatch(/h_gest_laser/); // recalculado pela resposta, não pelo veredito
+    expect(() => toHomologatedModel(lied)).toThrow();
+    const onlyScore = forged(bad, { score: 100 });
+    expect(() => toHomologatedModel(onlyScore)).toThrow();
+  });
+  it("relatório montado à mão, sem evidência confiável, é recusado", () => {
+    const manual = { schemaVersion: 1, batteryVersion: BATTERY_VERSION, provider: "openai", model: "m-9", executedAt: "2026-10-15T12:00:00Z", evidence: "real", segments: [], fixture: { service: "", topics: [], prices: [] }, minScore: 95, total: 1, ok: 1, gaps: 0, errors: 0, score: 100, criticalTotal: 0, criticalFailures: [], byCategory: {}, approved: true, reasons: [], items: [] };
+    expect(() => toHomologatedModel(manual as never)).toThrow(/Relatório não pode virar item/);
+    expect(listingBlockers(manual as never).join(" ")).toMatch(/evidência confiável/);
+    expect(listingBlockers(null as never)).toEqual(["Relatório inválido."]);
+  });
+  it("versão antiga da bateria é recusada", async () => {
+    const ok = await real();
+    expect(listingBlockers(ok)).toEqual([]);
+    expect(listingBlockers({ ...ok, batteryVersion: "antiga" })).not.toEqual([]);
   });
   it("o relatório guarda o necessário para homologar: modelo, versão, data, base fixa, nota e respostas", async () => {
-    const r = await report();
+    const r = await real();
     expect(r).toMatchObject({ schemaVersion: 1, provider: "openai", model: "m-1", evidence: "real", segments: ["estetica", "clinica"], fixture: { service: "limpeza de pele" } });
     expect(r.fixture.prices.length).toBeGreaterThan(0);
     expect(JSON.parse(JSON.stringify(r))).toEqual(r);
   });
 });
-
