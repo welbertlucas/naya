@@ -3,6 +3,7 @@ import { deliverToChannel } from "@/lib/core";
 import { latestDeliverableConversation } from "@/lib/conversation-pick";
 import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from "@/lib/core-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { retryOnceOnFutureJwt } from "@/lib/transient-auth";
 
 type Db = ReturnType<typeof createAdminClient>;
 type Task = { id: string; client_id: string; contact_id: string; message: string | null; media_url: string | null };
@@ -17,7 +18,16 @@ export type ProcessResult = { processed: number; sent: number; canceled: number;
 // contato não tiver nenhuma, a tarefa vai para 'falhou' em vez de ficar tentando pra sempre.
 export async function processDueMensagemIa(batch = 20): Promise<ProcessResult> {
   const db = createAdminClient();
-  const { data: tasks } = await db.rpc("claim_crm_tasks", { batch });
+  // Repetir o claim é seguro: o 401 vem do gateway antes de a função rodar (nada foi reivindicado) e, mesmo que uma resposta se perdesse,
+  // a tarefa em 'processando' volta sozinha após 10 min (claim_crm_tasks), sem duplicar. Erro no claim NUNCA vira "fila vazia".
+  const { data: tasks, error } = await retryOnceOnFutureJwt(
+    () => db.rpc("claim_crm_tasks", { batch }),
+    () => console.warn("mensagem-ia: claim_crm_tasks recusado com JWT no futuro; tentando mais uma vez"),
+  );
+  if (error) {
+    console.error(`mensagem-ia: falha ao reivindicar tarefas (claim_crm_tasks): ${String(error.message).slice(0, 200)}`);
+    throw new Error("claim_crm_tasks falhou");
+  }
   const result: ProcessResult = { processed: tasks?.length ?? 0, sent: 0, canceled: 0, postponed: 0, failed: 0 };
   for (const task of (tasks ?? []) as Task[]) {
     // Uma exceção não tratada aqui nunca pode abortar o resto do lote — sem isto, as tarefas seguintes ficariam

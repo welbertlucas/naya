@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { retryOnceOnFutureJwt } from "@/lib/transient-auth";
 
 // F07-B: o worker grava aqui o próprio batimento (tabela worker_heartbeats, só service_role). REGRA DE OURO: gravar o batimento NUNCA pode quebrar
 // nem mudar o resultado do worker. Toda função daqui engole as próprias falhas e só avisa no log do servidor.
@@ -12,7 +13,9 @@ export type HeartbeatCounts = Record<string, unknown>;
 
 async function write(label: string, run: (db: Db) => PromiseLike<{ error: { message: string } | null }>) {
   try {
-    const { error } = await run(createAdminClient());
+    // Upsert/update do batimento são idempotentes: repetir uma vez o 401 transitório de JWT não tem efeito colateral.
+    const db = createAdminClient();
+    const { error } = await retryOnceOnFutureJwt(() => run(db), () => console.warn(`worker-heartbeat: JWT no futuro (${label}); tentando mais uma vez`));
     if (error) console.error(`worker-heartbeat: falha ao gravar (${label}): ${error.message.slice(0, 200)}`);
   } catch (e) {
     console.error(`worker-heartbeat: falha ao gravar (${label}): ${message(e)}`);
