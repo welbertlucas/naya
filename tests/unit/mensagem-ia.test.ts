@@ -13,6 +13,9 @@ type Config = {
 };
 let cfg: Config;
 const updates: { patch: Record<string, unknown> }[] = [];
+// Respostas do claim, em ordem (a última se repete). Sem isto, devolve cfg.tasks sem erro.
+let claimReplies: { data: unknown; error: { message: string } | null }[] | null = null;
+let claimCalls = 0;
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
@@ -34,7 +37,10 @@ vi.mock("@/lib/supabase/admin", () => ({
         }
         return readChain(null);
       },
-      rpc: async () => ({ data: cfg.tasks, error: null }),
+      rpc: async () => {
+        claimCalls++;
+        return claimReplies ? claimReplies[Math.min(claimCalls, claimReplies.length) - 1] : { data: cfg.tasks, error: null };
+      },
     };
   },
 }));
@@ -134,5 +140,54 @@ describe("Consumidor da fila mensagem_ia: processDueMensagemIa", () => {
     const r = await processDueMensagemIa();
     expect(r).toEqual({ processed: 0, sent: 0, canceled: 0, postponed: 0, failed: 0 });
     expect(updates).toHaveLength(0);
+  });
+});
+
+describe("claim_crm_tasks com 401 transitório (JWT no futuro)", () => {
+  const FUTURE = { message: "JWT issued at Future!" };
+  beforeEach(() => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-01T14:00:00-03:00"));
+    cfg = base(); updates.length = 0; claimCalls = 0; claimReplies = null; deliverResult = { ok: true, externalId: "x" };
+    vi.spyOn(console, "warn").mockImplementation(() => {}); vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); claimReplies = null; });
+
+  it("sucesso na primeira: um único claim, sem espera", async () => {
+    expect(await processDueMensagemIa()).toMatchObject({ processed: 1, sent: 1 });
+    expect(claimCalls).toBe(1);
+  });
+  it("falha transitória seguida de sucesso: repete UMA vez após ~500 ms e processa a tarefa uma única vez", async () => {
+    claimReplies = [{ data: null, error: FUTURE }, { data: [TASK], error: null }];
+    const p = processDueMensagemIa();
+    await vi.advanceTimersByTimeAsync(499);
+    expect(claimCalls).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await p).toEqual({ processed: 1, sent: 1, canceled: 0, postponed: 0, failed: 0 });
+    expect(claimCalls).toBe(2);
+    expect(updates.filter((u) => u.patch.status === "enviada")).toHaveLength(1); // sem duplicar nem perder
+  });
+  it("falha persistente: só uma repetição, depois o erro aparece (não vira lote vazio) e nada é enviado", async () => {
+    claimReplies = [{ data: null, error: FUTURE }];
+    const p = processDueMensagemIa().catch((e) => e as Error);
+    await vi.advanceTimersByTimeAsync(2000);
+    const e = await p;
+    expect(e).toBeInstanceOf(Error);
+    expect((e as Error).message).toMatch(/claim_crm_tasks falhou/);
+    expect(claimCalls).toBe(2);
+    expect(updates).toHaveLength(0);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("claim_crm_tasks"));
+  });
+  it("erro permanente (chave inválida, 500): não repete, e também não vira fila vazia", async () => {
+    for (const message of ["Invalid API key", "JWT expired", "internal error"]) {
+      claimCalls = 0; claimReplies = [{ data: null, error: { message } }];
+      await expect(processDueMensagemIa()).rejects.toThrow(/claim_crm_tasks falhou/);
+      expect(claimCalls).toBe(1);
+    }
+  });
+  it("o log do erro não traz tokens: só a mensagem curta", async () => {
+    claimReplies = [{ data: null, error: { message: "Invalid API key eyJhbGciOi.secreto" + "x".repeat(400) } }];
+    await expect(processDueMensagemIa()).rejects.toThrow();
+    const logged = String((console.error as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][0]);
+    expect(logged.length).toBeLessThan(300);
   });
 });
