@@ -236,11 +236,11 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
   });
 
   it("F47: a conferência do gateway entra no batimento (conferidas, corrigidas, falhas); a resposta da rota não muda e a rodada segue sem erro", async () => {
-    checkGatewayConnections.mockResolvedValue({ checked: 3, corrected: 1, failed: 1, concurrent: 0 });
+    checkGatewayConnections.mockResolvedValue({ checked: 3, corrected: 1, failed: 1, concurrent: 0, reasons: { sem_resposta: 1 } });
     const res = await post("Bearer segredo-de-teste");
     expect(await res.json()).toEqual({ ...RESULT, email: { started: 1, processed: 3, sent: 3, skipped: 0, failed: 0, postponed: 0 } });
     const fim = state.writes[1].row;
-    expect(fim.last_result).toMatchObject({ gateway: { checked: 3, corrected: 1, failed: 1, concurrent: 0 } });
+    expect(fim.last_result).toMatchObject({ gateway: { checked: 3, corrected: 1, failed: 1, concurrent: 0, reasons: { sem_resposta: 1 } } });
     expect(fim.last_ok_at).toEqual(expect.any(String)); // gateway com falha de consulta não é worker quebrado
     expect(fim.last_error).toBeNull();
   });
@@ -253,7 +253,7 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
     const fim = state.writes[1].row;
     expect(fim.last_ok_at).toEqual(expect.any(String));
     expect(fim.last_error).toBeNull();
-    expect(fim.last_result).toMatchObject({ gateway: { checked: 0, corrected: 0, failed: 0, concurrent: 0, error: expect.stringContaining("fora do ar") } });
+    expect(fim.last_result).toMatchObject({ gateway: { checked: 0, corrected: 0, failed: 0, concurrent: 0, reasons: {}, error: expect.stringContaining("fora do ar") } });
     expect(processDueAutomations).toHaveBeenCalledTimes(1);
   });
 
