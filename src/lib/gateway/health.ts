@@ -1,5 +1,6 @@
 import "server-only";
-import { gatewayCredentialState, reconcileGatewayStatus, statusFromConfirmed, type GatewayStatus } from "@/lib/gateway/connection";
+import { gatewayBaseUrlFromEnv } from "@/lib/gateway/base-url";
+import { gatewayCredentialState, reconcileGatewayStatus, statusFromConfirmed, syncGatewayBaseUrl, type GatewayStatus } from "@/lib/gateway/connection";
 import type { Fetch } from "@/lib/gateway/driver";
 import { getGatewayDriver } from "@/lib/gateway/registry";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -21,10 +22,11 @@ const CONCURRENCY = 5;
 // Falha de comunicação (qualquer categoria daqui) NÃO é desconexão confirmada: nunca altera o estado salvo; só estado lido do gateway (conectado/desconectado) o altera.
 export const GATEWAY_FAIL_REASONS = [
   "sem_resposta", "http_401", "http_403", "http_404", "http_5xx", "http_outro", "resposta_invalida",
-  "credencial_ausente", "credencial_ilegivel", "instancia_divergente", "erro_gravacao", "erro_consulta",
+  "credencial_ausente", "credencial_ilegivel", "instancia_divergente", "erro_gravacao", "erro_endereco", "erro_consulta",
 ] as const;
 export type GatewayFailReason = (typeof GATEWAY_FAIL_REASONS)[number];
-export type GatewayCheckResult = { checked: number; corrected: number; failed: number; concurrent: number; reasons: Partial<Record<GatewayFailReason, number>> };
+// urlUpdated: credenciais cujo endereço do gateway foi trocado pelo GATEWAY_BASE_URL atual (só o baseUrl; ver syncGatewayBaseUrl). Não conta como falha nem como correção de estado.
+export type GatewayCheckResult = { checked: number; corrected: number; failed: number; concurrent: number; urlUpdated: number; reasons: Partial<Record<GatewayFailReason, number>> };
 
 // Classifica o erro CURTO que o driver devolve (evolution.ts, função http: nunca traz URL, chave nem corpo). Optei por classificar o texto (função pura, testada contra os textos
 // reais do driver) em vez de acrescentar um campo ao resultado do driver: o campo mudaria o formato de erro usado também no envio e em vários testes. Texto desconhecido = erro_consulta.
@@ -47,7 +49,7 @@ const lastLogged = new Map<string, GatewayFailReason>();
 const timed: Fetch = (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(GATEWAY_CHECK_TIMEOUT_MS) });
 
 export async function checkGatewayConnections(): Promise<GatewayCheckResult> {
-  const out: GatewayCheckResult = { checked: 0, corrected: 0, failed: 0, concurrent: 0, reasons: {} };
+  const out: GatewayCheckResult = { checked: 0, corrected: 0, failed: 0, concurrent: 0, urlUpdated: 0, reasons: {} };
   const db = createAdminClient();
   const driver = getGatewayDriver("evolution");
   const { data: rows, error } = await db.from("gateway_instances").select("client_id, channel_id, instance_name, status").eq("driver", driver.name).order("created_at").limit(GATEWAY_CHECK_LIMIT + 1);
@@ -57,10 +59,13 @@ export async function checkGatewayConnections(): Promise<GatewayCheckResult> {
   const batch = rows.slice(0, GATEWAY_CHECK_LIMIT);
 
   // Só canais ativos do tipo gateway; o client_id do canal tem de ser o mesmo da instância.
-  const { data: channels, error: chErr } = await db.from("channels").select("id, client_id").eq("kind", "whatsapp_gateway").eq("active", true).in("id", batch.map((r) => r.channel_id));
+  const { data: channels, error: chErr } = await db.from("channels").select("id, client_id, settings").eq("kind", "whatsapp_gateway").eq("active", true).in("id", batch.map((r) => r.channel_id));
   if (chErr) throw new Error(`erro ao listar canais do gateway: ${chErr.code ?? "desconhecido"}`);
   const active = new Set((channels ?? []).map((c) => `${c.client_id}:${c.id}`));
   const todo = batch.filter((r) => active.has(`${r.client_id}:${r.channel_id}`));
+  // Canal de ensaio (f44_ensaio) aponta de propósito para o gateway local: o endereço da credencial dele nunca é trocado.
+  const ensaio = new Set((channels ?? []).filter((c) => !!c.settings && typeof c.settings === "object" && (c.settings as Record<string, unknown>).f44_ensaio === true).map((c) => c.id as string));
+  const wanted = gatewayBaseUrlFromEnv(); // null = sem endereço configurado neste servidor: nenhuma credencial é tocada
 
   const fail = (channelId: string, reason: GatewayFailReason) => {
     out.failed++;
@@ -75,7 +80,18 @@ export async function checkGatewayConnections(): Promise<GatewayCheckResult> {
       const cred = await gatewayCredentialState(db, ref);
       if (cred.status !== "ok") return fail(ref.channelId, cred.status === "ausente" ? "credencial_ausente" : "credencial_ilegivel");
       if (cred.creds.instance !== r.instance_name) return fail(ref.channelId, "instancia_divergente");
-      const state = await driver.connectionState(cred.creds, timed);
+      let creds = cred.creds;
+      if (wanted && !ensaio.has(ref.channelId) && creds.baseUrl !== wanted) { // só com divergência: endereço já certo não gera consulta nem gravação
+        let swap: Awaited<ReturnType<typeof syncGatewayBaseUrl>>;
+        try { swap = await syncGatewayBaseUrl(db, ref, r.instance_name as string, wanted); } catch { return fail(ref.channelId, "erro_endereco"); }
+        if (swap === "mudou no meio") { out.concurrent++; return; } // outro processo regravou a credencial: nada sobrescrito, confere de novo na próxima rodada
+        if (swap === "ausente") return fail(ref.channelId, "credencial_ausente");
+        if (swap === "ilegivel") return fail(ref.channelId, "credencial_ilegivel");
+        if (swap === "divergente") return fail(ref.channelId, "instancia_divergente");
+        if (swap === "atualizada") { out.urlUpdated++; console.info("gateway-saude: endereço do gateway atualizado na credencial", ref.channelId); }
+        creds = { ...creds, baseUrl: wanted };
+      }
+      const state = await driver.connectionState(creds, timed);
       if (!state.ok) return fail(ref.channelId, classifyDriverFailure(state.error)); // não é desconexão confirmada
       out.checked++;
       ok(ref.channelId);

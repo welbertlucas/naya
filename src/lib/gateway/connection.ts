@@ -1,5 +1,5 @@
 import { type ConnectionState, type GatewayDriver, parseGatewayCreds } from "@/lib/gateway/driver";
-import { decrypt } from "@/lib/secrets";
+import { decrypt, encrypt } from "@/lib/secrets";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 // Estado de conexão do gateway (F44). gateway_instances.status é a fonte da verdade; channels.status é o espelho que o envio consulta (deliverToChannel).
@@ -63,6 +63,26 @@ export async function gatewayCredentialState(db: Db, ref: GatewayRef): Promise<G
     const creds = plain === null ? null : parseGatewayCreds(plain);
     return creds ? { status: "ok", creds } : { status: "ilegivel" };
   } catch { return { status: "ilegivel" }; } // não abre com a chave atual (ou falha ao abrir): não há credencial utilizável; o motivo nunca é repassado
+}
+// F47: o endereço do gateway (baseUrl) fica DENTRO da credencial cifrada, copiado de GATEWAY_BASE_URL quando o canal foi provisionado. Quando a variável muda, a credencial já gravada
+// continuava com o endereço antigo (e o canal "conectado" nunca mais respondia). Esta função troca SÓ o baseUrl: token, nome da instância e qualquer outro campo do JSON ficam como estão,
+// e o webhook_secret (outro registro) nem é lido. Não cria credencial, não repara a ilegível, não toca no gateway (sem createInstance, setWebhook, logout nem QR) e não mexe em estado.
+// Troca condicional: só grava se o registro ainda é exatamente o que foi lido (um provisionamento ou "Refazer conexão" gravado no meio não é sobrescrito). Nada devolvido, logado ou lançado traz o valor.
+export type BaseUrlOutcome = "atualizada" | "igual" | "mudou no meio" | "ausente" | "ilegivel" | "divergente";
+export async function syncGatewayBaseUrl(db: Db, ref: GatewayRef, instanceName: string, baseUrl: string): Promise<BaseUrlOutcome> {
+  const { data } = await db.from("secrets").select("value_enc").eq("client_id", ref.clientId).eq("owner_kind", "channel").eq("owner_id", ref.channelId).eq("name", "bot_token").maybeSingle();
+  if (!data) return "ausente";
+  let plain: string | null;
+  try { plain = decrypt(data.value_enc); } catch { return "ilegivel"; }
+  const creds = plain === null ? null : parseGatewayCreds(plain);
+  if (!plain || !creds) return "ilegivel";
+  if (creds.instance !== instanceName) return "divergente";
+  if (creds.baseUrl === baseUrl) return "igual";
+  const raw = JSON.parse(plain) as Record<string, unknown>; // parseGatewayCreds já provou que é um objeto JSON válido
+  const { data: hit, error } = await db.from("secrets").update({ value_enc: encrypt(JSON.stringify({ ...raw, baseUrl })), updated_at: new Date().toISOString() })
+    .eq("client_id", ref.clientId).eq("owner_kind", "channel").eq("owner_id", ref.channelId).eq("name", "bot_token").eq("value_enc", data.value_enc).select("id");
+  if (error) throw new Error(`erro ao gravar endereço do gateway: ${error.code ?? "desconhecido"}`);
+  return hit?.length ? "atualizada" : "mudou no meio";
 }
 export async function loadGatewayCreds(db: Db, ref: GatewayRef) {
   const s = await gatewayCredentialState(db, ref);

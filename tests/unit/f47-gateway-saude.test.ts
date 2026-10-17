@@ -2,19 +2,21 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { encrypt } from "@/lib/secrets";
+import { decrypt, encrypt } from "@/lib/secrets";
 
 type Row = Record<string, unknown>;
 const h = vi.hoisted(() => ({
   tables: new Map<string, Row[]>(),
   updates: [] as { table: string; patch: Row; channel: unknown }[],
   failWhen: null as null | ((table: string, op: string, hit: Row[]) => boolean),
+  before: null as null | ((table: string, op: string) => void), // roda ANTES de cada consulta: permite simular outra gravação no meio
 }));
 
 function builder(table: string) {
   const rows = () => (h.tables.get(table) ?? h.tables.set(table, []).get(table)!);
   const st = { op: "select", patch: null as Row | null, filters: [] as ((r: Row) => boolean)[], order: "", limit: 1e9, head: false };
   const run = () => {
+    h.before?.(table, st.op);
     let hit = rows().filter((r) => st.filters.every((f) => f(r)));
     if (st.order) hit = [...hit].sort((a, b) => String(a[st.order]).localeCompare(String(b[st.order])));
     hit = hit.slice(0, st.limit);
@@ -38,6 +40,7 @@ function builder(table: string) {
 }
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: builder }) }));
 
+const { gatewayBaseUrlFromEnv } = await import("@/lib/gateway/base-url");
 const { checkGatewayConnections, classifyDriverFailure, GATEWAY_FAIL_REASONS, GATEWAY_CHECK_LIMIT, GATEWAY_CHECK_TIMEOUT_MS } = await import("@/lib/gateway/health");
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -60,14 +63,14 @@ const fetchMock = vi.fn(async (input: unknown, init?: RequestInit) => {
 });
 
 const creds = (base: string, instance: string, token: string) => JSON.stringify({ baseUrl: base, instance, token });
-type Seed = { client?: string; channel?: string; instance?: string; status?: string; mirror?: string; base?: string; token?: string; active?: boolean; kind?: string; secret?: string | null };
+type Seed = { client?: string; channel?: string; instance?: string; status?: string; mirror?: string; base?: string; token?: string; active?: boolean; kind?: string; secret?: string | null; ensaio?: boolean };
 function seed(list: Seed[]) {
-  h.tables.clear(); h.updates.length = 0; h.failWhen = null; calls = []; sideEffect = null; gateway = {};
+  h.tables.clear(); h.updates.length = 0; h.failWhen = null; h.before = null; calls = []; sideEffect = null; gateway = {};
   const inst: Row[] = [], chan: Row[] = [], sec: Row[] = [];
   list.forEach((s, i) => {
     const client = s.client ?? A, channel = s.channel ?? `ch-${i}`, instance = s.instance ?? `inst-${i}`;
     inst.push({ client_id: client, channel_id: channel, driver: "evolution", instance_name: instance, status: s.status ?? "conectado", connected_at: null, created_at: `2026-10-01T00:00:${String(i).padStart(2, "0")}Z` });
-    chan.push({ id: channel, client_id: client, kind: s.kind ?? "whatsapp_gateway", active: s.active ?? true, status: s.mirror ?? (s.status === "conectado" || s.status === undefined ? "conectado" : "desconectado") });
+    chan.push({ id: channel, client_id: client, kind: s.kind ?? "whatsapp_gateway", active: s.active ?? true, status: s.mirror ?? (s.status === "conectado" || s.status === undefined ? "conectado" : "desconectado"), settings: s.ensaio ? { f44_ensaio: true } : {} });
     if (s.secret !== null) sec.push({ client_id: client, owner_kind: "channel", owner_id: channel, name: "bot_token", value_enc: s.secret ?? encrypt(creds(s.base ?? BASE_A, instance, s.token ?? TOKEN_A)) });
   });
   h.tables.set("gateway_instances", inst); h.tables.set("channels", chan); h.tables.set("secrets", sec);
@@ -76,7 +79,7 @@ const inst = (channel: string) => h.tables.get("gateway_instances")!.find((r) =>
 const chan = (channel: string) => h.tables.get("channels")!.find((r) => r.id === channel)!;
 
 beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); vi.spyOn(console, "warn").mockImplementation(() => undefined); vi.spyOn(console, "error").mockImplementation(() => undefined); });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe("F47: divergência de estado é corrigida só com o estado confirmado pelo gateway", () => {
   it("gateway diz conectado, o salvo diz desconectado: grava a instância (com connected_at) e o espelho", async () => {
@@ -326,7 +329,7 @@ describe("F47: cada falha entra em reasons exatamente uma vez, e a soma é igual
   });
   it("sem falhas: reasons vem vazio e os quatro contadores seguem iguais", async () => {
     seed([{ status: "desconectado" }]); gateway["inst-0"] = "open";
-    expect(await checkGatewayConnections()).toEqual({ checked: 1, corrected: 1, failed: 0, concurrent: 0, reasons: {} });
+    expect(await checkGatewayConnections()).toEqual({ checked: 1, corrected: 1, failed: 0, concurrent: 0, urlUpdated: 0, reasons: {} });
   });
 });
 
@@ -392,5 +395,148 @@ describe("F47: logs sem ruído repetido e sem dado sensível", () => {
     for (const proibido of [BASE_A, "gateway-a.local", TOKEN_A, "inst-segredo-0", "inst-segredo-1", "apikey", "Gateway do WhatsApp: HTTP"]) expect(tudo).not.toContain(proibido);
     expect(Object.keys(r.reasons).every((k) => (GATEWAY_FAIL_REASONS as readonly string[]).includes(k))).toBe(true);
     expect(Object.values(r.reasons).every((v) => Number.isInteger(v))).toBe(true);
+  });
+});
+
+// ───── Endereço do gateway: a credencial acompanha o GATEWAY_BASE_URL atual (só o baseUrl; sem tocar em estado, instância, token ou webhook) ─────
+const NEW_BASE = "https://novo-gateway.exemplo.test";
+const secretRow = (channel: string) => h.tables.get("secrets")!.find((r) => r.owner_id === channel && r.name === "bot_token")!;
+const credOf = (channel: string) => JSON.parse(decrypt(secretRow(channel).value_enc as string)!) as Record<string, unknown>;
+const secretWrites = () => h.updates.filter((u) => u.table === "secrets");
+const baseLogs = () => logs().join("\n");
+
+describe("F47: gatewayBaseUrlFromEnv (mesma regra do provisionamento)", () => {
+  it.each([
+    [{ GATEWAY_BASE_URL: "http://127.0.0.1:8080/" }, "http://127.0.0.1:8080"],
+    [{ GATEWAY_BASE_URL: "  https://g.exemplo.test//  " }, "https://g.exemplo.test"],
+    [{ GATEWAY_BASE_URL: "gateway" }, null], [{ GATEWAY_BASE_URL: "ftp://g.exemplo.test" }, null], [{ GATEWAY_BASE_URL: "" }, null], [{}, null],
+  ] as const)("%j -> %s", (env, esperado) => { expect(gatewayBaseUrlFromEnv(env)).toBe(esperado); });
+});
+
+describe("F47: a credencial acompanha o GATEWAY_BASE_URL atual", () => {
+  beforeEach(() => { vi.spyOn(console, "info").mockImplementation(() => undefined); });
+  const comExtra = (instance: string, extra: Record<string, unknown>) => encrypt(JSON.stringify({ baseUrl: BASE_A, instance, token: TOKEN_A, ...extra }));
+
+  it("endereço diferente: troca SÓ o baseUrl (token, instância e campos extras ficam), consulta já no endereço novo e não toca em estado nem no webhook", async () => {
+    vi.stubEnv("GATEWAY_BASE_URL", `${NEW_BASE}/`);
+    seed([{ channel: "ch-0", instance: "inst-0", secret: comExtra("inst-0", { extra: "fica" }) }]);
+    h.tables.get("secrets")!.push({ client_id: A, owner_kind: "channel", owner_id: "ch-0", name: "webhook_secret", value_enc: encrypt("segredo-do-webhook-com-mais-de-24-caracteres") });
+    const hook = String(h.tables.get("secrets")!.find((r) => r.name === "webhook_secret")!.value_enc);
+    gateway["inst-0"] = "open";
+    const r = await checkGatewayConnections();
+    expect(r).toEqual({ checked: 1, corrected: 0, failed: 0, concurrent: 0, urlUpdated: 1, reasons: {} });
+    expect(credOf("ch-0")).toEqual({ baseUrl: NEW_BASE, instance: "inst-0", token: TOKEN_A, extra: "fica" });
+    expect(secretWrites()).toHaveLength(1);
+    expect(String(h.tables.get("secrets")!.find((x) => x.name === "webhook_secret")!.value_enc)).toBe(hook); // webhook_secret intacto
+    expect(h.updates.filter((u) => u.table !== "secrets")).toEqual([]); // nenhum estado de instância ou canal mudou
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url.startsWith(NEW_BASE)).toBe(true); // a mesma rodada já consulta o endereço novo
+    expect(calls.every((c) => c.method === "GET" && /\/instance\/connectionState\//.test(c.url))).toBe(true); // sem criar instância, webhook, QR nem logout
+    expect(baseLogs()).not.toContain("novo-gateway"); expect(baseLogs()).not.toContain(TOKEN_A);
+  });
+  it("endereço já igual (inclusive com barra no fim na variável): nenhuma gravação e nenhuma leitura extra da credencial", async () => {
+    vi.stubEnv("GATEWAY_BASE_URL", `${BASE_A}/`);
+    seed([{ channel: "ch-0", instance: "inst-0", base: BASE_A }]); gateway["inst-0"] = "open";
+    let leituras = 0; h.before = (t, op) => { if (t === "secrets" && op === "select") leituras++; };
+    const r = await checkGatewayConnections();
+    expect(r.urlUpdated).toBe(0); expect(secretWrites()).toEqual([]);
+    expect(leituras).toBe(1); // só a leitura normal da credencial: a troca do endereço nem é tentada
+  });
+  it("sem GATEWAY_BASE_URL, ou com valor inválido: nenhuma credencial é tocada", async () => {
+    for (const valor of ["", "lixo", "ftp://x.exemplo.test"]) {
+      vi.stubEnv("GATEWAY_BASE_URL", valor);
+      seed([{ channel: "ch-0", instance: "inst-0", base: BASE_A }]); gateway["inst-0"] = "open";
+      const antes = String(secretRow("ch-0").value_enc);
+      expect((await checkGatewayConnections()).urlUpdated).toBe(0);
+      expect(String(secretRow("ch-0").value_enc)).toBe(antes); expect(calls[0].url.startsWith(BASE_A)).toBe(true);
+    }
+  });
+  it("credencial ilegível: não repara, não grava e conta só como credencial_ilegivel", async () => {
+    vi.stubEnv("GATEWAY_BASE_URL", NEW_BASE);
+    seed([{ channel: "ch-0", instance: "inst-0", secret: "isto-nao-abre" }]);
+    const r = await checkGatewayConnections();
+    expect(r).toMatchObject({ failed: 1, urlUpdated: 0 }); expect(r.reasons).toEqual({ credencial_ilegivel: 1 });
+    expect(secretRow("ch-0").value_enc).toBe("isto-nao-abre"); expect(secretWrites()).toEqual([]); expect(calls).toEqual([]);
+  });
+  it("credencial ausente: não cria credencial nem instância implicitamente", async () => {
+    vi.stubEnv("GATEWAY_BASE_URL", NEW_BASE);
+    seed([{ channel: "ch-0", instance: "inst-0", secret: null }]);
+    const r = await checkGatewayConnections();
+    expect(r.reasons).toEqual({ credencial_ausente: 1 });
+    expect(h.tables.get("secrets")).toEqual([]); expect(h.updates).toEqual([]); expect(calls).toEqual([]);
+  });
+  it("credencial de OUTRA instância (nome diferente): não atualiza e conta como instancia_divergente", async () => {
+    vi.stubEnv("GATEWAY_BASE_URL", NEW_BASE);
+    seed([{ channel: "ch-0", instance: "inst-0", secret: encrypt(creds(BASE_A, "outra", TOKEN_A)) }]);
+    const antes = String(secretRow("ch-0").value_enc);
+    const r = await checkGatewayConnections();
+    expect(r.reasons).toEqual({ instancia_divergente: 1 }); expect(String(secretRow("ch-0").value_enc)).toBe(antes); expect(secretWrites()).toEqual([]);
+  });
+  it("canal de ensaio: o endereço local da credencial NÃO é trocado (e a conferência segue normal)", async () => {
+    vi.stubEnv("GATEWAY_BASE_URL", NEW_BASE);
+    seed([{ channel: "ch-0", instance: "inst-0", base: BASE_A, ensaio: true }]); gateway["inst-0"] = "open";
+    const antes = String(secretRow("ch-0").value_enc);
+    const r = await checkGatewayConnections();
+    expect(r).toMatchObject({ checked: 1, urlUpdated: 0 }); expect(String(secretRow("ch-0").value_enc)).toBe(antes);
+    expect(calls[0].url.startsWith(BASE_A)).toBe(true);
+  });
+  it("só a credencial do canal processado muda: segredo de outro canal e de outra empresa ficam como estão", async () => {
+    vi.stubEnv("GATEWAY_BASE_URL", NEW_BASE);
+    seed([{ channel: "ch-0", instance: "inst-0", client: A }, { channel: "ch-1", instance: "inst-1", client: B, secret: null }]);
+    h.tables.get("secrets")!.push({ client_id: B, owner_kind: "channel", owner_id: "ch-fora", name: "bot_token", value_enc: encrypt(creds(BASE_A, "fora", TOKEN_B)) });
+    const fora = String(h.tables.get("secrets")!.find((r) => r.owner_id === "ch-fora")!.value_enc);
+    gateway["inst-0"] = "open";
+    await checkGatewayConnections();
+    expect(credOf("ch-0").baseUrl).toBe(NEW_BASE);
+    expect(String(h.tables.get("secrets")!.find((r) => r.owner_id === "ch-fora")!.value_enc)).toBe(fora);
+    expect(secretWrites()).toHaveLength(1);
+  });
+  it("gateway inacessível depois da troca: a credencial já tem o endereço novo, mas o estado do canal NÃO muda pela falha de comunicação", async () => {
+    vi.stubEnv("GATEWAY_BASE_URL", NEW_BASE);
+    seed([{ channel: "ch-0", instance: "inst-0", status: "conectado" }]); gateway["inst-0"] = "down";
+    const r = await checkGatewayConnections();
+    expect(r).toMatchObject({ checked: 0, failed: 1, urlUpdated: 1 }); expect(r.reasons).toEqual({ sem_resposta: 1 });
+    expect(credOf("ch-0").baseUrl).toBe(NEW_BASE);
+    expect(inst("ch-0").status).toBe("conectado"); expect(chan("ch-0").status).toBe("conectado");
+    expect(h.updates.filter((u) => u.table !== "secrets")).toEqual([]);
+  });
+  it("trocar o endereço não justifica marcar conectado: o estado só muda se o gateway responder e a regra da F47 mandar", async () => {
+    vi.stubEnv("GATEWAY_BASE_URL", NEW_BASE);
+    seed([{ channel: "ch-0", instance: "inst-0", status: "desconectado" }]); gateway["inst-0"] = "connecting";
+    await checkGatewayConnections();
+    expect(inst("ch-0").status).toBe("desconectado"); expect(h.updates.filter((u) => u.table !== "secrets")).toEqual([]);
+    gateway["inst-0"] = "open"; await checkGatewayConnections();
+    expect(inst("ch-0").status).toBe("conectado"); // resposta válida + regra atual
+  });
+  it("falha ao gravar a credencial: erro_endereco (uma vez), nada vaza, a credencial antiga continua e o gateway não é consultado", async () => {
+    vi.stubEnv("GATEWAY_BASE_URL", NEW_BASE);
+    seed([{ channel: "ch-0", instance: "inst-0" }, { channel: "ch-1", instance: "inst-1", status: "desconectado" }]);
+    gateway["inst-1"] = "open";
+    const antes = String(secretRow("ch-0").value_enc);
+    h.failWhen = (t, op, hit) => t === "secrets" && op === "update" && hit.some((x) => x.owner_id === "ch-0");
+    const r = await checkGatewayConnections();
+    expect(r.reasons).toEqual({ erro_endereco: 1 }); expect(r.failed).toBe(1); expect(sumReasons(r)).toBe(r.failed);
+    expect(String(secretRow("ch-0").value_enc)).toBe(antes);
+    expect(calls.some((c) => c.url.endsWith("/inst-0"))).toBe(false); // a instância cuja troca falhou não foi consultada
+    expect(inst("ch-1").status).toBe("conectado"); // a outra instância foi conferida normalmente (credencial dela trocada e estado corrigido)
+    expect(baseLogs()).not.toMatch(/novo-gateway|XX000/);
+  });
+  it("gravação concorrente na credencial (provisionamento no meio): nada é sobrescrito, conta como concorrente e a rodada não falha", async () => {
+    vi.stubEnv("GATEWAY_BASE_URL", NEW_BASE);
+    seed([{ channel: "ch-0", instance: "inst-0" }]); gateway["inst-0"] = "open";
+    const outra = encrypt(creds("https://gravado-no-meio.exemplo.test", "inst-0", TOKEN_B));
+    let fired = false;
+    h.before = (t, op) => { if (t === "secrets" && op === "update" && !fired) { fired = true; secretRow("ch-0").value_enc = outra; } };
+    const r = await checkGatewayConnections();
+    expect(fired).toBe(true);
+    expect(r).toEqual({ checked: 0, corrected: 0, failed: 0, concurrent: 1, urlUpdated: 0, reasons: {} });
+    expect(secretRow("ch-0").value_enc).toBe(outra); expect(calls).toEqual([]);
+  });
+  it("duas rodadas seguidas: a segunda já encontra o endereço certo e não regrava", async () => {
+    vi.stubEnv("GATEWAY_BASE_URL", NEW_BASE);
+    seed([{ channel: "ch-0", instance: "inst-0" }]); gateway["inst-0"] = "open";
+    await checkGatewayConnections(); const depois = String(secretRow("ch-0").value_enc);
+    expect((await checkGatewayConnections()).urlUpdated).toBe(0);
+    expect(String(secretRow("ch-0").value_enc)).toBe(depois); expect(secretWrites()).toHaveLength(1);
   });
 });
