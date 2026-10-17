@@ -253,7 +253,7 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
     const fim = state.writes[1].row;
     expect(fim.last_ok_at).toEqual(expect.any(String));
     expect(fim.last_error).toBeNull();
-    expect(fim.last_result).toMatchObject({ gateway: { checked: 0, corrected: 0, failed: 0, concurrent: 0, reasons: {}, error: expect.stringContaining("fora do ar") } });
+    expect(fim.last_result).toMatchObject({ gateway: { checked: 0, corrected: 0, failed: 0, concurrent: 0, urlUpdated: 0, reasons: {}, error: expect.stringContaining("fora do ar") } });
     expect(processDueAutomations).toHaveBeenCalledTimes(1);
   });
 

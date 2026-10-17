@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { gatewayBaseUrlFromEnv } from "@/lib/gateway/base-url";
 import { parseGatewayCreds, type GatewayDriver } from "@/lib/gateway/driver";
 import { getGatewayDriver } from "@/lib/gateway/registry";
 import { decrypt, encrypt } from "@/lib/secrets";
@@ -29,9 +30,9 @@ const publicHttps = (v: string | undefined) => {
 // e GATEWAY_WEBHOOK_BASE_URL (endereço que o GATEWAY usa para chamar a Naya; pode ser diferente do público, ex.: http://host.docker.internal:3000 no Mac).
 // Sem a do webhook, usa NEXT_PUBLIC_SITE_URL só se for https público (localhost não serve: o gateway não o alcança). Sem endereço utilizável: para ANTES de criar qualquer coisa.
 export function gatewayProvisionConfig(env: Env = process.env): { ok: true; config: ProvisionConfig } | { ok: false; error: string } {
-  const baseUrl = (env.GATEWAY_BASE_URL ?? "").trim().replace(/\/+$/, "");
+  const baseUrl = gatewayBaseUrlFromEnv(env);
   const adminKey = (env.GATEWAY_ADMIN_KEY ?? "").trim();
-  if (!/^https?:\/\/[^\s/]+/.test(baseUrl) || adminKey.length < 16) return { ok: false, error: "O gateway do WhatsApp não está configurado neste servidor" };
+  if (!baseUrl || adminKey.length < 16) return { ok: false, error: "O gateway do WhatsApp não está configurado neste servidor" };
   let webhookBase: string | null = null;
   const explicit = (env.GATEWAY_WEBHOOK_BASE_URL ?? "").trim();
   if (explicit) {
