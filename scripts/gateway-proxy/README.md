@@ -26,6 +26,8 @@ Tudo o mais responde 404: raiz, `/manager`, `/instance/create`, listar instânci
 - O caminho e o corpo enviados à Evolution são REFEITOS a partir de campos validados (nada de campos extras).
 - A autenticação continua sendo a da Evolution (cabeçalho `apikey`, repassado sozinho). O proxy não guarda nem registra chave, instância, número, texto ou endereço de quem chamou. O log mostra só `rota`, `status` e `ms`, no terminal.
 - Sem repetição automática: um envio nunca é reenviado. Prazos por rota, limites de tamanho (pedido e resposta), no máximo 16 pedidos simultâneos, bloqueio temporário (429) após 10 tentativas com chave recusada em 1 minuto por origem.
+- Download de áudio (`getBase64FromMediaMessage`): aceita o `audioMessage` do webhook como a Evolution o entrega (`mediaKey`/`fileSha256` como objeto de bytes), em árvore limitada (profundidade 3, 2000 nós) e refeita; o `url` precisa ser https de `whatsapp.net`/`whatsapp.com`/`fbcdn.net` (a Evolution baixa o que vier ali) e o `directPath` só caminho.
+- Pedido abandonado por quem chamou aparece no log como `status=499`.
 - Erro da Evolution: só o código volta (o corpo dela não). Redirecionamentos e respostas que não são JSON não são repassados.
 
 ## Uso (manual, no terminal; nada inicia sozinho)

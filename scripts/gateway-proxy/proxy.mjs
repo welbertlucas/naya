@@ -103,7 +103,7 @@ export function createGatewayProxy(options) {
       // Prazo TOTAL (não de inatividade): uma resposta que pinga um byte por vez também é cortada e libera a vaga.
       deadline = setTimeout(() => up.destroy(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })), timeoutMs);
       up.on("error", (e) => { release(); if (!res.writableEnded) reply(e.code === "ETIMEDOUT" ? 504 : 502, JSON.stringify({ error: e.code === "ETIMEDOUT" ? "gateway_demorou" : "gateway_indisponivel" })); });
-      res.on("close", () => { if (!res.writableEnded) up.destroy(); release(); }); // quem chamou desistiu: libera a vaga (sem repetir nada)
+      res.on("close", () => { if (!res.writableEnded) { up.destroy(); done(499); } release(); }); // 499: quem chamou desistiu (aparece no log, sem dados) // quem chamou desistiu: libera a vaga (sem repetir nada)
       up.end(payload ?? undefined);
     } catch {
       if (!res.writableEnded) reply(500, JSON.stringify({ error: "erro_interno" }));

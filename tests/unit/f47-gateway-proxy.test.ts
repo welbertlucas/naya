@@ -345,11 +345,62 @@ describe("proxy do gateway: corpos e formatos de pedido", () => {
     const t = `/chat/getBase64FromMediaMessage/${INST}`;
     const bad = [
       { message: {} }, { message: { key: {} } }, { message: { key: { id: "../x" } } }, { message: { key: { id: "A1", nested: { a: 1 } } } }, { message: { key: { id: "A1", ["__proto__"]: 1 } } },
-      { message: { key: { id: "A1", big: "x".repeat(5000) } } }, { message: { key: { id: "A1" }, message: { imageMessage: { a: 1 } } } }, { message: { key: { id: "A1" }, message: { audioMessage: { a: { b: 1 } } } } },
+      { message: { key: { id: "A1", big: "x".repeat(5000) } } }, { message: { key: { id: "A1" }, message: { imageMessage: { a: 1 } } } },
       { message: { key: { id: "A1" } }, other: 1 }, { key: { id: "A1" } },
     ];
     for (const b of bad) expect((await post(p.port, t, typeof b === "string" ? b : JSON.stringify(b))).status, JSON.stringify(b).slice(0, 50)).toBe(400);
     expect((await post(p.port, t, { message: { key: { id: "A1" } } })).status).toBe(200); // sem referência: a Naya manda só o id
+  });
+});
+
+describe("proxy do gateway: áudio recebido no formato REAL do webhook (mediaKey como buffer serializado)", () => {
+  const bytes = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(i), (i * 7) % 256]));
+  const real = (over: Record<string, unknown> = {}) => ({ message: { key: { id: "3EB0ABC", remoteJid: `${NUMBER}@s.whatsapp.net`, fromMe: false }, message: { audioMessage: { url: "https://mmg.whatsapp.net/v/t62.7117-24/abc.enc?ccb=11-4", mimetype: "audio/ogg; codecs=opus", mediaKey: bytes(32), fileSha256: bytes(32), fileEncSha256: bytes(32), directPath: "/v/t62.7117-24/abc.enc?ccb=11-4&oh=01", waveform: bytes(64), seconds: 4, ptt: true, contextInfo: { stanzaId: "X1", ephemeralSettingTimestamp: 0 }, ...over } } } });
+  const t = `/chat/getBase64FromMediaMessage/${INST}`;
+  const post = (port: number, body: unknown) => raw(port, "POST", t, { body: JSON.stringify(body) });
+
+  it("o ref que o parser da Naya guarda (amostra real do repositório) passa pelo proxy e chega igual à Evolution", async () => {
+    const fixture = JSON.parse(fs.readFileSync(path.join(process.cwd(), "tests/unit/fixtures/evolution/audio.json"), "utf8"));
+    const msg = (fixture.data ?? fixture).message.audioMessage;
+    expect(msg.url).toBe("[removido]"); // a amostra do repositório tem o endereço censurado; num webhook real é do WhatsApp
+    msg.url = "https://mmg.whatsapp.net/v/t62.7117-24/fixture.enc?ccb=11-4";
+    const parsed = evolutionDriver.parseWebhook(fixture);
+    const media = parsed.message?.msg.media;
+    expect(media?.ref).toBeTruthy();
+    const p = await start((_q, res) => json(res, 200, { base64: Buffer.from("audio").toString("base64"), mimetype: "audio/ogg; codecs=opus" }));
+    const got = await evolutionDriver.downloadMedia({ baseUrl: `http://127.0.0.1:${p.port}`, instance: INST, token: KEY }, media!.fileId, media);
+    expect(got?.mime).toBe("audio/ogg");
+    expect(JSON.parse(p.seen[0].body)).toEqual({ message: media!.ref });
+  });
+
+  it("áudio com mediaKey/fileSha256/waveform como objetos, contextInfo e lista passa; o corpo enviado é a cópia refeita", async () => {
+    const p = await start(okJson);
+    const body = real({ lista: [1, 2, 3] });
+    expect((await post(p.port, body)).status).toBe(200);
+    expect(JSON.parse(p.seen[0].body)).toEqual(body);
+  });
+
+  it("endereço de download fora do WhatsApp/Meta, http, com usuário/porta, ou directPath estranho: 400 (a Evolution não busca URL de terceiros)", async () => {
+    const p = await start(okJson);
+    for (const over of [
+      { url: "https://evil.example/a.enc" }, { url: "http://mmg.whatsapp.net/a.enc" }, { url: "https://mmg.whatsapp.net.evil.example/a.enc" }, { url: "https://user:pw@mmg.whatsapp.net/a" }, { url: "https://mmg.whatsapp.net:8443/a" },
+      { url: "https://127.0.0.1/a" }, { url: "https://169.254.169.254/latest" }, { url: 5 }, { url: "não é url" }, { directPath: "http://evil.example/x" }, { directPath: "/v/../../etc" }, { directPath: "v/sem-barra" }, { directPath: 7 },
+    ]) expect((await post(p.port, real(over))).status, JSON.stringify(over)).toBe(400);
+    expect(p.seen).toHaveLength(0);
+  });
+
+  it("árvore grande demais, funda demais ou com nomes perigosos: 400", async () => {
+    const p = await start(okJson);
+    const deep = { a: { b: { c: { d: 1 } } } };
+    const many = Object.fromEntries(Array.from({ length: 1100 }, (_, i) => [`k${i}`, 1]));
+    for (const over of [{ deep }, { many }, { lista: Array.from({ length: 1100 }, () => 1) }, { grande: "x".repeat(5000) }, { "nome ruim": 1 }]) {
+      const r = await post(p.port, real(over as Record<string, unknown>));
+      expect(r.status, Object.keys(over)[0]).toBe(400);
+    }
+    const proto = '{"message":{"key":{"id":"A1"},"message":{"audioMessage":{"seconds":1,"x":{"__proto__":{"a":1}}}}}}';
+    expect((await raw(p.port, "POST", t, { body: proto })).status).toBe(400);
+    expect((await raw(p.port, "POST", t, { body: proto.replace("__proto__", "constructor") })).status).toBe(400);
+    expect(p.seen).toHaveLength(0);
   });
 });
 
@@ -438,6 +489,7 @@ describe("proxy do gateway: falhas e tempo", () => {
     await new Promise((x) => setTimeout(x, 200));
     expect(upstreamClosed).toBe(true);
     expect(p.seen).toHaveLength(1);
+    expect(p.logs.filter((l) => /rota=connectionState status=499 ms=\d+$/.test(l))).toHaveLength(1);
     const ok = await start(okJson, { maxConcurrent: 1 });
     expect((await raw(ok.port, "GET", `/instance/connectionState/${INST}`)).status).toBe(200);
   });

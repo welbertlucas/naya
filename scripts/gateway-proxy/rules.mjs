@@ -20,7 +20,7 @@ const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const exactKeys = (o, keys) => isObj(o) && Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 const onlyKeys = (o, allowed) => isObj(o) && Object.keys(o).every((k) => allowed.includes(k));
 
-// Objeto "plano" vindo do webhook (chave da mensagem, dados do áudio): só valores simples, nomes seguros, tamanho curto.
+// Objeto "plano" vindo do webhook (chave da mensagem): só valores simples, nomes seguros, tamanho curto.
 function flat(o, maxKeys = 40) {
   if (!isObj(o)) return null;
   const out = {};
@@ -34,6 +34,46 @@ function flat(o, maxKeys = 40) {
     out[k] = v;
   }
   return out;
+}
+
+// audioMessage do webhook: a Evolution entrega mediaKey/fileSha256/waveform como "buffer serializado" (objeto {"0":1,"1":2,...}), então aceita árvore
+// LIMITADA (profundidade 3, 2000 nós, 1024 itens por lista/objeto, nomes seguros, folhas simples). Cópia refeita: nada além disso passa.
+const BAD_KEY = new Set(["__proto__", "constructor", "prototype"]);
+function tree(v, depth, st) {
+  if (++st.n > 2000) return undefined;
+  if (typeof v === "string") return v.length <= 4096 ? v : undefined;
+  if (typeof v === "boolean" || v === null) return v;
+  if (typeof v === "number") return Number.isFinite(v) ? v : undefined;
+  if (depth >= 3) return undefined;
+  if (Array.isArray(v)) {
+    if (v.length > 1024) return undefined;
+    const out = [];
+    for (const item of v) { const t = tree(item, depth + 1, st); if (t === undefined) return undefined; out.push(t); }
+    return out;
+  }
+  if (!isObj(v)) return undefined;
+  const keys = Object.keys(v);
+  if (keys.length > 1024) return undefined;
+  const out = {};
+  for (const k of keys) {
+    if (!/^[A-Za-z0-9_]{1,40}$/.test(k) || BAD_KEY.has(k)) return undefined;
+    const t = tree(v[k], depth + 1, st);
+    if (t === undefined) return undefined;
+    out[k] = t;
+  }
+  return out;
+}
+// A Evolution baixa o arquivo pelo endereço que vier aqui: só hosts do WhatsApp/Meta, https, sem usuário nem porta; directPath só como caminho.
+const WA_HOST = /(^|\.)(whatsapp\.net|whatsapp\.com|fbcdn\.net)$/i;
+function audioOk(a) {
+  if (Object.hasOwn(a, "url")) {
+    try {
+      const u = new URL(a.url);
+      if (typeof a.url !== "string" || u.protocol !== "https:" || u.username || u.password || u.port || !WA_HOST.test(u.hostname)) return false;
+    } catch { return false; }
+  }
+  if (Object.hasOwn(a, "directPath") && (typeof a.directPath !== "string" || !/^\/[A-Za-z0-9._~\-/?=&%:+,]{0,1000}$/.test(a.directPath) || a.directPath.includes(".."))) return false;
+  return true;
 }
 
 const bodies = {
@@ -65,8 +105,9 @@ const bodies = {
     if (Object.hasOwn(b.message, "message")) {
       const inner = b.message.message;
       if (!exactKeys(inner, ["audioMessage"])) return null;
-      const audio = flat(inner.audioMessage);
-      if (!audio) return null;
+      if (!isObj(inner.audioMessage)) return null;
+      const audio = tree(inner.audioMessage, 0, { n: 0 });
+      if (!audio || !isObj(audio) || !audioOk(audio)) return null;
       message.message = { audioMessage: audio };
     }
     return { message };
