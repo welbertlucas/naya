@@ -29,6 +29,29 @@ export async function syncGatewayStatus(db: Db, ref: GatewayRef, status: Gateway
   if (error) throw new Error(`erro ao gravar estado do canal: ${error.code ?? "desconhecido"}`);
 }
 
+export type ReconcileOutcome = "corrigido" | "igual" | "mudou no meio";
+
+// F47, conferência periódica: grava o estado CONFIRMADO só se a instância ainda está no estado que a rodada LEU (troca condicional, no próprio update). Se um webhook
+// (ou outra rodada) gravou nesse meio-tempo, a resposta da consulta já é antiga: não grava e devolve "mudou no meio" (a próxima rodada confere de novo). O espelho
+// (channels.status) sai sempre do estado ATUAL da instância, que é a fonte da verdade, e só é regravado quando difere.
+// aguardando_qr -> desconectado não é divergência: os dois valem "não conectado" (mesmo espelho) e a troca atrapalharia quem está lendo o QR.
+export async function reconcileGatewayStatus(db: Db, ref: GatewayRef, seen: GatewayStatus, confirmed: GatewayStatus): Promise<ReconcileOutcome> {
+  let changed = false;
+  if (seen !== confirmed && !(seen === "aguardando_qr" && confirmed === "desconectado")) {
+    const patch = confirmed === "conectado" ? { status: confirmed, connected_at: new Date().toISOString() } : { status: confirmed };
+    const { data, error } = await db.from("gateway_instances").update(patch).eq("client_id", ref.clientId).eq("channel_id", ref.channelId).eq("status", seen).select("id");
+    if (error) throw new Error(`erro ao gravar estado da instância: ${error.code ?? "desconhecido"}`);
+    if (!data?.length) return "mudou no meio";
+    changed = true;
+  }
+  const { data: cur } = await db.from("gateway_instances").select("status").eq("client_id", ref.clientId).eq("channel_id", ref.channelId).maybeSingle();
+  if (!cur) throw new Error("instância do gateway não encontrada");
+  const mirror = channelMirror(cur.status as GatewayStatus);
+  const { data: fixed, error } = await db.from("channels").update({ status: mirror }).eq("id", ref.channelId).eq("client_id", ref.clientId).neq("status", mirror).select("id");
+  if (error) throw new Error(`erro ao gravar estado do canal: ${error.code ?? "desconhecido"}`);
+  return changed || !!fixed?.length ? "corrigido" : "igual";
+}
+
 // Credencial da instância (secrets, "bot_token"), só do canal informado. "ausente" = não há registro utilizável; "ilegivel" = há registro, mas a chave atual não o abre
 // (ex.: cifrado antes de uma troca da NAYA_SECRET) ou o conteúdo não é uma credencial. Nunca devolve nem registra o valor.
 export type GatewayCredState = { status: "ok"; creds: NonNullable<ReturnType<typeof parseGatewayCreds>> } | { status: "ausente" } | { status: "ilegivel" };
