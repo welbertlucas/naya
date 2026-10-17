@@ -1,8 +1,8 @@
 # Decisões do projeto Naya.ia
 
-> Este arquivo reúne as decisões do dono (D0 a D19), as remoções de escopo e as decisões de 05/10/2026. Em caso de conflito com outro texto do repositório, vale o que está aqui.
+> Este arquivo reúne as decisões do dono (D0 a D19), as remoções de escopo e as decisões de 05/10/2026. Conforme o `docs/CONTEXTO.md`, as decisões prevalecem sobre qualquer texto antigo.
 > Toda decisão nova entra aqui, com data.
-> **Origem:** o texto foi recuperado do histórico das conversas (F26), sem reescrever o sentido. Cada decisão diz de onde veio. Onde há "Atualização", a decisão foi alterada depois pelo dono; o texto original continua logo acima, para consulta.
+> **Origem:** o texto foi recuperado do histórico das conversas (F26), sem reescrever o sentido; as fontes estão listadas abaixo. Onde há "Atualização", a decisão foi alterada depois pelo dono; o texto original continua logo acima, para consulta.
 
 ## Fontes consultadas
 
@@ -27,7 +27,8 @@ Prevalece sobre qualquer outra decisão.
 - **Embeddings do Cérebro:** chave paga da plataforma (projeto Google Cloud com faturamento ativo). A NAYA paga. Exceção assumida.
 - **Voz e tradução (Azure):** chave da plataforma. A NAYA paga (ou usa a cota gratuita). Exceção assumida. O Azure continua ATIVO em produção e NÃO deve ser desligado nem substituído por Gemini ou outro provedor sem uma decisão futura específica do dono.
 - **Dono de cada custo:** todo custo precisa ter um dono explícito no código e nos dados: campo `cost_owner` ('company' | 'platform'). O consumo mostrado ao cliente é só o de `cost_owner = 'company'` (rótulo "estimativa"). Os custos 'platform' são internos, para acompanhar custo e margem da Naya.
-- **Cobrança da Naya (D9):** implantação e mensalidade pelo software, sem IA incluída.
+
+Relacionada: a D9 (cobrança pelo software, sem IA incluída).
 
 **Situação:** o campo `cost_owner` foi implementado (F22, PRs #110 e #111). O texto do `CLAUDE.md` que diz "ainda não existe" está desatualizado em relação a isso.
 
@@ -65,7 +66,7 @@ A Naya cobra implantação e mensalidade pelo software, sem IA incluída. Cobran
 
 ## D10 — Congelamento até o piloto (04/10/2026)
 Congelar funcionalidades novas até o piloto (artes, e-mail marketing, integração EVO/`NAYA_CONNECT`). Marco: piloto no estúdio de personal do dono, só com o que falta: fila de reprocessamento, logs de erro, auditoria do superadmin, Turnstile e domínios do widget.
-**Situação:** o envio avulso de e-mail marketing para UM contato (F24) foi pedido pelo dono e depende de ele reabrir a D10 (`docs/CONTEXTO.md`).
+**Situação:** o `CONTEXTO.md` registra que o envio avulso de e-mail marketing para UM contato dependia de o dono reabrir a D10. O `FALTA.md` dá a F24 como concluída em 05/10/2026; não encontrei nas fontes o registro formal dessa reabertura.
 
 ## D11 — Migrações (04/10/2026)
 Continuar o contador do repositório (criada à mão). Nunca usar `supabase migration new` sem renomear. O contador atual está descrito no `CLAUDE.md`.
@@ -125,8 +126,8 @@ Pela documentação oficial citada na análise de 04/10, o tratamento dos dados 
 
 ## Remoções de escopo
 
-- **Removidos do produto:** o aviso ao profissional por e-mail (marca, remarca, cancela) e a atribuição por anúncio. Sobram restos na interface (F25).
-- Instagram e Messenger: só se o piloto pedir (P2). Discord fora do roadmap (exige processo sempre ligado). Google Agenda descartado: a agenda própria é a fonte da verdade.
+- **Removidos do produto:** o aviso ao profissional por e-mail (marca, remarca, cancela) e a atribuição por anúncio. Os restos na interface foram removidos do código em 14/10/2026 (F25); a tabela `ads`, `contacts.ad_id` e a função `ads_return` seguem no banco, sem uso.
+- Instagram e Messenger: só se o piloto pedir (P2), conforme o `CONTEXTO.md`; o estado atual está no `FALTA.md`. Discord fora do roadmap (exige processo sempre ligado). Google Agenda descartado: a agenda própria é a fonte da verdade.
 
 ## Decisões de 05/10/2026 (WhatsApp) — conforme `docs/CONTEXTO.md`
 
@@ -144,5 +145,5 @@ Pela documentação oficial citada na análise de 04/10, o tratamento dos dados 
 - **Motriz:** titularidade do código (D14).
 - **Tech Provider vs. app da Meta por cliente:** Fase 2 (D4).
 - **Cobrança automática:** meio de pagamento e faturas depois do 1º cliente pagante (D9).
-- **Reabrir a D10** para o envio avulso de e-mail marketing (F24).
+- **D10:** confirmar por escrito se o dono reabriu a D10 para o envio avulso de e-mail marketing (F24, já concluída em 05/10/2026).
 - **Custo da plataforma escondido do dono da empresa:** `speech_usage`, `translation_usage` e `ai_usage` hoje são legíveis pela empresa; decisão adiada (registrada em 16/10/2026, fora da lista original do dono).
