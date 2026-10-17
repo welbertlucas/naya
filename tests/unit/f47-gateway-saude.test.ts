@@ -1,0 +1,248 @@
+// F47 (fatia 1): conferência periódica do estado das conexões do gateway. Banco em memória e fetch simulado: sem Evolution real, sem IA, sem envio de mensagem.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { encrypt } from "@/lib/secrets";
+
+type Row = Record<string, unknown>;
+const h = vi.hoisted(() => ({
+  tables: new Map<string, Row[]>(),
+  updates: [] as { table: string; patch: Row; channel: unknown }[],
+  failWhen: null as null | ((table: string, op: string, hit: Row[]) => boolean),
+}));
+
+function builder(table: string) {
+  const rows = () => (h.tables.get(table) ?? h.tables.set(table, []).get(table)!);
+  const st = { op: "select", patch: null as Row | null, filters: [] as ((r: Row) => boolean)[], order: "", limit: 1e9, head: false };
+  const run = () => {
+    let hit = rows().filter((r) => st.filters.every((f) => f(r)));
+    if (st.order) hit = [...hit].sort((a, b) => String(a[st.order]).localeCompare(String(b[st.order])));
+    hit = hit.slice(0, st.limit);
+    if (h.failWhen?.(table, st.op, hit)) return { data: null, error: { code: "XX000" }, count: null };
+    if (st.op === "update" && hit.length) { h.updates.push({ table, patch: st.patch!, channel: hit[0]?.channel_id ?? hit[0]?.id }); }
+    if (st.op === "update") hit.forEach((r) => Object.assign(r, st.patch));
+    return { data: st.head ? null : hit.map((r) => ({ ...r })), error: null, count: hit.length };
+  };
+  const q: Record<string, unknown> = {
+    select: (_c?: string, o?: { head?: boolean }) => { st.head = !!o?.head; return q; },
+    update: (p: Row) => { st.op = "update"; st.patch = p; return q; },
+    eq: (c: string, v: unknown) => { st.filters.push((r) => r[c] === v); return q; },
+    neq: (c: string, v: unknown) => { st.filters.push((r) => r[c] !== v); return q; },
+    in: (c: string, v: unknown[]) => { st.filters.push((r) => v.includes(r[c])); return q; },
+    order: (c: string) => { st.order = c; return q; },
+    limit: (n: number) => { st.limit = n; return q; },
+    maybeSingle: async () => { const r = run(); return { data: (r.data as Row[] | null)?.[0] ?? null, error: r.error }; },
+    then: (ok: (v: unknown) => unknown) => Promise.resolve(run()).then(ok),
+  };
+  return q;
+}
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: builder }) }));
+
+const { checkGatewayConnections, GATEWAY_CHECK_LIMIT, GATEWAY_CHECK_TIMEOUT_MS } = await import("@/lib/gateway/health");
+
+const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const CH_A = "11111111-1111-4111-8111-111111111111", CH_B = "22222222-2222-4222-8222-222222222222";
+const TOKEN_A = "token-da-instancia-a-0000001", TOKEN_B = "token-da-instancia-b-0000002";
+const BASE_A = "http://gateway-a.local:8080", BASE_B = "http://gateway-b.local:8080";
+
+// O que o "gateway" responde por instância: "open" | "connecting" | "close" | "down" (falha de rede) | "503" | "lixo" (resposta sem estado).
+let gateway: Record<string, string>;
+let calls: { url: string; method: string; apikey: string; signal: unknown }[];
+let sideEffect: ((instance: string) => void) | null;
+const fetchMock = vi.fn(async (input: unknown, init?: RequestInit) => {
+  const url = String(input), instance = url.split("/").pop()!;
+  calls.push({ url, method: String(init?.method), apikey: String((init?.headers as Record<string, string>)?.apikey), signal: init?.signal });
+  sideEffect?.(instance);
+  const s = gateway[instance] ?? "close";
+  if (s === "down") throw new TypeError("fetch failed");
+  if (s === "503") return new Response("indisponível", { status: 503 });
+  return new Response(JSON.stringify(s === "lixo" ? {} : { instance: { instanceName: instance, state: s } }), { status: 200 });
+});
+
+const creds = (base: string, instance: string, token: string) => JSON.stringify({ baseUrl: base, instance, token });
+type Seed = { client?: string; channel?: string; instance?: string; status?: string; mirror?: string; base?: string; token?: string; active?: boolean; kind?: string; secret?: string | null };
+function seed(list: Seed[]) {
+  h.tables.clear(); h.updates.length = 0; h.failWhen = null; calls = []; sideEffect = null; gateway = {};
+  const inst: Row[] = [], chan: Row[] = [], sec: Row[] = [];
+  list.forEach((s, i) => {
+    const client = s.client ?? A, channel = s.channel ?? `ch-${i}`, instance = s.instance ?? `inst-${i}`;
+    inst.push({ client_id: client, channel_id: channel, driver: "evolution", instance_name: instance, status: s.status ?? "conectado", connected_at: null, created_at: `2026-10-01T00:00:${String(i).padStart(2, "0")}Z` });
+    chan.push({ id: channel, client_id: client, kind: s.kind ?? "whatsapp_gateway", active: s.active ?? true, status: s.mirror ?? (s.status === "conectado" || s.status === undefined ? "conectado" : "desconectado") });
+    if (s.secret !== null) sec.push({ client_id: client, owner_kind: "channel", owner_id: channel, name: "bot_token", value_enc: s.secret ?? encrypt(creds(s.base ?? BASE_A, instance, s.token ?? TOKEN_A)) });
+  });
+  h.tables.set("gateway_instances", inst); h.tables.set("channels", chan); h.tables.set("secrets", sec);
+}
+const inst = (channel: string) => h.tables.get("gateway_instances")!.find((r) => r.channel_id === channel)!;
+const chan = (channel: string) => h.tables.get("channels")!.find((r) => r.id === channel)!;
+
+beforeEach(() => { fetchMock.mockClear(); vi.stubGlobal("fetch", fetchMock); vi.spyOn(console, "warn").mockImplementation(() => undefined); vi.spyOn(console, "error").mockImplementation(() => undefined); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe("F47: divergência de estado é corrigida só com o estado confirmado pelo gateway", () => {
+  it("gateway diz conectado, o salvo diz desconectado: grava a instância (com connected_at) e o espelho", async () => {
+    seed([{ channel: CH_A, instance: "inst-a", status: "desconectado" }]); gateway["inst-a"] = "open";
+    expect(await checkGatewayConnections()).toEqual({ checked: 1, corrected: 1, failed: 0, concurrent: 0 });
+    expect(inst(CH_A)).toMatchObject({ status: "conectado", connected_at: expect.any(String) });
+    expect(chan(CH_A).status).toBe("conectado");
+  });
+  it("gateway diz desconectado (sessão caiu e o evento se perdeu): instância e espelho passam a desconectado", async () => {
+    seed([{ channel: CH_A, instance: "inst-a", status: "conectado" }]); gateway["inst-a"] = "close";
+    expect(await checkGatewayConnections()).toEqual({ checked: 1, corrected: 1, failed: 0, concurrent: 0 });
+    expect(inst(CH_A).status).toBe("desconectado");
+    expect(chan(CH_A).status).toBe("desconectado");
+  });
+  it("só o espelho divergiu (instância já certa): corrige o espelho a partir da instância, que é a fonte da verdade", async () => {
+    seed([{ channel: CH_A, instance: "inst-a", status: "conectado", mirror: "desconectado" }]); gateway["inst-a"] = "open";
+    expect(await checkGatewayConnections()).toMatchObject({ checked: 1, corrected: 1 });
+    expect(chan(CH_A).status).toBe("conectado");
+    expect(h.updates.map((u) => u.table)).toEqual(["channels"]); // a instância não foi regravada
+  });
+  it("tudo igual: não grava nada", async () => {
+    seed([{ channel: CH_A, instance: "inst-a", status: "conectado" }]); gateway["inst-a"] = "open";
+    expect(await checkGatewayConnections()).toEqual({ checked: 1, corrected: 0, failed: 0, concurrent: 0 });
+    expect(h.updates).toEqual([]);
+  });
+  it("conectando e estado desconhecido não alteram nada (só o confirmado é gravado)", async () => {
+    seed([{ channel: CH_A, instance: "inst-a", status: "conectado" }, { channel: CH_B, instance: "inst-b", status: "conectado" }]);
+    gateway["inst-a"] = "connecting"; gateway["inst-b"] = "lixo";
+    expect(await checkGatewayConnections()).toEqual({ checked: 2, corrected: 0, failed: 0, concurrent: 0 });
+    expect(inst(CH_A).status).toBe("conectado"); expect(inst(CH_B).status).toBe("conectado");
+    expect(h.updates).toEqual([]);
+  });
+  it("aguardando_qr com o gateway ainda 'fechado': não troca para desconectado (não atrapalha quem está lendo o QR)", async () => {
+    seed([{ channel: CH_A, instance: "inst-a", status: "aguardando_qr", mirror: "desconectado" }]); gateway["inst-a"] = "close";
+    expect(await checkGatewayConnections()).toEqual({ checked: 1, corrected: 0, failed: 0, concurrent: 0 });
+    expect(inst(CH_A).status).toBe("aguardando_qr");
+  });
+  it("estado 'erro' antigo é corrigido quando o gateway volta a responder", async () => {
+    seed([{ channel: CH_A, instance: "inst-a", status: "erro", mirror: "erro" }]); gateway["inst-a"] = "open";
+    expect(await checkGatewayConnections()).toMatchObject({ corrected: 1 });
+    expect(inst(CH_A).status).toBe("conectado"); expect(chan(CH_A).status).toBe("conectado");
+  });
+});
+
+describe("F47: gateway indisponível NÃO é desconexão confirmada, e uma instância ruim não para as outras", () => {
+  for (const [nome, estado] of [["sem resposta (rede/tempo esgotado)", "down"], ["HTTP 503", "503"]] as const) {
+    it(`${nome}: não altera o estado salvo, conta a falha e segue`, async () => {
+      seed([{ channel: CH_A, instance: "inst-a", status: "conectado" }, { channel: CH_B, instance: "inst-b", status: "desconectado" }]);
+      gateway["inst-a"] = estado; gateway["inst-b"] = "open";
+      expect(await checkGatewayConnections()).toEqual({ checked: 1, corrected: 1, failed: 1, concurrent: 0 });
+      expect(inst(CH_A).status).toBe("conectado"); expect(chan(CH_A).status).toBe("conectado"); // intacto
+      expect(inst(CH_B).status).toBe("conectado"); // a outra foi conferida normalmente
+    });
+  }
+  it("credencial ausente ou ilegível: conta como falha, não mexe no estado e as outras seguem", async () => {
+    seed([{ channel: "ch-0", instance: "inst-0", secret: null }, { channel: "ch-1", instance: "inst-1", secret: "isto-nao-abre" }, { channel: "ch-2", instance: "inst-2", status: "desconectado" }]);
+    gateway["inst-2"] = "open";
+    expect(await checkGatewayConnections()).toEqual({ checked: 1, corrected: 1, failed: 2, concurrent: 0 });
+    expect(inst("ch-0").status).toBe("conectado"); expect(inst("ch-1").status).toBe("conectado");
+    expect(calls).toHaveLength(1); // nem consultou as sem credencial
+  });
+  it("credencial de OUTRA instância (nome diferente): não consulta e conta como falha", async () => {
+    seed([{ channel: CH_A, instance: "inst-a", secret: encrypt(creds(BASE_A, "outra-instancia", TOKEN_A)) }]);
+    expect(await checkGatewayConnections()).toMatchObject({ checked: 0, failed: 1 });
+    expect(calls).toEqual([]);
+  });
+  it("erro ao gravar numa instância: só ela falha, as outras continuam", async () => {
+    seed([{ channel: "ch-0", instance: "inst-0", status: "desconectado" }, { channel: "ch-1", instance: "inst-1", status: "desconectado" }]);
+    gateway["inst-0"] = "open"; gateway["inst-1"] = "open";
+    h.failWhen = (t, op, hit) => t === "gateway_instances" && op === "update" && hit.some((r) => r.channel_id === "ch-0");
+    expect(await checkGatewayConnections()).toEqual({ checked: 2, corrected: 1, failed: 1, concurrent: 0 });
+    expect(inst("ch-0").status).toBe("desconectado"); expect(inst("ch-1").status).toBe("conectado");
+  });
+  it("erro ao LISTAR as instâncias: lança (a rota registra no batimento sem derrubar a rodada)", async () => {
+    seed([{ channel: CH_A }]); h.failWhen = (t) => t === "gateway_instances";
+    await expect(checkGatewayConnections()).rejects.toThrow(/listar instâncias/);
+  });
+  it("sem nenhuma instância: tudo zero e nenhuma chamada ao gateway", async () => {
+    seed([]);
+    expect(await checkGatewayConnections()).toEqual({ checked: 0, corrected: 0, failed: 0, concurrent: 0 });
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("F47: concorrência com o webhook de conexão (resposta antiga nunca sobrescreve o estado mais novo)", () => {
+  it("o webhook grava 'desconectado' enquanto a consulta ainda vai responder 'conectado': a resposta antiga é descartada", async () => {
+    seed([{ channel: CH_A, instance: "inst-a", status: "desconectado" }]); gateway["inst-a"] = "open";
+    // O webhook (handleConnectionSignal -> syncGatewayStatus) grava no meio da consulta: instância e espelho como "erro".
+    sideEffect = () => { inst(CH_A).status = "erro"; chan(CH_A).status = "erro"; };
+    expect(await checkGatewayConnections()).toEqual({ checked: 1, corrected: 0, failed: 0, concurrent: 1 });
+    expect(inst(CH_A).status).toBe("erro"); // não foi sobrescrito
+    expect(chan(CH_A).status).toBe("erro");
+    expect(h.updates).toEqual([]);
+  });
+  it("sem concorrência a mesma consulta é aplicada (a diferença é só o estado ter mudado no meio)", async () => {
+    seed([{ channel: CH_A, instance: "inst-a", status: "desconectado" }]); gateway["inst-a"] = "open";
+    expect(await checkGatewayConnections()).toMatchObject({ corrected: 1, concurrent: 0 });
+  });
+  it("duas rodadas ao mesmo tempo sobre a mesma instância: só uma grava, a outra é descartada e o resultado final é o confirmado", async () => {
+    seed([{ channel: CH_A, instance: "inst-a", status: "desconectado" }]); gateway["inst-a"] = "open";
+    const [x, y] = await Promise.all([checkGatewayConnections(), checkGatewayConnections()]);
+    expect(x.corrected + y.corrected).toBe(1);
+    expect(x.concurrent + y.concurrent).toBe(1);
+    expect(inst(CH_A).status).toBe("conectado"); expect(chan(CH_A).status).toBe("conectado");
+    expect(h.updates.filter((u) => u.table === "gateway_instances")).toHaveLength(1);
+  });
+});
+
+describe("F47: isolamento entre empresas", () => {
+  it("cada instância é consultada só com a própria credencial; escritas só nas linhas da própria empresa", async () => {
+    seed([
+      { client: A, channel: CH_A, instance: "inst-a", status: "desconectado", base: BASE_A, token: TOKEN_A },
+      { client: B, channel: CH_B, instance: "inst-b", status: "conectado", base: BASE_B, token: TOKEN_B },
+    ]);
+    gateway["inst-a"] = "open"; gateway["inst-b"] = "close";
+    expect(await checkGatewayConnections()).toEqual({ checked: 2, corrected: 2, failed: 0, concurrent: 0 });
+    const a = calls.find((c) => c.url.includes("inst-a"))!, b = calls.find((c) => c.url.includes("inst-b"))!;
+    expect(a.url.startsWith(BASE_A)).toBe(true); expect(a.apikey).toBe(TOKEN_A);
+    expect(b.url.startsWith(BASE_B)).toBe(true); expect(b.apikey).toBe(TOKEN_B);
+    expect(inst(CH_A).status).toBe("conectado"); expect(inst(CH_B).status).toBe("desconectado"); // cada resposta só mexeu na sua empresa
+  });
+  it("credencial de uma empresa nunca é usada para a instância de outra (secret é buscado por client_id + canal)", async () => {
+    seed([{ client: A, channel: CH_A, instance: "inst-a", status: "desconectado", secret: null }]);
+    h.tables.get("secrets")!.push({ client_id: B, owner_kind: "channel", owner_id: CH_A, name: "bot_token", value_enc: encrypt(creds(BASE_B, "inst-a", TOKEN_B)) }); // da empresa B, mesmo canal
+    expect(await checkGatewayConnections()).toMatchObject({ checked: 0, failed: 1 });
+    expect(calls).toEqual([]);
+  });
+  it("canal inativo, de outro tipo ou de outra empresa que a instância não é conferido", async () => {
+    seed([{ channel: "ch-inativo", active: false }, { channel: "ch-oficial", kind: "whatsapp" }, { channel: "ch-ok", status: "desconectado" }]);
+    h.tables.get("channels")!.push({ id: "ch-cruzado", client_id: B, kind: "whatsapp_gateway", active: true, status: "conectado" });
+    h.tables.get("gateway_instances")!.push({ client_id: A, channel_id: "ch-cruzado", driver: "evolution", instance_name: "inst-x", status: "conectado", connected_at: null, created_at: "2026-10-02T00:00:00Z" }); // instância da A apontando para canal da B
+    gateway["inst-2"] = "open";
+    expect(await checkGatewayConnections()).toMatchObject({ checked: 1, corrected: 1, failed: 0 });
+    expect(calls).toHaveLength(1);
+    expect(chan("ch-cruzado").status).toBe("conectado"); // intacto
+  });
+});
+
+describe("F47: só consulta — nunca envia mensagem, gera QR, desconecta nem chama IA", () => {
+  it("todas as chamadas ao gateway são GET em /instance/connectionState/<instância>, com tempo limite", async () => {
+    seed([{ channel: "ch-0", instance: "inst-0", status: "desconectado" }, { channel: "ch-1", instance: "inst-1", status: "conectado" }]);
+    gateway["inst-0"] = "open"; gateway["inst-1"] = "close";
+    await checkGatewayConnections();
+    expect(calls).toHaveLength(2);
+    for (const c of calls) {
+      expect(c.method).toBe("GET");
+      expect(c.url).toMatch(/\/instance\/connectionState\/inst-[01]$/);
+      expect(c.signal).toBeInstanceOf(AbortSignal); // tempo limite por consulta
+    }
+    expect(GATEWAY_CHECK_TIMEOUT_MS).toBe(4000);
+    expect(calls.some((c) => /sendText|sendMedia|sendWhatsAppAudio|sendPresence|connect\/|logout|webhook|instance\/create/i.test(c.url))).toBe(false);
+  });
+  it("o código novo não importa o núcleo de mensagens, o SDK de IA nem os adaptadores de canal", () => {
+    for (const file of ["src/lib/gateway/health.ts", "src/lib/gateway/disconnected-view.ts"]) {
+      const code = readFileSync(join(process.cwd(), file), "utf8").replace(/\/\/.*$/gm, "");
+      expect(code, file).not.toMatch(/from "@\/lib\/(core|ai|channels)|from "ai"|@ai-sdk|@anthropic-ai|openai|sendText|sendVoice|\.connect\(|\.logout\(|setWebhook|createInstance/);
+      expect(code, file).not.toMatch(/process\.env/);
+    }
+  });
+});
+
+describe("F47: limite por rodada", () => {
+  it(`acima de ${GATEWAY_CHECK_LIMIT} instâncias confere só as primeiras e avisa no log`, async () => {
+    seed(Array.from({ length: GATEWAY_CHECK_LIMIT + 1 }, (_, i) => ({ channel: `ch-${String(i).padStart(3, "0")}`, instance: `inst-${i}`, status: "conectado" })));
+    for (let i = 0; i <= GATEWAY_CHECK_LIMIT; i++) gateway[`inst-${i}`] = "open";
+    expect((await checkGatewayConnections()).checked).toBe(GATEWAY_CHECK_LIMIT);
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining(`mais de ${GATEWAY_CHECK_LIMIT}`));
+  });
+});

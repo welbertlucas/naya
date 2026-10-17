@@ -146,6 +146,7 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
   const startDueExecutions = vi.fn();
   const processEmailMarketing = vi.fn();
   const retryParkedInbound = vi.fn();
+  const checkGatewayConnections = vi.fn();
 
   beforeEach(() => {
     vi.resetModules();
@@ -155,6 +156,7 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
     startDueExecutions.mockReset().mockResolvedValue(1);
     processEmailMarketing.mockReset().mockResolvedValue({ processed: 3, sent: 3, skipped: 0, failed: 0, postponed: 0 });
     retryParkedInbound.mockReset().mockResolvedValue({ retried: 0, resolved: 0, failed: 0, gaveUp: 0 });
+    checkGatewayConnections.mockReset().mockResolvedValue({ checked: 2, corrected: 1, failed: 0, concurrent: 0 });
     vi.stubEnv("CRON_SECRET", "segredo-de-teste");
     vi.doMock("@/lib/supabase/admin", () => ({
       createAdminClient: () => {
@@ -166,8 +168,9 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
     vi.doMock("@/lib/automations", () => ({ processDueAutomations }));
     vi.doMock("@/lib/email-marketing", () => ({ processEmailMarketing, startDueExecutions }));
     vi.doMock("@/lib/inbound-retry", () => ({ retryParkedInbound }));
+    vi.doMock("@/lib/gateway/health", () => ({ checkGatewayConnections }));
   });
-  afterEach(() => { vi.unstubAllEnvs(); vi.doUnmock("@/lib/supabase/admin"); vi.doUnmock("@/lib/automations"); vi.doUnmock("@/lib/email-marketing"); vi.doUnmock("@/lib/inbound-retry"); vi.spyOn(console, "error").mockRestore(); });
+  afterEach(() => { vi.unstubAllEnvs(); vi.doUnmock("@/lib/supabase/admin"); vi.doUnmock("@/lib/automations"); vi.doUnmock("@/lib/email-marketing"); vi.doUnmock("@/lib/inbound-retry"); vi.doUnmock("@/lib/gateway/health"); vi.spyOn(console, "error").mockRestore(); });
 
   const post = async (auth?: string) => {
     const { POST } = await import("@/app/api/cron/automations/route");
@@ -230,6 +233,28 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
     const fim = state.writes[1].row;
     expect(fim).not.toHaveProperty("last_ok_at");
     expect(String(fim.last_error)).toBe("e-mail marketing: falha ao abrir rodada");
+  });
+
+  it("F47: a conferência do gateway entra no batimento (conferidas, corrigidas, falhas); a resposta da rota não muda e a rodada segue sem erro", async () => {
+    checkGatewayConnections.mockResolvedValue({ checked: 3, corrected: 1, failed: 1, concurrent: 0 });
+    const res = await post("Bearer segredo-de-teste");
+    expect(await res.json()).toEqual({ ...RESULT, email: { started: 1, processed: 3, sent: 3, skipped: 0, failed: 0, postponed: 0 } });
+    const fim = state.writes[1].row;
+    expect(fim.last_result).toMatchObject({ gateway: { checked: 3, corrected: 1, failed: 1, concurrent: 0 } });
+    expect(fim.last_ok_at).toEqual(expect.any(String)); // gateway com falha de consulta não é worker quebrado
+    expect(fim.last_error).toBeNull();
+  });
+
+  it("F47: a conferência do gateway lançando erro não derruba a rodada: resposta igual, last_ok_at gravado, e o erro só em last_result.gateway", async () => {
+    checkGatewayConnections.mockRejectedValue(new Error("tabela do gateway fora do ar"));
+    const res = await post("Bearer segredo-de-teste");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ...RESULT, email: { started: 1, processed: 3, sent: 3, skipped: 0, failed: 0, postponed: 0 } });
+    const fim = state.writes[1].row;
+    expect(fim.last_ok_at).toEqual(expect.any(String));
+    expect(fim.last_error).toBeNull();
+    expect(fim.last_result).toMatchObject({ gateway: { checked: 0, corrected: 0, failed: 0, concurrent: 0, error: expect.stringContaining("fora do ar") } });
+    expect(processDueAutomations).toHaveBeenCalledTimes(1);
   });
 
   it("falha ao gravar o batimento (erro do banco ou exceção de rede) não derruba nem altera o resultado do worker", async () => {
