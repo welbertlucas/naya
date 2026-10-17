@@ -85,8 +85,8 @@ export function createGatewayProxy(options) {
 
       timeoutMs = Math.min(timeoutMs, options.timeoutCapMs ?? Infinity); // o teto só existe para os testes
       inFlight++;
-      let counted = true;
-      const release = () => { if (counted) { counted = false; inFlight--; } };
+      let counted = true, deadline;
+      const release = () => { if (counted) { counted = false; inFlight--; clearTimeout(deadline); } };
       const headers = { apikey: key, accept: "application/json", ...(payload !== null ? { "content-type": "application/json", "content-length": Buffer.byteLength(payload) } : {}) };
       const up = http.request({ host: upstream.host, port: upstream.port, method: hit.route.method, path: hit.upstreamPath, headers, agent: false }, (ures) => {
         const status = ures.statusCode ?? 502;
@@ -100,7 +100,8 @@ export function createGatewayProxy(options) {
         ures.on("end", () => { if (!over) { release(); const body = Buffer.concat(chunks); res.writeHead(status, { ...JSON_HEADERS, "content-length": body.length }); res.end(body); done(status); } });
         ures.on("error", () => { if (!over) finish(502, JSON.stringify({ error: "gateway_indisponivel" })); });
       });
-      up.setTimeout(timeoutMs, () => up.destroy(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })));
+      // Prazo TOTAL (não de inatividade): uma resposta que pinga um byte por vez também é cortada e libera a vaga.
+      deadline = setTimeout(() => up.destroy(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })), timeoutMs);
       up.on("error", (e) => { release(); if (!res.writableEnded) reply(e.code === "ETIMEDOUT" ? 504 : 502, JSON.stringify({ error: e.code === "ETIMEDOUT" ? "gateway_demorou" : "gateway_indisponivel" })); });
       res.on("close", () => { if (!res.writableEnded) up.destroy(); release(); }); // quem chamou desistiu: libera a vaga (sem repetir nada)
       up.end(payload ?? undefined);

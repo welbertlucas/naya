@@ -362,6 +362,15 @@ describe("proxy do gateway: falhas e tempo", () => {
     expect(p.seen).toHaveLength(1);
   });
 
+  it("resposta que pinga um byte por vez também estoura o prazo TOTAL, sem prender a vaga", async () => {
+    const p = await start((_q, res) => { res.writeHead(200, { "content-type": "application/json" }); res.write("{"); const t = setInterval(() => res.write(" "), 40); res.on("close", () => clearInterval(t)); }, { timeoutCapMs: 300, maxConcurrent: 1 });
+    const t0 = Date.now();
+    const r = await raw(p.port, "GET", `/instance/connectionState/${INST}`);
+    expect([502, 504]).toContain(r.status);
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect((await raw(p.port, "GET", `/instance/connectionState/${INST}`)).status).not.toBe(503); // a vaga voltou
+  });
+
   it("a Evolution derruba a conexão: 502 sem repetir; a Evolution desligada: 502", async () => {
     const p = await start((req) => req.socket.destroy());
     expect((await raw(p.port, "POST", `/message/sendText/${INST}`, { body: JSON.stringify({ number: NUMBER, text: "oi" }) })).status).toBe(502);
