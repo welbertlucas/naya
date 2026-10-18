@@ -1,6 +1,6 @@
 # F48: licença e condições da Evolution API (gateway do WhatsApp não oficial)
 
-Status: **rascunho para o dono revisar. Nada foi enviado.** Fatos conferidos nas fontes oficiais em 17/10/2026 (somente leitura). Este arquivo prepara o e-mail e o texto do aviso; não altera código, tela nem produção. Não é parecer jurídico.
+Status: **e-mail ENVIADO pelo dono em 17/10/2026 (de dev@naya.ia.br), sem resposta até agora.** O texto enviado é a versão revisada (Partes A e B, 6 perguntas); as seções 3 e 4 abaixo são o rascunho inicial (4 perguntas), mantido só como histórico. Fatos conferidos nas fontes oficiais em 17/10/2026 (somente leitura). Este arquivo prepara o e-mail e o texto do aviso; não altera código, tela nem produção. Não é parecer jurídico.
 
 ## 1. O que as fontes oficiais confirmam (17/10/2026)
 
@@ -88,4 +88,4 @@ Ajustar o texto e a posição conforme a resposta da Fundação (pergunta 2) e a
 
 - O dono revisa e ajusta os dados da empresa e o endereço de destino.
 - Registrar a data de envio e guardar a resposta por escrito (e-mail) em local seguro, fora do repositório se tiver dados pessoais.
-- Atualizar a linha da F48 em `docs/FALTA.md` com a data do envio e o resumo da resposta.
+- Atualizar a linha da F48 em `docs/FALTA.md` com a data do envio e o resumo da resposta. (Data do envio já registrada: 17/10/2026; falta registrar a resposta.)
