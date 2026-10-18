@@ -1,0 +1,69 @@
+# Gateway do WhatsApp não oficial (F44/F47): Evolution API 2.3.7 + Postgres 15 + Redis 7, para o Docker local (Fatia 1, empresa de teste).
+# Versionado a partir do compose que já rodava no computador do dono (projeto "naya-ensaio"). NÃO mudou nada do comportamento: mesmos
+# nomes de projeto, rede e volumes (mudar o `name` criaria volumes novos e esconderia o banco atual), mesmas imagens fixadas por digest.
+#
+# SEGREDOS: nenhum valor secreto mora aqui. POSTGRES_PASSWORD e AUTHENTICATION_API_KEY vêm do `.env` (que NÃO entra no repositório);
+# o modelo é `.env.example`. Uso: copie `.env.example` para `.env` nesta pasta, preencha e rode `docker compose up -d`.
+#
+# O QUE GUARDA DADO (ver docs/gateway-backup.md):
+#  - postgres: a sessão do WhatsApp (tabela Session) e as instâncias (Instance, Setting, Webhook). É o ÚNICO que precisa de backup.
+#  - redis: só cache descartável (CACHE_REDIS_SAVE_INSTANCES=false). Perder não afeta nada.
+#  - evoinstances: praticamente vazio (a sessão fica no Postgres). Não precisa de backup.
+# Mensagens quase não são gravadas aqui (DATABASE_SAVE_* desligados): as conversas ficam no Supabase da Naya.
+#
+# A porta fica presa em 127.0.0.1: a interface de gerenciamento do gateway NUNCA pode ser aberta à internet (F47).
+# Imagens por digest: só atualizar depois de testar (a 2.4 exige ativação de licença; ver F48).
+name: naya-ensaio
+services:
+  postgres:
+    image: postgres:15@sha256:724292da1f2e50bdccfc3302ce75bbba7f4a6076701b588cc795fcac65683550
+    restart: "no"
+    environment:
+      POSTGRES_USER: evo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: evolution
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [ensaio]
+  redis:
+    image: redis:7@sha256:c6eabf748fc7a61dbb5a705c78bcf3d6377b1127a97d0ce965c11c44ba46896f
+    restart: "no"
+    volumes:
+      - redisdata:/data
+    networks: [ensaio]
+  api:
+    image: evoapicloud/evolution-api:v2.3.7@sha256:1bd8afc4a6cf48822e6cf02469aeae7bd35a12a6b616eacd1291926307f4d339
+    restart: "no"
+    depends_on: [postgres, redis]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - evoinstances:/evolution/instances
+    networks: [ensaio]
+    environment:
+      SERVER_URL: http://localhost:8080
+      AUTHENTICATION_API_KEY: ${AUTHENTICATION_API_KEY}
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://evo:${POSTGRES_PASSWORD}@postgres:5432/evolution?schema=evolution_api
+      DATABASE_CONNECTION_CLIENT_NAME: ensaio
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: redis://redis:6379/6
+      CACHE_REDIS_PREFIX_KEY: evolution
+      CACHE_REDIS_SAVE_INSTANCES: "false"
+      CACHE_LOCAL_ENABLED: "false"
+      DATABASE_SAVE_DATA_INSTANCE: "true"
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "false"
+      DATABASE_SAVE_MESSAGE_UPDATE: "false"
+      DATABASE_SAVE_DATA_CONTACTS: "false"
+      DATABASE_SAVE_DATA_CHATS: "false"
+      DATABASE_SAVE_DATA_HISTORIC: "false"
+      DATABASE_SAVE_DATA_LABELS: "false"
+      LOG_LEVEL: ERROR,WARN,INFO
+      LOG_BAILEYS: error
+      CORS_ORIGIN: "*"
+networks:
+  ensaio: {}
+volumes:
+  pgdata: {}
+  redisdata: {}
+  evoinstances: {}
