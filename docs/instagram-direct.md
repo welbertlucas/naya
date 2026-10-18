@@ -22,6 +22,24 @@ Produto: **Instagram API with Instagram Login** (login do Instagram, sem Página
 | Qual App Secret assina o webhook (principal ou Instagram) | **Não documentado**: o código aceita os dois |
 | Human Agent em produção; clientes externos | **Depende de App Review** (Acesso Avançado) e de credenciais/configuração feitas por você na Meta e na Vercel |
 
+## Receber DMs de contas externas (diagnóstico de 12/10/2026)
+Teste real: a conta `wl.iacode` (testadora) conectou pelo login, o webhook foi verificado pela Meta (passo 3 verde), mas uma DM enviada por outra conta **não chegou**: nenhum POST do Instagram nos registros do servidor. O código estava de pé; o aviso nunca saiu da Meta.
+
+**O que a documentação oficial diz** ([Webhooks](https://developers.facebook.com/docs/instagram-platform/webhooks), [Visão geral](https://developers.facebook.com/docs/instagram-platform/overview), [Mensagens com Instagram Login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api)):
+- "Your app must be set to **Live** in the App Dashboard for Meta to send webhook notifications." A tela do webhook repete o aviso ("Seu app deve estar com o status de publicado para receber webhooks"). Enquanto o app está em **Desenvolvimento**, a Meta não manda avisos de mensagem, de ninguém.
+- **Standard Access**: para contas que a própria empresa possui ou administra e que têm função no app. Não exige App Review.
+- **Advanced Access**: obrigatório para atender contas de terceiros e para pessoas **sem função no app**; exige **App Review e Business Verification**. É o que torna o Naya comercial.
+
+**Caminho mínimo, nesta ordem (tudo na Meta, nada no código):**
+1. Completar o que a Meta pede para publicar (política de privacidade, categoria, ícone) e mudar o app para **Live**. Isso sozinho deve liberar os avisos das contas com função (testadoras). Não confirmado pela documentação: confirmar com um teste real.
+2. Business Verification da empresa no Business Manager (exigida para o Advanced Access).
+3. App Review pedindo **Advanced Access** para `instagram_business_manage_messages` (e `instagram_business_basic`), com vídeo do fluxo. O `human_agent` entra no mesmo pedido de revisão.
+4. Com o Advanced Access aprovado, qualquer pessoa pode mandar DM a uma conta conectada, sem ser testadora.
+
+**Como validar o recebimento real:** (a) com o app Live, DM de uma conta testadora; (b) depois do Advanced Access, DM de uma conta sem nenhuma função. O botão **Teste** do webhook na Meta prova só o transporte (o aviso chega e a assinatura confere); ele usa dados inventados, não cria conversa e não prova DM real.
+
+**Logs de recebimento** (`/api/webhooks/instagram`, sem token, texto nem id completo): `aviso recebido`, `aviso recusado (401)`, `aviso válido sem mensagem para tratar`, `aviso para conta sem canal conectado`. A rota não registra nada para um aviso que a Meta nunca enviou: se esses logs não aparecem depois de uma DM, o bloqueio está na Meta.
+
 ## Falhas de envio (painel)
 O motivo da recusa fica na mensagem (`payload.delivery_error`, até 300 caracteres, sem token) e aparece ao lado de "não entregue". Janela fechada e recusa definitiva da Meta: não há nova tentativa. Sem resposta da Meta, ou falha no meio de uma mensagem em partes (imagem/texto já enviados): marcada como incerta, com aviso de que pode ter sido entregue, e nunca reenviada sozinha.
 

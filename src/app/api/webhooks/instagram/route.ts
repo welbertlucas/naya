@@ -9,6 +9,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // Confere a assinatura no corpo original, responde na hora e processa depois; repetidas são ignoradas pelo id da mensagem (mid).
 export const maxDuration = 60;
 
+// Logs de recebimento: dizem o que aconteceu com cada aviso, sem token, texto de mensagem nem dados de quem escreveu. A conta aparece só pelos 4 últimos dígitos.
+const tail = (id: string) => `…${id.slice(-4)}`;
+
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 // Cadastro do webhook na Meta: ela manda a senha de verificação e espera o "challenge" de volta.
@@ -26,18 +29,34 @@ export async function POST(request: Request) {
     return new Response(null, { status: 503 });
   }
   const raw = new Uint8Array(await request.arrayBuffer());
-  if (!validInstagramWebhookSignature(raw, request.headers.get("x-hub-signature-256"))) return new Response(null, { status: 401 });
+  const signature = request.headers.get("x-hub-signature-256");
+  if (!validInstagramWebhookSignature(raw, signature)) {
+    console.warn("instagram: aviso recusado (401), assinatura ausente ou inválida", { assinatura: signature ? "presente" : "ausente", bytes: raw.length });
+    return new Response(null, { status: 401 });
+  }
   let body: unknown;
   try { body = JSON.parse(new TextDecoder().decode(raw)); } catch { return new Response(null, { status: 400 }); }
 
   const batches = parseInstagram(body);
-  if (!batches.length) return Response.json({ ok: true });
+  if (!batches.length) {
+    const b = body as { object?: unknown; entry?: { messaging?: unknown[] }[] } | null;
+    console.warn("instagram: aviso válido sem mensagem para tratar", {
+      object: typeof b?.object === "string" ? b.object.slice(0, 20) : null,
+      entradas: Array.isArray(b?.entry) ? b.entry.length : 0,
+      eventos: Array.isArray(b?.entry) ? b.entry.reduce((n, e) => n + (Array.isArray(e?.messaging) ? e.messaging.length : 0), 0) : 0,
+    });
+    return Response.json({ ok: true });
+  }
   const { data: channels } = await createAdminClient().from("channels").select("id, client_id, kind, external_id, status, active, settings")
     .eq("kind", "instagram").in("external_id", [...new Set(batches.map((b) => b.accountId))]);
   const targets = batches.map((b) => ({ b, channel: channels?.find((c) => c.external_id === b.accountId && c.active && c.status === "conectado") }));
   // Igual ao WhatsApp: credencial existente mas ilegível neste ambiente → 503, a Meta tenta de novo (repetir é seguro: o mid evita duplicar).
   const resolved = await Promise.all(targets.map(async (t) => ({ ...t, cred: t.channel ? await channelCredential(t.channel) : null })));
   const retry = resolved.some((t) => t.cred?.status === "unreadable");
+  for (const t of resolved) {
+    if (!t.channel) console.warn("instagram: aviso para conta sem canal conectado", { conta: tail(t.b.accountId), mensagens: t.b.messages.length });
+  }
+  console.info("instagram: aviso recebido", { contas: resolved.length, mensagens: resolved.reduce((n, t) => n + t.b.messages.length, 0) });
   after(async () => {
     for (const { b, channel, cred } of resolved) {
       if (!channel || !cred) continue; // conta que não está conectada a nenhuma empresa
