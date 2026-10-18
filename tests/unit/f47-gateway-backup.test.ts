@@ -50,7 +50,8 @@ describe("F47: chaves e segredos", () => {
   });
 
   it("o backup só pega o token do Keychain ou de GH_TOKEN e o exporta só dentro do processo", () => {
-    expect(backup).toContain('security find-generic-password -a "$USER" -s "$KEYCHAIN" -w');
+    // sob o launchd a variável USER pode não existir: a conta do Keychain cai para `id -un`
+    expect(backup).toContain('security find-generic-password -a "${USER:-$(id -un)}" -s "$KEYCHAIN" -w');
     expect(backup).toMatch(/export GH_TOKEN /);
     expect(backup).not.toMatch(/>\s*[^\n]*GH_TOKEN|GH_TOKEN[^\n]*>>/);
   });

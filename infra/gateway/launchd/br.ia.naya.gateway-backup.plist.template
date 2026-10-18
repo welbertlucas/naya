@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Modelo do LaunchAgent do backup diário do Postgres do gateway (F47). NÃO é instalado por nada automático: scripts/gateway-backup-agent.sh
+  renderiza este modelo (troca __HOME__) e só instala quando o dono manda ("install"). Sem segredos: o token fica no Keychain.
+  Roda como o PRÓPRIO usuário, dentro da sessão dele (LaunchAgent, nunca LaunchDaemon, nunca sudo).
+  StartCalendarInterval: se o Mac estiver dormindo na hora, o job roda quando ele acordar; se estiver DESLIGADO, espera o próximo horário.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>br.ia.naya.gateway-backup</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__HOME__/Library/Application Support/naya-gateway-backup/scripts/gateway-backup.sh</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__HOME__/Library/Application Support/naya-gateway-backup</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:__HOME__/.docker/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+
+  <!-- todo dia às 03:30, no horário do Mac -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>3</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <false/>
+
+  <key>ProcessType</key>
+  <string>Background</string>
+
+  <!-- o script só registra linhas sem segredo (nome do arquivo, tamanho, soma, contagens) -->
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/naya-gateway-backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/naya-gateway-backup.log</string>
+</dict>
+</plist>

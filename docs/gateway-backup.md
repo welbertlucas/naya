@@ -1,6 +1,6 @@
 # Gateway do WhatsApp: infraestrutura e backup (F47)
 
-Estado em 18/10/2026. **O compose está versionado e os scripts de backup e restauração existem e foram ensaiados num Postgres descartável.** **Ainda NÃO está em operação:** falta o token no Keychain, o primeiro envio real ao GitHub, o LaunchAgent diário, o alerta e o ensaio de restauração em outra máquina com a chave de verdade (ver "O que falta").
+Estado em 18/10/2026. **O compose está versionado, os scripts de backup e restauração existem e o PRIMEIRO BACKUP REAL foi gerado e enviado (18/10/2026 19:44 UTC).** O agendamento diário (LaunchAgent) está **preparado, mas NÃO instalado**. Ainda faltam o alerta e o ensaio de restauração com a chave de verdade em outra máquina (ver "O que falta").
 
 ## O que roda hoje
 
@@ -48,15 +48,38 @@ security add-generic-password -a "$USER" -s naya-gateway-backup-gh -w
 
 **Ensaiado**, num Postgres descartável com dados sintéticos e uma chave age temporária (nunca a do dono): dry-run (arquivo age válido, SHA confere, nenhum texto claro no arquivo, nenhuma sobra na pasta temporária); restauração correta (contagens iguais às da origem: `Instance` 3, `Session` 1, migrations 57); chave errada, arquivo truncado, arquivo que não é age e chave inexistente (todos saem com erro); a chave pública real do dono é aceita pelo script; chave privada no arquivo do destinatário é recusada sem vazar; token ausente falha antes de qualquer chamada; contêiner parado e `KEEP` menor que 2 são recusados. O envio, a conferência e a rotação foram ensaiados com um `gh` **simulado**: mantém 7 e apaga as 2 mais antigas com os `.sha256`; com soma ou tamanho divergente **nada é apagado**; sem release, cria e envia; o token não aparece em nenhuma saída.
 
-**NÃO ensaiado** (precisa de decisão ou de ação do dono): envio real ao GitHub (não existe token nem release); se assets de release de repositório privado contam em alguma cota; o LaunchAgent; o comportamento com o Mac dormindo; a decifragem com a chave privada **real**; o teste de compatibilidade com o `bot_token` cifrado no Supabase (exige a `NAYA_SECRET`); o backup do contêiner **real** do gateway (nenhum backup dele foi gerado ainda).
+**Primeiro backup REAL (18/10/2026, 19:44 UTC, autorizado pelo dono):** `scripts/gateway-backup.sh --dry-run` e depois o envio, no contêiner real `naya-ensaio-postgres-1` e com a chave pública real. Arquivo cifrado de 154.554 bytes (índice com 218 linhas), enviado ao release `backups` de `welbertlucas/naya-gateway-backups`. Conferido de forma independente: o asset baixado de volta tem a mesma soma que o GitHub informa (`digest`), o acesso sem login devolve 404, o repositório segue privado e sem Actions. O medidor de cobrança do GitHub continuou em 0 GB de 2 GB de armazenamento e $0 (a escala é em GB, então 151 KB não aparecem: o resultado é coerente com custo zero, não uma medição fina). A decifragem com a chave privada real **ainda não foi testada**.
+
+**NÃO ensaiado** (precisa de decisão ou de ação do dono): o disparo agendado do LaunchAgent e a recuperação depois do sono (só dá para provar instalando no Mac do dono); a rotação de 7 cópias com o GitHub de verdade (só existe 1 cópia); a decifragem e a restauração com a chave privada **real**, em outra máquina; o teste de compatibilidade com o `bot_token` cifrado no Supabase (exige a `NAYA_SECRET`); se o release mexe em algum medidor de cota numa escala que apareça (hoje é 151 KB por dia).
 
 ### O que falta
 
-1. O dono guarda a chave privada (gerenciador de senhas e cópia offline) e cria o token fino, guardando-o no Keychain.
-2. Um primeiro envio real, medindo se o release mexe em algum medidor de cota do GitHub.
-3. LaunchAgent diário (`StartCalendarInterval`; roda ao acordar se o Mac dormia; **não** roda com o Mac desligado). Enquanto o gateway estiver no Mac, nenhum agendador fora dele alcança o Postgres.
-4. Alerta fora da Actions (a cota de minutos é compartilhada com o CI e o backup da F06): o mesmo padrão do `/api/health/backup` da F06 (batimento, endpoint e monitor externo).
-5. Ensaio de restauração em **outra máquina**, com a chave de verdade, e a conferência por hash do token da instância contra o `bot_token` decifrado pela `NAYA_SECRET`.
+1. **Instalar o LaunchAgent** (`scripts/gateway-backup-agent.sh install`), com a autorização do dono.
+2. Alerta fora da Actions (a cota de minutos é compartilhada com o CI e o backup da F06): o mesmo padrão do `/api/health/backup` da F06 (batimento, endpoint e monitor externo).
+3. Ensaio de restauração em **outra máquina**, com a chave de verdade, e a conferência por hash do token da instância contra o `bot_token` decifrado pela `NAYA_SECRET`.
+4. Acompanhar os primeiros dias: log, rotação até 7 cópias e o medidor do GitHub.
+
+## Agendamento diário (LaunchAgent) — preparado, NÃO instalado
+
+Arquivos: `infra/gateway/launchd/br.ia.naya.gateway-backup.plist.template` e `scripts/gateway-backup-agent.sh`. É um **LaunchAgent do usuário** (nunca LaunchDaemon, nunca `sudo`): roda como você, na sua sessão, todo dia às **03:30** (horário do Mac), `RunAtLoad` desligado. O instalador copia só o script e a chave pública para `~/Library/Application Support/naya-gateway-backup/` (o agente não depende de qual branch está em `~/naya`), grava o plist em `~/Library/LaunchAgents/` e carrega em `gui/<UID>`. O log fica em `~/Library/Logs/naya-gateway-backup.log` e só tem linhas sem segredo.
+
+```bash
+scripts/gateway-backup-agent.sh render        # mostra o plist com o seu HOME e valida com plutil; não instala
+scripts/gateway-backup-agent.sh install --dry-run   # lista o que faria; não altera nada
+scripts/gateway-backup-agent.sh install       # instala (só quando o dono mandar)
+scripts/gateway-backup-agent.sh status        # só leitura
+scripts/gateway-backup-agent.sh uninstall     # descarrega e apaga o plist e a pasta instalada (o log fica)
+```
+
+Depois de mudar o script no repositório, rode `install` de novo (é idempotente). O `install` **não dispara backup**; para testar já: `launchctl kickstart gui/$(id -u)/br.ia.naya.gateway-backup` (envia um backup de verdade).
+
+**O que acontece em cada situação (por desenho; o disparo agendado em si não foi ensaiado):**
+- **Mac dormindo às 03:30:** o `StartCalendarInterval` roda o job quando ele acordar (documentação da Apple).
+- **Mac desligado às 03:30:** pula o dia e espera o próximo horário. O alerta existe para isso.
+- **Docker Desktop fechado:** o backup falha com "o contêiner ... não está rodando" e registra no log. **O Docker Desktop não abre sozinho no login** (`AutoStart: false`) e o compose usa `restart: "no"`: depois de reiniciar o Mac o gateway fica parado até alguém subi-lo, e nesse caso também não há o que copiar.
+- **Token vencido (90 dias) ou ausente:** falha antes de enviar, com mensagem clara no log. Renovar o token e atualizar o item do Keychain.
+
+**Ensaiado sem instalar** (18/10/2026): `render` com validação do `plutil`; `install --dry-run`, `status` e `uninstall --dry-run` com o HOME real (nada mudou: os mesmos LaunchAgents de antes, pasta não criada, agente não carregado); `install` e `uninstall` completos num HOME **falso** com o `launchctl` desligado (arquivos e permissões corretos, cópia idêntica ao repositório, plist apontando só para o HOME falso, log preservado); e a **cópia instalada** rodando num ambiente mínimo como o do launchd (sem `USER`, só o `PATH` do plist) gerou o mesmo dump cifrado de 154.554 bytes com soma válida. O script de backup agora cai para `id -un` quando `USER` não existe.
 
 ### Verificações para considerar íntegro e restaurado
 
