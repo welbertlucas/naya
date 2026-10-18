@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { processDueAutomations } from "@/lib/automations";
 import { checkGatewayConnections } from "@/lib/gateway/health";
+import { observeGatewayBackup } from "@/lib/gateway-backup-observer";
 import { retryParkedInbound } from "@/lib/inbound-retry";
 import { processEmailMarketing, startDueExecutions } from "@/lib/email-marketing";
 import { heartbeatErrorText, heartbeatFinish, heartbeatStart } from "@/lib/worker-heartbeat";
@@ -35,6 +36,9 @@ export async function POST(request: Request) {
   const inbound = await retryParkedInbound().catch((e) => { emailError ??= `reprocesso de entradas: ${heartbeatErrorText(e)}`; return null; });
   // F47: confere o estado das conexões do gateway (gateway/health.ts). Gateway fora do ar NÃO é worker quebrado: a falha entra só em last_result e nunca derruba a rodada nem vira last_error.
   const gateway = await checkGatewayConnections().catch((e) => ({ checked: 0, corrected: 0, failed: 0, concurrent: 0, urlUpdated: 0, reasons: {}, error: heartbeatErrorText(e) }));
-  await heartbeatFinish({ ...result, email, inbound, gateway }, emailError ? `e-mail marketing: ${emailError}` : null);
+  // F47: confere se existe um backup VÁLIDO e recente do Postgres do gateway no release do GitHub (token só de leitura) e guarda a data dele; o
+  // /api/health/gateway-backup alerta quando ela envelhece. Nunca lança e nunca vira last_error: backup atrasado não é worker quebrado.
+  const gatewayBackup = await observeGatewayBackup().catch(() => ({ status: "erro_github" as const, reason: "excecao" }));
+  await heartbeatFinish({ ...result, email, inbound, gateway, gatewayBackup: { status: gatewayBackup.status, reason: gatewayBackup.reason ?? null } }, emailError ? `e-mail marketing: ${emailError}` : null);
   return Response.json({ ...result, email }); // a resposta da rota segue igual; o reprocesso de entradas aparece só no batimento (last_result)
 }

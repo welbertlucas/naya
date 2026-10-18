@@ -13,7 +13,7 @@ export const RATE_MAX = 12;
 export const PING_TIMEOUT_MS = 5_000;
 const MAX_TRACKED_IPS = 500; // teto de memória do limitador
 
-export type HealthReply = { status: 200 | 429 | 503; body: { ok: boolean; db?: "ok" | "error"; worker?: "ok" | "error"; backup?: "ok" | "error" }; retryAfter?: number };
+export type HealthReply = { status: 200 | 429 | 503; body: { ok: boolean; db?: "ok" | "error"; worker?: "ok" | "error"; backup?: "ok" | "error"; gateway_backup?: "ok" | "error" }; retryAfter?: number };
 
 export type HealthDeps = {
   /** Consulta mínima ao banco. true = respondeu certo. Pode lançar ou devolver false = falha. */
@@ -22,7 +22,7 @@ export type HealthDeps = {
   /** Só para o log do servidor; nunca vai na resposta. */
   log?: (message: string) => void;
   /** Nome do campo no JSON da resposta. Padrão "db" (/api/health/db); /api/health/worker usa "worker" e /api/health/backup usa "backup". */
-  field?: "db" | "worker" | "backup";
+  field?: "db" | "worker" | "backup" | "gateway_backup";
 };
 
 // IP do cliente. Na Vercel, x-forwarded-for, x-real-ip e x-vercel-forwarded-for trazem o IP público do cliente e a Vercel sobrescreve o

@@ -1,6 +1,6 @@
 # Gateway do WhatsApp: infraestrutura e backup (F47)
 
-Estado em 18/10/2026. **O compose está versionado, os scripts de backup e restauração existem e o PRIMEIRO BACKUP REAL foi gerado e enviado (18/10/2026 19:44 UTC).** O agendamento diário (LaunchAgent) está **preparado, mas NÃO instalado**. Ainda faltam o alerta e o ensaio de restauração com a chave de verdade em outra máquina (ver "O que falta").
+Estado em 18/10/2026. **O compose está versionado, os scripts de backup e restauração existem e o PRIMEIRO BACKUP REAL foi gerado e enviado (18/10/2026 19:44 UTC).** O agendamento diário (LaunchAgent) está **preparado, mas NÃO instalado**. O **alerta do backup** está implementado em PR, mas **só passa a valer depois do token de leitura, da variável na Vercel e do monitor** (ver "Alerta do backup"). Falta ainda o ensaio de restauração com a chave de verdade em OUTRA máquina (o ensaio de 18/10/2026 foi no mesmo Mac, ver "O que falta").
 
 ## O que roda hoje
 
@@ -55,9 +55,42 @@ security add-generic-password -a "$USER" -s naya-gateway-backup-gh -w
 ### O que falta
 
 1. **Instalar o LaunchAgent** (`scripts/gateway-backup-agent.sh install`), com a autorização do dono.
-2. Alerta fora da Actions (a cota de minutos é compartilhada com o CI e o backup da F06): o mesmo padrão do `/api/health/backup` da F06 (batimento, endpoint e monitor externo).
+2. **Ativar o alerta** (ver a seção "Alerta do backup"): token de leitura, variável `GATEWAY_BACKUP_GH_TOKEN` na Vercel e monitor do UptimeRobot.
 3. Ensaio de restauração em **outra máquina**, com a chave de verdade, e a conferência por hash do token da instância contra o `bot_token` decifrado pela `NAYA_SECRET`.
 4. Acompanhar os primeiros dias: log, rotação até 7 cópias e o medidor do GitHub.
+
+## Alerta do backup (F47) — implementado, ainda NÃO ativo
+
+**O que detecta:** a **ausência de um backup válido e recente**, qualquer que seja a causa (agente não instalado ou descarregado, Mac desligado ou dormindo por dias, Docker parado, falha no dump, na cifragem, no checksum ou no envio). O alerta olha o **resultado**, o asset publicado no release, e não o estado do LaunchAgent nem a palavra do script. O **motivo** da falha fica no log do Mac (`~/Library/Logs/naya-gateway-backup.log`).
+
+**Como funciona (sem migration):**
+1. A cada rodada de 5 minutos do worker (`/api/cron/automations`, logo depois da conferência do gateway), `src/lib/gateway-backup-observer.ts` consulta o release `backups` de `welbertlucas/naya-gateway-backups` com um token **só de leitura** (`GATEWAY_BACKUP_GH_TOKEN`). Confere pelos metadados (arquivo `naya-gateway-AAAAMMDDTHHMMSSZ.dump.age` em estado `uploaded`, tamanho mínimo de 1.024 bytes, `.sha256` irmão publicado) e **baixa o `.sha256`** (105 bytes) para comparar com o `digest` que o GitHub calculou. Se o mais novo não confere, tenta os dois anteriores.
+2. Grava, em `worker_heartbeats` (linha `gateway_backup`), a **data do último backup válido** (a data do arquivo, não a da consulta). Falhas gravam só o motivo, **nunca** a data.
+3. `GET /api/health/gateway-backup` (pública, igual aos outros endpoints de saúde) devolve `200 {"ok":true,"gateway_backup":"ok"}` se a data tem menos de **36 h** e `503 {"ok":false,"gateway_backup":"error"}` se não (sem linha, velha, ou erro de leitura), sem mais nenhum detalhe. Ela **não chama o GitHub**: só lê a data guardada.
+4. Um monitor do UptimeRobot nesse endereço, a cada 5 minutos, avisa por e-mail.
+
+**Por que desse jeito:** se o GitHub cair, a data guardada continua valendo até envelhecer, sem alarme falso. Se o token vencer (90 dias) ou perder a permissão, nenhuma data nova é gravada e o alarme dispara quando o último backup envelhecer: **falha de forma segura, nunca em silêncio**. Independe da cota do Actions e do Mac. O limite de 36 h é o mesmo do backup da F06: com execução às 03:30, uma noite perdida não alarma e um dia inteiro sem backup, sim.
+
+**O que NÃO detecta:** um backup válido na aparência, mas **indecifrável** (por exemplo, chave trocada) ou de um banco desatualizado. Isso só o ensaio periódico de restauração prova. Também não distingue a causa da falta de backup.
+
+**Para ativar (ações do dono, nesta ordem):**
+1. Criar o token **fino, só de leitura**: `Contents: Read-only`, só o repositório `naya-gateway-backups`, 90 dias (anotar a renovação). **Não** é o token do backup (esse tem escrita e fica no Keychain do Mac).
+2. Guardá-lo no Keychain e levá-lo para a Vercel por pipe, sem passar pela área de transferência:
+
+```bash
+security add-generic-password -a "$USER" -s naya-gateway-observer-gh -w
+```
+
+```bash
+security find-generic-password -a "$USER" -s naya-gateway-observer-gh -w | npx vercel env add GATEWAY_BACKUP_GH_TOKEN production
+```
+
+3. Fazer o deploy depois da variável existir (o endpoint fica em 503 até haver um backup observado).
+4. Criar o monitor do UptimeRobot em `https://app.naya.ia.br/api/health/gateway-backup` (5 min, e-mail) e testar o e-mail.
+
+**Validação controlada, sem tocar nos backups:** enquanto o LaunchAgent não estiver instalado, o último backup (18/10/2026 19:44 UTC) vai envelhecer e o endpoint deve passar a 503 às ~07:44 UTC de 20/10. Isso prova o alarme e o e-mail de ponta a ponta sem afetar nada. Depois, ao instalar o agente, o monitor volta ao verde. Os testes unitários cobrem o resto com GitHub e banco simulados.
+
+**Ensaiado:** `tests/unit/f47-alerta-backup-gateway.test.ts` (54 testes) e, por mutação, a prova de que cada guarda pega a regressão: falha que grava data, token vazando em log ou em gravação, checksum divergente aceito e data da consulta no lugar da data do backup. **NÃO ensaiado:** a leitura real do release com o token novo (o token ainda não existe) e o e-mail do monitor.
 
 ## Agendamento diário (LaunchAgent) — preparado, NÃO instalado
 
