@@ -1,6 +1,6 @@
 # Gateway do WhatsApp: infraestrutura e backup (F47)
 
-Estado em 18/10/2026. **O compose está versionado; o backup do Postgres da Evolution AINDA NÃO está implementado** (desenho aprovado, ver "Plano" abaixo).
+Estado em 18/10/2026. **O compose está versionado e os scripts de backup e restauração existem e foram ensaiados num Postgres descartável.** **Ainda NÃO está em operação:** falta o token no Keychain, o primeiro envio real ao GitHub, o LaunchAgent diário, o alerta e o ensaio de restauração em outra máquina com a chave de verdade (ver "O que falta").
 
 ## O que roda hoje
 
@@ -31,15 +31,32 @@ docker compose up -d
 - `AUTHENTICATION_API_KEY` (chave de administração global; a Naya a usa como `GATEWAY_ADMIN_KEY`, só no servidor) e `POSTGRES_PASSWORD`: vêm do `.env`. Sem a chave global, a restauração em outra máquina não administra a Evolution. Guardar no gerenciador de senhas.
 - `NAYA_SECRET` de produção: o token de cada instância fica cifrado no Supabase (`bot_token`). Restaurar o Postgres da Evolution sem a `NAYA_SECRET` correta deixa os dois lados desalinhados. Ver `docs/BACKUP.md` (F06).
 
-## Plano do backup (decisões do dono de 18/10/2026; NÃO implementado)
+## Backup e restauração (scripts)
 
-- **Conteúdo:** só o Postgres da Evolution, diário, `pg_dump --format=custom` feito dentro do contêiner (o Mac não tem `pg_dump`), cifrado com `age` pelo pipe, sem texto claro em disco.
-- **Chaves:** par `age` **exclusivo do gateway** (separado do da F06). Chave pública no script; chave **privada** no gerenciador de senhas e em cópia offline, nunca no Mac nem no repositório.
-- **Retenção:** 7 cópias válidas. Custo adicional R$ 0.
-- **Destino previsto:** GitHub Releases em repositório privado dedicado (cada arquivo < 2 GiB, sem limite de total na documentação). A conta é GitHub Pro e os orçamentos de Packages, Git LFS e Actions são $0 com bloqueio, mas **a cota de assets de release em repositório privado ainda não foi medida**: só um envio real mostra. Plano B: Backblaze B2 (10 GB grátis; a exigência de cartão não está confirmada).
-- **Agendamento:** LaunchAgent no Mac (`StartCalendarInterval`, roda ao acordar se o Mac dormia; **não** roda com o Mac desligado). Enquanto o gateway estiver no Mac, nenhum agendador fora dele alcança o Postgres.
-- **Alerta:** fora da Actions (a cota de minutos é compartilhada com o CI e o backup da F06). Proposta: o mesmo padrão do `/api/health/backup` da F06 (batimento + endpoint + UptimeRobot).
-- **Restauração em outra máquina, sem depender do Mac:** baixar o `.age`, decifrar com a chave privada pelo pipe, `pg_restore` num contêiner descartável `postgres:15` (mesmo digest), subir a Evolution 2.3.7 apontando para ele.
+Decisões do dono de 18/10/2026: só o Postgres da Evolution, diário, cifrado com `age` (par **exclusivo do gateway**, separado do da F06), 7 cópias, custo adicional R$ 0, destino em GitHub Releases de um repositório **privado dedicado** (`welbertlucas/naya-gateway-backups`, Actions desligada, sem releases até o primeiro envio).
+
+- **`scripts/gateway-backup.sh`** (`--dry-run [pasta]` gera e confere sem enviar): (1) passada de conferência, em que o dump sai de dentro do contêiner e é lido por `pg_restore --list` pelo pipe, e o índice precisa listar `evolution_api.Instance`, `Session` e os dados da `Session`; (2) segunda passada, em que o dump passa direto pelo `age` (só o arquivo cifrado chega ao disco do Mac); (3) confere formato age, tamanho e SHA-256; (4) envia o `.dump.age` e o `.sha256` ao release `backups`; (5) **confere o envio** (asset existe, `uploaded`, mesmo tamanho, mesma soma quando o GitHub informa); (6) só então apaga as cópias além das 7 mais novas. Duas passadas porque, com uma só, o `pg_restore --list` pode parar de ler antes do fim e truncar o arquivo cifrado em silêncio.
+- **`scripts/gateway-restaurar.sh BACKUP.dump.age CHAVE.key [--keep]`:** sobe um `postgres:15` descartável (a mesma imagem do compose, por digest, `--rm`, sem porta, senha aleatória), decifra pelo pipe, `pg_restore --exit-on-error`, imprime só as contagens (`Instance`, `Session`, migrations). Funciona em qualquer máquina com Docker e `age`; não depende do Mac.
+- **Chave pública** em `infra/gateway/backup-recipient.age.pub` (pode ficar no repositório: só cifra). A **privada** fica no gerenciador de senhas e numa cópia offline; nunca no Mac, no repositório, em log ou em chat.
+- **Token do GitHub** (fino, só no repositório de backups, `Contents: read and write`, com validade): guardado no Keychain do Mac, nunca em arquivo nem em variável de ambiente permanente.
+
+```bash
+security add-generic-password -a "$USER" -s naya-gateway-backup-gh -w
+```
+
+### O que foi ensaiado (18/10/2026) e o que não foi
+
+**Ensaiado**, num Postgres descartável com dados sintéticos e uma chave age temporária (nunca a do dono): dry-run (arquivo age válido, SHA confere, nenhum texto claro no arquivo, nenhuma sobra na pasta temporária); restauração correta (contagens iguais às da origem: `Instance` 3, `Session` 1, migrations 57); chave errada, arquivo truncado, arquivo que não é age e chave inexistente (todos saem com erro); a chave pública real do dono é aceita pelo script; chave privada no arquivo do destinatário é recusada sem vazar; token ausente falha antes de qualquer chamada; contêiner parado e `KEEP` menor que 2 são recusados. O envio, a conferência e a rotação foram ensaiados com um `gh` **simulado**: mantém 7 e apaga as 2 mais antigas com os `.sha256`; com soma ou tamanho divergente **nada é apagado**; sem release, cria e envia; o token não aparece em nenhuma saída.
+
+**NÃO ensaiado** (precisa de decisão ou de ação do dono): envio real ao GitHub (não existe token nem release); se assets de release de repositório privado contam em alguma cota; o LaunchAgent; o comportamento com o Mac dormindo; a decifragem com a chave privada **real**; o teste de compatibilidade com o `bot_token` cifrado no Supabase (exige a `NAYA_SECRET`); o backup do contêiner **real** do gateway (nenhum backup dele foi gerado ainda).
+
+### O que falta
+
+1. O dono guarda a chave privada (gerenciador de senhas e cópia offline) e cria o token fino, guardando-o no Keychain.
+2. Um primeiro envio real, medindo se o release mexe em algum medidor de cota do GitHub.
+3. LaunchAgent diário (`StartCalendarInterval`; roda ao acordar se o Mac dormia; **não** roda com o Mac desligado). Enquanto o gateway estiver no Mac, nenhum agendador fora dele alcança o Postgres.
+4. Alerta fora da Actions (a cota de minutos é compartilhada com o CI e o backup da F06): o mesmo padrão do `/api/health/backup` da F06 (batimento, endpoint e monitor externo).
+5. Ensaio de restauração em **outra máquina**, com a chave de verdade, e a conferência por hash do token da instância contra o `bot_token` decifrado pela `NAYA_SECRET`.
 
 ### Verificações para considerar íntegro e restaurado
 
@@ -51,4 +68,4 @@ docker compose up -d
 
 ## Decisões que ainda dependem do dono
 
-Criar o repositório privado e o token fino (só nesse repositório, `Contents: write`, com validade), gerar o par `age` do gateway e onde guardar a chave privada, instalar o LaunchAgent, onde fica o alerta e uma segunda máquina para o ensaio de restauração. A hospedagem fora do Mac depende da resposta da Evolution Foundation (F48) e da D08; não contratar VPS.
+Já feitas em 18/10/2026: repositório privado `welbertlucas/naya-gateway-backups` criado (Actions desligada) e par `age` do gateway gerado pelo dono (a chave pública está em `infra/gateway/backup-recipient.age.pub`). **Pendentes:** guardar a chave privada (gerenciador de senhas e cópia offline), criar o token fino e guardá-lo no Keychain, aprovar a instalação do LaunchAgent, onde fica o alerta e uma segunda máquina para o ensaio de restauração. A hospedagem fora do Mac depende da resposta da Evolution Foundation (F48) e da D08; não contratar VPS.
