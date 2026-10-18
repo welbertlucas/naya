@@ -87,7 +87,8 @@ fi
 # 4) Envio. O token vem do Keychain (ou de GH_TOKEN), só para este processo, e nunca é impresso.
 command -v gh >/dev/null || die "gh não encontrado"
 if [ -z "${GH_TOKEN:-}" ]; then
-  GH_TOKEN="$(security find-generic-password -a "$USER" -s "$KEYCHAIN" -w 2>/dev/null || true)"
+  # sob o launchd a variável USER pode não existir: cai para o nome do usuário atual
+  GH_TOKEN="$(security find-generic-password -a "${USER:-$(id -un)}" -s "$KEYCHAIN" -w 2>/dev/null || true)"
   [ -n "$GH_TOKEN" ] || die "token não encontrado no Keychain (serviço $KEYCHAIN); ver docs/gateway-backup.md"
 fi
 export GH_TOKEN GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1
