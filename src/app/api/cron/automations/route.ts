@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { processDueAutomations } from "@/lib/automations";
+import { checkGatewayConnections } from "@/lib/gateway/health";
 import { retryParkedInbound } from "@/lib/inbound-retry";
 import { processEmailMarketing, startDueExecutions } from "@/lib/email-marketing";
 import { heartbeatErrorText, heartbeatFinish, heartbeatStart } from "@/lib/worker-heartbeat";
@@ -32,6 +33,8 @@ export async function POST(request: Request) {
   const email = { started, ...processed };
   // F10: mensagens recebidas que não chegaram a ser gravadas voltam à fila (inbound-retry.ts). Falha aqui nunca derruba o worker.
   const inbound = await retryParkedInbound().catch((e) => { emailError ??= `reprocesso de entradas: ${heartbeatErrorText(e)}`; return null; });
-  await heartbeatFinish({ ...result, email, inbound }, emailError ? `e-mail marketing: ${emailError}` : null);
+  // F47: confere o estado das conexões do gateway (gateway/health.ts). Gateway fora do ar NÃO é worker quebrado: a falha entra só em last_result e nunca derruba a rodada nem vira last_error.
+  const gateway = await checkGatewayConnections().catch((e) => ({ checked: 0, corrected: 0, failed: 0, concurrent: 0, urlUpdated: 0, reasons: {}, error: heartbeatErrorText(e) }));
+  await heartbeatFinish({ ...result, email, inbound, gateway }, emailError ? `e-mail marketing: ${emailError}` : null);
   return Response.json({ ...result, email }); // a resposta da rota segue igual; o reprocesso de entradas aparece só no batimento (last_result)
 }
