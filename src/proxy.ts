@@ -7,10 +7,12 @@ const PUBLIC_PATHS = ["/login", "/auth", "/api/health", "/convite", "/indicacao"
 // Verificação de saúde do banco para o monitor externo: não usa sessão, então nem monta o cliente do Supabase (caminho exato, sem prefixo).
 export const HEALTH_DB_PATH = "/api/health/db";
 export const HEALTH_WORKER_PATH = "/api/health/worker"; // batimento do automations-worker (F07-B): idem, sem sessão
+export const HEALTH_BACKUP_PATH = "/api/health/backup"; // batimento do backup diário (F06): idem, sem sessão
 
 // Renova a sessão a cada navegação e manda para o login quem não está logado.
 export async function proxy(request: NextRequest) {
-  if (request.nextUrl.pathname === HEALTH_DB_PATH || request.nextUrl.pathname === HEALTH_WORKER_PATH) return NextResponse.next();
+  const pathname = request.nextUrl.pathname;
+  if (pathname === HEALTH_DB_PATH || pathname === HEALTH_WORKER_PATH || pathname === HEALTH_BACKUP_PATH) return NextResponse.next();
   // F18: Preview/Development apontando para banco remoto não liberado: nada é servido (nem login).
   const guard = checkBackend();
   if (!guard.ok) {

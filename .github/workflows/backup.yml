@@ -41,3 +41,12 @@ jobs:
           path: naya-*.dump.age
           retention-days: 30
           if-no-files-found: error
+      # Batimento para o alerta externo (/api/health/backup): só roda se o dump e o upload deram certo (if: success() é o padrão).
+      # continue-on-error: gravar o batimento NUNCA derruba o backup; se falhar, o batimento envelhece e o monitor avisa em até 36 h.
+      # Usa a mesma BACKUP_DATABASE_URL do dump (nenhum secret novo) e só toca a linha 'backup' de worker_heartbeats.
+      - name: Registrar o batimento do backup
+        continue-on-error: true
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          psql "$BACKUP_DATABASE_URL" -v ON_ERROR_STOP=1 -q -c "insert into public.worker_heartbeats (worker, last_started_at, last_finished_at, last_ok_at) values ('backup', now(), now(), now()) on conflict (worker) do update set last_started_at = excluded.last_started_at, last_finished_at = excluded.last_finished_at, last_ok_at = excluded.last_ok_at, last_error = null"
