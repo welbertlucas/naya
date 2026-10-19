@@ -69,11 +69,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Supabase completo: o job real n
 
   it("o comando do job apaga de cron.job_run_details o que tem mais de 7 dias e mantém o recente", async () => {
     const tag = `teste-retencao-${Date.now()}`;
+    // runid explícito: o papel do CI não tem permissão na sequência runid_seq
+    const runid = 9_000_000_000_000 + (Date.now() % 1_000_000_000) * 2;
     await db.query(
-      `insert into cron.job_run_details (jobid, database, username, command, status, start_time, end_time) values
-        (null, current_database(), current_user, $1, 'succeeded', now() - interval '8 days', now() - interval '8 days'),
-        (null, current_database(), current_user, $1, 'succeeded', now() - interval '1 day', now() - interval '1 day')`,
-      [tag],
+      `insert into cron.job_run_details (runid, jobid, database, username, command, status, start_time, end_time) values
+        ($2, null, current_database(), current_user, $1, 'succeeded', now() - interval '8 days', now() - interval '8 days'),
+        ($2 + 1, null, current_database(), current_user, $1, 'succeeded', now() - interval '1 day', now() - interval '1 day')`,
+      [tag, runid],
     );
     try {
       const job = await db.query("select command from cron.job where jobname = $1", [JOB]);
