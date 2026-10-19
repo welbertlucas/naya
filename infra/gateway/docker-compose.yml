@@ -1,6 +1,10 @@
 # Gateway do WhatsApp não oficial (F44/F47): Evolution API 2.3.7 + Postgres 15 + Redis 7, para o Docker local (Fatia 1, empresa de teste).
 # Versionado a partir do compose que já rodava no computador do dono (projeto "naya-ensaio"). NÃO mudou nada do comportamento: mesmos
 # nomes de projeto, rede e volumes (mudar o `name` criaria volumes novos e esconderia o banco atual), mesmas imagens fixadas por digest.
+# ÚNICA diferença para o arquivo original: `restart: unless-stopped` (o original dizia "no"). Em 19/10/2026 os três contêineres EM EXECUÇÃO
+# já estavam com unless-stopped (docker inspect), aplicado por fora do compose (provável `docker update`; quem e quando NÃO se sabe). Declarar
+# aqui evita que uma recriação (`docker compose up -d` depois de mudar imagem ou variável) volte a "no" sem ninguém perceber. Isto NÃO liga
+# o Docker Desktop no login (AutoStart: false): depois de reiniciar o Mac os contêineres só voltam quando o Docker Desktop for aberto.
 #
 # SEGREDOS: nenhum valor secreto mora aqui. POSTGRES_PASSWORD e AUTHENTICATION_API_KEY vêm do `.env` (que NÃO entra no repositório);
 # o modelo é `.env.example`. Uso: copie `.env.example` para `.env` nesta pasta, preencha e rode `docker compose up -d`.
@@ -17,7 +21,7 @@ name: naya-ensaio
 services:
   postgres:
     image: postgres:15@sha256:724292da1f2e50bdccfc3302ce75bbba7f4a6076701b588cc795fcac65683550
-    restart: "no"
+    restart: unless-stopped
     environment:
       POSTGRES_USER: evo
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -27,13 +31,13 @@ services:
     networks: [ensaio]
   redis:
     image: redis:7@sha256:c6eabf748fc7a61dbb5a705c78bcf3d6377b1127a97d0ce965c11c44ba46896f
-    restart: "no"
+    restart: unless-stopped
     volumes:
       - redisdata:/data
     networks: [ensaio]
   api:
     image: evoapicloud/evolution-api:v2.3.7@sha256:1bd8afc4a6cf48822e6cf02469aeae7bd35a12a6b616eacd1291926307f4d339
-    restart: "no"
+    restart: unless-stopped
     depends_on: [postgres, redis]
     ports:
       - "127.0.0.1:8080:8080"
