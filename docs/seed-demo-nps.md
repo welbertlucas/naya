@@ -31,8 +31,33 @@ Forma dos dados: execuções por mês crescem de cerca de 1.300 (10/2024) para c
 
 Egress 0,53 GB de 5 GB (cerca de 11%); egress em cache 0,21 GB; banco 96,5 MB no painel (82 MB pelo Postgres) de 500 MB; storage 5 MB de 1 GB; 2 usuários ativos no mês. Ingestão de logs 1,03 GB e consultas de logs 18,7 GB: a cobrança só começa depois da carência, no início de 2027. Conclusão: o Free não está apertado; o gatilho do Pro continua sendo backup gerenciado e o primeiro pagante, não o espaço.
 
-## Próximos passos (análise, sem alterar o seed)
+## Análise de desempenho (19/10/2026; só SELECT e EXPLAIN, nada alterado)
 
-1. Medir o efeito do seed no tempo das telas (EXPLAIN das consultas do NPS e dos painéis).
-2. Medir o crescimento esperado por mês com o seed parado (hoje o crescimento real vem quase só do histórico do cron).
-3. Só então, com autorização, comparar opções: manter como está; mover o seed para um projeto de testes; reduzir só as execuções (`automation_runs`) preservando as respostas do NPS. Nenhuma é recomendada antes da análise.
+Medido no banco de produção, com o seed presente. Tempos de execução no servidor, já com o cache aquecido salvo onde dito.
+
+| Consulta | Tempo | Leitura |
+|---|---|---|
+| Fila do worker (`claim_automation_runs`, trecho de seleção, sem o `for update`) | 26 ms (1ª medição, a frio: 709 ms) | Varredura sequencial de `automation_runs` (97 mil linhas), porque o ramo `status = 'processando' and claimed_at < ...` não tem índice. Roda a cada 5 minutos por worker. Custo cresce com a tabela |
+| Alerta de saúde do worker (`status = 'agendado'`, atrasado) | 1,3 ms | Usa o índice parcial `automation_runs_due_idx`. Sem impacto do seed |
+| Resumo dos últimos 30 dias da empresa (`automation_runs` por status) | 24 ms | Usa `automation_runs_client_created_idx` |
+| Lista de execuções de uma máquina (últimas 50 da pesquisa NPS) | 54 ms | Varredura sequencial (a automação tem quase todas as linhas) |
+| Médias por ponto de contato, 90 dias | 448 ms (a frio); 156 ms para 2 anos (aquecido) | Varredura de `nps_answers` (34 mil linhas) |
+| `nps_report` completo (tela de NPS), 30 dias e 2 anos | 415 ms e 395 ms | Quase não depende do período: o custo é fixo pelo volume do seed |
+
+Jobs do pg_cron nas últimas 24 h: 288 execuções por dia dos workers de 5 minutos, média de 57 ms, máximo de 1,3 s, sem falhas (o job só dispara a chamada; o trabalho real fica no app).
+
+**Conclusões:**
+1. Hoje o seed **não** pesa de forma relevante: o pior caso medido é a tela de NPS, com cerca de 0,4 s no servidor.
+2. O único ponto que escala com o volume é a seleção da fila do worker (varredura completa de `automation_runs` a cada 5 minutos por worker). Com 97 mil linhas custa cerca de 26 ms; com muitas vezes mais, passaria a pesar. Correção possível e sem tocar em dados: um índice parcial em `automation_runs (claimed_at) where status = 'processando'` (as linhas nesse estado são raras, então o índice fica minúsculo). É uma migration e **só vale com autorização separada**; não aplicada.
+3. Em espaço: o seed ocupa cerca de 51 MB dos 500 MB do Free. Sem ele o banco teria cerca de 30 a 45 MB. Mesmo com o seed, o Free não aperta em espaço nem em tráfego (ver acima).
+
+## Opções (nenhuma aplicada; só com autorização expressa do dono)
+
+| Opção | Efeito | Custo / risco |
+|---|---|---|
+| **A. Manter como está** | Nenhuma mudança | Cerca de 51 MB (10% do Free). Latência desprezível hoje |
+| **B. Índice parcial do worker** | Remove a varredura da fila; não toca em dados | Migration nova (reversível com `drop index`); ocupa quase nada |
+| **C. Mover o seed para um projeto de testes** | Tira 51 MB e o peso da produção | O Free permite 2 projetos ativos e a organização já tem 2 (naya e motriz): exige plano pago ou liberar o motriz. Tira a demonstração da produção, contra a decisão de preservar |
+| **D. Reduzir só as execuções (`automation_runs`)** | Economiza até cerca de 35 MB, preservando as respostas do NPS | As telas de máquina da demonstração perdem o histórico de envios. Mexe no seed: só com autorização expressa |
+
+Leitura atual: A (com B quando houver motivo) é a opção de menor risco. C e D alteram o que o dono pediu para preservar.
