@@ -147,6 +147,7 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
   const processEmailMarketing = vi.fn();
   const retryParkedInbound = vi.fn();
   const checkGatewayConnections = vi.fn();
+  const observeGatewayBackup = vi.fn(); // F47: observador do backup do gateway (isolado: sem rede e sem gravação extra)
 
   beforeEach(() => {
     vi.resetModules();
@@ -157,6 +158,7 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
     processEmailMarketing.mockReset().mockResolvedValue({ processed: 3, sent: 3, skipped: 0, failed: 0, postponed: 0 });
     retryParkedInbound.mockReset().mockResolvedValue({ retried: 0, resolved: 0, failed: 0, gaveUp: 0 });
     checkGatewayConnections.mockReset().mockResolvedValue({ checked: 2, corrected: 1, failed: 0, concurrent: 0 });
+    observeGatewayBackup.mockReset().mockResolvedValue({ status: "ok", candidates: 1 });
     vi.stubEnv("CRON_SECRET", "segredo-de-teste");
     vi.doMock("@/lib/supabase/admin", () => ({
       createAdminClient: () => {
@@ -169,8 +171,9 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
     vi.doMock("@/lib/email-marketing", () => ({ processEmailMarketing, startDueExecutions }));
     vi.doMock("@/lib/inbound-retry", () => ({ retryParkedInbound }));
     vi.doMock("@/lib/gateway/health", () => ({ checkGatewayConnections }));
+    vi.doMock("@/lib/gateway-backup-observer", () => ({ observeGatewayBackup }));
   });
-  afterEach(() => { vi.unstubAllEnvs(); vi.doUnmock("@/lib/supabase/admin"); vi.doUnmock("@/lib/automations"); vi.doUnmock("@/lib/email-marketing"); vi.doUnmock("@/lib/inbound-retry"); vi.doUnmock("@/lib/gateway/health"); vi.spyOn(console, "error").mockRestore(); });
+  afterEach(() => { vi.unstubAllEnvs(); vi.doUnmock("@/lib/supabase/admin"); vi.doUnmock("@/lib/automations"); vi.doUnmock("@/lib/email-marketing"); vi.doUnmock("@/lib/inbound-retry"); vi.doUnmock("@/lib/gateway/health"); vi.spyOn(console, "error").mockRestore(); vi.doUnmock("@/lib/gateway-backup-observer"); });
 
   const post = async (auth?: string) => {
     const { POST } = await import("@/app/api/cron/automations/route");
@@ -255,6 +258,39 @@ describe("F07-B: rota do worker grava o batimento (POST /api/cron/automations)",
     expect(fim.last_error).toBeNull();
     expect(fim.last_result).toMatchObject({ gateway: { checked: 0, corrected: 0, failed: 0, concurrent: 0, urlUpdated: 0, reasons: {}, error: expect.stringContaining("fora do ar") } });
     expect(processDueAutomations).toHaveBeenCalledTimes(1);
+  });
+
+  it("F47: o observador do backup do gateway roda DEPOIS da conferência do gateway, entra só em last_result e a resposta da rota não muda", async () => {
+    const calls: string[] = [];
+    checkGatewayConnections.mockImplementation(async () => { calls.push("gateway"); return { checked: 1, corrected: 0, failed: 0, concurrent: 0 }; });
+    observeGatewayBackup.mockImplementation(async () => { calls.push("backup"); return { status: "ok", candidates: 2 }; });
+    const res = await post("Bearer segredo-de-teste");
+    expect(await res.json()).toEqual({ ...RESULT, email: { started: 1, processed: 3, sent: 3, skipped: 0, failed: 0, postponed: 0 } });
+    expect(calls).toEqual(["gateway", "backup"]);
+    const fim = state.writes[1].row;
+    expect(fim.last_result).toMatchObject({ gatewayBackup: { status: "ok", reason: null } });
+    expect(fim.last_ok_at).toEqual(expect.any(String));
+    expect(fim.last_error).toBeNull();
+    expect(observeGatewayBackup).toHaveBeenCalledTimes(1);
+  });
+
+  it("F47: backup do gateway atrasado ou observador lançando erro NÃO derruba a rodada nem vira last_error do worker", async () => {
+    observeGatewayBackup.mockResolvedValue({ status: "erro_github", reason: "github_auth" });
+    let res = await post("Bearer segredo-de-teste");
+    expect(res.status).toBe(200);
+    let fim = state.writes[1].row;
+    expect(fim.last_result).toMatchObject({ gatewayBackup: { status: "erro_github", reason: "github_auth" } });
+    expect(fim.last_ok_at).toEqual(expect.any(String));
+    expect(fim.last_error).toBeNull();
+    state.writes.length = 0;
+    observeGatewayBackup.mockRejectedValue(new Error("explodiu"));
+    res = await post("Bearer segredo-de-teste");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ...RESULT, email: { started: 1, processed: 3, sent: 3, skipped: 0, failed: 0, postponed: 0 } });
+    fim = state.writes[1].row;
+    expect(fim.last_result).toMatchObject({ gatewayBackup: { status: "erro_github", reason: "excecao" } });
+    expect(fim.last_ok_at).toEqual(expect.any(String));
+    expect(fim.last_error).toBeNull();
   });
 
   it("falha ao gravar o batimento (erro do banco ou exceção de rede) não derruba nem altera o resultado do worker", async () => {
