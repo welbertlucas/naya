@@ -1,7 +1,22 @@
 # Criador de artes da Naya — roadmap e decisões (análise de 2026-10-02)
 
-Nada disso está implementado. Este documento registra a análise e a recomendação para o criador de artes
-integrado (IA + modelos reutilizáveis + editor simples + exportação), com a premissa financeira do projeto.
+> **Atualizado em 19/10/2026 (F43).** Este documento é a **análise de 02/10/2026**, mantida como registro. O criador de artes **foi
+> construído depois, mas de outro jeito** (conferido no código da `main`):
+>
+> - **Existe:** tela Campanhas → Artes (criar, editar com prévia ao vivo, legendas por canal e envio como campanha); **Meus modelos**
+>   (`art_templates`, migration `20261121000001`: o modelo é o próprio conteúdo da arte em `jsonb`, mais a lista de campos variáveis e os
+>   destinos; `client_id` obrigatório); a **IA da empresa escolhe o modelo pronto e escreve os campos** (`src/lib/art-model-pick.ts`, dentro
+>   do teto de gasto; criar a arte nunca depende da IA); **PNG renderizado no servidor com Satori/`next/og`** (`src/lib/art-render.tsx`, rota
+>   `/arte/[id]`); **PPTX no navegador** (`src/lib/art-pptx.ts`, com `pptxgenjs`); preparo da foto de fundo (`src/lib/photo-prep.ts`); limpeza
+>   diária das fotos sem uso há mais de 60 dias (job `limpeza-fotos-artes`).
+> - **NÃO foi construído (as decisões "Editor" e "Modelo de dados" abaixo NÃO foram seguidas):** Konva e react-konva (não estão no
+>   `package.json`), o JSON de cena próprio com `schemaVersion` e a coluna `scene`, o editor de nós (mover, rotacionar, camadas, desfazer),
+>   modelos oficiais da Naya (`client_id` anulável), renderização a partir da cena, a integração com a conta do Canva (OAuth) e o MCP do Canva.
+> - O roadmap geral (`docs/FALTA.md`) lista o Criador de Artes como entregue. O texto abaixo é a análise original e **não** descreve o
+>   estado atual.
+
+Este documento registra a análise e a recomendação para o criador de artes integrado (IA + modelos reutilizáveis + editor simples +
+exportação), com a premissa financeira do projeto.
 
 ## Premissa financeira (regra do projeto)
 A Naya está no começo e quase sem orçamento. Toda decisão prioriza, nesta ordem: ferramentas gratuitas e
@@ -129,4 +144,5 @@ Página temporária (removida) com `konva@10.7` + `react-konva@19.2.7` (ambas MI
   Chamar `document.fonts.load("700 80px Playfair Display")` (uma por fonte/peso usado) e só desenhar depois.
 - **PPTX com `pptxgenjs` (já na base)**: gerado com a mesma cena (fundo, faixa, 3 textos em fontes do kit, logo).
   Parte 2 (importar no Canva e ver o que fica editável) depende de teste manual na conta Canva (importar PPTX é grátis).
-- Nenhum pacote entrou no `package.json` ainda; instalar na construção real: `npm i konva react-konva@19.2.7`.
+- Nenhum pacote entrou no `package.json` (conferido em 19/10/2026: continua assim, porque a construção seguiu sem Konva; ver o aviso no
+  topo). O plano original era `npm i konva react-konva@19.2.7`.

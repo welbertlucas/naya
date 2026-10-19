@@ -8,7 +8,7 @@
 | Tema | Decisão |
 |---|---|
 | Nome | **Naya.ia** (marca e identidade visual próprias, separadas do Motriz.ia) |
-| Domínio | **nayaia.ai** (comprar depois; até lá, endereço grátis da Vercel) |
+| Domínio | **naya.ia.br** (registrado em 03/10/2026 no Registro.br, válido até 03/10/2028; o app fica em `app.naya.ia.br` e o e-mail de envio sai pelo subdomínio `envio.naya.ia.br`). O `nayaia.ai`, cogitado no início, não é usado: não responde no DNS (conferido em 19/10/2026) |
 | Pasta / repositório | `~/naya` / GitHub `naya` (privado) |
 | Nomes no banco e no código | Em inglês, como no Motriz (`clients`, `contacts`, `conversations`...). Tela sempre em português |
 | Reaproveitar o Motriz | Liberado (o Motriz é só do dono) |
@@ -96,7 +96,7 @@ Todos os canais da Meta chegam por **um endereço só**; o sistema identifica o 
 | IA | Claude Haiku / GPT mini / Gemini Flash | Poucos dólares de crédito; Gemini grátis **só com dados fictícios** | Centavos por conversa, embutido na mensalidade |
 | Áudio | Transcrição do provedor mais barato | Centavos por minuto | Idem |
 | Vetores | Um modelo de vetores fixo para todo o sistema | Centavos por base | — |
-| Domínio | nayaia.ai | Endereço grátis da Vercel | ~US$ 70–100 a cada 2 anos (.ai) |
+| Domínio | naya.ia.br (Registro.br) | Já registrado (03/10/2026, válido até 03/10/2028); o valor pago não está registrado aqui e não foi verificado | Renovação em 03/10/2028, pelo valor cobrado pelo Registro.br |
 | Monitoramento | Verificador gratuito | Grátis | — |
 
 Regra financeira: contas da Meta no nome do cliente; você cobra implantação + mensalidade. Custo fixo até ~10 clientes ≈ US$ 50/mês.

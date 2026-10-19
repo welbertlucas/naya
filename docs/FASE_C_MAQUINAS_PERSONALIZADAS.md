@@ -1,19 +1,19 @@
 # Fase C — Máquinas criadas pelo usuário · desenho final
 
-Status: **C.1 em produção** (migrations 20261125 a 20261128 aplicadas, inclusive o e-mail por passo); **C.2** ver `FASE_C2_EMAIL_MARKETING.md` (não vai como bloco de e-mail dentro das máquinas de chat, e sim como máquinas de E-mail Marketing); **C.3 e C.4 (F40) concluídas**: `stop_when` e `cooldown_days` (migration 20261208000001), gatilho de aniversário (20261209000001), modelos prontos e o follow-up de contatos sem agendamento como máquina de sistema, com dias configuráveis e padrão 1, 3 e 7 (20261210000001); `anchor` e tetos adicionais não foram feitos; P.1 não iniciada. Desenho aprovado em 2026-10-03. Fases A e B já estão em produção.
+Status: **C.1 em produção** (migrations 20261125 a 20261128 aplicadas, inclusive o e-mail por passo); **C.2** ver `FASE_C2_EMAIL_MARKETING.md` (não vai como bloco de e-mail dentro das máquinas de chat, e sim como máquinas de E-mail Marketing); **C.3 e C.4 (F40) concluídas**: `stop_when` e `cooldown_days` (migration 20261208000001), gatilho de aniversário (20261209000001), modelos prontos e o follow-up de contatos sem agendamento como máquina de sistema, com dias configuráveis e padrão 1, 3 e 7 (20261210000001); `anchor` e tetos adicionais não foram feitos; P.1 (foto de perfil do Telegram) **não será feita**: o Telegram foi encerrado em 08/10/2026 (F49). Desenho aprovado em 2026-10-03. Revisão em 19/10/2026 (F43): ver as notas "Atualizado em 19/10/2026" abaixo; o restante do texto é o desenho original, mantido como registro. Fases A e B já estão em produção.
 
 ## 0. Pré-requisitos de produção
 | Item | Situação |
 |---|---|
 | Agendador (`CRON_SECRET`) | **Resolvido em 2026-10-03.** Segredo configurado na Vercel Produção; as 10 pendências antigas foram canceladas antes; o `pg_cron` passou de 401 para 200 já no primeiro ciclo. |
-| E-mail (Resend) | **Pendente.** `RESEND_API_KEY` só existe em Preview/Development; falta chave de produção, domínio verificado (SPF/DKIM) e `RESEND_FROM`. Sem isso, a Máquina não deixa marcar E-mail. |
+| E-mail (Resend) | **Resolvido** (atualizado em 19/10/2026). O domínio de envio `envio.naya.ia.br` está verificado no Resend com SPF e DKIM, e o e-mail de teste do domínio foi entregue em 04/10/2026 (ver `FALTA.md`). Em 19/10/2026 as variáveis `RESEND_API_KEY`, `RESEND_FROM`, `EMAIL_ALLOWED_FROM_DOMAINS` e `EMAIL_SHARED_DOMAIN` existem na Vercel Produção (conferido só pelo NOME; os valores são segredos e não foram lidos). A cota gratuita do Resend é global da plataforma (F21: 100 por dia e 3.000 por mês). O texto original dizia "Pendente: a chave só existia em Preview/Development". |
 | WhatsApp fora da janela de 24h | Sem envio de modelo aprovado. A primeira versão avisa e falha com motivo (ver 4.4). |
 
 ## 1. Decisões aprovadas
 - Tipo novo `personalizada`; gatilhos: **agendamento criado, compareceu, faltou, cancelou, conversa encerrada, aniversário**.
 - **Arquivar, não apagar**: preserva o histórico; restaurar previsto.
 - Camadas do quadro: Antes do atendimento / Durante a conversa / Depois do atendimento / Relacionamento / Integrações.
-- **Canais das Máquinas: WhatsApp, Telegram e E-mail** (um ou mais por Máquina). Instagram e Messenger ficam fora.
+- **Canais das Máquinas: WhatsApp, Telegram e E-mail** (um ou mais por Máquina). Instagram e Messenger ficam fora. **(Atualizado em 19/10/2026: o Telegram foi encerrado em 08/10/2026, F49, e o histórico fica só para consulta, sem envio nem nova conexão. Hoje os canais de envio são WhatsApp e E-mail; o texto do desenho original é mantido como registro.)**
 - Envio **independente por canal**, no **mesmo horário**; falha de um canal não impede os outros; **histórico individual por canal**; aviso na tela quando houver mais de um canal.
 - **Máquinas de sistema existentes não migram** para `channels` explícitos até a Fase C estar pronta e testada (`channels = null` = comportamento atual).
 - **E-mail**: mesma Máquina, com configuração própria e **templates reutilizáveis** com layout fixo da Naya (sem editor visual complexo).
@@ -86,6 +86,8 @@ Link no rodapé assinado (mesmo padrão `HMAC + NAYA_SECRET` das artes) → pág
 Tabela nova `email_templates(client_id, name, subject, body, button_label, button_url, active, is_default, archived_at, created_by_name, updated_by_name, created_at, updated_at)`; nome único por empresa entre os não arquivados; RLS na forma barata (`perm_clients('automacoes')`), chave composta de empresa e policy restritiva contra `delete`. O vínculo com a Máquina é por `steps[].email_template_id` (jsonb), validado ao salvar e **relido na hora do envio**; como a sessão não apaga templates, não há referência quebrada.
 
 ## 6. Foto de perfil por canal (análise; implementação separada)
+
+> **OBSOLETA (atualizado em 19/10/2026):** a única recomendação viável era o Telegram, que foi encerrado em 08/10/2026 (F49). A etapa P.1 não será feita. A análise abaixo fica só como registro. O que ela diz do WhatsApp (a API oficial não entrega a foto do cliente) é da análise original e não foi reverificado.
 | Canal | A API entrega a foto? | Observação |
 |---|---|---|
 | **Telegram** | **Sim**, com chamadas extras: `getUserProfilePhotos` → `getFile` → baixar | O corpo do webhook **não** traz a foto. A URL do arquivo contém o token do bot, então baixar **no servidor** e guardar; pode vir vazia se a pessoa restringe a foto nas configurações de privacidade. |
@@ -128,14 +130,14 @@ Integração: cada gatilho × canal cria as execuções certas só para `persona
 ## 11. Etapas (cada uma para na aprovação)
 | Etapa | Entrega | Migration |
 |---|---|---|
-| **C.1** | colunas e constraints; `kind` imutável; sem delete; gatilhos de agendamento/conversa; `deliverToContact`; `processCustom` (1 passo) com **WhatsApp e Telegram**; criar/editar/arquivar; histórico por canal | sim |
-| **C.2** | **E-mail**: Resend em produção (pré-requisito 0), `email_templates`, Configurações → E-mail, template padrão, bloco de e-mail na Máquina, descadastro | sim |
-| **C.3** | até 3 passos, `stop_when`, cooldown, tetos; aniversário (cron diário) | pequena |
+| **C.1** | colunas e constraints; `kind` imutável; sem delete; gatilhos de agendamento/conversa; `deliverToContact`; `processCustom` (1 passo) com **WhatsApp e Telegram**; criar/editar/arquivar; histórico por canal | sim; **FEITA (em produção; migrations 20261125 a 20261128)** |
+| **C.2** | **E-mail**: Resend em produção (pré-requisito 0), `email_templates`, Configurações → E-mail, template padrão, bloco de e-mail na Máquina, descadastro | sim; **FEITA como E-mail Marketing** (ver `FASE_C2_EMAIL_MARKETING.md`), e não como bloco dentro das Máquinas de chat |
+| **C.3** | até 3 passos, `stop_when`, cooldown, tetos; aniversário (cron diário) | pequena; **FEITA (F40)**: `stop_when` e `cooldown_days` na migration 20261208000001 e o aniversário na 20261209000001; `anchor` e tetos adicionais não foram feitos |
 | **C.4** | modelos prontos de máquina, restaurar arquivadas | **feita (F40)**: restaurar já existia (`restoreMachine`, volta desligada, filtro "arquivadas"); modelos por evento em `MACHINE_MODELS` (Aniversário, Cuidado pós-atendimento, Recuperação de falta, Cancelou: oferecer remarcar), no quadro em "Começar de um modelo" junto com os 3 do E-mail Marketing; abre o formulário preenchido (a pessoa confere, escolhe os canais e salva; nasce desligada), em vez de criar direto. A coluna `source` não foi criada. |
-| **P.1** (independente) | foto de perfil do Telegram nas conversas | sim |
+| **P.1** (independente) | foto de perfil do Telegram nas conversas | sim; **CANCELADA** (o Telegram foi encerrado em 08/10/2026, F49) |
 | **D** | gatilhos de integração (Naya Connect): `trigger_event` com prefixo `integracao.`, `source = 'integracao'` | depende |
 
-## 12. O que preciso de você para começar
+## 12. O que preciso de você para começar (histórico: desenho aprovado em 2026-10-03 e já implementado, ver o Status no topo)
 1. Aprovar este desenho (principalmente 5.3 "assunto e conteúdo no template", 5.6 "template desativado" e 5.8 "descadastro só de e-mail").
 2. Confirmar a **ordem**: C.1 primeiro (chat) e e-mail depois em C.2, já que o Resend ainda não está pronto — ou esperar o e-mail para entregar tudo junto.
 3. Limites iniciais: 20 máquinas ativas por empresa, 3 passos e 3 mensagens por contato por canal por dia.
