@@ -59,7 +59,7 @@ export default async function BrainExamPage({ params, searchParams }: PageProps<
       )}
 
       {current && (
-        <Card title={`Resultado: ${current.score}%`} note={`${PROVIDER_LABEL[current.provider as AiProvider] ?? current.provider} (${current.model}) · ${day(current.created_at)} · ${usd(Number(current.cost_micros))}${current.run_by_name ? ` · por ${current.run_by_name}` : ""}`}>
+        <Card title={`Resultado: ${current.score}%`} note={`${PROVIDER_LABEL[current.provider as AiProvider] ?? current.provider} (${current.model}) · ${day(current.created_at)} · custo estimado ${usd(Number(current.cost_micros))}${current.run_by_name ? ` · por ${current.run_by_name}` : ""}`}>
           <p className="flex flex-wrap gap-2 text-sm">
             <Pill tone="ok">{current.ok} acertos</Pill><Pill tone="warn">{current.gaps} faltas no Cérebro</Pill><Pill tone="bad">{current.errors} erros</Pill>
           </p>

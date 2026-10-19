@@ -150,7 +150,7 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
           <Card title="Limite de gasto por dia" note="protege contra surpresas na conta">
             <Field label="Teto diário (em dólares)"><input name="budget" inputMode="decimal" defaultValue={budget.toFixed(2).replace(".", ",")} className={inputClass} /></Field>
             {budget === 0 && <p className="text-sm font-medium text-bad">IA desligada pelo limite de gasto.</p>}
-            <p className="text-sm text-muted">Hoje: {today.calls} respostas, US$ {(today.cost_micros / 1_000_000).toFixed(2).replace(".", ",")} de US$ {budget.toFixed(2).replace(".", ",")}. O teto vale para todas as IAs juntas. Ao chegar nele, a Naya passa a responder só pelo Cérebro e avisa você. <b>Zero desliga a IA</b>: a Naya responde só pelo Cérebro e não gasta nada. Para a IA voltar a responder, coloque um valor maior que zero.</p>
+            <p className="text-sm text-muted">Hoje (estimativa): {today.calls} respostas, cerca de US$ {(today.cost_micros / 1_000_000).toFixed(2).replace(".", ",")} de US$ {budget.toFixed(2).replace(".", ",")}. Esse valor é uma estimativa calculada pela Naya e pode diferir da cobrança do seu provedor de IA; o teto vale sobre essa estimativa. O teto vale para todas as IAs juntas. Ao chegar nele, a Naya passa a responder só pelo Cérebro e avisa você. <b>Zero desliga a IA</b>: a Naya responde só pelo Cérebro e não gasta nada. Para a IA voltar a responder, coloque um valor maior que zero.</p>
           </Card>
           <Card title="IA na barra “Peça para a Naya”" note="a barra de pedidos no topo do painel">
             <label className="flex items-start gap-2 text-sm">
