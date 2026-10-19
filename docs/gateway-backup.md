@@ -24,7 +24,7 @@ docker compose up -d
 
 - A porta 8080 fica presa em `127.0.0.1`. A interface de gerenciamento do gateway nunca é aberta à internet.
 - Não mude o `name:` do compose nem os nomes dos volumes: isso criaria volumes novos e esconderia o banco atual.
-- O compose real, que já rodava, estava fora do repositório (`~/naya-ensaio-backup/`, que **não é um backup**, apesar do nome). Esta versão renderiza **idêntica** a ele (conferido com valores fictícios).
+- O compose real, que já rodava, estava fora do repositório (`~/naya-ensaio-backup/`, que **não é um backup**, apesar do nome). Esta versão renderiza idêntica a ele (conferido com valores fictícios), **com uma exceção**: o original dizia `restart: "no"`, mas em 19/10/2026 os três contêineres em execução estavam com `unless-stopped` (conferido por `docker inspect`; aplicado por fora do compose, quem e quando NÃO se sabe). O compose do repositório agora declara `unless-stopped`, para a política não voltar a "no" numa recriação. Cuidado: como o arquivo mudou em relação ao que criou os contêineres, o próximo `docker compose up -d` pode recriá-los (volumes preservados; NÃO verificado): faça-o só depois de um backup conferido.
 
 ## O que NÃO está no dump do Postgres (guardar à parte)
 
@@ -109,7 +109,7 @@ Depois de mudar o script no repositório, rode `install` de novo (é idempotente
 **O que acontece em cada situação (por desenho; o disparo agendado em si não foi ensaiado):**
 - **Mac dormindo às 03:30:** o `StartCalendarInterval` roda o job quando ele acordar (documentação da Apple).
 - **Mac desligado às 03:30:** pula o dia e espera o próximo horário. O alerta existe para isso.
-- **Docker Desktop fechado:** o backup falha com "o contêiner ... não está rodando" e registra no log. **O Docker Desktop não abre sozinho no login** (`AutoStart: false`) e o compose usa `restart: "no"`: depois de reiniciar o Mac o gateway fica parado até alguém subi-lo, e nesse caso também não há o que copiar.
+- **Docker Desktop fechado:** o backup falha com "o contêiner ... não está rodando" e registra no log. **O Docker Desktop não abre sozinho no login** (`AutoStart: false`) e os contêineres têm `restart: unless-stopped` (compose e contêineres em execução, ver "Subir"): depois de reiniciar o Mac o gateway fica parado até alguém ABRIR o Docker Desktop; aberto ele, os contêineres voltam sozinhos (política conferida por `docker inspect`; o retorno depois de um reinício real NÃO foi ensaiado). Enquanto estiver parado, também não há o que copiar.
 - **Token vencido (90 dias) ou ausente:** falha antes de enviar, com mensagem clara no log. Renovar o token e atualizar o item do Keychain.
 
 **Ensaiado sem instalar** (18/10/2026): `render` com validação do `plutil`; `install --dry-run`, `status` e `uninstall --dry-run` com o HOME real (nada mudou: os mesmos LaunchAgents de antes, pasta não criada, agente não carregado); `install` e `uninstall` completos num HOME **falso** com o `launchctl` desligado (arquivos e permissões corretos, cópia idêntica ao repositório, plist apontando só para o HOME falso, log preservado); e a **cópia instalada** rodando num ambiente mínimo como o do launchd (sem `USER`, só o `PATH` do plist) gerou o mesmo dump cifrado de 154.554 bytes com soma válida. O script de backup agora cai para `id -un` quando `USER` não existe.
