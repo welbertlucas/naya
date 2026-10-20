@@ -43,7 +43,9 @@ const EXAMPLES = [
 ];
 
 // "Peça para a Naya" (como o "Peça ao sistema" do Motriz): fica no topo de todas as telas. Ctrl+K (ou ⌘K) para abrir.
-export function CommandBar({ slug, placeholder }: { slug: string; placeholder: string }) {
+// `trailing` é uma vaga opcional ao lado do campo (hoje: a previsão do tempo na barra escura do celular). O painel de resultados continua com a
+// largura da linha inteira, porque ele se posiciona pelo contêiner de fora e não pelo campo.
+export function CommandBar({ slug, placeholder, trailing }: { slug: string; placeholder: string; trailing?: React.ReactNode }) {
   const [state, action, pending] = useActionState<AssistantState, FormData>(askAssistant, null);
   const [open, setOpen] = useState(false);
   const [history, setHistory] = useState<NonNullable<AssistantState>[]>([]);
@@ -110,90 +112,93 @@ export function CommandBar({ slug, placeholder }: { slug: string; placeholder: s
   }, []);
 
   return (
-    <div ref={box} className="relative w-full">
-      <form
-        action={(fd) => {
-          setVoiceNote(null);
-          setOpen(true);
-          action(fd);
-          fill(input.current, "");
-        }}
-        className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-1.5 shadow-sm focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-soft"
-      >
-        <input type="hidden" name="slug" value={slug} />
-        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="shrink-0 text-muted" aria-hidden>
-          <circle cx="9" cy="9" r="5.5" />
-          <path d="M13.5 13.5 17 17" />
-        </svg>
-        <label htmlFor={id} className="sr-only">Peça ou pergunte para a Naya</label>
-        <input
-          id={id}
-          ref={input}
-          name="command"
-          autoComplete="off"
-          placeholder={listening ? "Ouvindo…" : placeholder}
-          onFocus={() => setOpen(true)}
-          className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-ink outline-none placeholder:text-muted"
-        />
-        <button
-          type="button"
-          onClick={toggleVoice}
-          aria-pressed={listening}
-          aria-label={listening ? "Parar de ouvir" : "Falar o pedido"}
-          title={listening ? "Parar de ouvir" : "Falar o pedido"}
-          className={`grid size-8 shrink-0 place-items-center rounded-lg ${listening ? "animate-pulse bg-bad-soft text-bad" : "text-muted hover:bg-ground hover:text-ink"}`}
+    <div className="relative flex w-full items-stretch gap-2">
+      <div ref={box} className="min-w-0 flex-1">
+        <form
+          action={(fd) => {
+            setVoiceNote(null);
+            setOpen(true);
+            action(fd);
+            fill(input.current, "");
+          }}
+          className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-1.5 shadow-sm focus-within:border-accent focus-within:ring-2 focus-within:ring-accent-soft"
         >
-          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
-            <rect x="7" y="2.5" width="6" height="10" rx="3" />
-            <path d="M4 9.5a6 6 0 0 0 12 0M10 15.5V18" />
+          <input type="hidden" name="slug" value={slug} />
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="shrink-0 text-muted" aria-hidden>
+            <circle cx="9" cy="9" r="5.5" />
+            <path d="M13.5 13.5 17 17" />
           </svg>
-        </button>
-        {pending ? (
-          <span className="text-xs text-muted" role="status">Executando…</span>
-        ) : (
-          <kbd className="hidden shrink-0 rounded border border-line px-1.5 font-sans text-[11px] text-muted lg:inline">⌘K</kbd>
-        )}
-      </form>
-
-      {open && (
-        <div className="absolute inset-x-0 top-full z-40 mt-2 max-h-[70vh] overflow-y-auto rounded-xl border border-line bg-surface p-3 shadow-xl">
-          {voiceNote && <p className={`mb-2 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm ${listening ? "bg-bad-soft text-bad" : "bg-accent-soft text-accent-ink"}`} role="status"><MicIcon size={13} /> {voiceNote}</p>}
-          {history.length === 0 && !pending && (
-            <div className="flex flex-col gap-2">
-              <p className="text-sm text-muted">
-                Peça como falaria com um colega: agendar, desmarcar, ver agenda e quem está livre, resumo, quem espera resposta, aniversariantes, faltas, abrir um menu ou gerar relatório.
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {EXAMPLES.map((e) => (
-                  <form key={e} action={(fd) => { action(fd); }}>
-                    <input type="hidden" name="slug" value={slug} />
-                    <button name="command" value={e} className="rounded-full border border-line px-2.5 py-1 text-xs text-muted hover:bg-ground">{e}</button>
-                  </form>
-                ))}
-              </div>
-            </div>
+          <label htmlFor={id} className="sr-only">Peça ou pergunte para a Naya</label>
+          <input
+            id={id}
+            ref={input}
+            name="command"
+            autoComplete="off"
+            placeholder={listening ? "Ouvindo…" : placeholder}
+            onFocus={() => setOpen(true)}
+            className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-ink outline-none placeholder:text-muted"
+          />
+          <button
+            type="button"
+            onClick={toggleVoice}
+            aria-pressed={listening}
+            aria-label={listening ? "Parar de ouvir" : "Falar o pedido"}
+            title={listening ? "Parar de ouvir" : "Falar o pedido"}
+            className={`grid size-8 shrink-0 place-items-center rounded-lg ${listening ? "animate-pulse bg-bad-soft text-bad" : "text-muted hover:bg-ground hover:text-ink"}`}
+          >
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
+              <rect x="7" y="2.5" width="6" height="10" rx="3" />
+              <path d="M4 9.5a6 6 0 0 0 12 0M10 15.5V18" />
+            </svg>
+          </button>
+          {pending ? (
+            <span className="text-xs text-muted" role="status">Executando…</span>
+          ) : (
+            <kbd className="hidden shrink-0 rounded border border-line px-1.5 font-sans text-[11px] text-muted lg:inline">⌘K</kbd>
           )}
-          {pending && <p className="animate-pulse px-1 py-2 text-sm text-muted">Consultando o sistema…</p>}
-          <ol className="flex flex-col gap-3">
-            {history.map((h) => (
-              <li key={h.at} className="flex flex-col gap-1.5 border-b border-line pb-3 last:border-0 last:pb-0">
-                <span className="self-end rounded-xl rounded-br-sm bg-accent-soft px-3 py-1.5 text-sm">{h.command}</span>
-                <div className="rounded-xl rounded-bl-sm bg-ground px-3 py-2 text-sm">
-                  <span className="mb-0.5 block text-xs font-semibold text-muted">{h.by ? `Naya · IA (${h.by})` : "Naya · dados do sistema"}</span>
-                  <p className="whitespace-pre-wrap">{h.answer}</p>
-                  {h.link && <Link href={h.link.href} onClick={() => setOpen(false)} className="mt-1 inline-block font-medium text-accent underline">{h.link.label}</Link>}
-                  {h.pending && h.pending.length > 0 && <div className="mt-2 flex flex-col gap-1.5">{h.pending.map((a, i) => <PendingButtons key={i} slug={slug} action={a} />)}</div>}
-                  {h.actions.length > 0 && (
-                    <ul className="mt-2 flex flex-col gap-0.5 border-t border-line pt-2 text-xs text-ok">
-                      {h.actions.map((a, i) => <li key={i}>✓ {a}</li>)}
-                    </ul>
-                  )}
+        </form>
+
+        {open && (
+          <div className="absolute inset-x-0 top-full z-40 mt-2 max-h-[70vh] overflow-y-auto rounded-xl border border-line bg-surface p-3 shadow-xl">
+            {voiceNote && <p className={`mb-2 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm ${listening ? "bg-bad-soft text-bad" : "bg-accent-soft text-accent-ink"}`} role="status"><MicIcon size={13} /> {voiceNote}</p>}
+            {history.length === 0 && !pending && (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm text-muted">
+                  Peça como falaria com um colega: agendar, desmarcar, ver agenda e quem está livre, resumo, quem espera resposta, aniversariantes, faltas, abrir um menu ou gerar relatório.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {EXAMPLES.map((e) => (
+                    <form key={e} action={(fd) => { action(fd); }}>
+                      <input type="hidden" name="slug" value={slug} />
+                      <button name="command" value={e} className="rounded-full border border-line px-2.5 py-1 text-xs text-muted hover:bg-ground">{e}</button>
+                    </form>
+                  ))}
                 </div>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
+              </div>
+            )}
+            {pending && <p className="animate-pulse px-1 py-2 text-sm text-muted">Consultando o sistema…</p>}
+            <ol className="flex flex-col gap-3">
+              {history.map((h) => (
+                <li key={h.at} className="flex flex-col gap-1.5 border-b border-line pb-3 last:border-0 last:pb-0">
+                  <span className="self-end rounded-xl rounded-br-sm bg-accent-soft px-3 py-1.5 text-sm">{h.command}</span>
+                  <div className="rounded-xl rounded-bl-sm bg-ground px-3 py-2 text-sm">
+                    <span className="mb-0.5 block text-xs font-semibold text-muted">{h.by ? `Naya · IA (${h.by})` : "Naya · dados do sistema"}</span>
+                    <p className="whitespace-pre-wrap">{h.answer}</p>
+                    {h.link && <Link href={h.link.href} onClick={() => setOpen(false)} className="mt-1 inline-block font-medium text-accent underline">{h.link.label}</Link>}
+                    {h.pending && h.pending.length > 0 && <div className="mt-2 flex flex-col gap-1.5">{h.pending.map((a, i) => <PendingButtons key={i} slug={slug} action={a} />)}</div>}
+                    {h.actions.length > 0 && (
+                      <ul className="mt-2 flex flex-col gap-0.5 border-t border-line pt-2 text-xs text-ok">
+                        {h.actions.map((a, i) => <li key={i}>✓ {a}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
+      {trailing}
     </div>
   );
 }

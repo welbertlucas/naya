@@ -4,16 +4,16 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ timezone: "America/Sao_Paulo" }));
+const h = vi.hoisted(() => ({ timezone: "America/Sao_Paulo", weather: true }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/c/emp-a" }));
 vi.mock("@/components/client-nav", () => ({ ClientNav: () => null, DesktopSidebar: () => null, MobileMenu: () => null }));
 vi.mock("@/components/new-message-sound", () => ({ NewMessageSound: () => null }));
 vi.mock("@/components/profile-menu", async () => { const { createElement } = await import("react"); return { ProfileMenu: () => createElement("div", { "data-profile": "" }) }; });
-vi.mock("@/components/weather-slot", async () => { const { createElement } = await import("react"); return { WeatherSlot: () => createElement("div", { "data-weather": "" }) }; });
+vi.mock("@/components/weather-slot", async () => { const { createElement } = await import("react"); return { WeatherSlot: ({ compact }: { compact?: boolean }) => (h.weather ? createElement("div", { "data-weather": compact ? "compact" : "full" }) : null) }; });
 vi.mock("@/components/onboarding-slot", () => ({ OnboardingSlot: () => null }));
 vi.mock("@/components/alerts-slot", async () => { const { createElement } = await import("react"); return { AlertsSlot: () => createElement("div", { "data-bell": "" }) }; });
-vi.mock("@/components/command-bar", async () => { const { createElement } = await import("react"); return { CommandBar: () => createElement("div", { "data-command": "" }) }; });
+vi.mock("@/components/command-bar", async () => { const { createElement } = await import("react"); return { CommandBar: ({ trailing }: { trailing?: React.ReactNode }) => createElement("div", { "data-command": "" }, trailing) }; });
 vi.mock("@/app/c/[slug]/view-as-actions", () => ({ setViewAs: async () => undefined }));
 vi.mock("@/lib/metrics", () => ({ waitingReply: async () => [] }));
 vi.mock("@/lib/data", () => ({
@@ -23,10 +23,10 @@ vi.mock("@/lib/data", () => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    from: () => {
+    from: (table: string) => {
       const c: Record<string, unknown> = {};
       for (const m of ["select", "eq", "order", "limit"]) c[m] = () => c;
-      c.maybeSingle = async () => ({ data: null });
+      c.maybeSingle = async () => ({ data: table === "client_settings" ? { weather_enabled: h.weather } : null });
       c.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: [] }).then(ok);
       return c;
     },
@@ -43,7 +43,7 @@ const pos = (html: string, needle: string | RegExp, from = 0) => {
   return i === -1 ? -1 : i + from;
 };
 
-beforeEach(() => { h.timezone = "America/Sao_Paulo"; });
+beforeEach(() => { h.timezone = "America/Sao_Paulo"; h.weather = true; });
 
 describe("relógio no cabeçalho do painel", () => {
   it("aparece nas duas barras: a clara do computador e a escura do celular", async () => {
@@ -82,10 +82,31 @@ describe("relógio no cabeçalho do painel", () => {
     expect((html.match(/data-timezone="America\/Manaus"/g) ?? []).length).toBe(2);
   });
 
-  it("previsão e sino continuam onde estavam: uma previsão (só no computador) e dois sinos (computador e celular)", async () => {
+  it("computador: a previsão (versão completa) e os dois sinos continuam onde estavam", async () => {
     const html = await render();
-    expect((html.match(/data-weather=/g) ?? []).length).toBe(1);
+    expect((html.match(/data-weather="full"/g) ?? []).length).toBe(1);
     expect((html.match(/data-bell=/g) ?? []).length).toBe(2);
     expect(html).toContain('id="conteudo"');
+  });
+
+  it("celular: a previsão compacta fica na linha da busca, depois do campo e dentro da barra escura", async () => {
+    const html = await render();
+    expect((html.match(/data-weather="compact"/g) ?? []).length).toBe(1);
+    const header = pos(html, "<header");
+    const headerEnd = pos(html, "</header>", header);
+    const command = pos(html, "data-command", header);
+    const weather = pos(html, 'data-weather="compact"', header);
+    expect(command).toBeGreaterThan(-1);
+    expect(weather).toBeGreaterThan(command);
+    expect(weather).toBeLessThan(headerEnd);
+    // e fica depois do relógio, do sino e do perfil (que estão na primeira linha)
+    expect(weather).toBeGreaterThan(pos(html, "data-profile", header));
+  });
+
+  it("previsão desligada nas configurações: some nas duas barras", async () => {
+    h.weather = false;
+    const html = await render();
+    expect(html).not.toContain("data-weather=");
+    expect(html).not.toContain("animate-pulse"); // nem o bloco de espera
   });
 });

@@ -29,9 +29,12 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   // "Ver como": só para o dono (ou equipe Naya), com os perfis da empresa.
   const { data: roles } = real.includes("*") ? await supabase.from("roles").select("id, name").eq("client_id", client.id).order("name") : { data: null };
   const bell = () => <Suspense fallback={null}><AlertsSlot clientId={client.id} slug={slug} perms={perms} /></Suspense>;
-  const weather = () => (
-    <Suspense fallback={null}>
-      <WeatherSlot slug={slug} city={client.city} segment={client.segment} enabled={settings?.weather_enabled ?? true} />
+  // `compact`: a versão da barra escura do celular, ao lado da busca. Enquanto a previsão carrega, reserva o lugar com um bloco discreto para a
+  // busca não mudar de largura quando ela chegar (só quando há previsão a mostrar: ligada e com cidade).
+  const weatherOn = settings?.weather_enabled ?? true;
+  const weather = (compact = false) => (
+    <Suspense fallback={compact && weatherOn && client.city ? <div aria-hidden className="w-[4.75rem] shrink-0 animate-pulse rounded-xl bg-side-hover" /> : null}>
+      <WeatherSlot slug={slug} city={client.city} segment={client.segment} enabled={weatherOn} compact={compact} />
     </Suspense>
   );
   const meta = (user.user_metadata ?? {}) as { full_name?: string; avatar_url?: string };
@@ -98,7 +101,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
           </div>
         </div>
         <div className="w-full">
-          <CommandBar slug={slug} placeholder="Peça para a Naya" />
+          <CommandBar slug={slug} placeholder="Peça para a Naya" trailing={weather(true)} />
         </div>
       </header>
 
