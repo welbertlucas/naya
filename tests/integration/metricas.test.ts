@@ -17,6 +17,10 @@ beforeAll(async () => {
   A = await company(db, "M");
   B = await company(db, "N");
   const c = A.id;
+  // O relatório "fora do horário" usa os horários por dia quando a empresa os tem. Estes números são do horário único
+  // (as fixtures gravam um horário de segunda e um feriado só para provar o isolamento entre empresas), então saem aqui.
+  await db.query("delete from business_hours where client_id = $1", [c]);
+  await db.query("delete from business_exceptions where client_id = $1", [c]);
   // Setembro na empresa A: 3 conversas (1 com transferência e resposta da equipe), 2 anúncios de retorno.
   const contact = async (name: string, created: string, ad?: string) =>
     String((await one("insert into contacts (client_id, name, created_at, ad_id, source, last_message_at, tags) values ($1, $2, $3, $4, $5, $3, $6) returning id", [c, name, created, ad ?? null, ad ? "anuncio" : "organico", ad ? ["interessado"] : []])).id);
