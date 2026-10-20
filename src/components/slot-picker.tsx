@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { dayAvailabilityAction } from "@/app/c/[slug]/actions";
 import { Field, inputClass } from "@/components/ui";
-import { outsideHours } from "@/lib/agenda-ui";
+import { outsideRule, ruleFor, type Schedule } from "@/lib/schedule-rules";
 import type { DayAvailability, DayGroup } from "@/lib/day-availability";
 
 type Offering = { id: string; name: string; duration_min: number | null };
@@ -14,7 +14,7 @@ const dayShort = (day: string) => (/^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day.slic
 // Serviço, profissional e dia + os horários livres de verdade (mesma conta da página pública), por profissional.
 // Sem escolher nada já mostra o dia inteiro ("Todos os serviços", "Todos os profissionais"); clicar num horário preenche
 // hora e profissional. Continua dando para digitar a hora direto, para um bloqueio manual sem serviço ou fora do expediente.
-export function SlotPicker({ slug, offerings, professionals, defaultDay, hours }: { slug: string; offerings: Offering[]; professionals: Professional[]; defaultDay: string; hours?: { days: number[]; open: string; close: string } }) {
+export function SlotPicker({ slug, offerings, professionals, defaultDay, schedule }: { slug: string; offerings: Offering[]; professionals: Professional[]; defaultDay: string; schedule?: Schedule }) {
   const [offeringId, setOfferingId] = useState(""); // "" = todos os serviços
   const [day, setDay] = useState(defaultDay);
   const [professionalId, setProfessionalId] = useState(""); // "" = todos os profissionais (só filtra a lista; o horário clicado define quem atende)
@@ -48,7 +48,7 @@ export function SlotPicker({ slug, offerings, professionals, defaultDay, hours }
 
   const groups = result?.groups ?? [];
   const duration = offerings.find((o) => o.id === offeringId)?.duration_min ?? null;
-  const outside = hours && time ? outsideHours(hours, day, time, duration) : null;
+  const outside = schedule && time && /^\d{4}-\d{2}-\d{2}$/.test(day) ? outsideRule(ruleFor(schedule, day), day, time, duration) : null;
   const proName = professionals.find((p) => p.id === professionalId)?.name;
 
   return (

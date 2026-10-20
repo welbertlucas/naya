@@ -113,6 +113,11 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   // o que fazia essa reserva "flutuar" com o relógio real e ocasionalmente cair em cima da janela fixa que
   // outro teste verifica, tornando o resultado dependente da hora em que a suíte roda.
   await db.query("insert into booking_holds (client_id, professional_id, starts_at, ends_at, token) values ($1, $2, '2027-06-15 10:00-03', '2027-06-15 11:00-03', 'x')", [c, ids.professional]);
+  // Horários por dia e datas especiais (20261214000001): testes que migram só até uma versão antiga ainda usam estas fixtures.
+  if ((await db.query("select to_regclass('public.business_hours') as t")).rows[0].t) {
+    await db.query("insert into business_hours (client_id, weekday, open_time, close_time, book_from, book_until) values ($1, 1, '05:00', '23:00', '08:00', '20:00')", [c]);
+    await db.query("insert into business_exceptions (client_id, day, kind, label) values ($1, '2027-12-25', 'fechado', 'Natal')", [c]);
+  }
   await db.query("insert into campaigns (client_id, name) values ($1, 'Primavera')", [c]);
   const general = await one(db, "select id from team_rooms where client_id = $1 and is_general", [c]);
   await db.query("insert into team_messages (client_id, room_id, user_id, author_name, body) values ($1, $2, $3, 'Dona', 'Bom dia, equipe!')", [c, general, owner]);

@@ -7,7 +7,7 @@ import { ContactSearchField } from "@/components/contact-search-field";
 import { SlotPicker } from "@/components/slot-picker";
 import { BellIcon, buttonClass, Card, ChatIcon, EyeIcon, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { agendaReadiness } from "@/lib/agenda-ui";
-import { loadReadinessInput } from "@/lib/agenda-readiness";
+import { loadReadinessInput, scheduleOf } from "@/lib/agenda-readiness";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { listPendingActions } from "@/lib/pending-actions";
 import { createClient } from "@/lib/supabase/server";
@@ -409,7 +409,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
                 </>
               ) : (
                 <>
-                  <SlotPicker key={anchor} slug={slug} offerings={offerings.data ?? []} professionals={resources.data ?? []} defaultDay={anchor} hours={readinessInput.settings ?? undefined} />
+                  <SlotPicker key={anchor} slug={slug} offerings={offerings.data ?? []} professionals={resources.data ?? []} defaultDay={anchor} schedule={scheduleOf(readinessInput) ?? undefined} />
                   <Field label="Duração (min, vazio = do serviço)"><input name="minutes" inputMode="numeric" className={inputClass} /></Field>
                 </>
               )}

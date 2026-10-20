@@ -1,5 +1,6 @@
 import "server-only";
 import { DEFAULT_BOOKING_DAYS } from "@/lib/agenda-ui";
+import { ruleFor, type ExceptionRow, type Schedule, type WeeklyRow } from "@/lib/schedule-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Agendamento online (portado do Motriz): serviços, profissionais, dias e horários livres.
@@ -19,20 +20,30 @@ export async function bookingConfig(slug: string) {
   const admin = createAdminClient();
   const { data: client } = await admin.from("clients").select("id, slug, name, phone").eq("slug", slug).maybeSingle();
   if (!client) return null;
-  const [{ data: s }, { data: offerings }, { data: pros }, { data: links }] = await Promise.all([
+  const [{ data: s }, { data: offerings }, { data: pros }, { data: links }, { data: weekly }, { data: exceptions }] = await Promise.all([
     admin.from("client_settings").select("booking_enabled, booking_needs_approval, booking_days, booking_open, booking_close, booking_step, booking_notice_hours, booking_max_days").eq("client_id", client.id).maybeSingle(),
     admin.from("offerings").select("id, name, description, duration_min, price, promo_price, promo_until").eq("client_id", client.id).eq("active", true).eq("bookable", true).order("sort").order("name"),
     admin.from("professionals").select("id, name, role").eq("client_id", client.id).eq("active", true).order("name"),
     admin.from("professional_offerings").select("professional_id, offering_id").eq("client_id", client.id),
+    // Horários por dia e datas especiais (de hoje em diante). Sem linhas, vale o horário único de client_settings.
+    admin.from("business_hours").select("weekday, is_open, open_time, close_time, book_from, book_until").eq("client_id", client.id),
+    admin.from("business_exceptions").select("day, kind, label, open_time, close_time, book_from, book_until").eq("client_id", client.id).gte("day", todayIso()),
   ]);
   const today = todayIso();
+  const settings = {
+    enabled: s?.booking_enabled ?? false, needsApproval: s?.booking_needs_approval ?? true, days: (s?.booking_days ?? DEFAULT_BOOKING_DAYS) as number[],
+    open: String(s?.booking_open ?? "09:00").slice(0, 5), close: String(s?.booking_close ?? "18:00").slice(0, 5),
+    step: s?.booking_step ?? 30, notice: s?.booking_notice_hours ?? 2, maxDays: s?.booking_max_days ?? 30,
+  };
+  const schedule: Schedule = {
+    uniform: { days: settings.days, open: settings.open, close: settings.close },
+    weekly: (weekly ?? []).map((r): WeeklyRow => ({ weekday: r.weekday, isOpen: r.is_open, open: r.open_time, close: r.close_time, bookFrom: r.book_from, bookUntil: r.book_until })),
+    exceptions: (exceptions ?? []).map((e): ExceptionRow => ({ day: e.day, kind: e.kind as ExceptionRow["kind"], label: e.label, open: e.open_time, close: e.close_time, bookFrom: e.book_from, bookUntil: e.book_until })),
+  };
   return {
     client,
-    settings: {
-      enabled: s?.booking_enabled ?? false, needsApproval: s?.booking_needs_approval ?? true, days: (s?.booking_days ?? DEFAULT_BOOKING_DAYS) as number[],
-      open: String(s?.booking_open ?? "09:00").slice(0, 5), close: String(s?.booking_close ?? "18:00").slice(0, 5),
-      step: s?.booking_step ?? 30, notice: s?.booking_notice_hours ?? 2, maxDays: s?.booking_max_days ?? 30,
-    },
+    settings,
+    schedule,
     offerings: (offerings ?? []).map((o) => {
       const promo = o.promo_price !== null && (!o.promo_until || o.promo_until >= today);
       return { ...o, duration: o.duration_min ?? 60, price: o.price === null ? null : Number(promo ? o.promo_price : o.price) };
@@ -52,7 +63,7 @@ export function openDays(cfg: BookingConfig, count = 14) {
   const start = todayIso();
   for (let i = 0; out.length < count && i <= cfg.settings.maxDays; i++) {
     const day = new Date(Date.parse(`${start}T15:00:00Z`) + i * 86400000).toISOString().slice(0, 10);
-    if (cfg.settings.days.includes(new Date(`${day}T15:00:00Z`).getUTCDay())) out.push(day);
+    if (ruleFor(cfg.schedule, day).bookable) out.push(day);
   }
   return out;
 }
@@ -77,7 +88,9 @@ export async function daySlots(cfg: BookingConfig, offeringId: string, day: stri
   const overlaps = (rows: { professional_id: string; starts_at: string; ends_at: string }[], p: string, start: number, end: number) =>
     rows.some((b) => b.professional_id === p && Date.parse(b.starts_at) < end && Date.parse(b.ends_at) > start);
   const out: Slot[] = [];
-  for (let m = minutes(cfg.settings.open); m + o.duration <= minutes(cfg.settings.close); m += cfg.settings.step) {
+  // Janela de agendamento do dia (horário da semana ou data especial; sem nenhum, o horário único).
+  const rule = ruleFor(cfg.schedule, day);
+  for (let m = minutes(rule.bookFrom); m + o.duration <= minutes(rule.bookUntil); m += cfg.settings.step) {
     const time = `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
     const start = Date.parse(spIso(day, time)), end = start + o.duration * 60000;
     if (start < earliest) continue;
