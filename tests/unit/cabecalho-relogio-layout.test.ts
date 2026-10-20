@@ -1,5 +1,5 @@
-// O layout real do painel (renderizado no servidor, com os dados e os componentes pesados simulados): o relógio fica ANTES do sino,
-// na barra clara do computador (depois da previsão) e na barra escura do celular, com o fuso da empresa. Previsão e sino seguem como estavam.
+// O layout real do painel (renderizado no servidor, com os dados e os componentes pesados simulados): o relógio fica ANTES do sino, só na
+// barra clara do computador (depois da previsão), com o fuso da empresa. A barra escura do celular não tem relógio, só a previsão.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,11 +46,13 @@ const pos = (html: string, needle: string | RegExp, from = 0) => {
 beforeEach(() => { h.timezone = "America/Sao_Paulo"; h.weather = true; });
 
 describe("relógio no cabeçalho do painel", () => {
-  it("aparece nas duas barras: a clara do computador e a escura do celular", async () => {
+  it("aparece só na barra clara do computador, e não na barra escura do celular", async () => {
     const html = await render();
-    expect((html.match(/data-header-clock=/g) ?? []).length).toBe(2);
-    expect(html).toContain('data-variant="light"');
-    expect(html).toContain('data-variant="dark"');
+    expect((html.match(/data-header-clock=/g) ?? []).length).toBe(1);
+    const header = pos(html, "<header");
+    const headerEnd = pos(html, "</header>", header);
+    const clock = pos(html, "data-header-clock", 0);
+    expect(clock).toBeGreaterThan(headerEnd); // depois de toda a barra escura
   });
 
   it("computador: previsão, depois o relógio, depois o sino", async () => {
@@ -58,28 +60,29 @@ describe("relógio no cabeçalho do painel", () => {
     const desktop = pos(html, "sticky top-0 z-20 hidden");
     expect(desktop).toBeGreaterThan(-1);
     const weather = pos(html, "data-weather", desktop);
-    const clock = pos(html, 'data-variant="light"', desktop);
+    const clock = pos(html, "data-header-clock", desktop);
     const bell = pos(html, "data-bell", desktop);
     expect(weather).toBeGreaterThan(-1);
     expect(weather).toBeLessThan(clock);
     expect(clock).toBeLessThan(bell);
   });
 
-  it("celular: o relógio vem antes do sino e do perfil", async () => {
+  it("celular: a barra escura tem sino e perfil (sem relógio) e a previsão fica na linha da busca", async () => {
     const html = await render();
     const header = pos(html, "<header");
-    const clock = pos(html, 'data-variant="dark"', header);
+    const headerEnd = pos(html, "</header>", header);
     const bell = pos(html, "data-bell", header);
     const profile = pos(html, "data-profile", header);
-    expect(clock).toBeGreaterThan(-1);
-    expect(clock).toBeLessThan(bell);
+    expect(bell).toBeGreaterThan(-1);
     expect(bell).toBeLessThan(profile);
+    expect(html.slice(header, headerEnd)).not.toContain("data-header-clock");
+    expect(pos(html, 'data-weather="compact"', header)).toBeGreaterThan(profile);
   });
 
-  it("usa o fuso da empresa nas duas barras", async () => {
+  it("usa o fuso da empresa", async () => {
     h.timezone = "America/Manaus";
     const html = await render();
-    expect((html.match(/data-timezone="America\/Manaus"/g) ?? []).length).toBe(2);
+    expect((html.match(/data-timezone="America\/Manaus"/g) ?? []).length).toBe(1);
   });
 
   it("computador: a previsão (versão completa) e os dois sinos continuam onde estavam", async () => {
