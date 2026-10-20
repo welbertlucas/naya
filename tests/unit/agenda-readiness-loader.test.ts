@@ -36,12 +36,13 @@ describe("loadReadinessInput", () => {
   it("monta a entrada do checklist; um serviço e um profissional deixam a agenda pronta", async () => {
     const { client } = fakeSupabase({
       client_settings: { booking_enabled: false, booking_needs_approval: true, booking_days: [1, 2, 3], booking_open: "09:00:00", booking_close: "18:00:00" },
-      offerings: [{ id: "s1", duration_min: 45 }],
+      offerings: [{ id: "s1", name: "Corte", duration_min: 45 }],
       professionals: [{ id: "p1" }],
       professional_offerings: [],
     });
     const input = await loadReadinessInput(client, "empresa-a");
     expect(input.settings).toMatchObject({ open: "09:00", close: "18:00", days: [1, 2, 3], bookingEnabled: false });
+    expect(input.offerings).toEqual([{ id: "s1", name: "Corte", durationMin: 45 }]);
     expect(agendaReadiness(input).ready).toBe(true);
   });
 

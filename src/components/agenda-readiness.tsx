@@ -17,10 +17,19 @@ export function AgendaReadinessCard({ slug, readiness }: { slug: string; readine
     </p>
   );
 
+  const alerts = readiness.alerts.length > 0 && (
+    <ul className="flex flex-col gap-1 rounded-lg bg-warn-soft px-3 py-2 text-xs text-warn">
+      {readiness.alerts.map((a) => (
+        <li key={a.offeringId}>⚠ {a.message} <Link href={`${base}/${a.kind === "sem_profissional" ? "cadastros" : "atendimento#agenda"}`} className="underline">Resolver</Link></li>
+      ))}
+    </ul>
+  );
+
   if (readiness.ready) {
     return (
-      <div className="flex flex-col gap-1 rounded-lg bg-ok-soft px-4 py-2.5 text-sm text-ok">
+      <div className="flex flex-col gap-1.5 rounded-lg bg-ok-soft px-4 py-2.5 text-sm text-ok">
         <p><strong>Agenda pronta para receber agendamentos.</strong> {readiness.items[0].detail}</p>
+        {alerts}
         <div className="text-ink">{onlineNote}</div>
       </div>
     );
@@ -39,10 +48,11 @@ export function AgendaReadinessCard({ slug, readiness }: { slug: string; readine
                 <p className="text-xs text-muted">{i.detail}</p>
               </div>
             </div>
-            {!i.ok && <Link href={`${base}/${i.fix}${i.key === "horario" || i.key === "duracao" ? "#agenda" : ""}`} className={ghostButtonClass}>{i.action}</Link>}
+            {!i.ok && <Link href={`${base}/${i.fix}${i.fix === "atendimento" ? "#agenda" : ""}`} className={ghostButtonClass}>{i.action}</Link>}
           </li>
         ))}
       </ul>
+      {alerts}
       {onlineNote}
       <p className="text-xs text-muted">Esta lista confere os cadastros. Os horários livres de cada dia também dependem do que já está marcado.</p>
     </Card>

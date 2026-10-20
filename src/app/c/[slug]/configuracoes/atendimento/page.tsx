@@ -70,7 +70,7 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
         <Card title="Dias e horários" note="valem para a Agenda, para a Naya e para o agendamento online">
           <fieldset className="flex flex-wrap gap-1.5">
-            <legend className="mb-1 text-xs text-muted">Dias em que a empresa atende (sem nenhum marcado, usamos segunda a sexta)</legend>
+            <legend className="mb-1 text-xs text-muted">Dias em que a empresa atende (sem nenhum marcado, usamos segunda a sábado)</legend>
             {DAYS.map((d, i) => (
               <label key={d} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
                 <input type="checkbox" name="days" value={i} defaultChecked={(s.booking_days as number[]).includes(i)} /> {d}

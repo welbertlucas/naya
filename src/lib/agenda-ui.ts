@@ -18,12 +18,24 @@ export function formatDays(days: number[]): string {
   return d.map((n) => WEEK[n]).join(", ");
 }
 
+// ---- Dias padrão ------------------------------------------------------------------------------------------
+
+// Padrão da empresa quando nada foi escolhido: segunda a sábado (é o default da coluna booking_days no banco).
+// Leitura (booking.ts), gravação (saveService) e o texto da tela usam esta mesma lista.
+export const DEFAULT_BOOKING_DAYS = [1, 2, 3, 4, 5, 6];
+
+// Dias vindos do formulário: só 0 a 6, sem repetir, em ordem. Nenhum dia válido = o padrão acima.
+export function normalizeBookingDays(raw: number[]): number[] {
+  const days = [...new Set(raw.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b);
+  return days.length ? days : [...DEFAULT_BOOKING_DAYS];
+}
+
 // ---- Agenda pronta? -------------------------------------------------------------------------------------
 
 export type ReadinessInput = {
   settings: { days: number[]; open: string; close: string; bookingEnabled: boolean; needsApproval: boolean } | null;
   /** Serviços ativos e agendáveis. `durationMin` vazio vale 60, como na página pública. */
-  offerings: { id: string; durationMin: number | null }[];
+  offerings: { id: string; name?: string; durationMin: number | null }[];
   /** Profissionais ativos. */
   professionals: { id: string }[];
   /** Vínculos serviço ↔ profissional. Serviço sem vínculo nenhum é feito por qualquer profissional. */
@@ -31,7 +43,7 @@ export type ReadinessInput = {
 };
 
 export type ReadinessItem = {
-  key: "horario" | "servico" | "profissional" | "habilitacao" | "duracao";
+  key: "horario" | "servico" | "profissional" | "combinacao";
   ok: boolean;
   title: string;
   /** O que está certo (quando ok) ou o que falta e como resolver (quando não). */
@@ -41,9 +53,14 @@ export type ReadinessItem = {
   action: string;
 };
 
+/** Serviço que, sozinho, não consegue receber agendamento. Não bloqueia a Agenda se outro serviço estiver válido. */
+export type ServiceAlert = { offeringId: string; name: string; kind: "sem_profissional" | "maior_que_expediente"; message: string };
+
 export type Readiness = {
   ready: boolean;
   items: ReadinessItem[];
+  /** Avisos por serviço (só quando já dá para saber o expediente e há profissional). */
+  alerts: ServiceAlert[];
   /** Agendamento online (página pública e agendamento pelo chat): escolha à parte, não entra em `ready`. */
   online: { enabled: boolean; needsApproval: boolean };
 };
@@ -51,6 +68,8 @@ export type Readiness = {
 const DEFAULT_DURATION = 60;
 
 // Confere só o que dá para saber pelos cadastros. Não promete horário livre: isso depende também do que já está marcado.
+// Pronta = horário válido + ao menos UMA combinação válida: serviço ativo e agendável, com profissional ativo habilitado
+// (sem vínculo = qualquer um) e que cabe no expediente. Serviços problemáticos viram aviso, não bloqueio.
 export function agendaReadiness(input: ReadinessInput): Readiness {
   const s = input.settings;
   const items: ReadinessItem[] = [];
@@ -81,32 +100,36 @@ export function agendaReadiness(input: ReadinessInput): Readiness {
       : "Cadastre quem atende (pode ser você) e deixe a situação como “Atendendo”. Cada horário da agenda pertence a um profissional.",
   });
 
-  // Só faz sentido cobrar o cruzamento quando os dois cadastros básicos existem.
-  if (hasOfferings && hasPros) {
+  const alerts: ServiceAlert[] = [];
+  // Só faz sentido cruzar os cadastros quando os três itens básicos estão certos.
+  if (hasOfferings && hasPros && hoursOk) {
     const active = new Set(input.professionals.map((p) => p.id));
-    const doable = input.offerings.filter((o) => {
+    const window = minutesOf(hhmm(s!.close)) - minutesOf(hhmm(s!.open));
+    let valid = 0, noPro = 0, tooLong = 0;
+    for (const o of input.offerings) {
       const linked = input.links.filter((l) => l.offering_id === o.id).map((l) => l.professional_id);
-      return !linked.length || linked.some((id) => active.has(id));
-    });
-    items.push({
-      key: "habilitacao", ok: doable.length > 0, fix: "cadastros", action: "Revisar quem faz cada serviço", title: "Alguém habilitado para fazer o serviço",
-      detail: doable.length > 0
-        ? "Há profissional ativo para fazer ao menos um serviço."
-        : "Os serviços estão ligados a profissionais que não estão atendendo. Ative um deles ou ligue o serviço a outro profissional.",
-    });
-    if (hoursOk && doable.length > 0) {
-      const window = minutesOf(hhmm(s!.close)) - minutesOf(hhmm(s!.open));
-      const fits = doable.some((o) => (o.durationMin ?? DEFAULT_DURATION) <= window);
-      items.push({
-        key: "duracao", ok: fits, fix: "atendimento", action: "Ajustar o expediente", title: "Serviço cabe no expediente",
-        detail: fits
-          ? "Ao menos um serviço cabe entre a abertura e o fechamento."
-          : "Todos os serviços são mais longos que o expediente. Amplie o horário de atendimento ou encurte a duração do serviço.",
-      });
+      const doable = !linked.length || linked.some((id) => active.has(id));
+      const fits = (o.durationMin ?? DEFAULT_DURATION) <= window;
+      const name = o.name ?? "Serviço";
+      if (doable && fits) valid++;
+      // Um serviço sem profissional ativo é alertado por isso; o de duração, só se tiver quem faça.
+      else if (!doable) { noPro++; alerts.push({ offeringId: o.id, name, kind: "sem_profissional", message: `${name}: os profissionais ligados a ele não estão atendendo. Ative um deles ou ligue o serviço a outro profissional.` }); }
+      else { tooLong++; alerts.push({ offeringId: o.id, name, kind: "maior_que_expediente", message: `${name}: dura ${o.durationMin ?? DEFAULT_DURATION} min e o expediente (${hhmm(s!.open)} às ${hhmm(s!.close)}) é mais curto. Amplie o horário ou encurte o serviço.` }); }
     }
+    items.push({
+      key: "combinacao", ok: valid > 0, fix: noPro >= tooLong ? "cadastros" : "atendimento", action: noPro >= tooLong ? "Revisar quem faz cada serviço" : "Ajustar o expediente",
+      title: "Um serviço que alguém atende dentro do expediente",
+      detail: valid > 0
+        ? `${valid === 1 ? "1 serviço está" : `${valid} serviços estão`} pronto${valid === 1 ? "" : "s"} para receber agendamentos${alerts.length ? `; ${alerts.length === 1 ? "1 precisa" : `${alerts.length} precisam`} de atenção (veja abaixo)` : ""}.`
+        : noPro && tooLong
+          ? "Nenhum serviço está pronto: uns não têm profissional atendendo e os outros são mais longos que o expediente."
+          : noPro
+            ? "Os serviços estão ligados a profissionais que não estão atendendo. Ative um deles ou ligue o serviço a outro profissional."
+            : "Todos os serviços são mais longos que o expediente. Amplie o horário de atendimento ou encurte a duração do serviço.",
+    });
   }
 
-  return { ready: items.every((i) => i.ok), items, online: { enabled: s?.bookingEnabled ?? false, needsApproval: s?.needsApproval ?? true } };
+  return { ready: items.every((i) => i.ok), items, alerts, online: { enabled: s?.bookingEnabled ?? false, needsApproval: s?.needsApproval ?? true } };
 }
 
 // ---- Por que não há horário ------------------------------------------------------------------------------
