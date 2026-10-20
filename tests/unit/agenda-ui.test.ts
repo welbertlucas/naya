@@ -268,3 +268,44 @@ describe("Busca de contato", () => {
     expect(filterContacts(many, "cliente", 3)).toHaveLength(3);
   });
 });
+
+describe("Agenda pronta? com horários por dia", () => {
+  const weekRow = (weekday: number, over: Record<string, unknown> = {}) => ({ weekday, isOpen: true, open: "09:00", close: "18:00", bookFrom: null, bookUntil: null, ...over });
+  it("pronta quando algum dia está aberto para agendamento; descreve a semana", () => {
+    const r = agendaReadiness(ok({ settings: { ...settings, weekly: [weekRow(1), weekRow(2), weekRow(3), weekRow(6, { open: "08:00", close: "13:00" })] } }));
+    expect(r.ready).toBe(true);
+    expect(r.items[0].detail).toBe("Seg a Qua, 09:00 às 18:00 · Sáb, 08:00 às 13:00.");
+  });
+  it("todos os dias fechados nos horários por dia: não pronta, com a explicação certa", () => {
+    const r = agendaReadiness(ok({ settings: { ...settings, weekly: [weekRow(1, { isOpen: false })] } }));
+    expect(r.ready).toBe(false);
+    expect(r.items[0].detail).toMatch(/Nenhum dia da semana está aberto/);
+  });
+  it("o serviço tem de caber na maior janela de agendamento da semana (não no funcionamento)", () => {
+    const gym = (over: Record<string, unknown>) => agendaReadiness(ok({ settings: { ...settings, weekly: [weekRow(1, { open: "05:00", close: "23:00", ...over })] }, offerings: [{ id: "s1", name: "Avaliação", durationMin: 120 }] }));
+    expect(gym({ bookFrom: "08:00", bookUntil: "09:00" }).ready).toBe(false); // janela de 1 h não comporta 2 h
+    expect(gym({ bookFrom: "08:00", bookUntil: "20:00" }).ready).toBe(true);
+  });
+});
+
+describe("Por que não há horário, com horário por dia e datas especiais", () => {
+  const schedule = (over: Partial<import("@/lib/schedule-rules").Schedule> = {}) => ({ uniform: { days: [1, 2, 3, 4, 5], open: "09:00", close: "18:00" }, weekly: [], exceptions: [], ...over });
+  it("data fechada cita o nome do feriado e vem antes de 'agenda cheia'", () => {
+    const r = explainNoSlots({ ...base, schedule: schedule({ exceptions: [{ day: "2026-11-10", kind: "fechado", label: "Recesso", open: null, close: null, bookFrom: null, bookUntil: null }] }) });
+    expect(r).toMatchObject({ code: "data_fechada", message: expect.stringMatching(/fechada em 10\/11 \(Recesso\)/) });
+  });
+  it("dia sem atendimento descreve a semana inteira com os horários de cada dia", () => {
+    const r = explainNoSlots({ ...base, day: "2026-11-15", schedule: schedule({ weekly: [1, 2, 3, 4, 5].map((weekday) => ({ weekday, isOpen: true, open: "09:00", close: "18:00", bookFrom: null, bookUntil: null })).concat([{ weekday: 6, isOpen: true, open: "08:00", close: "13:00", bookFrom: null, bookUntil: null }]) }) });
+    expect(r.code).toBe("dia_fechado");
+    expect(r.message).toMatch(/domingo.*Seg a Sex, 09:00 às 18:00 · Sáb, 08:00 às 13:00/);
+  });
+  it("serviço maior que a janela do dia, mesmo cabendo no funcionamento", () => {
+    const r = explainNoSlots({ ...base, durationMin: 120, schedule: schedule({ weekly: [{ weekday: 2, isOpen: true, open: "05:00", close: "23:00", bookFrom: "08:00", bookUntil: "09:00" }] }) });
+    expect(r).toMatchObject({ code: "servico_maior", message: expect.stringMatching(/08:00 às 09:00/) });
+  });
+  it("antecedência usa a janela do dia: hoje, depois do fim da janela, não restam horários", () => {
+    // Segunda 15:00 (Brasília); janela de segunda vai até 16:00 e a antecedência é de 2 h.
+    const r = explainNoSlots({ ...base, day: "2026-11-09", nowMs: Date.parse("2026-11-09T18:00:00Z"), schedule: schedule({ weekly: [{ weekday: 1, isOpen: true, open: "08:00", close: "22:00", bookFrom: "09:00", bookUntil: "16:00" }] }) });
+    expect(r.code).toBe("antecedencia");
+  });
+});

@@ -2,6 +2,8 @@
 // horário, aviso de horário fora do expediente e busca de contato. Funções puras para valer no servidor e no
 // navegador, e para serem testadas sem montar tela. Não decidem disponibilidade: isso continua em lib/booking.ts.
 
+import { describeWeek, ruleFor, uniformSchedule, weekRules, type ExceptionRow, type Schedule, type WeeklyRow } from "@/lib/schedule-rules";
+
 const WEEK = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const WEEK_LONG = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 const hhmm = (t: string) => String(t).slice(0, 5);
@@ -33,13 +35,15 @@ export function normalizeBookingDays(raw: number[]): number[] {
 // ---- Agenda pronta? -------------------------------------------------------------------------------------
 
 export type ReadinessInput = {
-  settings: { days: number[]; open: string; close: string; bookingEnabled: boolean; needsApproval: boolean } | null;
+  settings: { days: number[]; open: string; close: string; bookingEnabled: boolean; needsApproval: boolean; /** Horários por dia (vazio = vale o horário único). */ weekly?: WeeklyRow[] } | null;
   /** Serviços ativos e agendáveis. `durationMin` vazio vale 60, como na página pública. */
   offerings: { id: string; name?: string; durationMin: number | null }[];
   /** Profissionais ativos. */
   professionals: { id: string }[];
   /** Vínculos serviço ↔ profissional. Serviço sem vínculo nenhum é feito por qualquer profissional. */
   links: { professional_id: string; offering_id: string }[];
+  /** Feriados e datas especiais de hoje em diante (só para a tela de marcar horário; não entram na prontidão). */
+  exceptions?: ExceptionRow[];
 };
 
 export type ReadinessItem = {
@@ -74,14 +78,19 @@ export function agendaReadiness(input: ReadinessInput): Readiness {
   const s = input.settings;
   const items: ReadinessItem[] = [];
 
-  const hoursOk = !!s && s.days.length > 0 && minutesOf(hhmm(s.close)) > minutesOf(hhmm(s.open));
+  // Horário por dia, se a empresa usa; senão o único. Datas especiais (feriados) não entram: valem para uma data, não para a prontidão.
+  const schedule = s ? { uniform: { days: s.days, open: s.open, close: s.close }, weekly: s.weekly ?? [], exceptions: [] } : null;
+  const bookable = schedule ? weekRules(schedule).filter((r) => r.bookable) : [];
+  const hoursOk = bookable.length > 0;
   items.push({
     key: "horario", ok: hoursOk, fix: "atendimento", action: "Definir dias e horários", title: "Dias e horário de atendimento",
     detail: hoursOk
-      ? `${formatDays(s!.days)}, das ${hhmm(s!.open)} às ${hhmm(s!.close)}.`
-      : !s || s.days.length === 0
-        ? "Marque ao menos um dia da semana em que a empresa atende."
-        : "O horário de fechamento precisa ser depois do horário de abertura.",
+      ? `${describeWeek(schedule!)}.`
+      : s?.weekly?.length
+        ? "Nenhum dia da semana está aberto para agendamento. Abra ao menos um dia nos horários por dia."
+        : !s || s.days.length === 0
+          ? "Marque ao menos um dia da semana em que a empresa atende."
+          : "O horário de fechamento precisa ser depois do horário de abertura.",
   });
 
   const hasOfferings = input.offerings.length > 0;
@@ -104,7 +113,7 @@ export function agendaReadiness(input: ReadinessInput): Readiness {
   // Só faz sentido cruzar os cadastros quando os três itens básicos estão certos.
   if (hasOfferings && hasPros && hoursOk) {
     const active = new Set(input.professionals.map((p) => p.id));
-    const window = minutesOf(hhmm(s!.close)) - minutesOf(hhmm(s!.open));
+    const window = Math.max(...bookable.map((r) => minutesOf(r.bookUntil) - minutesOf(r.bookFrom)));
     let valid = 0, noPro = 0, tooLong = 0;
     for (const o of input.offerings) {
       const linked = input.links.filter((l) => l.offering_id === o.id).map((l) => l.professional_id);
@@ -114,7 +123,7 @@ export function agendaReadiness(input: ReadinessInput): Readiness {
       if (doable && fits) valid++;
       // Um serviço sem profissional ativo é alertado por isso; o de duração, só se tiver quem faça.
       else if (!doable) { noPro++; alerts.push({ offeringId: o.id, name, kind: "sem_profissional", message: `${name}: os profissionais ligados a ele não estão atendendo. Ative um deles ou ligue o serviço a outro profissional.` }); }
-      else { tooLong++; alerts.push({ offeringId: o.id, name, kind: "maior_que_expediente", message: `${name}: dura ${o.durationMin ?? DEFAULT_DURATION} min e o expediente (${hhmm(s!.open)} às ${hhmm(s!.close)}) é mais curto. Amplie o horário ou encurte o serviço.` }); }
+      else { tooLong++; alerts.push({ offeringId: o.id, name, kind: "maior_que_expediente", message: `${name}: dura ${o.durationMin ?? DEFAULT_DURATION} min e o maior horário de agendamento do dia é de ${Math.floor(window / 60) ? `${Math.floor(window / 60)} h${window % 60 ? ` ${window % 60} min` : ""}` : `${window} min`}. Amplie o horário ou encurte o serviço.` }); }
     }
     items.push({
       key: "combinacao", ok: valid > 0, fix: noPro >= tooLong ? "cadastros" : "atendimento", action: noPro >= tooLong ? "Revisar quem faz cada serviço" : "Ajustar o expediente",
@@ -136,6 +145,8 @@ export function agendaReadiness(input: ReadinessInput): Readiness {
 
 export type NoSlotsInput = {
   settings: { days: number[]; open: string; close: string; step: number; notice: number; maxDays: number };
+  /** Horários por dia e datas especiais. Ausente = só o horário único de `settings`. */
+  schedule?: Schedule;
   day: string; // AAAA-MM-DD
   today: string; // AAAA-MM-DD (Brasília)
   nowMs: number;
@@ -148,7 +159,7 @@ export type NoSlotsInput = {
   anyHeld: boolean;
 };
 
-export type NoSlotsReason = { code: "sem_profissional" | "profissional_nao_faz" | "data_passada" | "dia_fechado" | "fora_da_janela" | "servico_maior" | "antecedencia" | "reservado" | "ocupado"; message: string };
+export type NoSlotsReason = { code: "sem_profissional" | "profissional_nao_faz" | "data_passada" | "dia_fechado" | "data_fechada" | "fora_da_janela" | "servico_maior" | "antecedencia" | "reservado" | "ocupado"; message: string };
 
 // Descarta, na ordem, cada causa que dá para provar com os dados. O que sobra é "tudo ocupado": a conta de
 // horários (booking.ts) só deixa de oferecer um horário por antecedência, por conflito ou por reserva de outro.
@@ -158,10 +169,15 @@ export function explainNoSlots(i: NoSlotsInput): NoSlotsReason {
   if (i.chosenPro && !i.chosenPro.doesService) return { code: "profissional_nao_faz", message: "Esse profissional não está habilitado para esse serviço. Escolha outro ou deixe em “Qualquer um livre”." };
   if (i.day < i.today) return { code: "data_passada", message: "Essa data já passou." };
   const weekday = weekdayOf(i.day);
-  if (!s.days.includes(weekday)) return { code: "dia_fechado", message: `A empresa não atende em ${WEEK_LONG[weekday]} (dias de atendimento: ${formatDays(s.days)}).` };
+  const schedule = i.schedule ?? uniformSchedule(s.days, s.open, s.close);
+  const rule = ruleFor(schedule, i.day);
+  if (!rule.isOpen) {
+    if (rule.closedReason === "data_fechada") return { code: "data_fechada", message: `A empresa está fechada em ${i.day.slice(8)}/${i.day.slice(5, 7)}${rule.label ? ` (${rule.label})` : ""}.` };
+    return { code: "dia_fechado", message: `A empresa não atende em ${WEEK_LONG[weekday]} (atendimento: ${describeWeek(schedule)}).` };
+  }
   if (daysBetween(i.today, i.day) > s.maxDays) return { code: "fora_da_janela", message: `A agenda aceita marcações até ${s.maxDays} dias à frente. Essa data está além.` };
-  const open = minutesOf(hhmm(s.open)), close = minutesOf(hhmm(s.close));
-  if (i.durationMin > close - open) return { code: "servico_maior", message: `Esse serviço dura ${i.durationMin} min e o expediente (${hhmm(s.open)} às ${hhmm(s.close)}) é mais curto.` };
+  const open = minutesOf(rule.bookFrom), close = minutesOf(rule.bookUntil);
+  if (i.durationMin > close - open) return { code: "servico_maior", message: `Esse serviço dura ${i.durationMin} min e o horário de agendamento desse dia (${rule.bookFrom} às ${rule.bookUntil}) é mais curto.` };
   const earliest = i.nowMs + s.notice * 3600000;
   let remaining = 0;
   for (let m = open; m + i.durationMin <= close; m += s.step) {

@@ -13,7 +13,7 @@ export type DayGroup = {
 };
 export type DayAvailability = { groups: DayGroup[]; reason: NoSlotsReason | null };
 
-const DAY_LEVEL = new Set(["data_passada", "dia_fechado", "fora_da_janela"]);
+const DAY_LEVEL = new Set(["data_passada", "dia_fechado", "data_fechada", "fora_da_janela"]);
 
 // offeringId vazio = todos os serviços; professionalId vazio = todos os profissionais.
 export async function dayAvailability(cfg: BookingConfig, day: string, offeringId: string, professionalId: string): Promise<DayAvailability> {
@@ -44,7 +44,7 @@ export async function dayAvailability(cfg: BookingConfig, day: string, offeringI
   const reasons = offerings.map((o) => {
     const doing = cfg.whoDoes(o.id);
     return explainNoSlots({
-      settings: cfg.settings, day, today: todayIso(), nowMs: Date.now(), durationMin: o.duration, servicePros: doing.length,
+      settings: cfg.settings, schedule: cfg.schedule, day, today: todayIso(), nowMs: Date.now(), durationMin: o.duration, servicePros: doing.length,
       chosenPro: professionalId ? { doesService: doing.some((p) => p.id === professionalId) } : null, anyHeld,
     });
   });

@@ -4,6 +4,9 @@ import { Card, Field, Notice, buttonClass, inputClass } from "@/components/ui";
 import { AgendaReadinessCard } from "@/components/agenda-readiness";
 import { agendaReadiness } from "@/lib/agenda-ui";
 import { loadReadinessInput } from "@/lib/agenda-readiness";
+import { SpecialDatesCard, WeeklyHoursCard } from "@/components/agenda-horarios";
+import { describeWeek, type ExceptionRow, type WeeklyRow } from "@/lib/schedule-rules";
+import { todayIso } from "@/lib/booking";
 import { getClientBySlug } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,11 +19,16 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const [{ data: s }, { data: points }, readinessInput] = await Promise.all([
+  const today = todayIso();
+  const [{ data: s }, { data: points }, readinessInput, { data: weeklyData }, { data: exData }] = await Promise.all([
     supabase.from("client_settings").select("*").eq("client_id", client.id).maybeSingle(),
     supabase.from("nps_touchpoints").select("id, name, kind, asks_professional, active").eq("client_id", client.id).order("sort"),
     loadReadinessInput(supabase, client.id),
+    supabase.from("business_hours").select("weekday, is_open, open_time, close_time, book_from, book_until").eq("client_id", client.id),
+    supabase.from("business_exceptions").select("id, day, kind, label, open_time, close_time, book_from, book_until").eq("client_id", client.id).gte("day", today).order("day"),
   ]);
+  const weekly: WeeklyRow[] = (weeklyData ?? []).map((r) => ({ weekday: r.weekday, isOpen: r.is_open, open: r.open_time, close: r.close_time, bookFrom: r.book_from, bookUntil: r.book_until }));
+  const exceptions = (exData ?? []).map((e) => ({ id: e.id as string, day: e.day as string, kind: e.kind as ExceptionRow["kind"], label: e.label as string | null, open: e.open_time as string | null, close: e.close_time as string | null, bookFrom: e.book_from as string | null, bookUntil: e.book_until as string | null }));
   const readiness = agendaReadiness(readinessInput);
   if (!s) return null;
   const t = (v: string) => String(v).slice(0, 5);
@@ -69,19 +77,34 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
       <AgendaReadinessCard slug={slug} readiness={readiness} />
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
         <Card title="Dias e horários" note="valem para a Agenda, para a Naya e para o agendamento online">
-          <fieldset className="flex flex-wrap gap-1.5">
-            <legend className="mb-1 text-xs text-muted">Dias em que a empresa atende (sem nenhum marcado, usamos segunda a sábado)</legend>
-            {DAYS.map((d, i) => (
-              <label key={d} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
-                <input type="checkbox" name="days" value={i} defaultChecked={(s.booking_days as number[]).includes(i)} /> {d}
-              </label>
-            ))}
-          </fieldset>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Abre às"><input type="time" name="booking_open" defaultValue={t(s.booking_open)} className={inputClass} /></Field>
-            <Field label="Fecha às"><input type="time" name="booking_close" defaultValue={t(s.booking_close)} className={inputClass} /></Field>
-          </div>
-          <p className="text-xs text-muted">O último horário oferecido é o que termina até o fechamento. Todos os dias marcados usam o mesmo expediente.</p>
+          {weekly.length > 0 ? (
+            <>
+              {/* Em uso, os horários por dia mandam. Os valores abaixo seguem no envio (resumo do funcionamento) para o salvamento não zerá-los. */}
+              {(s.booking_days as number[]).map((d) => <input key={d} type="hidden" name="days" value={d} />)}
+              <input type="hidden" name="booking_open" value={t(s.booking_open)} />
+              <input type="hidden" name="booking_close" value={t(s.booking_close)} />
+              <p className="rounded-lg bg-ground px-3 py-2 text-sm">
+                <strong className="font-medium">Usando horários por dia:</strong> {describeWeek({ uniform: { days: s.booking_days as number[], open: t(s.booking_open), close: t(s.booking_close) }, weekly, exceptions: [] })}.{" "}
+                <a href="#horarios-por-dia" className="text-accent hover:underline">Ajustar</a>
+              </p>
+            </>
+          ) : (
+            <>
+              <fieldset className="flex flex-wrap gap-1.5">
+                <legend className="mb-1 text-xs text-muted">Dias em que a empresa atende (sem nenhum marcado, usamos segunda a sábado)</legend>
+                {DAYS.map((d, i) => (
+                  <label key={d} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+                    <input type="checkbox" name="days" value={i} defaultChecked={(s.booking_days as number[]).includes(i)} /> {d}
+                  </label>
+                ))}
+              </fieldset>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Abre às"><input type="time" name="booking_open" defaultValue={t(s.booking_open)} className={inputClass} /></Field>
+                <Field label="Fecha às"><input type="time" name="booking_close" defaultValue={t(s.booking_close)} className={inputClass} /></Field>
+              </div>
+              <p className="text-xs text-muted">O último horário oferecido é o que termina até o fechamento. Todos os dias marcados usam o mesmo expediente. Precisa de horário diferente no sábado, no domingo ou em feriados? Veja <a href="#horarios-por-dia" className="text-accent hover:underline">Horários por dia da semana</a> e <a href="#datas-especiais" className="text-accent hover:underline">Feriados e datas especiais</a>, mais abaixo.</p>
+            </>
+          )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Field label="Oferecer horários a cada (min)"><input type="number" name="booking_step" min={5} max={240} defaultValue={s.booking_step} className={inputClass} /></Field>
             <Field label="Antecedência mínima (horas)"><input type="number" name="booking_notice_hours" min={0} max={168} defaultValue={s.booking_notice_hours} className={inputClass} /></Field>
@@ -133,6 +156,9 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
       </div>
       <div><button className={buttonClass}>Salvar atendimento e agenda</button></div>
     </form>
+
+    <WeeklyHoursCard slug={slug} weekly={weekly} uniform={{ days: s.booking_days as number[], open: t(s.booking_open), close: t(s.booking_close) }} />
+    <SpecialDatesCard slug={slug} exceptions={exceptions} today={today} />
 
     <Card title="Pontos de contato da pesquisa de satisfação" note="cada um recebe uma nota na pesquisa">
       <ul className="flex flex-col divide-y divide-line">

@@ -1,6 +1,7 @@
 "use server";
 
 import { normalizeBookingDays } from "@/lib/agenda-ui";
+import { businessSummary, nationalHolidays, parseExceptionForm, parseWeeklyForm } from "@/lib/schedule-rules";
 import { parseBudgetCents } from "@/lib/ai-budget";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -105,6 +106,66 @@ export async function saveService(form: FormData) {
     lead_email_required: emailEnabled && form.get("lead_email_required") === "on",
   }).eq("client_id", client.id);
   done(client.slug, "/atendimento", error ? "Não foi possível salvar." : lead?.error ? "Atendimento e agenda salvos. O cadastro do cliente ainda não pode ser salvo (falta atualizar o banco)." : "Atendimento e agenda salvos.");
+}
+
+// Horários por dia da semana (funcionamento + janela de agendamento). Também atualiza o resumo em client_settings
+// (dias abertos e menor/maior horário), que os lembretes, as confirmações e o relatório "fora do horário" continuam lendo.
+export async function saveWeeklyHours(form: FormData) {
+  const { supabase, client } = await context(form);
+  const parsed = parseWeeklyForm((k) => String(form.get(k) ?? "").trim());
+  if ("error" in parsed) done(client.slug, "/atendimento", parsed.error);
+  const { error } = await supabase.from("business_hours").upsert(
+    parsed.rows.map((r) => ({ client_id: client.id, weekday: r.weekday, is_open: r.isOpen, open_time: r.open, close_time: r.close, book_from: r.bookFrom, book_until: r.bookUntil, updated_at: new Date().toISOString() })),
+    { onConflict: "client_id,weekday" },
+  );
+  if (error) done(client.slug, "/atendimento", "Não foi possível salvar os horários.");
+  const summary = businessSummary(parsed.rows);
+  if (summary) await supabase.from("client_settings").update({ booking_days: summary.days, booking_open: summary.open, booking_close: summary.close, updated_at: new Date().toISOString() }).eq("client_id", client.id);
+  done(client.slug, "/atendimento", "Horários por dia salvos.");
+}
+
+// Volta ao horário único (os horários por dia são apagados; o resumo em client_settings passa a ser o horário único).
+export async function clearWeeklyHours(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { error } = await supabase.from("business_hours").delete().eq("client_id", client.id);
+  done(client.slug, "/atendimento", error ? "Não foi possível voltar ao horário padrão." : "Voltamos ao horário único para todos os dias.");
+}
+
+export async function saveException(form: FormData) {
+  const { supabase, client } = await context(form);
+  const parsed = parseExceptionForm((k) => String(form.get(k) ?? "").trim());
+  if ("error" in parsed) done(client.slug, "/atendimento", parsed.error);
+  const r = parsed.row;
+  const { error } = await supabase.from("business_exceptions").upsert(
+    { client_id: client.id, day: r.day, kind: r.kind, label: r.label, open_time: r.open, close_time: r.close, book_from: r.bookFrom, book_until: r.bookUntil },
+    { onConflict: "client_id,day" },
+  );
+  done(client.slug, "/atendimento", error ? "Não foi possível salvar a data." : "Data especial salva.");
+}
+
+export async function deleteException(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { error } = await supabase.from("business_exceptions").delete().eq("id", str(form, "id")).eq("client_id", client.id);
+  done(client.slug, "/atendimento", error ? "Não foi possível remover a data." : "Data removida.");
+}
+
+// Só fecha nos feriados que a pessoa marcou e confirmou. As datas e os nomes vêm da nossa lista (nunca do formulário)
+// e um dia que já tem data especial não é sobrescrito.
+export async function addNationalHolidays(form: FormData) {
+  const { supabase, client } = await context(form);
+  const chosen = new Set(form.getAll("holiday").map(String));
+  const year = new Date().getFullYear();
+  const known = [year, year + 1].flatMap((y) => nationalHolidays(y));
+  const picked = known.filter((h) => chosen.has(h.day));
+  if (!picked.length) done(client.slug, "/atendimento", "Marque ao menos um feriado.");
+  const { data: existing } = await supabase.from("business_exceptions").select("day").eq("client_id", client.id).in("day", picked.map((h) => h.day));
+  const taken = new Set((existing ?? []).map((e) => e.day as string));
+  const fresh = picked.filter((h) => !taken.has(h.day));
+  if (fresh.length) {
+    const { error } = await supabase.from("business_exceptions").insert(fresh.map((h) => ({ client_id: client.id, day: h.day, kind: "fechado", label: h.label.replace(/ \(.*\)$/, "") })));
+    if (error) done(client.slug, "/atendimento", "Não foi possível salvar os feriados.");
+  }
+  done(client.slug, "/atendimento", `${fresh.length} feriado${fresh.length === 1 ? "" : "s"} marcado${fresh.length === 1 ? "" : "s"} como fechado${taken.size ? ` (${taken.size} já estava${taken.size === 1 ? "" : "m"} cadastrado${taken.size === 1 ? "" : "s"})` : ""}.`);
 }
 
 export async function saveSummary(form: FormData) {
