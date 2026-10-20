@@ -114,6 +114,14 @@ describe("aviso do número antes de conectar o WhatsApp API oficial", () => {
     expect(t).toContain("a conta do WhatsApp dele precisa ser excluída antes de registrá-lo na API");
     expect(t).toContain("deixa de funcionar no aplicativo do celular");
   });
+  it("explica a exceção da coexistência sem prometê-la: só WhatsApp Business, só por parceiro da Meta, ainda não oferecida pela Naya", async () => {
+    const t = warning(await render(), "whatsapp");
+    expect(t).toContain("coexistência");
+    expect(t).toContain("app WhatsApp Business (não vale para o WhatsApp comum)");
+    expect(t).toContain("só é liberada na conexão feita por um parceiro da Meta");
+    expect(t).toContain("a Naya ainda não oferece essa opção");
+    expect(t).toContain("ao conectar aqui, vale a regra acima");
+  });
   it("desconectado ou com erro: o aviso continua; conectado: não aparece mais", async () => {
     h.channels = [wa("desconectado")];
     expect(warning(await render(), "whatsapp")).not.toBeNull();
