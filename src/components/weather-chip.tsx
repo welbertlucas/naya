@@ -78,7 +78,8 @@ function Stars({ seed }: { seed: number }) {
 // Na mesma altura/proporção da barra "Peça para a Naya" ao lado — tudo numa linha só.
 // `compact` é a versão da barra escura do celular e do tablet (ao lado da busca): abaixo de 640px só o ícone do tempo e a temperatura (abaixo de
 // 340px só a temperatura, para o texto da busca caber); a partir de 640px entra o nome da cidade; a partir de 768px, o resumo do dia (igual ao do computador). A previsão da semana é a mesma.
-export function WeatherChip({ w, today, compact = false }: { w: Weather; today: string; compact?: boolean }) {
+// `top` é a versão da primeira linha da barra do celular (ao lado do sino, abaixo de 640px): ícone e temperatura, só a temperatura abaixo de 375px.
+export function WeatherChip({ w, today, compact = false, top = false }: { w: Weather; today: string; compact?: boolean; top?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -94,15 +95,16 @@ export function WeatherChip({ w, today, compact = false }: { w: Weather; today: 
     <div ref={box} className={`relative shrink-0 ${compact ? "flex" : ""}`}>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={`${now.label} em ${w.city}`}
         aria-label={compact ? `Previsão do tempo em ${w.city}: ${w.temp}°, ${now.label}` : undefined}
-        className="relative flex items-center gap-2 overflow-hidden rounded-xl px-3 py-1.5 text-white shadow-sm" style={{ background: sky.css }}>
+        className={`relative flex items-center overflow-hidden rounded-xl py-1.5 text-white shadow-sm ${top ? "gap-1.5 px-2" : "gap-2 px-3"}`} style={{ background: sky.css }}>
         {sky.night && <Stars seed={Math.round(w.temp * 7 + w.code)} />}
         {!sky.night && <span className="absolute -right-2 -top-2 size-8 rounded-full bg-white/25 blur-md" aria-hidden />}
-        {compact && <span className="relative grid place-items-center max-[340px]:hidden sm:hidden"><WeatherIcon kind={now.kind} size={20} /></span>}
+        {top && <span className="relative grid place-items-center max-[374px]:hidden"><WeatherIcon kind={now.kind} size={20} /></span>}
+        {compact && !top && <span className="relative grid place-items-center max-[340px]:hidden sm:hidden"><WeatherIcon kind={now.kind} size={20} /></span>}
         <span className="relative flex items-baseline gap-1.5">
-          <b className={`text-sm font-bold ${compact ? "hidden sm:inline" : ""}`}>{w.city}</b>
+          <b className={`text-sm font-bold ${compact || top ? "hidden sm:inline" : ""}`}>{w.city}</b>
           <span className="text-base font-semibold leading-none">{w.temp}°</span>
         </span>
-        <span className="relative hidden text-[11px] text-white/75 md:inline">
+        <span className={`relative hidden text-[11px] text-white/75 ${top ? "" : "md:inline"}`}>
           {now.label}{todayRow ? ` · Máx ${todayRow.max}° Mín ${todayRow.min}°` : ""}
         </span>
       </button>

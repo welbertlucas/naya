@@ -29,12 +29,12 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   // "Ver como": só para o dono (ou equipe Naya), com os perfis da empresa.
   const { data: roles } = real.includes("*") ? await supabase.from("roles").select("id, name").eq("client_id", client.id).order("name") : { data: null };
   const bell = () => <Suspense fallback={null}><AlertsSlot clientId={client.id} slug={slug} perms={perms} /></Suspense>;
-  // `compact`: a versão da barra escura do celular, ao lado da busca. Enquanto a previsão carrega, reserva o lugar com um bloco discreto para a
+  // "top": primeira linha da barra do celular (abaixo de 640px, ao lado do sino); "bar": ao lado da busca (a partir de 640px). Enquanto a previsão carrega, reserva o lugar com um bloco discreto para a
   // busca não mudar de largura quando ela chegar (só quando há previsão a mostrar: ligada e com cidade).
   const weatherOn = settings?.weather_enabled ?? true;
-  const weather = (compact = false) => (
-    <Suspense fallback={compact && weatherOn && client.city ? <div aria-hidden className="w-[4.75rem] shrink-0 animate-pulse rounded-xl bg-side-hover" /> : null}>
-      <WeatherSlot slug={slug} city={client.city} segment={client.segment} enabled={weatherOn} compact={compact} />
+  const weather = (mode?: "bar" | "top") => (
+    <Suspense fallback={mode && weatherOn && client.city ? <div aria-hidden className={`${mode === "top" ? "w-12" : "w-[4.75rem]"} shrink-0 animate-pulse rounded-xl bg-side-hover`} /> : null}>
+      <WeatherSlot slug={slug} city={client.city} segment={client.segment} enabled={weatherOn} compact={mode === "bar"} top={mode === "top"} />
     </Suspense>
   );
   const meta = (user.user_metadata ?? {}) as { full_name?: string; avatar_url?: string };
@@ -83,7 +83,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
     <div className="flex min-h-screen flex-col lg:flex-row">
       {/* Celular e tablet: barra no topo com menu recolhido */}
       <header className="side-scope sticky top-0 z-30 flex flex-col gap-3 border-b border-side-line bg-side px-4 py-3 text-side-text lg:hidden">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 min-[400px]:gap-3">
           <MobileMenu>
             <div className="flex flex-col gap-4">
               {clientBox}
@@ -95,12 +95,13 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
             <LogoDark />
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            <div className="contents sm:hidden">{weather("top")}</div>
             {bell()}
             <ProfileMenu {...profile} />
           </div>
         </div>
         <div className="w-full">
-          <CommandBar slug={slug} placeholder="Peça para a Naya" trailing={weather(true)} />
+          <CommandBar slug={slug} placeholder="Peça para a Naya" trailing={<div className="hidden sm:contents">{weather("bar")}</div>} />
         </div>
       </header>
 
