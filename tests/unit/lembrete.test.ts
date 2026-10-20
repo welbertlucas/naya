@@ -11,6 +11,9 @@ type Config = {
   conversation: { id: string } | null;
   replied: { id: string } | null;
   runs: unknown[];
+  /** Horários por dia e feriados (tabelas business_hours / business_exceptions); ausentes = horário único. */
+  weekly?: unknown[];
+  exceptions?: unknown[];
 };
 let cfg: Config;
 const updates: { patch: Record<string, unknown> }[] = [];
@@ -24,8 +27,16 @@ vi.mock("@/lib/supabase/admin", () => ({
       c.update = () => ({ eq: async () => ({ data: null, error: null }) }); // ex.: conversations.last_message_at
       return c;
     };
+    const listChain = (data: unknown[]) => {
+      const c: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "gte", "lte"]) c[m] = () => c;
+      c.then = (resolve: (v: unknown) => unknown) => resolve({ data, error: null });
+      return c;
+    };
     return {
       from: (table: string) => {
+        if (table === "business_hours") return listChain(cfg.weekly ?? []);
+        if (table === "business_exceptions") return listChain(cfg.exceptions ?? []);
         if (table === "automations") return readChain({ kind: "lembrete", active: cfg.active, steps: [{ text: "Oi {primeiro_nome}, lembrete às {hora} com {profissional} ({servico})" }] });
         if (table === "appointments") return readChain(cfg.appointment);
         if (table === "contacts") return readChain({ opted_out_at: cfg.optedOutAt });
@@ -221,5 +232,52 @@ describe("Lembrete automático de agendamento", () => {
     const r = await processDueAutomations();
     expect(r.sent).toBe(0);
     expect(r.skipped).toBe(1);
+  });
+
+  describe("horário por dia da semana e feriados", () => {
+    const row = (weekday: number, over: Record<string, unknown> = {}) => ({ weekday, is_open: true, open_time: "09:00:00", close_time: "18:00:00", book_from: null, book_until: null, ...over });
+    const semana = (sabado: Record<string, unknown>) => [row(1), row(2), row(3), row(4), row(5), row(6, sabado), row(0, { is_open: false })];
+
+    it("feriado cadastrado hoje: o lembrete não sai (empresa fechada), mesmo dentro do expediente da semana", async () => {
+      cfg = base(); updates.length = 0; delivered = 0; deliverResult = { ok: true, externalId: "x" };
+      cfg.exceptions = [{ day: "2026-10-01", kind: "fechado", label: "Recesso", open_time: null, close_time: null, book_from: null, book_until: null }];
+      const r = await processDueAutomations(); // quinta 14:00, agendamento às 16:00
+      expect(delivered).toBe(0);
+      expect(r.sent).toBe(0);
+      expect(r.skipped).toBe(1);
+      expect(updates.at(-1)!.patch.reason).toMatch(/Sem horário permitido antes do início/);
+    });
+
+    it("feriado cadastrado em OUTRO dia não atrapalha o envio de hoje", async () => {
+      cfg = base(); updates.length = 0; delivered = 0; deliverResult = { ok: true, externalId: "x" };
+      cfg.exceptions = [{ day: "2026-10-02", kind: "fechado", label: null, open_time: null, close_time: null, book_from: null, book_until: null }];
+      const r = await processDueAutomations();
+      expect(r.sent).toBe(1);
+    });
+
+    it("sábado com horário próprio (08:00-13:00): dentro dele envia; depois das 13:00 não", async () => {
+      cfg = base(); cfg.weekly = semana({ open_time: "08:00:00", close_time: "13:00:00" });
+      cfg.appointment = { id: "agendamento-1", starts_at: "2026-10-03T16:00:00-03:00" };
+      deliverResult = { ok: true, externalId: "x" };
+      vi.setSystemTime(new Date("2026-10-03T10:00:00-03:00"));
+      updates.length = 0; delivered = 0;
+      expect((await processDueAutomations()).sent).toBe(1);
+      vi.setSystemTime(new Date("2026-10-03T14:00:00-03:00"));
+      updates.length = 0; delivered = 0;
+      const r = await processDueAutomations();
+      expect(r.sent).toBe(0);
+      expect(delivered).toBe(0);
+    });
+
+    it("domingo fechado nos horários por dia: adia para o próximo dia aberto em vez de enviar", async () => {
+      cfg = base(); cfg.weekly = semana({});
+      cfg.appointment = { id: "agendamento-1", starts_at: "2026-10-06T10:00:00-03:00" }; // terça: ainda dá tempo
+      vi.setSystemTime(new Date("2026-10-04T14:00:00-03:00")); // domingo
+      updates.length = 0; delivered = 0; deliverResult = { ok: true, externalId: "x" };
+      const r = await processDueAutomations();
+      expect(r.postponed).toBe(1);
+      expect(delivered).toBe(0);
+      expect(new Date(updates[0].patch.due_at as string).getTime()).toBeGreaterThanOrEqual(new Date("2026-10-05T09:00:00-03:00").getTime());
+    });
   });
 });

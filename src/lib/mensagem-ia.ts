@@ -1,6 +1,7 @@
 import "server-only";
 import { deliverToChannel } from "@/lib/core";
 import { latestDeliverableConversation } from "@/lib/conversation-pick";
+import { loadBusinessHours } from "@/lib/business-hours";
 import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from "@/lib/core-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { retryOnceOnFutureJwt } from "@/lib/transient-auth";
@@ -65,7 +66,7 @@ async function processOne(db: Db, task: Task): Promise<Outcome> {
   if (!conv) return fail("Contato sem conversa existente.");
 
   if (client && settings) {
-    const business: BusinessHours = { days: settings.booking_days, open: settings.booking_open, close: settings.booking_close };
+    const business: BusinessHours = await loadBusinessHours(db, task.client_id, settings);
     const outOfHours = isQuietNow(new Date(), client.timezone, settings.quiet_start, settings.quiet_end) || !isBusinessOpen(new Date(), client.timezone, business);
     if (outOfHours) {
       const send_after = nextAllowedSend(new Date(), client.timezone, { start: settings.quiet_start, end: settings.quiet_end }, business).toISOString();

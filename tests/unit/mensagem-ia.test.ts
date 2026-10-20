@@ -16,6 +16,9 @@ const updates: { patch: Record<string, unknown> }[] = [];
 // Respostas do claim, em ordem (a última se repete). Sem isto, devolve cfg.tasks sem erro.
 let claimReplies: { data: unknown; error: { message: string } | null }[] | null = null;
 let claimCalls = 0;
+// Horários por dia e feriados da empresa (tabelas business_hours / business_exceptions); vazios = horário único.
+let weekly: unknown[] = [];
+let exceptions: unknown[] = [];
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
@@ -26,8 +29,16 @@ vi.mock("@/lib/supabase/admin", () => ({
       c.update = () => ({ eq: async () => ({ data: null, error: null }) }); // ex.: conversations.last_message_at
       return c;
     };
+    const listChain = (data: unknown[]) => {
+      const c: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "gte", "lte"]) c[m] = () => c;
+      c.then = (resolve: (v: unknown) => unknown) => resolve({ data, error: null });
+      return c;
+    };
     return {
       from: (table: string) => {
+        if (table === "business_hours") return listChain(weekly);
+        if (table === "business_exceptions") return listChain(exceptions);
         if (table === "contacts") return readChain(cfg.contact);
         if (table === "clients") return readChain(cfg.client);
         if (table === "client_settings") return readChain(cfg.settings);
@@ -107,6 +118,30 @@ describe("Consumidor da fila mensagem_ia: processDueMensagemIa", () => {
     cfg = base(); updates.length = 0;
     vi.setSystemTime(new Date("2026-10-04T14:00:00-03:00")); // domingo — fora de booking_days [1..6]
     const r = await processDueMensagemIa();
+    expect(r.postponed).toBe(1);
+  });
+
+  it("feriado cadastrado hoje: adia a mensagem da IA, mesmo num dia e hora de funcionamento normais", async () => {
+    cfg = base(); updates.length = 0; weekly = []; exceptions = [{ day: "2026-10-01", kind: "fechado", label: "Recesso", open_time: null, close_time: null, book_from: null, book_until: null }];
+    const r = await processDueMensagemIa(); // quinta 14:00 (beforeEach)
+    exceptions = [];
+    expect(r.postponed).toBe(1);
+    expect(r.sent).toBe(0);
+    expect(updates[0].patch).toMatchObject({ status: "fila", claimed_at: null });
+    expect(new Date(updates[0].patch.send_after as string).getTime()).toBeGreaterThan(new Date("2026-10-01T23:59:00-03:00").getTime());
+  });
+
+  it("sábado com horário próprio: depois do fechamento do sábado, adia; dentro dele, envia", async () => {
+    const row = (weekday: number, over: Record<string, unknown> = {}) => ({ weekday, is_open: true, open_time: "09:00:00", close_time: "18:00:00", book_from: null, book_until: null, ...over });
+    weekly = [1, 2, 3, 4, 5].map((d) => row(d)).concat([row(6, { open_time: "08:00:00", close_time: "13:00:00" }), row(0, { is_open: false })]);
+    cfg = base(); deliverResult = { ok: true, externalId: "x" };
+    vi.setSystemTime(new Date("2026-10-03T10:00:00-03:00"));
+    updates.length = 0;
+    expect((await processDueMensagemIa()).sent).toBe(1);
+    vi.setSystemTime(new Date("2026-10-03T14:00:00-03:00"));
+    updates.length = 0;
+    const r = await processDueMensagemIa();
+    weekly = [];
     expect(r.postponed).toBe(1);
   });
 

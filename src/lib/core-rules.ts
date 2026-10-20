@@ -1,5 +1,6 @@
 // Regras do núcleo que não dependem do servidor (para poder testar).
 import { clean, type Lang, type MenuOption, type ReplyLayer, type Turn } from "@/lib/reply";
+import { ruleFor, type ExceptionRow, type WeeklyRow } from "@/lib/schedule-rules";
 
 // LGPD: aviso curto na primeira resposta a um contato novo, e "SAIR" para não receber mais mensagens automáticas.
 export const privacyNotice = (company: string) =>
@@ -73,7 +74,9 @@ export function isQuietNow(now: Date, timezone: string, quietStart: string, quie
   return start <= end ? cur >= start && cur < end : cur >= start || cur < end;
 }
 
-export type BusinessHours = { days: number[]; open: string; close: string };
+// `weekly` (horário por dia da semana) e `exceptions` (feriados e datas especiais) são opcionais: sem eles vale o horário único,
+// exatamente como antes. Aqui conta o FUNCIONAMENTO da empresa (não a janela de agendamento).
+export type BusinessHours = { days: number[]; open: string; close: string; weekly?: WeeklyRow[]; exceptions?: ExceptionRow[] };
 
 // Horário de funcionamento (client_settings.booking_days/booking_open/booking_close, já usado hoje pela página
 // de agendamento online) — diferente do silêncio, não atravessa meia-noite: é sempre abre <= agora < fecha, num
@@ -81,11 +84,12 @@ export type BusinessHours = { days: number[]; open: string; close: string };
 // formata a data local e lê o dia da semana a partir dela, nunca da data em UTC puro.
 export function isBusinessOpen(now: Date, timezone: string, business: BusinessHours): boolean {
   const dayStr = new Intl.DateTimeFormat("sv-SE", { timeZone: timezone }).format(now); // "AAAA-MM-DD"
-  const weekday = new Date(`${dayStr}T12:00:00Z`).getUTCDay();
-  if (!business.days.includes(weekday)) return false;
+  // Data especial vence o horário da semana, que vence o horário único (schedule-rules). Fechado o dia todo = fechado.
+  const rule = ruleFor({ uniform: { days: business.days, open: business.open, close: business.close }, weekly: business.weekly ?? [], exceptions: business.exceptions ?? [] }, dayStr);
+  if (!rule.isOpen) return false;
   const hhmm = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
   const toMin = (s: string) => { const [h, m] = s.slice(0, 5).split(":").map(Number); return h * 60 + m; };
-  const cur = toMin(hhmm), open = toMin(business.open), close = toMin(business.close);
+  const cur = toMin(hhmm), open = toMin(rule.open), close = toMin(rule.close);
   return cur >= open && cur < close;
 }
 
