@@ -41,14 +41,14 @@ describe("índice parcial de automation_runs em 'processando'", () => {
     expect(valid).toBe(true);
   });
 
-  it("não remove nem altera os índices que já existiam", async () => {
+  it("não remove nem altera os índices que já existiam (e não quebra se um índice futuro for acrescentado)", async () => {
     const all = await indexes();
     const names = all.map((i) => i.indexname);
     for (const keep of ["automation_runs_pkey", "automation_runs_due_idx", "automation_runs_client_created_idx", "automation_runs_appointment_step_idx", "automation_runs_conversation_step_idx", "automation_runs_event_idx"]) {
       expect(names, keep).toContain(keep);
     }
     expect(all.find((i) => i.indexname === "automation_runs_due_idx")!.indexdef).toMatch(/\(due_at\) WHERE \(status = 'agendado'::text\)/);
-    expect(names).toHaveLength(7); // os 6 de antes + o novo
+    expect(names).toContain(INDEX); // o novo convive com os de antes (sem contar quantos há: uma migration futura pode acrescentar outros)
   });
 
   it("a migration só cria o índice: nenhum drop, alter, update, delete nem função", () => {
