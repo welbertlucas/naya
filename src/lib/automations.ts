@@ -1,6 +1,7 @@
 import "server-only";
 import { deliverToChannel, whyNotDelivered } from "@/lib/core";
 import { latestDeliverableConversation } from "@/lib/conversation-pick";
+import { loadBusinessHours } from "@/lib/business-hours";
 import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from "@/lib/core-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureNpsLink } from "@/lib/automacoes-rules";
@@ -223,7 +224,7 @@ async function processEncerramentoAviso(db: Db, run: Run, steps: unknown): Promi
   // Respeita as duas camadas de horário (igual lembrete/confirmacao) — mas por decisão explícita, vencer fora do
   // horário permitido ADIA o aviso, nunca pula: o relógio de inatividade continua contando em tempo real.
   if (client && settings) {
-    const business: BusinessHours = { days: settings.booking_days, open: settings.booking_open, close: settings.booking_close };
+    const business: BusinessHours = await loadBusinessHours(db, run.client_id, settings);
     const outOfHours = isQuietNow(new Date(), client.timezone, settings.quiet_start, settings.quiet_end) || !isBusinessOpen(new Date(), client.timezone, business);
     if (outOfHours) {
       const due_at = nextAllowedSend(new Date(), client.timezone, { start: settings.quiet_start, end: settings.quiet_end }, business).toISOString();
@@ -325,7 +326,7 @@ async function processNps(db: Db, run: Run, automation: { active: boolean; steps
     db.from("client_settings").select("quiet_start, quiet_end, booking_days, booking_open, booking_close").eq("client_id", run.client_id).maybeSingle(),
   ]);
   if (client && settings) {
-    const business: BusinessHours = { days: settings.booking_days, open: settings.booking_open, close: settings.booking_close };
+    const business: BusinessHours = await loadBusinessHours(db, run.client_id, settings);
     const outOfHours = isQuietNow(new Date(), client.timezone, settings.quiet_start, settings.quiet_end) || !isBusinessOpen(new Date(), client.timezone, business);
     if (outOfHours) {
       const due_at = nextAllowedSend(new Date(), client.timezone, { start: settings.quiet_start, end: settings.quiet_end }, business).toISOString();
@@ -465,7 +466,7 @@ async function processMessage(db: Db, run: Run, automation: { kind: string; acti
   // está dentro do expediente).
   if (client && settings) {
     const business: BusinessHours | null = NEEDS_VALID_APPOINTMENT.has(automation.kind)
-      ? { days: settings.booking_days, open: settings.booking_open, close: settings.booking_close } : null;
+      ? await loadBusinessHours(db, run.client_id, settings) : null;
     const outOfHours = isQuietNow(new Date(), client.timezone, settings.quiet_start, settings.quiet_end)
       || (business !== null && !isBusinessOpen(new Date(), client.timezone, business));
     if (outOfHours) {
