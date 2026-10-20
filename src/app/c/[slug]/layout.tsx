@@ -95,7 +95,6 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
             <LogoDark />
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <HeaderClock timezone={client.timezone} variant="dark" />
             {bell()}
             <ProfileMenu {...profile} />
           </div>
@@ -112,7 +111,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
           <div className="flex items-center justify-end gap-3">
             <div className="min-w-0 flex-1"><CommandBar slug={slug} placeholder="Peça para a Naya: “agende a Carla terça às 15h com a Ana”" /></div>
             {weather()}
-            <HeaderClock timezone={client.timezone} variant="light" />
+            <HeaderClock timezone={client.timezone} />
             {bell()}
           </div>
         </div>
