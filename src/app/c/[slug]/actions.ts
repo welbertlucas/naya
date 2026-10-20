@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { bookingConfig, daySlots, type Slot } from "@/lib/booking";
+import { explainNoSlots, type NoSlotsReason } from "@/lib/agenda-ui";
+import { bookingConfig, daySlots, todayIso, type Slot } from "@/lib/booking";
 import { LEGACY_CHANNEL_NOTICE, isLegacyChannel } from "@/lib/channels";
 import { cleanCpf } from "@/lib/cnpj";
 import { CONTACT_PHOTO_BUCKET, deleteContactAndFiles } from "@/lib/contact-deletion";
@@ -34,6 +35,22 @@ export async function availableSlots(slug: string, offeringId: string, day: stri
   const cfg = await bookingConfig(slug);
   if (!cfg) return [];
   return daySlots(cfg, offeringId, day, professionalId || null, null);
+}
+
+// Mesmos horários de availableSlots; quando nenhum está livre, diz o motivo que os dados provam (nunca um palpite).
+export async function slotAvailability(slug: string, offeringId: string, day: string, professionalId: string): Promise<{ slots: Slot[]; reason: NoSlotsReason | null }> {
+  const slots = await availableSlots(slug, offeringId, day, professionalId);
+  if (slots.some((s) => !s.held && s.professionalId)) return { slots, reason: null };
+  const cfg = await bookingConfig(slug);
+  const offering = cfg?.offerings.find((o) => o.id === offeringId);
+  if (!cfg || !offering) return { slots, reason: null };
+  const doing = cfg.whoDoes(offeringId);
+  const reason = explainNoSlots({
+    settings: cfg.settings, day, today: todayIso(), nowMs: Date.now(), durationMin: offering.duration,
+    servicePros: doing.length, chosenPro: professionalId ? { doesService: doing.some((p) => p.id === professionalId) } : null,
+    anyHeld: slots.some((s) => s.held),
+  });
+  return { slots, reason };
 }
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();

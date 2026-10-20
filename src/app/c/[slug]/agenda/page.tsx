@@ -2,8 +2,12 @@ import { ExportButton } from "@/components/export-button";
 import Link from "next/link";
 import { CopyButton } from "@/components/copy-button";
 import { NpsBadge } from "@/components/nps-badge";
+import { AgendaReadinessCard } from "@/components/agenda-readiness";
+import { ContactSearchField } from "@/components/contact-search-field";
 import { SlotPicker } from "@/components/slot-picker";
 import { BellIcon, buttonClass, Card, ChatIcon, EyeIcon, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
+import { agendaReadiness } from "@/lib/agenda-ui";
+import { loadReadinessInput } from "@/lib/agenda-readiness";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { listPendingActions } from "@/lib/pending-actions";
 import { createClient } from "@/lib/supabase/server";
@@ -84,11 +88,11 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
 
   const freeFrom = get("livre_de");
   const freeTo = get("livre_ate");
-  const [{ data }, resources, offerings, contacts, free, holds] = await Promise.all([
+  const [{ data }, resources, offerings, contacts, free, holds, readinessInput] = await Promise.all([
     query,
     supabase.from("professionals").select("id, name").eq("client_id", client.id).eq("active", true).order("name"),
     supabase.from("offerings").select("id, name, duration_min, price").eq("client_id", client.id).eq("active", true).eq("bookable", true).order("sort").order("name"),
-    supabase.from("contacts").select("id, name").eq("client_id", client.id).is("merged_into", null).not("name", "is", null).order("name").limit(500),
+    supabase.from("contacts").select("id, name, phone").eq("client_id", client.id).is("merged_into", null).not("name", "is", null).order("name").limit(500),
     freeFrom && freeTo
       ? supabase.rpc("free_professionals", {
           target: client.id,
@@ -97,7 +101,9 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
         })
       : Promise.resolve({ data: null }),
     supabase.from("booking_holds").select("starts_at, professionals:professionals!booking_holds_professional_id_fkey(name)").eq("client_id", client.id).gt("expires_at", new Date().toISOString()).order("starts_at"),
+    loadReadinessInput(supabase, client.id),
   ]);
+  const readiness = agendaReadiness(readinessInput);
   const holdRows = (holds.data ?? []) as unknown as { starts_at: string; professionals: { name: string } | null }[];
   // Pedidos esperando aprovação, de qualquer dia (não só o período aberto na tela): quem marcou e o horário pedido.
   const { data: pendingData } = await supabase.from("appointments")
@@ -157,6 +163,12 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
         </div>
       </PageHeader>
       <Notice message={sp.aviso} />
+      <AgendaReadinessCard slug={slug} readiness={readiness} />
+      {readiness.ready && rows.length === 0 && (view === "dia" || view === "semana") && (
+        <p className="rounded-lg border border-dashed border-line px-4 py-3 text-sm text-muted">
+          Nenhum agendamento neste período. Para marcar, use <strong className="font-medium text-ink">Novo agendamento</strong>{readiness.online.enabled ? " ao lado ou compartilhe o link da agenda com seus clientes" : " ao lado"}.
+        </p>
+      )}
       {aiPending.length > 0 && (
         <div className="rounded-lg bg-warn-soft px-4 py-2 text-sm text-warn">
           <p className="flex items-center gap-1.5 font-medium"><BellIcon /> {aiPending.length === 1 ? "1 pedido da IA está" : `${aiPending.length} pedidos da IA estão`} esperando confirmação (feitos pelo conector MCP — a IA nunca agenda ou desmarca sozinha).</p>
@@ -376,14 +388,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
           <Card title={stays ? "Nova reserva" : "Novo agendamento"}>
             <form action={createAppointment} className="grid grid-cols-2 gap-2.5">
               {hidden}
-              <Field label="Contato" className="col-span-2">
-                <select name="contact_id" className={inputClass} defaultValue="">
-                  <option value="">Novo contato (preencha abaixo)</option>
-                  {(contacts.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </Field>
-              <Field label="Nome (se novo)"><input name="new_contact_name" className={inputClass} /></Field>
-              <Field label="Telefone (se novo)"><input name="new_contact_phone" inputMode="tel" className={inputClass} /></Field>
+              <ContactSearchField contacts={contacts.data ?? []} truncated={(contacts.data ?? []).length >= 500} />
               {stays ? (
                 <>
                   <Field label="Profissional" className="col-span-2">
@@ -402,7 +407,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
                 </>
               ) : (
                 <>
-                  <SlotPicker slug={slug} offerings={offerings.data ?? []} professionals={resources.data ?? []} defaultDay={anchor} />
+                  <SlotPicker slug={slug} offerings={offerings.data ?? []} professionals={resources.data ?? []} defaultDay={anchor} hours={readinessInput.settings ?? undefined} />
                   <Field label="Duração (min, vazio = do serviço)"><input name="minutes" inputMode="numeric" className={inputClass} /></Field>
                 </>
               )}
