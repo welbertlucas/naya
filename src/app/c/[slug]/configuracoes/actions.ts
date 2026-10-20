@@ -1,5 +1,6 @@
 "use server";
 
+import { normalizeBookingDays } from "@/lib/agenda-ui";
 import { parseBudgetCents } from "@/lib/ai-budget";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -73,11 +74,11 @@ export async function saveCompany(form: FormData) {
 
 export async function saveService(form: FormData) {
   const { supabase, client } = await context(form);
-  const days = form.getAll("days").map(Number).filter((d) => d >= 0 && d <= 6);
+  const days = normalizeBookingDays(form.getAll("days").map(Number));
   const review = str(form, "google_review_url", 300);
   const { error } = await supabase.from("client_settings").update({
     assistant_name: str(form, "assistant_name", 40) || "Naya",
-    booking_days: days.length ? days : [1, 2, 3, 4, 5],
+    booking_days: days,
     booking_open: time(str(form, "booking_open"), "09:00"),
     booking_close: time(str(form, "booking_close"), "18:00"),
     booking_step: int(str(form, "booking_step"), 5, 240, 30),

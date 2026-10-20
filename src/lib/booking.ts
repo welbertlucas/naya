@@ -1,4 +1,5 @@
 import "server-only";
+import { DEFAULT_BOOKING_DAYS } from "@/lib/agenda-ui";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Agendamento online (portado do Motriz): serviços, profissionais, dias e horários livres.
@@ -28,7 +29,7 @@ export async function bookingConfig(slug: string) {
   return {
     client,
     settings: {
-      enabled: s?.booking_enabled ?? false, needsApproval: s?.booking_needs_approval ?? true, days: (s?.booking_days ?? [1, 2, 3, 4, 5, 6]) as number[],
+      enabled: s?.booking_enabled ?? false, needsApproval: s?.booking_needs_approval ?? true, days: (s?.booking_days ?? DEFAULT_BOOKING_DAYS) as number[],
       open: String(s?.booking_open ?? "09:00").slice(0, 5), close: String(s?.booking_close ?? "18:00").slice(0, 5),
       step: s?.booking_step ?? 30, notice: s?.booking_notice_hours ?? 2, maxDays: s?.booking_max_days ?? 30,
     },

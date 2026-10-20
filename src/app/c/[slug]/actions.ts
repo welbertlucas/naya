@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { bookingConfig, daySlots, type Slot } from "@/lib/booking";
+import { dayAvailability, type DayAvailability } from "@/lib/day-availability";
 import { LEGACY_CHANNEL_NOTICE, isLegacyChannel } from "@/lib/channels";
 import { cleanCpf } from "@/lib/cnpj";
 import { CONTACT_PHOTO_BUCKET, deleteContactAndFiles } from "@/lib/contact-deletion";
@@ -34,6 +35,16 @@ export async function availableSlots(slug: string, offeringId: string, day: stri
   const cfg = await bookingConfig(slug);
   if (!cfg) return [];
   return daySlots(cfg, offeringId, day, professionalId || null, null);
+}
+
+// Horários livres do dia por profissional, para a tela de marcar horário. "" em serviço ou profissional = todos.
+export async function dayAvailabilityAction(slug: string, offeringId: string, day: string, professionalId: string): Promise<DayAvailability> {
+  const empty: DayAvailability = { groups: [], reason: null };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return empty;
+  const client = await getClientBySlug(slug);
+  if (!hasPerm(await myPerms(client.id), "agenda")) return empty;
+  const cfg = await bookingConfig(slug);
+  return cfg ? dayAvailability(cfg, day, offeringId, professionalId) : empty;
 }
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
