@@ -14,9 +14,11 @@ export function ContactSearchField({ contacts, truncated = false }: { contacts: 
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<PickableContact | null>(null);
   const [creating, setCreating] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [newName, setNewName] = useState("");
   const guard = useRef<HTMLInputElement>(null);
-  const matches = chosen || creating ? [] : filterContacts(contacts, query);
+  // Em foco e sem digitar, já mostra os primeiros cadastrados; digitando, filtra por nome ou telefone.
+  const matches = chosen || creating ? [] : query.trim() ? filterContacts(contacts, query) : focused ? contacts.filter((c) => c.name).slice(0, 6) : [];
   const canCreate = !chosen && !creating && query.trim().length >= 2;
 
   // Sem cliente escolhido nem contato novo confirmado, o envio fica barrado com a explicação em português.
@@ -26,7 +28,7 @@ export function ContactSearchField({ contacts, truncated = false }: { contacts: 
 
   return (
     <>
-      <Field label="Cliente" className="col-span-2">
+      <Field label="Cliente (busque quem já tem cadastro)" className="col-span-2">
         {chosen ? (
           <span className="flex items-center justify-between gap-2 rounded-lg border border-accent bg-accent-soft px-3 py-2 text-sm text-accent-ink">
             <span><strong>{chosen.name}</strong>{chosen.phone ? ` · ${phoneLabel(chosen.phone)}` : ""}</span>
@@ -39,17 +41,20 @@ export function ContactSearchField({ contacts, truncated = false }: { contacts: 
           </span>
         ) : null}
         {/* Campo que recebe o foco e a mensagem de validação; fica visível só enquanto se procura. */}
+        <span className={`relative ${chosen || creating ? "hidden" : ""}`}>
+          <svg aria-hidden width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"><circle cx="9" cy="9" r="6" /><path d="m14 14 4 4" /></svg>
         <input
-          ref={guard} value={chosen || creating ? "ok" : query} readOnly={!!(chosen || creating)} tabIndex={chosen || creating ? -1 : 0}
-          onChange={(e) => setQuery(e.target.value)} placeholder="Digite o nome ou o telefone" autoComplete="off"
-          className={chosen || creating ? "sr-only" : inputClass} aria-label="Buscar cliente"
+          ref={guard} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} value={chosen || creating ? "ok" : query} readOnly={!!(chosen || creating)} tabIndex={chosen || creating ? -1 : 0}
+          onChange={(e) => setQuery(e.target.value)} placeholder="Buscar por nome ou telefone" autoComplete="off"
+          className={chosen || creating ? "sr-only" : "w-full rounded-lg border border-accent/50 bg-surface py-2 pl-9 pr-3 text-sm text-ink focus:border-accent"} aria-label="Buscar cliente"
         />
+        </span>
       </Field>
 
       {chosen && <input type="hidden" name="contact_id" value={chosen.id} />}
 
       {matches.length > 0 && (
-        <ul className="col-span-2 flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface text-sm" aria-label="Contatos encontrados">
+        <ul onMouseDown={(e) => e.preventDefault()} className="col-span-2 flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface text-sm" aria-label={query.trim() ? "Contatos encontrados" : "Contatos cadastrados"}>
           {matches.map((c) => (
             <li key={c.id}>
               <button type="button" onClick={() => setChosen(c)} className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-ground">

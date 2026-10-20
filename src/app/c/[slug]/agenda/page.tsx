@@ -159,6 +159,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
           <Link href={nav(isoDay(new Date()))} className={ghostButtonClass}>Hoje</Link>
           {canExport && <ExportButton href={`/c/${slug}/exportar?tipo=agendamentos&dias=90`} label="Exportar dados" />}
           <Link href={nav(next)} className={ghostButtonClass} aria-label="Próximo período">›</Link>
+          <a href="#novo-agendamento" className={buttonClass}>Novo agendamento</a>
           <CopyButton text={`${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/agendar/${slug}`} label="Copiar link da agenda" className={ghostButtonClass} />
         </div>
       </PageHeader>
@@ -256,8 +257,9 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
             const items = byDay.get(d) ?? [];
             return (
               <section key={d} className="flex flex-col gap-2">
-                <h2 className="text-sm font-semibold capitalize">
-                  {dayLabel(d)} {d === isoDay(new Date()) && <span className="ml-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-ink normal-case">hoje</span>}
+                <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold capitalize">
+                  <span>{dayLabel(d)} {d === isoDay(new Date()) && <span className="ml-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-ink normal-case">hoje</span>}</span>
+                  <Link href={`${nav(d, "dia")}#novo-agendamento`} className="text-xs font-normal normal-case text-accent hover:underline">Ver horários livres</Link>
                 </h2>
                 {items.length === 0 && <p className="rounded-lg border border-dashed border-line px-4 py-3 text-sm text-muted">Nada marcado.</p>}
                 {items.map((a) => {
@@ -385,7 +387,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
             )}
           </Card>
 
-          <Card title={stays ? "Nova reserva" : "Novo agendamento"}>
+          <Card id="novo-agendamento" className="scroll-mt-4" title={stays ? "Nova reserva" : "Novo agendamento"}>
             <form action={createAppointment} className="grid grid-cols-2 gap-2.5">
               {hidden}
               <ContactSearchField contacts={contacts.data ?? []} truncated={(contacts.data ?? []).length >= 500} />
@@ -407,7 +409,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
                 </>
               ) : (
                 <>
-                  <SlotPicker slug={slug} offerings={offerings.data ?? []} professionals={resources.data ?? []} defaultDay={anchor} hours={readinessInput.settings ?? undefined} />
+                  <SlotPicker key={anchor} slug={slug} offerings={offerings.data ?? []} professionals={resources.data ?? []} defaultDay={anchor} hours={readinessInput.settings ?? undefined} />
                   <Field label="Duração (min, vazio = do serviço)"><input name="minutes" inputMode="numeric" className={inputClass} /></Field>
                 </>
               )}
