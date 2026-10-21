@@ -32,6 +32,7 @@ import { decideOutbound, needsHandoffAfterSend, sendReply, sendReplyWithRetry, t
 import { isDirectTransactionalClient, testModeFromEnv } from "@/lib/test-mode";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
+import { moduleAllowed } from "@/lib/module-access-data";
 
 // Núcleo da Naya, independente de canal: recebe a mensagem no formato único, encontra (ou cria) o contato e a conversa,
 // grava sem repetir, decide a resposta (Cérebro → IA → menu, igual ao simulador) e responde pelo adaptador do canal.
@@ -320,7 +321,9 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   // Resposta à pergunta de confirmação que o agendador mandou (automations.ts, kind='confirmacao'): confirma ou
   // encaminha pro fluxo de cancelar/remarcar já existente — nunca os dois ao mesmo tempo, e qualquer outra coisa
   // (resposta ambígua) segue o fluxo normal da conversa sem assumir confirmação nem recusa (sem "return" aqui).
-  if (gates && confirmacaoPending) {
+  // Agenda como módulo comercial: com o módulo desligado a pergunta de confirmação que ainda estava na conversa não vale mais (a mensagem segue o fluxo normal).
+  // Só consulta o módulo quando há uma confirmação pendente.
+  if (gates && confirmacaoPending && (await moduleAllowed(client.id, "agenda", "chat:confirmacao"))) {
     // 1/2/3 (confirmar, reagendar, cancelar) só valem se a pergunta enviada mostrava essas opções (payload.numbered) e é a ÚLTIMA mensagem enviada na conversa; reaproveitam
     // exatamente os caminhos de "confirmo", "remarcar" e "não vou": confirmar é a mesma função, reagendar e cancelar seguem pedindo as confirmações deles.
     const choice = confirmacaoPending.numbered ? numberedChoice(said) : null;

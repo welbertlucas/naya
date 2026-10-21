@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
-const h = vi.hoisted(() => ({ tables: new Map<string, Row[]>(), generateText: vi.fn(), seq: 0, failEmbed: false, rpcCalls: [] as { fn: string; args: Record<string, unknown> }[] }));
+const h = vi.hoisted(() => ({ tables: new Map<string, Row[]>(), generateText: vi.fn(), seq: 0, failEmbed: false, moduleOff: false, rpcCalls: [] as { fn: string; args: Record<string, unknown> }[] }));
 
 // Banco em memória com o mesmo jeito de consultar do cliente do Supabase (só o que o núcleo usa).
 function builder(table: string) {
@@ -60,6 +60,7 @@ const fakeDb = {
       if (row) row.status = args.new_status;
       return { data: null, error: row ? null : { message: "sem linha" } };
     }
+    if (fn === "module_gate") return { data: !h.moduleOff, error: null }; // Agenda como módulo comercial: false = desligada (enforcement on)
     return { data: fn === "ai_spend_today" ? { cost_micros: 0, budget_cents: 200 } : null, error: null };
   },
   storage: { from: () => ({ upload: async () => ({ error: null }) }) },
@@ -113,11 +114,47 @@ function seed(opts: { status: "ia" | "humano"; lastOut?: Record<string, unknown>
 }
 
 beforeEach(() => {
-  h.tables.clear(); h.seq = 0; h.failEmbed = false; h.rpcCalls.length = 0; sent.length = 0; statusWrites = [];
+  h.tables.clear(); h.seq = 0; h.failEmbed = false; h.moduleOff = false; h.rpcCalls.length = 0; sent.length = 0; statusWrites = [];
   h.generateText.mockReset();
   vi.stubEnv("GOOGLE_EMBEDDING_KEY", ""); vi.stubEnv("AZURE_TRANSLATOR_KEY", ""); vi.stubEnv("AZURE_SPEECH_KEY", "");
   h.tables.set("ai_settings", [{ client_id: CLIENT, chat_provider: "sistema", fallback: [], provider_models: {}, reply_mode: "cerebro_primeiro", menu_enabled: true, menu_options: null, menu_greeting: null, languages: ["pt"] }]);
   h.tables.set("brain_items", []);
+});
+
+describe("Agenda desligada (módulo comercial): a confirmação pela conversa não acontece", () => {
+  it("com atendente humano, 'Confirmo' não confirma o agendamento e a conversa segue só com a equipe", async () => {
+    seed({ status: "humano" });
+    h.moduleOff = true;
+    const result = await handleInbound(CHANNEL, adapter, AUTH, text("Confirmo"));
+    expect(result).toBe("com a equipe");
+    expect(appointment().status).toBe("marcado");
+    expect(statusWrites).toEqual([]);
+    expect(sent).toHaveLength(0);
+    expect(conversation().status).toBe("humano");
+  });
+
+  it("com a IA, a resposta à pergunta de confirmação deixa de confirmar (a pergunta antiga não vale mais) e nada é gravado no agendamento", async () => {
+    seed({ status: "ia" });
+    h.moduleOff = true;
+    const result = await handleInbound(CHANNEL, adapter, AUTH, text("Confirmo"));
+    expect(result).not.toBe("confirmou presença");
+    expect(appointment().status).toBe("marcado");
+    expect(statusWrites).toEqual([]);
+    expect(h.rpcCalls.some((c) => c.fn === "module_gate" && (c.args.context === "chat:confirmacao"))).toBe(true);
+  });
+
+  it("controle: com o módulo ativo, o mesmo 'Confirmo' com a IA confirma como sempre", async () => {
+    seed({ status: "ia" });
+    const result = await handleInbound(CHANNEL, adapter, AUTH, text("Confirmo"));
+    expect(result).toBe("confirmou presença");
+    expect(statusWrites).toEqual(["confirmado"]);
+  });
+
+  it("só consulta o módulo quando há confirmação pendente (mensagem comum não gera consulta)", async () => {
+    seed({ status: "ia", lastOut: null });
+    await handleInbound(CHANNEL, adapter, AUTH, text("Qual o horário de vocês?"));
+    expect(h.rpcCalls.some((c) => c.fn === "module_gate" && String(c.args.context).startsWith("chat:"))).toBe(false); // (reply:booking-url é outra consulta, do link de agendamento)
+  });
 });
 
 describe("atendimento humano: confirmação determinística sem tirar o controle do atendente", () => {

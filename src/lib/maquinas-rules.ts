@@ -53,6 +53,18 @@ export const MACHINE_TRIGGERS = {
 } as const;
 export type MachineTrigger = keyof typeof MACHINE_TRIGGERS;
 export const isMachineTrigger = (v: string): v is MachineTrigger => v in MACHINE_TRIGGERS;
+// Módulo Agenda: quais tarefas dependem dele. Espelha o gatilho automation_runs_module_guard (migration 20261214000005).
+// Dependem: tarefa ligada a um agendamento, as máquinas de sistema da Agenda (incluindo o follow-up "sem agendamento", que sem Agenda trataria
+// todo contato como sem agendamento) e as personalizadas com gatilho de agendamento. Não dependem: encerramento, NPS de conversa, aniversário.
+export const AGENDA_SYSTEM_KINDS: readonly string[] = ["confirmacao", "lembrete", "falta", "falta_deteccao", "lead_sem_agendamento"];
+export const MODULE_OFF_RUN_REASON = "modulo_desligado";
+export function automationNeedsAgenda(automation: { kind: string; trigger_event?: string | null }, run: { appointment_id: string | null }): boolean {
+  if (run.appointment_id) return true;
+  if (AGENDA_SYSTEM_KINDS.includes(automation.kind)) return true;
+  const ev = automation.trigger_event ?? "";
+  return isMachineTrigger(ev) && MACHINE_TRIGGERS[ev].source === "agendamento";
+}
+
 
 // "channels" ausente (máquinas da C.1) = o passo sai por todos os canais da máquina.
 // "text" é do chat (WhatsApp); passo só de e-mail usa o template (email_template_id), sem texto.

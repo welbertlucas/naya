@@ -7,7 +7,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureNpsLink } from "@/lib/automacoes-rules";
 import { hasNumberedOptions, resolveConfirmacaoText } from "@/lib/confirmacao-chat-rules";
 import { CHANNEL_LABEL } from "@/lib/channels";
-import { dailyCapReached, hasUnfilledVariable, isMachineTrigger, retryDelayMinutes, triggerStillHolds, type MachineTrigger, WINDOW_CLOSED_REASON, whatsappWindowOpen } from "@/lib/maquinas-rules";
+import { automationNeedsAgenda, dailyCapReached, hasUnfilledVariable, isMachineTrigger, MODULE_OFF_RUN_REASON, retryDelayMinutes, triggerStillHolds, type MachineTrigger, WINDOW_CLOSED_REASON, whatsappWindowOpen } from "@/lib/maquinas-rules";
+import { moduleAllowed } from "@/lib/module-access-data";
 import type { Outbound } from "@/lib/channels/adapter";
 import { FOLLOW_UP_KIND } from "@/lib/follow-up-rules";
 import { machineStopSkip, STOP_UNREADABLE_REASON } from "@/lib/machine-stop";
@@ -128,6 +129,13 @@ async function processOne(db: Db, run: Run): Promise<Outcome> {
   if (!automation) {
     await db.from("automation_runs").update({ status: "falhou", reason: "Máquina não encontrada." }).eq("id", run.id);
     return "failed";
+  }
+  // Agenda como módulo comercial: com o módulo desligado (enforcement = on) a tarefa que depende dela não roda (nem a que já estava na fila).
+  // Fica "cancelado" com o motivo, visível; o envio e a correção de status (falta) não acontecem. Em shadow só registra.
+  if (automationNeedsAgenda({ kind: automation.kind, trigger_event: automation.trigger_event as string | null }, run)
+    && !(await moduleAllowed(run.client_id, "agenda", `worker:${automation.kind}`))) {
+    await db.from("automation_runs").update({ status: "cancelado", reason: MODULE_OFF_RUN_REASON }).eq("id", run.id);
+    return "skipped";
   }
   if (automation.kind === "personalizada") {
     return processCustom(db, run, { active: automation.active, steps: automation.steps, trigger_event: automation.trigger_event as string | null, archived_at: automation.archived_at as string | null, channels: automation.channels as string[] | null, stop_when: automation.stop_when as string[] | null });
