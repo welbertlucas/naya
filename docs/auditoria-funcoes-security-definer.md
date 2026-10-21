@@ -24,4 +24,20 @@ O aviso do assistente é, portanto, esperado: são RPCs de propósito, protegida
 3. **Tabelas com RLS e sem política** (`secrets`, `worker_heartbeats`, `inbound_failures`, `email_quota_usage`): provavelmente intencional (acesso só pelo servidor, sem política = ninguém de fora lê). Confirmar com o dono e anotar.
 4. **Desempenho** (não é segurança): 230 avisos de políticas permissivas múltiplas, 13 de `auth_rls_initplan`, 186 chaves estrangeiras sem índice, 7 índices sem uso. Ver `docs/PERFORMANCE.md` antes de agir.
 
+## Módulos por empresa (migration 20261214000004)
+
+Funções novas, todas `SECURITY DEFINER` com `search_path = public` fixo. A distinção entre servidor e app **não depende de `auth.uid()` ser nulo**: depende de quem tem `EXECUTE`. Nenhuma é executável por `anon` nem por `public`.
+
+| Função | Quem executa | O que faz |
+|---|---|---|
+| `module_state(empresa, módulo)`, `module_allowed(empresa, módulo)` | só `service_role` (e o dono das funções: gatilhos `SECURITY DEFINER` e pg_cron) | Decisão interna: respeita `clients.module_enforcement` (`off` e `shadow` nunca bloqueiam; `on` bloqueia módulo desabilitado ou com `valid_until <= now()`; linha ausente = habilitado). Não olha quem chama |
+| `module_gate(empresa, módulo, contexto)` | só `service_role` | Igual a `module_allowed`, e em `shadow` registra o bloqueio hipotético em `client_module_events` (no máximo 1 por empresa, módulo e contexto a cada hora). Única função da família que escreve (`VOLATILE`) |
+| `can_use_module(empresa, módulo)`, `disabled_modules(empresa)` | só `authenticated` (revogadas de `service_role` de propósito) | Consulta pelo app. Membro da empresa ou equipe Naya recebem a resposta real; qualquer outra pessoa recebe sempre `false` / lista vazia (não revela o estado de empresa alheia). O servidor não as usa: sem `auth.uid()` elas seriam sempre "não"/vazia, e uma lista vazia lida como "nada desligado" seria fail-open |
+| `client_modules_audit()` (gatilho `BEFORE INSERT OR UPDATE` em `client_modules`) | só `service_role` | Carimba `updated_at`/`updated_by` e grava em `client_module_events` quem ligou, desligou ou mudou o vencimento, qualquer que seja o caminho da escrita. Não audita `DELETE` (a exclusão da empresa apaga tudo em cascata) |
+| `client_modules_defaults()` (gatilho `AFTER INSERT` em `clients`) | só `service_role` | Empresa nova ganha a linha `agenda` habilitada |
+
+Tabelas: `client_modules` (todo membro lê a própria empresa; só a equipe Naya escreve) e `client_module_events` (equipe Naya e quem tem Configurações leem; **nenhum papel do app escreve**: o `INSERT/UPDATE/DELETE/TRUNCATE` foi revogado de `authenticated` e `anon`, e só os gatilhos e `module_gate` gravam). O padrão do Supabase concede tudo a `anon` e `authenticated` em tabela nova, inclusive `TRUNCATE`, que a RLS não cobre; por isso as duas tabelas têm `revoke all` e concessões explícitas mínimas.
+
+Limitação conhecida: quem usa a chave `service_role` ou o papel dono do banco é confiável por definição (é assim em todo o projeto). Quem tem sessão `authenticated` não consegue chamar as funções internas.
+
 Reexecutar esta auditoria a cada migration que crie função `SECURITY DEFINER` (a checagem de permissão no corpo e o `search_path` fixo são o padrão a manter).
