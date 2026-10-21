@@ -27,7 +27,7 @@ vi.mock("@/lib/supabase/server", () => ({
       };
       return q;
     },
-    rpc: async () => ({ data: "Equipe" }),
+    rpc: async (name: string) => ({ data: name === "has_perm" ? true : "Equipe" }),
     storage: { from: () => ({ download: async () => { h.downloads++; return { data: null }; } }) },
   }),
 }));

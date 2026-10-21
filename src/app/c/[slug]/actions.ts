@@ -106,6 +106,9 @@ export async function replyAsStaff(slug: string, id: string, form: FormData) {
   if (!text) return;
   const [user, client] = await Promise.all([getUser(), getClientBySlug(slug)]);
   const supabase = await createClient();
+  // Quem responde ao cliente precisa da permissão de Conversas: o envio abaixo usa o cliente de serviço (sem RLS), então a barreira tem de estar aqui.
+  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "conversas" });
+  if (allowed !== true) return;
   const { data: conv } = await supabase.from("conversations").select("id, channel_id, status").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!conv) return;
   if (await onLegacyChannel(supabase, client.id, conv.channel_id)) return; // canal encerrado (Telegram): conversa só para consulta, nada é gravado nem enviado
