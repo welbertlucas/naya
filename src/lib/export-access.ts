@@ -1,6 +1,8 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { MODULE_OFF_MESSAGE } from "@/lib/module-access";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 // Porteiro e auditoria de TODA exportação: precisa da permissão da tela de origem E da permissão "exportar_dados", e cada arquivo gerado
 // deixa um registro (quem, quando, empresa, tipo, escopo, quantidade). Se o registro não puder ser gravado, o arquivo NÃO é entregue.
@@ -17,6 +19,7 @@ export async function exportGate(slug: string, modulePerm: string): Promise<Expo
     supabase.rpc("has_perm", { target: client.id, perm: "exportar_dados" }),
   ]);
   if (mod !== true) return new Response("O seu perfil não tem acesso a esses dados.", { status: 403 });
+  if (await permBlockedByModule(client.id, modulePerm, `export:${modulePerm}`)) return new Response(MODULE_OFF_MESSAGE, { status: 403 });
   if (exp !== true) return new Response("O seu perfil não tem permissão para exportar dados. Peça a quem administra os usuários.", { status: 403 });
   const { data: name } = await supabase.rpc("my_name", { target: client.id });
   return { supabase, clientId: client.id, slug, userId: user.user.id, userName: (name as string | null) ?? "Equipe" };

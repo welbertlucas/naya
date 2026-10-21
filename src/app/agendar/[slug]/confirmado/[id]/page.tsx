@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { brandFontsHref, brandVars } from "@/lib/brand-kit";
 import { getBrand } from "@/lib/brand-kit-data";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { moduleAllowed } from "@/lib/module-access-data";
 
 export const metadata = { title: "Agendamento confirmado", robots: { index: false } };
 
@@ -19,6 +20,8 @@ export default async function Confirmed({ params }: PageProps<"/agendar/[slug]/c
   const c = a?.clients as unknown as { name: string; slug: string } | null;
   // Só mostra agendamentos online recentes da própria empresa (o endereço não serve para espiar outros).
   if (!a || !c || c.slug !== slug) notFound();
+  // Agenda como módulo comercial: com o módulo desligado a página deixa de existir (o agendamento online já nem abre).
+  if (!(await moduleAllowed(a.client_id, "agenda", "booking:confirmado"))) notFound();
   const brand = await getBrand(a.client_id, true);
   const when = new Date(a.starts_at).toLocaleString("pt-BR", { weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
   return (

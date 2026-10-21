@@ -6,6 +6,9 @@
 import { PERMISSIONS } from "@/lib/profiles";
 import { isModuleKey, MODULES, type ModuleKey } from "@/lib/modules";
 
+// Texto único para quando uma ação ou página é negada por causa do módulo (e não do perfil da pessoa).
+export const MODULE_OFF_MESSAGE = "Este módulo não está ativo para a sua empresa. Para ativar, fale com a equipe Naya.";
+
 export type Enforcement = "off" | "shadow" | "on";
 export type ModuleAccess = { enforcement: Enforcement; disabled: ModuleKey[] };
 

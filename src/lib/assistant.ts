@@ -5,6 +5,7 @@ import { knowledgeChunks, loadBrain } from "@/lib/brain-data";
 import { panelSummary, waitingReply } from "@/lib/metrics";
 import { dayStart } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
+import { MODULE_OFF_MESSAGE } from "@/lib/module-access";
 
 // Executa o pedido da barra "Peça para a Naya" com os dados do sistema (sem IA, sem custo),
 // sempre com as permissões de quem pediu (as regras de acesso do banco valem aqui também).
@@ -96,14 +97,21 @@ export async function summary({ supabase, client }: Ctx, period: "hoje" | "7d" |
 
 }
 
+// Permissão da área que cada pedido toca (só as que são módulo comercial importam aqui).
+const intentPerm = (intent: ReturnType<typeof parseIntent>): string | null =>
+  intent.kind === "agenda" || intent.kind === "livres" || intent.kind === "faltas" || intent.kind === "agendar" || intent.kind === "desmarcar" || (intent.kind === "abrir" && intent.target === "agenda")
+    ? "agenda" : null;
+
 // Pedido escrito na barra, reconhecido por palavras (sem IA, sem custo). "understood: false" quando não entendeu.
-export async function runCommand(client: Ctx["client"], command: string): Promise<AssistantResult & { understood?: boolean }> {
+// "blocked": permissões que um módulo comercial desligado tirou da empresa (hoje, só "agenda"). Os pedidos dessa área não são atendidos.
+export async function runCommand(client: Ctx["client"], command: string, blocked: string[] = []): Promise<AssistantResult & { understood?: boolean }> {
   const ctx: Ctx = { supabase: await createClient(), client };
   const { supabase } = ctx;
   const today = todaySP();
   const intent = parseIntent(command, today);
   const base = `/c/${client.slug}`;
   const ok = (r: AssistantResult) => ({ ...r, understood: true });
+  if (blocked.length && intentPerm(intent) && blocked.includes(intentPerm(intent)!)) return ok({ answer: MODULE_OFF_MESSAGE, actions: [] });
 
   if (intent.kind === "abrir") return ok({ answer: `Abrindo ${LABEL[intent.target]}.`, actions: [], link: { href: `${base}/${intent.target}`, label: `Abrir ${LABEL[intent.target]}` } });
   if (intent.kind === "agenda") return ok(await agendaOf(ctx, intent.day));

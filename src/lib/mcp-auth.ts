@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import type { Ctx } from "@/lib/assistant";
 import { toolSpecs } from "@/lib/assistant-ai";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { blockedPermissions } from "@/lib/module-access";
+import { getModuleAccessAdmin, noteShadow } from "@/lib/module-access-data";
 
 export async function authorize(token: string) {
   if (!/^ny_[0-9a-f]{48}$/.test(token)) return null;
@@ -33,6 +35,10 @@ export async function authorize(token: string) {
   await admin.from("mcp_tokens").update({ last_used_at: new Date().toISOString() }).eq("id", row.id);
   const ctx: Ctx = { supabase: admin as unknown as Ctx["supabase"], client };
   const requester = { userId: row.user_id, name: row.user_name };
-  const tools = Object.fromEntries(Object.entries(toolSpecs(ctx, "mcp", [], requester)).filter(([, t]) => can(t.perm) && !(staffOnly && t.write)));
+  // Módulo comercial desligado (enforcement = on): as ferramentas da área somem, mesmo para o Dono. Lido com a chave do servidor (o MCP não tem sessão).
+  const access = await getModuleAccessAdmin(client.id);
+  noteShadow(client.id, access, "mcp:tools");
+  const blocked = blockedPermissions(access);
+  const tools = Object.fromEntries(Object.entries(toolSpecs(ctx, "mcp", [], requester)).filter(([, t]) => can(t.perm) && !(staffOnly && t.write) && !(t.perm && blocked.includes(t.perm))));
   return { client, tools };
 }
