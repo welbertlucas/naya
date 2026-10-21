@@ -17,6 +17,7 @@ import { incompleteLead } from "@/lib/lead-rules";
 import { contactProfile, contactSummary } from "@/lib/metrics";
 import { PIPELINE } from "@/lib/radar";
 import { createClient } from "@/lib/supabase/server";
+import { isModuleOff } from "@/lib/module-access-data";
 
 const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico (chegou sozinho)", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
 const REF_STATUS: Record<string, { label: string; tone: "muted" | "brand" | "ok" }> = {
@@ -33,6 +34,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
   const { slug, id } = await params;
   const { aviso, pesquisa } = await searchParams;
   const client = await getClientBySlug(slug);
+  const agendaOff = await isModuleOff(client.id, "agenda", "ui:contato"); // Agenda desligada (módulo): sem o card de agendamentos nem o próximo horário
   const supabase = await createClient();
   const { data: c } = await supabase.from("contacts").select("id, merged_into, merged_at, merged_by_name, needs_review, name, phone, email, cpf, source, tags, consent_at, opted_out_at, created_at, birthday, assigned_to, temperature, pipeline_stage, notes, cep, street, street_number, complement, neighborhood, city").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!c) notFound();
@@ -107,7 +109,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Visitas" value={formatInt(s.visits)} hint={s.last_visit ? `última em ${formatDay(s.last_visit)}` : undefined} />
         <Kpi label="Faltas" value={formatInt(s.no_shows)} />
-        <Kpi label="Próximo horário" value={s.next_appointment ? formatDay(s.next_appointment) : "—"} hint={s.next_appointment ? formatTime(s.next_appointment) : undefined} />
+        {!agendaOff && <Kpi label="Próximo horário" value={s.next_appointment ? formatDay(s.next_appointment) : "—"} hint={s.next_appointment ? formatTime(s.next_appointment) : undefined} />}
         <Kpi label="Nota de satisfação" value={p.nps_last === null ? "—" : String(p.nps_last)} hint={p.nps_count > 1 ? `média ${String(p.nps_avg).replace(".", ",")} em ${p.nps_count} respostas` : p.nps_last_at ? `em ${formatDay(p.nps_last_at)}` : "ainda não respondeu"} />
       </div>
 
@@ -196,7 +198,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
           </ul>
         </Card>
 
-        <Card title="Agendamentos">
+        {!agendaOff && <Card title="Agendamentos">
           {appts?.length ? (
             <ul className="flex flex-col divide-y divide-line">
               {appts.map((a) => (
@@ -207,7 +209,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
               ))}
             </ul>
           ) : <Empty>Nenhum agendamento.</Empty>}
-        </Card>
+        </Card>}
 
         <Card title="Dados de relacionamento" note="usados no Radar e nas mensagens">
           <form action={updateContactProfile} className="grid grid-cols-1 gap-3 sm:grid-cols-2">

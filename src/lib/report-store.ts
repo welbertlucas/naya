@@ -1,8 +1,9 @@
 import "server-only";
-import { orderSlides, pickSections, type ReportDoc, type Slide, TEMPLATES, toSlides } from "@/lib/report-builder";
+import { AGENDA_SECTIONS, orderSlides, pickSections, type ReportDoc, type Slide, TEMPLATES, toSlides } from "@/lib/report-builder";
 import { buildReport } from "@/lib/report-builder-data";
 import { reportPeriod } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
+import { isModuleOff } from "@/lib/module-access-data";
 
 // Relatórios guardados: gerar (e registrar quem gerou), abrir, listar o histórico.
 export type ReportParams = { modelo?: string; secoes?: string; periodo?: string; de?: string; ate?: string; titulo?: string };
@@ -13,7 +14,7 @@ export async function createReport(
 ) {
   const supabase = await createClient();
   const p = reportPeriod({ periodo: params.periodo, de: params.de, ate: params.ate });
-  const sections = pickSections({ secoes: params.secoes, modelo: params.modelo });
+  const sections = pickSections({ secoes: params.secoes, modelo: params.modelo }, (await isModuleOff(client.id, "agenda", "report:create")) ? AGENDA_SECTIONS : []);
   const doc = await buildReport(client, p, sections, { title: params.titulo });
   const { data: me } = await supabase.rpc("my_name", { target: client.id });
   const template = TEMPLATES.some((t) => t.key === params.modelo) ? params.modelo : "personalizado";

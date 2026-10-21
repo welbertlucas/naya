@@ -4,7 +4,8 @@ import { ReportBuilderForm } from "@/components/report-builder-form";
 import { ReportExportButton } from "@/components/report-export-button";
 import { Card, Notice } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { pickSections, TEMPLATES } from "@/lib/report-builder";
+import { AGENDA_SECTIONS, pickSections, TEMPLATES } from "@/lib/report-builder";
+import { isModuleOff } from "@/lib/module-access-data";
 import { listReports } from "@/lib/report-store";
 import { reportPeriod } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
@@ -22,6 +23,7 @@ export default async function ReportsPage({ params, searchParams }: PageProps<"/
   const supabase = await createClient();
   const manager = hasPerm(perms, "equipe");
   const [history, { data: auth }] = await Promise.all([listReports(client.id), supabase.auth.getUser()]);
+  const hide = (await isModuleOff(client.id, "agenda", "ui:relatorios")) ? [...AGENDA_SECTIONS] : [];
   const p = reportPeriod(sp);
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   const base = `/c/${slug}/relatorios`;
@@ -33,7 +35,8 @@ export default async function ReportsPage({ params, searchParams }: PageProps<"/
         <ReportBuilderForm
           slug={slug}
           canFinance
-          initial={{ modelo: str("modelo") || "dono", secoes: pickSections(sp), periodo: p.key, de: p.de, ate: p.ate, titulo: str("titulo") }}
+          hide={hide}
+          initial={{ modelo: str("modelo") || "dono", secoes: pickSections(sp, hide), periodo: p.key, de: p.de, ate: p.ate, titulo: str("titulo") }}
         />
       </Card>
 

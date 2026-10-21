@@ -41,6 +41,7 @@ export type SmartList = {
   reason: (r: CrmRow) => string;
   template: string;
   order?: [string, boolean];
+  agenda?: boolean; // só faz sentido com o módulo Agenda (usa comparecimento, falta ou horário marcado)
 };
 
 const days = (n: number | null, future: string, today: string, past?: string) =>
@@ -58,6 +59,7 @@ export const SMART_LISTS: SmartList[] = [
   },
   {
     key: "sumiram",
+    agenda: true,
     title: "Clientes que sumiram",
     why: "Vieram antes e estão há 90 dias ou mais sem vir, sem horário marcado",
     apply: (q) => q.gte("days_since_attendance", 90).is("next_appointment_at", null),
@@ -94,6 +96,7 @@ export const SMART_LISTS: SmartList[] = [
   },
   {
     key: "faltaram",
+    agenda: true,
     title: "Faltaram e não remarcaram",
     why: "Faltaram e estão sem novo horário",
     apply: (q) => q.eq("last_event", "faltou").is("next_appointment_at", null),
@@ -103,6 +106,7 @@ export const SMART_LISTS: SmartList[] = [
   },
   {
     key: "pos_atendimento",
+    agenda: true,
     title: "Pedir avaliação e indicação",
     why: "Atendidos entre 1 e 3 dias atrás",
     apply: (q) => q.gte("days_since_attendance", 1).lte("days_since_attendance", 3),
@@ -193,6 +197,9 @@ export function describeConditions(c: Conditions) {
   return parts.join(" · ") || "Todos os contatos";
 }
 
+// Com a Agenda desligada (módulo) as listas e a etapa do funil que dependem de agendamento ficam de fora.
+export const smartListsFor = (agendaOff: boolean): SmartList[] => (agendaOff ? SMART_LISTS.filter((l) => !l.agenda) : SMART_LISTS);
+
 export const PIPELINE: Record<string, { label: string; order: number }> = {
   novo: { label: "Novos", order: 1 },
   follow_up: { label: "Em follow-up", order: 2 },
@@ -201,6 +208,8 @@ export const PIPELINE: Record<string, { label: string; order: number }> = {
   cliente: { label: "Clientes", order: 5 },
   perdido: { label: "Perdidos", order: 6 },
 };
+export const pipelineFor = (agendaOff: boolean): [string, { label: string; order: number }][] =>
+  Object.entries(PIPELINE).filter(([key]) => !(agendaOff && key === "agendado"));
 
 // O construtor de consulta vai dentro de um objeto: se fosse devolvido direto por uma função
 // async, o JavaScript executaria a consulta antes de aplicarmos os filtros.

@@ -17,7 +17,7 @@ export async function DailySummaryPreview({ clientId, clientName, slug, to }: { 
       <div className="border-b border-line px-6 py-3 text-xs text-muted">
         <p><strong>De:</strong> Naya.ia &lt;resumo@nayaia.ai&gt;</p>
         <p><strong>Para:</strong> {user.email}</p>
-        <p><strong>Assunto:</strong> Ontem no {client.name}: {plural(s.conversations, "conversa", "conversas")}, {plural(s.booked, "agendamento", "agendamentos")}</p>
+        <p><strong>Assunto:</strong> Ontem no {client.name}: {plural(s.conversations, "conversa", "conversas")}, {d.agenda !== false ? plural(s.booked, "agendamento", "agendamentos") : plural(s.new_contacts, "contato novo", "contatos novos")}</p>
       </div>
       <div className="flex flex-col gap-5 px-6 py-6">
         <p className="font-display text-xl font-bold">Bom dia! ☀️</p>
@@ -26,7 +26,7 @@ export async function DailySummaryPreview({ clientId, clientName, slug, to }: { 
         <div className="grid grid-cols-2 gap-3">
           {[
             ["Conversas", formatInt(s.conversations)],
-            ["Agendamentos", formatInt(s.booked)],
+            ...(d.agenda !== false ? [["Agendamentos", formatInt(s.booked)]] : []),
             ["Novos contatos", formatInt(s.new_contacts)],
             ["Resolvidas só pela IA", s.ai_only_rate === null ? "—" : `${Math.round(s.ai_only_rate * 100)}%`],
           ].map(([k, v]) => (

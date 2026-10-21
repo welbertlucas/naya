@@ -13,3 +13,7 @@ export function isSummaryHour(now: Date, timezone: string, hour: number): boolea
 export function localDay(now: Date, timezone: string): string {
   return now.toLocaleDateString("en-CA", { timeZone: timezone });
 }
+
+// Resumo diário com a Agenda desligada (módulo comercial): sem número de agendamento e sem os motivos de "falar hoje" que vêm da Agenda.
+export const AGENDA_TALK_REASONS = ["confirmar", "faltou", "sem_agendamento"];
+export const talkWithoutAgenda = <T extends { reason: string }>(talk: T[]): T[] => talk.filter((t) => !AGENDA_TALK_REASONS.includes(t.reason));

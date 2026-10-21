@@ -12,7 +12,7 @@ type Content = Awaited<ReturnType<typeof dailySummary>>;
 const esc = (s: string) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function dailySummarySubject(clientName: string, d: Content): string {
-  return `Ontem no ${clientName}: ${formatInt(d.summary.conversations)} conversa(s), ${formatInt(d.summary.booked)} agendamento(s)`;
+  return `Ontem no ${clientName}: ${formatInt(d.summary.conversations)} conversa(s)${d.agenda !== false ? `, ${formatInt(d.summary.booked)} agendamento(s)` : `, ${formatInt(d.summary.new_contacts)} contato(s) novo(s)`}`;
 }
 
 export function renderDailySummaryEmail(clientName: string, slug: string, d: Content): string {
@@ -32,8 +32,11 @@ export function renderDailySummaryEmail(clientName: string, slug: string, d: Con
     <p style="font-size:20px;font-weight:700;">Bom dia! ☀️</p>
     <p style="color:#555555;">Veja como foi ontem no ${esc(clientName)}.</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="8" style="border-collapse:separate;">
-      <tr>${tile("Conversas", formatInt(s.conversations))}${tile("Agendamentos", formatInt(s.booked))}</tr>
-      <tr>${tile("Novos contatos", formatInt(s.new_contacts))}${tile("Resolvidas só pela IA", aiRate)}</tr>
+      ${d.agenda !== false
+        ? `<tr>${tile("Conversas", formatInt(s.conversations))}${tile("Agendamentos", formatInt(s.booked))}</tr>
+      <tr>${tile("Novos contatos", formatInt(s.new_contacts))}${tile("Resolvidas só pela IA", aiRate)}</tr>`
+        : `<tr>${tile("Conversas", formatInt(s.conversations))}${tile("Novos contatos", formatInt(s.new_contacts))}</tr>
+      <tr>${tile("Resolvidas só pela IA", aiRate)}</tr>`}
     </table>
     ${d.waiting.length ? `<p style="background:#6B46E5;color:#ffffff;padding:12px 16px;border-radius:10px;font-weight:600;">${d.waiting.length === 1 ? "1 pessoa espera" : `${d.waiting.length} pessoas esperam`} resposta sua.</p>` : ""}
     <p style="font-weight:700;margin-bottom:4px;">Com quem falar hoje</p>

@@ -4,7 +4,7 @@ import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { isModuleKey, MODULES, type ModuleKey } from "@/lib/modules";
-import { blockedPermissions, OPEN_ACCESS, parseEnforcement, type ModuleAccess } from "@/lib/module-access";
+import { blockedPermissions, isModuleBlocked, OPEN_ACCESS, parseEnforcement, type ModuleAccess } from "@/lib/module-access";
 
 // Leitura do estado dos módulos da empresa, com a sessão de quem está logado (a RLS só devolve a própria empresa).
 // TOLERANTE de propósito: antes de a migração 20261214000004 ser aplicada a coluna e a função não existem, e qualquer erro de leitura
@@ -77,6 +77,13 @@ export async function permBlockedByModule(clientId: string, perm: string, contex
   const access = await getModuleAccess(clientId);
   noteShadow(clientId, access, context, (Object.keys(MODULES) as ModuleKey[]).filter((k) => MODULES[k].permissions.includes(perm)));
   return blockedPermissions(access).includes(perm);
+}
+
+// O módulo está desligado para esta empresa (telas com sessão: esconder cartões, colunas e listas dele)? Em 'shadow' registra e devolve false.
+export async function isModuleOff(clientId: string, key: ModuleKey, context: string): Promise<boolean> {
+  const access = await getModuleAccess(clientId);
+  noteShadow(clientId, access, context, [key]);
+  return isModuleBlocked(access, key);
 }
 
 // Decisão para código de servidor sem sessão (página pública, webhook, IA): o módulo vale para esta empresa?

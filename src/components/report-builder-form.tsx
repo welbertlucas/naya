@@ -25,15 +25,17 @@ function Buttons({ disabled }: { disabled: boolean }) {
   );
 }
 
-export function ReportBuilderForm({ slug, canFinance, initial }: {
+export function ReportBuilderForm({ slug, canFinance, hide = [], initial }: {
   slug: string;
   canFinance: boolean;
+  hide?: SectionKey[]; // seções de módulo desligado (ex.: Agenda): não aparecem nem entram nos modelos
   initial: { modelo: string; secoes: SectionKey[]; periodo: string; de: string; ate: string; titulo: string };
 }) {
   const [model, setModel] = useState(initial.modelo);
   const [picked, setPicked] = useState<SectionKey[]>(initial.secoes);
   const [period, setPeriod] = useState(initial.periodo);
-  const allowed = SECTIONS.filter((s) => !("perm" in s) || canFinance).map((s) => s.key);
+  const sections = SECTIONS.filter((s) => !hide.includes(s.key));
+  const allowed = sections.filter((s) => !("perm" in s) || canFinance).map((s) => s.key);
   const chooseModel = (key: string) => {
     setModel(key);
     const t = TEMPLATES.find((x) => x.key === key);
@@ -41,7 +43,7 @@ export function ReportBuilderForm({ slug, canFinance, initial }: {
   };
   const toggle = (k: SectionKey) => {
     setModel("personalizado");
-    setPicked((all) => (all.includes(k) ? all.filter((x) => x !== k) : SECTIONS.map((s) => s.key).filter((x) => x === k || all.includes(x))));
+    setPicked((all) => (all.includes(k) ? all.filter((x) => x !== k) : sections.map((s) => s.key).filter((x) => x === k || all.includes(x))));
   };
 
   return (
@@ -91,7 +93,7 @@ export function ReportBuilderForm({ slug, canFinance, initial }: {
           </span>
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {SECTIONS.map((s) => {
+          {sections.map((s) => {
             const locked = !allowed.includes(s.key);
             return (
               <label key={s.key} className={`flex items-start gap-3 rounded-xl border p-3 text-sm ${locked ? "cursor-not-allowed border-line opacity-50" : picked.includes(s.key) ? "border-accent bg-accent-soft/50" : "border-line bg-surface hover:border-accent"}`}>
