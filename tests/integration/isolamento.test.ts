@@ -13,7 +13,7 @@ let tables: string[];
 // Só o servidor lê. Nem o dono enxerga. (inbound_failures: fila da F10, RLS ligada e nenhuma política; só service_role.)
 const SERVER_ONLY = ["secrets", "inbound_failures"];
 // Leitura restrita a quem tem a permissão de configurações ou de equipe.
-const RESTRICTED = ["gateway_instances", "contact_deletion_log", "ai_usage", "translation_usage", "speech_usage", "ai_settings", "invites", "notification_targets", "crm_tasks", "referral_programs", "referrers", "referrals", "referral_rewards", "content_arts", "content_copies", "campaigns"];
+const RESTRICTED = ["gateway_instances", "contact_deletion_log", "ai_usage", "translation_usage", "speech_usage", "ai_settings", "invites", "notification_targets", "crm_tasks", "referral_programs", "referrers", "referrals", "referral_rewards", "content_arts", "content_copies", "campaigns", "client_module_events"];
 
 const count = async (who: { user: string } | "anon", table: string, client: string) => {
   const col = table === "clients" ? "id" : "client_id";

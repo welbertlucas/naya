@@ -96,6 +96,11 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   if ((await db.query("select to_regclass('public.inbound_failures') as t")).rows[0].t) {
     await db.query("insert into inbound_failures (client_id, channel_id, external_id, payload, error) values ($1, $2, $3, '{}', 'erro de exemplo')", [c, ids.channel, `falha-${s}`]);
   }
+  // Módulos por empresa (20261214000004): o histórico precisa de uma linha por empresa (client_modules já nasce com a empresa, pelo gatilho).
+  // (testes que montam o banco só até uma migração antiga ainda não têm a tabela)
+  if ((await db.query("select to_regclass('public.client_module_events') as t")).rows[0].t) {
+    await db.query("insert into client_module_events (client_id, module_key, action, reason, by_user) values ($1, 'agenda', 'enabled', 'carga de exemplo', $2)", [c, owner]);
+  }
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
   await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);

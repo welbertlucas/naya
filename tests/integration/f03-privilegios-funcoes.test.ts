@@ -21,11 +21,16 @@ const APP_FUNCTIONS: [string, string][] = [
 ];
 // Gatilhos e auxiliar interna: só service_role.
 const INTERNAL_FUNCTIONS: [string, string][] = [
+  ["client_modules_audit", ""],
+  ["client_modules_defaults", ""],
   ["close_reasons_defaults", ""],
   ["contacts_tags_canonical", ""],
   ["conversation_notes_author", ""],
   ["conversations_protocol", ""],
   ["invite_window_guard", ""],
+  ["module_allowed", "uuid, text"],
+  ["module_gate", "uuid, text, text"],
+  ["module_state", "uuid, text"],
   ["nps_touchpoints_defaults", ""],
   ["referral_reward_text", "text, numeric, uuid, text"],
   ["release_email_quota", ""],
