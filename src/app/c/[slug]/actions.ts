@@ -15,6 +15,8 @@ import { normKey } from "@/lib/export-columns";
 import { INVITE_WINDOW_MESSAGE, isInsideInviteWindow } from "@/lib/invite-window";
 import { learnFromStaff } from "@/lib/learning";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
+import { MODULE_OFF_MESSAGE } from "@/lib/module-access";
+import { permBlockedByModule } from "@/lib/module-access-data";
 import { ownMediaUrl } from "@/lib/media";
 import { setConversationUnread, type UnreadResult } from "@/lib/conversation-unread";
 import { PIPELINE_PAGE, listRows } from "@/lib/radar";
@@ -266,6 +268,8 @@ async function formContext(form: FormData, perm: string) {
   if (!client) throw new Error("Empresa não encontrada ou sem acesso");
   const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm });
   if (!allowed) back(slug, val(form, "back") ?? "", "Seu perfil não permite essa ação.");
+  // Módulo comercial desligado (enforcement = on): a permissão não basta. Vale para toda ação que passa por aqui (hoje, só a Agenda é módulo).
+  if (await permBlockedByModule(client.id, perm, `action:${perm}`)) back(slug, val(form, "back") ?? "", MODULE_OFF_MESSAGE);
   return { supabase, client };
 }
 function back(slug: string, to: string, message: string): never {

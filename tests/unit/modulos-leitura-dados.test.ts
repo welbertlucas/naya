@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   adminRpcs: [] as { fn: string; args: Record<string, unknown> }[],
   adminResult: { data: true, error: null } as { data: unknown; error: { message: string } | null },
   adminThrows: false,
+  adminTables: {} as Record<string, { data: unknown; error: { message: string } | null }>,
   afterThrows: false,
 }));
 vi.mock("next/server", () => ({
@@ -24,6 +25,12 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     rpc: async (fn: string, args: Record<string, unknown>) => { if (h.adminThrows) throw new Error("rede"); h.adminRpcs.push({ fn, args }); return h.adminResult; },
+    from: (table: string) => {
+      if (h.adminThrows) throw new Error("rede");
+      const res = h.adminTables[table] ?? { data: null, error: null };
+      const q: Record<string, unknown> = { select: () => q, eq: () => q, maybeSingle: async () => res, then: (ok: (v: unknown) => unknown) => Promise.resolve(res).then(ok) };
+      return q;
+    },
   }),
 }));
 
@@ -32,7 +39,7 @@ const id = () => `empresa-${++n}`; // getModuleAccess é cache por requisição:
 beforeEach(() => {
   h.clientRow = { data: { module_enforcement: "off" }, error: null };
   h.disabled = { data: [], error: null };
-  h.userRpcs = []; h.adminRpcs = []; h.adminResult = { data: true, error: null }; h.adminThrows = false; h.afterThrows = false;
+  h.userRpcs = []; h.adminRpcs = []; h.adminResult = { data: true, error: null }; h.adminThrows = false; h.afterThrows = false; h.adminTables = {};
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
@@ -63,23 +70,89 @@ describe("getModuleAccess", () => {
     expect(await getModuleAccess(id())).toEqual({ enforcement: "on", disabled: [] });
     expect(console.error).toHaveBeenCalled();
   });
-  it("'shadow' não bloqueia e registra o bloqueio hipotético por módulo, com o contexto da tela", async () => {
+  it("'shadow' devolve o estado sem bloquear e a leitura em si não grava nada (quem consome decide registrar)", async () => {
     h.clientRow = { data: { module_enforcement: "shadow" }, error: null };
     h.disabled = { data: ["agenda"], error: null };
     const { getModuleAccess } = await import("@/lib/module-access-data");
-    const cid = id();
-    expect(await getModuleAccess(cid)).toEqual({ enforcement: "shadow", disabled: ["agenda"] });
-    await Promise.resolve();
-    expect(h.adminRpcs).toEqual([{ fn: "module_gate", args: { target: cid, key: "agenda", context: "ui:menu" } }]);
-  });
-  it("'shadow' sem módulo desligado não registra nada; fora de uma requisição o registro é só pulado", async () => {
-    h.clientRow = { data: { module_enforcement: "shadow" }, error: null };
-    const { getModuleAccess } = await import("@/lib/module-access-data");
-    await getModuleAccess(id());
-    expect(h.adminRpcs).toEqual([]);
-    h.disabled = { data: ["agenda"], error: null };
-    h.afterThrows = true;
     expect(await getModuleAccess(id())).toEqual({ enforcement: "shadow", disabled: ["agenda"] });
+    await Promise.resolve();
+    expect(h.adminRpcs).toEqual([]);
+  });
+});
+
+describe("noteShadow", () => {
+  it("em 'shadow' registra um bloqueio hipotético por módulo desligado, com o contexto de quem perguntou", async () => {
+    const { noteShadow } = await import("@/lib/module-access-data");
+    noteShadow("c1", { enforcement: "shadow", disabled: ["agenda"] }, "ui:menu");
+    await Promise.resolve(); await Promise.resolve();
+    expect(h.adminRpcs).toEqual([{ fn: "module_gate", args: { target: "c1", key: "agenda", context: "ui:menu" } }]);
+  });
+  it("em 'off' e 'on' não registra; em 'shadow' sem módulo desligado também não; fora de uma requisição só pula", async () => {
+    const { noteShadow } = await import("@/lib/module-access-data");
+    noteShadow("c1", { enforcement: "off", disabled: ["agenda"] }, "x");
+    noteShadow("c1", { enforcement: "on", disabled: ["agenda"] }, "x");
+    noteShadow("c1", { enforcement: "shadow", disabled: [] }, "x");
+    noteShadow("c1", { enforcement: "shadow", disabled: ["agenda"] }, "x", []);
+    h.afterThrows = true;
+    expect(() => noteShadow("c1", { enforcement: "shadow", disabled: ["agenda"] }, "x")).not.toThrow();
+    await Promise.resolve();
+    expect(h.adminRpcs).toEqual([]);
+  });
+});
+
+describe("permBlockedByModule e moduleBlockedPerms (ações e telas com sessão)", () => {
+  it("'on' com Agenda desligada: a permissão 'agenda' está bloqueada; as outras não", async () => {
+    h.clientRow = { data: { module_enforcement: "on" }, error: null };
+    h.disabled = { data: ["agenda"], error: null };
+    const { permBlockedByModule, moduleBlockedPerms } = await import("@/lib/module-access-data");
+    const cid = id();
+    expect(await permBlockedByModule(cid, "agenda", "action:agenda")).toBe(true);
+    expect(await permBlockedByModule(cid, "conversas", "action:conversas")).toBe(false);
+    expect(await moduleBlockedPerms(cid, "assistente")).toEqual(["agenda"]);
+    expect(h.adminRpcs).toEqual([]);
+  });
+  it("'shadow': não bloqueia e registra só para a permissão que o módulo governa, com o contexto da ação", async () => {
+    h.clientRow = { data: { module_enforcement: "shadow" }, error: null };
+    h.disabled = { data: ["agenda"], error: null };
+    const { permBlockedByModule } = await import("@/lib/module-access-data");
+    const cid = id();
+    expect(await permBlockedByModule(cid, "agenda", "action:agenda")).toBe(false);
+    expect(await permBlockedByModule(cid, "conversas", "action:conversas")).toBe(false);
+    await Promise.resolve(); await Promise.resolve();
+    expect(h.adminRpcs).toEqual([{ fn: "module_gate", args: { target: cid, key: "agenda", context: "action:agenda" } }]);
+  });
+  it("'off', migração ausente ou erro: nada bloqueado", async () => {
+    const { permBlockedByModule } = await import("@/lib/module-access-data");
+    expect(await permBlockedByModule(id(), "agenda", "x")).toBe(false);
+    h.clientRow = { data: null, error: { message: "column does not exist" } };
+    expect(await permBlockedByModule(id(), "agenda", "x")).toBe(false);
+  });
+});
+
+describe("getModuleAccessAdmin (MCP, sem sessão)", () => {
+  it("'on' devolve os módulos desabilitados e os vencidos; ignora habilitados e chaves desconhecidas", async () => {
+    h.adminTables = {
+      clients: { data: { module_enforcement: "on" }, error: null },
+      client_modules: { data: [
+        { module_key: "agenda", status: "enabled", valid_until: "2000-01-01T00:00:00Z" },
+        { module_key: "coisa_nova", status: "disabled", valid_until: null },
+      ], error: null },
+    };
+    const { getModuleAccessAdmin } = await import("@/lib/module-access-data");
+    expect(await getModuleAccessAdmin("c1")).toEqual({ enforcement: "on", disabled: ["agenda"] });
+    h.adminTables.client_modules = { data: [{ module_key: "agenda", status: "enabled", valid_until: "2999-01-01T00:00:00Z" }], error: null };
+    expect(await getModuleAccessAdmin("c1")).toEqual({ enforcement: "on", disabled: [] });
+  });
+  it("'off', sem linha, erro de leitura ou rede fora: sem restrição", async () => {
+    const { getModuleAccessAdmin } = await import("@/lib/module-access-data");
+    h.adminTables = { clients: { data: { module_enforcement: "off" }, error: null } };
+    expect(await getModuleAccessAdmin("c1")).toEqual({ enforcement: "off", disabled: [] });
+    h.adminTables = { clients: { data: null, error: { message: "column does not exist" } } };
+    expect(await getModuleAccessAdmin("c1")).toEqual({ enforcement: "off", disabled: [] });
+    h.adminTables = {};
+    expect(await getModuleAccessAdmin("c1")).toEqual({ enforcement: "off", disabled: [] });
+    h.adminThrows = true;
+    expect(await getModuleAccessAdmin("c1")).toEqual({ enforcement: "off", disabled: [] });
   });
 });
 

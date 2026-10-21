@@ -129,7 +129,8 @@ export function toolSpecs(
   };
 }
 
-export async function runAssistantAI(ctx: Ctx, command: string, chain: { provider: AiProvider; model: string }[], userName: string | null) {
+// "blocked": permissões que um módulo comercial desligado tirou da empresa; as ferramentas dessas áreas nem são oferecidas à IA.
+export async function runAssistantAI(ctx: Ctx, command: string, chain: { provider: AiProvider; model: string }[], userName: string | null, blocked: string[] = []) {
   const pending: PendingAction[] = [];
   const now = new Date().toLocaleString("pt-BR", { timeZone: TZ, dateStyle: "full", timeStyle: "short" });
   const instructions = [
@@ -143,7 +144,7 @@ export async function runAssistantAI(ctx: Ctx, command: string, chain: { provide
   ].join("\n");
   const res = await chat({
     clientId: ctx.client.id, chain, task: "assistant", instructions, messages: [{ role: "user", content: command }],
-    tools: Object.fromEntries(Object.entries(toolSpecs(ctx, "painel", pending)).map(([k, t]) => [k, tool({ description: t.description, inputSchema: t.inputSchema, execute: (input: unknown) => t.execute(input as never) })])), maxSteps: 8,
+    tools: Object.fromEntries(Object.entries(toolSpecs(ctx, "painel", pending)).filter(([, t]) => !(t.perm && blocked.includes(t.perm))).map(([k, t]) => [k, tool({ description: t.description, inputSchema: t.inputSchema, execute: (input: unknown) => t.execute(input as never) })])), maxSteps: 8,
   });
   if (!res.ok) return { answer: `A IA não conseguiu responder agora. ${res.error}`, pending: [], by: null };
   return { answer: res.text || "Pronto.", pending, by: `${PROVIDER_LABEL[res.provider]}${res.failed.length ? " (plano B)" : ""}` };
