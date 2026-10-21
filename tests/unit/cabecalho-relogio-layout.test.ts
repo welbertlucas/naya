@@ -1,5 +1,6 @@
 // O layout real do painel (renderizado no servidor, com os dados e os componentes pesados simulados): o relógio fica ANTES do sino, só na
-// barra clara do computador (depois da previsão), com o fuso da empresa. A barra escura do celular não tem relógio, só a previsão.
+// barra clara do computador (depois da previsão), com o fuso da empresa. A barra escura do celular não tem relógio, só a previsão: abaixo de 640px na
+// primeira linha (antes do sino) e, a partir de 640px, na linha da busca.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), use
 vi.mock("@/components/client-nav", () => ({ ClientNav: () => null, DesktopSidebar: () => null, MobileMenu: () => null }));
 vi.mock("@/components/new-message-sound", () => ({ NewMessageSound: () => null }));
 vi.mock("@/components/profile-menu", async () => { const { createElement } = await import("react"); return { ProfileMenu: () => createElement("div", { "data-profile": "" }) }; });
-vi.mock("@/components/weather-slot", async () => { const { createElement } = await import("react"); return { WeatherSlot: ({ compact }: { compact?: boolean }) => (h.weather ? createElement("div", { "data-weather": compact ? "compact" : "full" }) : null) }; });
+vi.mock("@/components/weather-slot", async () => { const { createElement } = await import("react"); return { WeatherSlot: ({ compact, top }: { compact?: boolean; top?: boolean }) => (h.weather ? createElement("div", { "data-weather": top ? "top" : compact ? "compact" : "full" }) : null) }; });
 vi.mock("@/components/onboarding-slot", () => ({ OnboardingSlot: () => null }));
 vi.mock("@/components/alerts-slot", async () => { const { createElement } = await import("react"); return { AlertsSlot: () => createElement("div", { "data-bell": "" }) }; });
 vi.mock("@/components/command-bar", async () => { const { createElement } = await import("react"); return { CommandBar: ({ trailing }: { trailing?: React.ReactNode }) => createElement("div", { "data-command": "" }, trailing) }; });
@@ -67,7 +68,7 @@ describe("relógio no cabeçalho do painel", () => {
     expect(clock).toBeLessThan(bell);
   });
 
-  it("celular: a barra escura tem sino e perfil (sem relógio) e a previsão fica na linha da busca", async () => {
+  it("celular: a barra escura tem sino e perfil (sem relógio) e a previsão da linha da busca vem depois deles", async () => {
     const html = await render();
     const header = pos(html, "<header");
     const headerEnd = pos(html, "</header>", header);
@@ -104,6 +105,18 @@ describe("relógio no cabeçalho do painel", () => {
     expect(weather).toBeLessThan(headerEnd);
     // e fica depois do relógio, do sino e do perfil (que estão na primeira linha)
     expect(weather).toBeGreaterThan(pos(html, "data-profile", header));
+  });
+
+  it("celular (abaixo de 640px): a previsão da primeira linha vem antes do sino, do perfil e da busca", async () => {
+    const html = await render();
+    expect((html.match(/data-weather="top"/g) ?? []).length).toBe(1);
+    const header = pos(html, "<header");
+    const top = pos(html, 'data-weather="top"', header);
+    expect(top).toBeGreaterThan(-1);
+    expect(top).toBeLessThan(pos(html, "data-bell", header));
+    expect(top).toBeLessThan(pos(html, "data-profile", header));
+    expect(top).toBeLessThan(pos(html, "data-command", header));
+    expect(html.slice(pos(html, 'data-weather="top"', header) - 40, top)).toContain("sm:hidden"); // some a partir de 640px
   });
 
   it("previsão desligada nas configurações: some nas duas barras", async () => {
