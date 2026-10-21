@@ -5,6 +5,7 @@ import { knowledgeChunks, loadBrain } from "@/lib/brain-data";
 import { type Knowledge, type Lang, MENU_OPTIONS, type MenuOption, type ReplyMode, type ReplySettings } from "@/lib/reply";
 import { budgetBlock, type Spend } from "@/lib/ai-budget";
 import { createClient } from "@/lib/supabase/server";
+import { moduleAllowed } from "@/lib/module-access-data";
 
 // Dados de cada empresa para a ordem das respostas (sempre com as regras de acesso de quem pede).
 
@@ -12,15 +13,20 @@ const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
 const TOPICS = ["endereco", "horarios", "pagamento", "cancelamento", "convenios", "promocoes", "atraso", "preparo", "contatos", "como_agendar", "garantia"] as const;
 
 // "db": acesso já restrito à empresa (canais, sem ninguém logado); sem ele, a sessão de quem está logado.
+// Link de agendamento que a IA pode oferecer: só com o agendamento online ligado E o módulo Agenda permitido para a empresa.
+export const bookingUrlFor = (enabled: boolean | null | undefined, agendaOn: boolean, site: string, slug: string) => (enabled && agendaOn && site ? `${site}/agendar/${slug}` : null);
+
 type Db = Awaited<ReturnType<typeof createClient>>;
 export async function loadReplyContext(client: { id: string; slug: string; name: string }, db?: Db) {
   const supabase = db ?? await createClient();
-  const [brain, { data: cs }, { data: ai }, { data: spend, error: spendError }, { data: items }] = await Promise.all([
+  const [brain, { data: cs }, { data: ai }, { data: spend, error: spendError }, { data: items }, agendaOn] = await Promise.all([
     loadBrain(client.id, supabase),
     supabase.from("client_settings").select("assistant_name, booking_enabled").eq("client_id", client.id).maybeSingle(),
     supabase.from("ai_settings").select("chat_provider, fallback, provider_models, reply_mode, menu_enabled, menu_options, menu_greeting, languages").eq("client_id", client.id).maybeSingle(),
     supabase.rpc("ai_spend_today", { target: client.id }),
     supabase.from("menu_items").select("id, label, answer").eq("client_id", client.id).eq("active", true).order("sort").order("created_at"),
+    // Agenda como módulo comercial: com o módulo desligado (enforcement = on) a IA não oferece o link de agendamento.
+    moduleAllowed(client.id, "agenda", "reply:booking-url"),
   ]);
   const topics: Knowledge["topics"] = {};
   for (const key of TOPICS) { const a = brain.answers.get(key)?.answer?.trim(); if (a) topics[key] = a; }
@@ -34,7 +40,7 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
       name: o.name,
       price: o.promo_price !== null && o.price !== null ? `de ${brl(Number(o.price))} por ${brl(Number(o.promo_price))}` : o.price === null ? "sob consulta" : Number(o.price) === 0 ? "gratuito" : brl(Number(o.price)),
     })),
-    bookingUrl: cs?.booking_enabled && site ? `${site}/agendar/${client.slug}` : null,
+    bookingUrl: bookingUrlFor(cs?.booking_enabled, agendaOn, site, client.slug),
     menuItems: (items ?? []) as { id: string; label: string; answer: string }[],
   };
   if (spendError) console.error("ai_spend_today falhou:", spendError.code); // só o código, sem dados da empresa
