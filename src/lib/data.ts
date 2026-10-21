@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { applyModulePerms } from "@/lib/module-access";
+import { getModuleAccess } from "@/lib/module-access-data";
 
 export type Client = {
   id: string; slug: string; name: string; segment: string; timezone: string; plan: string; demo: boolean; city: string | null;
@@ -41,7 +43,11 @@ export const viewAs = cache(async (clientId: string): Promise<{ roleId: string; 
 });
 
 // Permissões para decidir o que aparece na tela (as do perfil escolhido em "Ver como", se houver).
-export const myPerms = cache(async (clientId: string): Promise<string[]> => (await viewAs(clientId))?.perms ?? realPerms(clientId));
+// Módulos comerciais desligados (só em enforcement = on) tiram da lista as permissões das áreas que governam.
+export const myPerms = cache(async (clientId: string): Promise<string[]> => {
+  const [base, access] = await Promise.all([viewAs(clientId).then((v) => v?.perms ?? realPerms(clientId)), getModuleAccess(clientId)]);
+  return applyModulePerms(base, access);
+});
 
 export const hasPerm = (perms: string[], perm: string) => perms.includes("*") || perms.includes(perm);
 

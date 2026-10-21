@@ -9,6 +9,8 @@ import { BellIcon, buttonClass, Card, ChatIcon, EyeIcon, Field, ghostButtonClass
 import { agendaReadiness } from "@/lib/agenda-ui";
 import { loadReadinessInput, scheduleOf } from "@/lib/agenda-readiness";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
+import { isModuleBlocked } from "@/lib/module-access";
+import { getModuleAccess } from "@/lib/module-access-data";
 import { listPendingActions } from "@/lib/pending-actions";
 import { createClient } from "@/lib/supabase/server";
 import { changeAppointment, confirmPendingAction, createAppointment, rejectPendingAction } from "../actions";
@@ -51,6 +53,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
   const sp = await searchParams;
   const get = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const client = await getClientBySlug(slug);
+  if (isModuleBlocked(await getModuleAccess(client.id), "agenda")) return <NoAccess area="Agenda" moduleOff />;
   const perms = await myPerms(client.id);
   if (!hasPerm(perms, "agenda")) return <NoAccess area="Agenda" />;
   const canExport = hasPerm(perms, "exportar_dados");

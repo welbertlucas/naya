@@ -351,11 +351,15 @@ export function Notice({ message, tone, children }: { message?: string | string[
 }
 
 // Tela que o perfil da pessoa não libera.
-export function NoAccess({ area }: { area: string }) {
+export function NoAccess({ area, moduleOff = false }: { area: string; moduleOff?: boolean }) {
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-6">
       <h1 className="font-display text-xl font-semibold">{area}</h1>
-      <p className="text-sm text-muted">O seu perfil não tem acesso a esta área. Se precisar, peça ao dono do negócio para liberar em Configurações → Usuários e permissões.</p>
+      {moduleOff ? (
+        <p className="text-sm text-muted">Este módulo não está ativo para a sua empresa. Para ativar, fale com a equipe Naya.</p>
+      ) : (
+        <p className="text-sm text-muted">O seu perfil não tem acesso a esta área. Se precisar, peça ao dono do negócio para liberar em Configurações → Usuários e permissões.</p>
+      )}
     </div>
   );
 }

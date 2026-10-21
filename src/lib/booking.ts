@@ -2,6 +2,7 @@ import "server-only";
 import { DEFAULT_BOOKING_DAYS } from "@/lib/agenda-ui";
 import { ruleFor, type ExceptionRow, type Schedule, type WeeklyRow } from "@/lib/schedule-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { moduleAllowed } from "@/lib/module-access-data";
 
 // Agendamento online (portado do Motriz): serviços, profissionais, dias e horários livres.
 // A página é pública e lê com a chave do servidor. Horários "segurados" por outra pessoa (reserva de 5 min) ficam indisponíveis.
@@ -20,7 +21,9 @@ export async function bookingConfig(slug: string) {
   const admin = createAdminClient();
   const { data: client } = await admin.from("clients").select("id, slug, name, phone").eq("slug", slug).maybeSingle();
   if (!client) return null;
-  const [{ data: s }, { data: offerings }, { data: pros }, { data: links }, { data: weekly }, { data: exceptions }] = await Promise.all([
+  // Agenda como módulo comercial: com o módulo desligado (enforcement = on) o agendamento online fica indisponível, como se estivesse desligado.
+  const [agendaOn, { data: s }, { data: offerings }, { data: pros }, { data: links }, { data: weekly }, { data: exceptions }] = await Promise.all([
+    moduleAllowed(client.id, "agenda", "booking:config"),
     admin.from("client_settings").select("booking_enabled, booking_needs_approval, booking_days, booking_open, booking_close, booking_step, booking_notice_hours, booking_max_days").eq("client_id", client.id).maybeSingle(),
     admin.from("offerings").select("id, name, description, duration_min, price, promo_price, promo_until").eq("client_id", client.id).eq("active", true).eq("bookable", true).order("sort").order("name"),
     admin.from("professionals").select("id, name, role").eq("client_id", client.id).eq("active", true).order("name"),
@@ -31,7 +34,7 @@ export async function bookingConfig(slug: string) {
   ]);
   const today = todayIso();
   const settings = {
-    enabled: s?.booking_enabled ?? false, needsApproval: s?.booking_needs_approval ?? true, days: (s?.booking_days ?? DEFAULT_BOOKING_DAYS) as number[],
+    enabled: (s?.booking_enabled ?? false) && agendaOn, needsApproval: s?.booking_needs_approval ?? true, days: (s?.booking_days ?? DEFAULT_BOOKING_DAYS) as number[],
     open: String(s?.booking_open ?? "09:00").slice(0, 5), close: String(s?.booking_close ?? "18:00").slice(0, 5),
     step: s?.booking_step ?? 30, notice: s?.booking_notice_hours ?? 2, maxDays: s?.booking_max_days ?? 30,
   };
