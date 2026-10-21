@@ -1,6 +1,7 @@
 import "server-only";
 import { type ConfirmacaoAsk, isPlainConfirm, numberedChoice, readConfirmacaoAsk } from "@/lib/confirmacao-chat-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { moduleAllowed } from "@/lib/module-access-data";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -34,5 +35,6 @@ export async function confirmWhileHuman(db: Db, i: { clientId: string; conversat
     .order("created_at", { ascending: false }).limit(1).maybeSingle();
   const ask: ConfirmacaoAsk | null = last?.delivery_status === "falhou" ? null : readConfirmacaoAsk(last?.payload); // pergunta que não chegou ao cliente não vale como pergunta
   if (!ask || (digit && !ask.numbered)) return false;
+  if (!(await moduleAllowed(i.clientId, "agenda", "chat:confirmacao-humano"))) return false; // Agenda desligada (módulo): nada é confirmado
   return (await confirmAppointment(db, i.clientId, i.contactId, ask.appointmentId)) !== null;
 }

@@ -21,6 +21,7 @@ const APP_FUNCTIONS: [string, string][] = [
 ];
 // Gatilhos e auxiliar interna: só service_role.
 const INTERNAL_FUNCTIONS: [string, string][] = [
+  ["automation_runs_module_guard", ""],
   ["client_modules_audit", ""],
   ["client_modules_defaults", ""],
   ["close_reasons_defaults", ""],
