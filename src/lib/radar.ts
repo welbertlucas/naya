@@ -198,7 +198,10 @@ export function describeConditions(c: Conditions) {
 }
 
 // Com a Agenda desligada (módulo) as listas e a etapa do funil que dependem de agendamento ficam de fora.
-export const smartListsFor = (agendaOff: boolean): SmartList[] => (agendaOff ? SMART_LISTS.filter((l) => !l.agenda) : SMART_LISTS);
+// A lista "quentes" continua, mas sem falar de horário marcado nem de agendar.
+const QUENTES_SEM_AGENDA = { title: "Interessados recentes", why: "Demonstraram interesse recentemente", template: "Oi {primeiro_nome}! Vi que você se interessou. Posso te ajudar com alguma dúvida?" };
+export const smartListsFor = (agendaOff: boolean): SmartList[] =>
+  agendaOff ? SMART_LISTS.filter((l) => !l.agenda).map((l) => (l.key === "quentes" ? { ...l, ...QUENTES_SEM_AGENDA } : l)) : SMART_LISTS;
 
 export const PIPELINE: Record<string, { label: string; order: number }> = {
   novo: { label: "Novos", order: 1 },

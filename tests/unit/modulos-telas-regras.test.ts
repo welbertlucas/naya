@@ -13,6 +13,11 @@ describe("Radar sem a Agenda", () => {
     expect(smartListsFor(false)).toBe(SMART_LISTS);
     expect(SMART_LISTS.filter((l) => l.agenda).map((l) => l.key).sort()).toEqual(["faltaram", "pos_atendimento", "sumiram"]);
   });
+  it("sem a Agenda, a lista 'quentes' não fala de horário nem de agendar; com a Agenda o texto é o de sempre", () => {
+    const q = smartListsFor(true).find((l) => l.key === "quentes")!;
+    expect(`${q.title} ${q.why} ${q.template}`).not.toMatch(/hor[aá]rio|agend/i);
+    expect(SMART_LISTS.find((l) => l.key === "quentes")!.title).toBe("Interessados para agendar");
+  });
   it("o funil perde a etapa 'Agendados' e mantém as demais, na mesma ordem", () => {
     expect(pipelineFor(true).map(([k]) => k)).not.toContain("agendado");
     expect(pipelineFor(true).map(([k]) => k)).toEqual(Object.keys(PIPELINE).filter((k) => k !== "agendado"));
