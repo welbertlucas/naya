@@ -1,9 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { isStaff } from "@/lib/data";
+import { getUser, isStaff } from "@/lib/data";
+import { applyAgendaReconcile } from "@/lib/module-reconcile-data";
 import { futureAgendaImpact } from "@/lib/module-admin-data";
-import { checkToggle, disableWarning, parseValidUntil } from "@/lib/module-admin";
+import { checkToggle, disableWarning, moduleViews, parseValidUntil } from "@/lib/module-admin";
+import { canReconcile } from "@/lib/module-reconcile";
 import { isModuleKey, MODULES, type ModuleKey } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -56,4 +58,22 @@ export async function setModuleValidity(slug: string, key: string, form: FormDat
   const error = await writeModule(supabase, clientId, k, { valid_until: parsed.value });
   if (error) return back(slug, "Não foi possível salvar. Tente de novo.");
   back(slug, parsed.value ? "Vencimento salvo." : "Vencimento removido.");
+}
+
+// Reconciliar ao religar: reabre as tarefas que o módulo desligado cancelou e ainda estão no futuro (nada de disparo em atraso).
+export async function reconcileModule(slug: string, key: string, form: FormData) {
+  const { supabase, clientId, key: k } = await gate(slug, key);
+  if (k !== "agenda") return back(slug, "Este módulo não tem reconciliação.");
+  const { data: rows } = await supabase.from("client_modules").select("module_key, status, valid_until").eq("client_id", clientId);
+  const view = moduleViews(rows ?? []).find((v) => v.key === k)!;
+  if (!canReconcile(view)) return back(slug, "Ligue o módulo (e confira o vencimento) antes de reconciliar.");
+  if (String(form.get("confirmo")) !== "1") return back(slug, "Confirme para reabrir as tarefas.");
+  const user = await getUser();
+  let reopened: number;
+  try {
+    ({ reopened } = await applyAgendaReconcile(clientId, user.id));
+  } catch {
+    return back(slug, "Não foi possível reconciliar. Tente de novo.");
+  }
+  back(slug, reopened ? `${reopened} tarefa(s) reaberta(s) na fila.` : "Nada a reabrir.");
 }
