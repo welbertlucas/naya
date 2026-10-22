@@ -1,5 +1,6 @@
 // Regras puras do interruptor de módulos no Painel Naya (sem banco): o que cada módulo mostra, o que ligar/desligar exige e como ler o vencimento.
 import { MODULES, MODULE_KEYS, requiredModules, type ModuleKey } from "@/lib/modules";
+import type { Enforcement } from "@/lib/module-access";
 
 export type ModuleRow = { module_key: string; status: string; valid_until: string | null };
 export type ModuleStatus = "enabled" | "disabled";
@@ -47,7 +48,7 @@ export function parseValidUntil(raw: string): { ok: true; value: string | null }
 }
 
 export const EVENT_LABEL: Record<string, string> = {
-  disabled: "Desligado", enabled: "Ligado", validity_changed: "Vencimento alterado", shadow_block: "Bloqueio simulado (shadow)", reconciled: "Reconciliado",
+  disabled: "Desligado", enabled: "Ligado", validity_changed: "Vencimento alterado", shadow_block: "Bloqueio simulado (shadow)", reconciled: "Reconciliado", enforcement_changed: "Regra alterada",
 };
 
 // Aviso ao desligar: o que acontece com o que já existe (os agendamentos ficam; só as tarefas automáticas param).
@@ -57,4 +58,21 @@ export function disableWarning(futureAppointments: number, queuedTasks: number):
   if (futureAppointments) parts.push(`${futureAppointments} agendamento(s) futuro(s) continuam marcados, mas deixam de aparecer para a empresa`);
   if (queuedTasks) parts.push(`${queuedTasks} tarefa(s) automática(s) na fila (lembretes, confirmações) serão canceladas`);
   return parts.join("; ") + ".";
+}
+
+// Modo da regra de módulos por empresa: o que cada um faz, em palavras para a equipe Naya.
+export const ENFORCEMENT_MODES: Record<Enforcement, { label: string; text: string }> = {
+  off: { label: "Desligada (off)", text: "Ligar ou desligar módulo só fica registrado: a empresa continua vendo tudo." },
+  shadow: { label: "Simulação (shadow)", text: "Nada é bloqueado; cada bloqueio que aconteceria é registrado no histórico interno." },
+  on: { label: "Valendo (on)", text: "Módulo desligado ou vencido some para a empresa e para a IA, e as tarefas dele deixam de entrar na fila." },
+};
+export const isEnforcement = (v: unknown): v is Enforcement => v === "off" || v === "shadow" || v === "on";
+
+export type EnforcementCheck = { ok: true; needsConfirm: boolean; hides: string[] } | { ok: false; reason: string };
+
+// Trocar o modo. Só 'on' muda o que a empresa vê, então só ele exige confirmação; "hides" diz o que vai sumir agora (módulos desligados ou vencidos).
+export function checkEnforcementChange(from: Enforcement, to: Enforcement, views: readonly ModuleView[]): EnforcementCheck {
+  if (from === to) return { ok: false, reason: `A regra já está em ${ENFORCEMENT_MODES[to].label}.` };
+  const hides = to === "on" ? views.filter((v) => v.effective !== "ativo").map((v) => v.name) : [];
+  return { ok: true, needsConfirm: to === "on", hides };
 }

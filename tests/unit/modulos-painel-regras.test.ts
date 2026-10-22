@@ -1,6 +1,6 @@
 // Interruptor de módulos no Painel Naya: regras puras (estado exibido, ligar/desligar com dependências, vencimento, aviso).
 import { describe, expect, it } from "vitest";
-import { checkToggle, disableWarning, EVENT_LABEL, moduleViews, parseValidUntil } from "@/lib/module-admin";
+import { checkEnforcementChange, checkToggle, disableWarning, ENFORCEMENT_MODES, EVENT_LABEL, isEnforcement, moduleViews, parseValidUntil } from "@/lib/module-admin";
 import type { ModuleKey } from "@/lib/modules";
 
 const NOW = Date.parse("2026-10-22T12:00:00Z");
@@ -61,6 +61,29 @@ describe("disableWarning", () => {
 
 describe("EVENT_LABEL", () => {
   it("traduz todas as ações do histórico", () => {
-    for (const a of ["disabled", "enabled", "validity_changed", "shadow_block", "reconciled"]) expect(EVENT_LABEL[a], a).toBeTruthy();
+    for (const a of ["disabled", "enabled", "validity_changed", "shadow_block", "reconciled", "enforcement_changed"]) expect(EVENT_LABEL[a], a).toBeTruthy();
+  });
+});
+
+describe("modo da regra (off, shadow, on)", () => {
+  const ativo = moduleViews([], NOW);
+  const desligado = moduleViews([{ module_key: "agenda", status: "disabled", valid_until: null }], NOW);
+  const vencido = moduleViews([{ module_key: "agenda", status: "enabled", valid_until: "2026-10-21T00:00:00Z" }], NOW);
+  it("conhece só os três modos e descreve cada um", () => {
+    for (const m of ["off", "shadow", "on"]) { expect(isEnforcement(m), m).toBe(true); expect(ENFORCEMENT_MODES[m as "off"].text).toBeTruthy(); }
+    for (const m of ["ON", "", null, undefined, "x"]) expect(isEnforcement(m), String(m)).toBe(false);
+  });
+  it("trocar para o mesmo modo é recusado", () => {
+    expect(checkEnforcementChange("off", "off", ativo)).toMatchObject({ ok: false });
+    expect(checkEnforcementChange("on", "on", desligado)).toMatchObject({ ok: false });
+  });
+  it("só 'on' pede confirmação; off e shadow não mudam o que a empresa vê", () => {
+    expect(checkEnforcementChange("off", "shadow", desligado)).toEqual({ ok: true, needsConfirm: false, hides: [] });
+    expect(checkEnforcementChange("on", "off", desligado)).toEqual({ ok: true, needsConfirm: false, hides: [] });
+    expect(checkEnforcementChange("off", "on", ativo)).toEqual({ ok: true, needsConfirm: true, hides: [] });
+  });
+  it("ao ligar o 'on', diz o que vai sumir: módulo desligado ou vencido", () => {
+    expect(checkEnforcementChange("shadow", "on", desligado)).toEqual({ ok: true, needsConfirm: true, hides: ["Agenda"] });
+    expect(checkEnforcementChange("shadow", "on", vencido)).toEqual({ ok: true, needsConfirm: true, hides: ["Agenda"] });
   });
 });
