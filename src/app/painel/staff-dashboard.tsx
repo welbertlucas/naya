@@ -94,7 +94,12 @@ export function StaffDashboard({ data, period, nowMs, aviso }: { data: StaffOver
                   </td>
                   <td className="px-2">{usd(c.ai_today_micros)}</td>
                   <td className="px-2 text-muted">{c.last_message_at ? formatDay(c.last_message_at) : "—"}</td>
-                  <td className="px-2 text-right"><Link href={`/c/${c.slug}`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">Entrar →</Link></td>
+                  <td className="px-2 text-right">
+                    <span className="flex items-center justify-end gap-2">
+                      <Link href={`/painel/empresa/${c.slug}/modulos`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">Módulos</Link>
+                      <Link href={`/c/${c.slug}`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">Entrar →</Link>
+                    </span>
+                  </td>
                 </tr>
               ))}
             </tbody>

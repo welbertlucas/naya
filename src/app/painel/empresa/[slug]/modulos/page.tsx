@@ -1,0 +1,94 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { setModuleStatus, setModuleValidity } from "./actions";
+import { signOut } from "@/app/login/actions";
+import { Card, Logo, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
+import { isStaff } from "@/lib/data";
+import { formatDay } from "@/lib/format";
+import { getCompanyModules } from "@/lib/module-admin-data";
+import { disableWarning, EVENT_LABEL, moduleViews } from "@/lib/module-admin";
+
+export const metadata = { title: "Módulos da empresa · Painel Naya" };
+
+const ENFORCEMENT: Record<string, { label: string; tone: "ok" | "warn" | "muted"; text: string }> = {
+  off: { label: "Regra desligada (off)", tone: "muted", text: "Ligar ou desligar módulo aqui só fica registrado: a empresa continua vendo tudo." },
+  shadow: { label: "Simulação (shadow)", tone: "warn", text: "Nada é bloqueado; cada bloqueio que aconteceria é registrado no histórico interno." },
+  on: { label: "Regra valendo (on)", tone: "ok", text: "Módulo desligado ou vencido some para a empresa e para a IA, e as tarefas dele deixam de entrar na fila." },
+};
+
+export default async function ModulosEmpresa({ params, searchParams }: PageProps<"/painel/empresa/[slug]/modulos">) {
+  const { slug } = await params;
+  const sp = await searchParams;
+  if (!(await isStaff())) redirect("/painel");
+  const data = await getCompanyModules(slug);
+  if (!data) notFound();
+  const views = moduleViews(data.rows);
+  const enf = ENFORCEMENT[data.enforcement];
+  const warning = disableWarning(data.futureAppointments, data.queuedTasks);
+
+  return (
+    <div className="min-h-screen bg-ground">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3"><Logo /><span className="hidden rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-ink sm:inline">Equipe Naya</span></div>
+          <form action={signOut}><button className="text-sm text-muted hover:text-bad">Sair</button></form>
+        </div>
+      </header>
+      <main className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6">
+        <Link href="/painel" className="text-sm text-accent">← Painel Naya</Link>
+        <h1 className="font-display text-2xl font-semibold">Módulos de {data.client.name}</h1>
+        <Notice message={typeof sp.aviso === "string" ? sp.aviso : undefined} />
+        <Card title="Regra de módulos" note={data.client.slug}>
+          <div className="flex flex-wrap items-center gap-2"><Pill tone={enf.tone}>{enf.label}</Pill></div>
+          <p className="mt-2 text-sm text-muted">{enf.text} A mudança do modo (off, shadow, on) é a etapa de liberação gradual e ainda não está nesta tela.</p>
+        </Card>
+
+        {views.map((v) => {
+          const off = v.status === "disabled";
+          const bind = (fn: typeof setModuleStatus) => fn.bind(null, data.client.slug, v.key);
+          return (
+            <Card key={v.key} title={v.name} note={v.description}>
+              <div className="flex flex-wrap items-center gap-2">
+                <Pill tone={v.effective === "ativo" ? "ok" : "bad"}>{v.effective === "ativo" ? "Ativo" : v.effective === "vencido" ? "Vencido" : "Desligado"}</Pill>
+                {v.validUntil && <span className="text-xs text-muted">vence em {formatDay(v.validUntil)}</span>}
+              </div>
+
+              <form action={bind(setModuleStatus)} className="mt-3 flex flex-col gap-2">
+                <input type="hidden" name="acao" value={off ? "ligar" : "desligar"} />
+                {!off && v.key === "agenda" && warning && (
+                  <>
+                    <Notice tone="warn">{warning}</Notice>
+                    <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirmo" value="1" required className="size-4" /> Entendi e quero desligar mesmo assim</label>
+                  </>
+                )}
+                <div><button className={off ? buttonClass : ghostButtonClass}>{off ? `Ligar ${v.name}` : `Desligar ${v.name}`}</button></div>
+              </form>
+
+              <form action={bind(setModuleValidity)} className="mt-4 flex flex-wrap items-end gap-2">
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="text-muted">Vence em (último dia de uso)</span>
+                  <input type="date" name="vence_em" defaultValue={v.validUntil ? v.validUntil.slice(0, 10) : ""} className={inputClass} />
+                </label>
+                <button className={ghostButtonClass}>Salvar vencimento</button>
+                <span className="text-xs text-muted">Em branco = sem vencimento.</span>
+              </form>
+            </Card>
+          );
+        })}
+
+        <Card title="Histórico" note="últimas 20 alterações">
+          {data.events.length ? (
+            <ul className="flex flex-col divide-y divide-line text-sm">
+              {data.events.map((e) => (
+                <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span><b>{EVENT_LABEL[e.action] ?? e.action}</b> · {e.module_key}</span>
+                  <span className="text-xs text-muted">{formatDay(e.created_at)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sm text-muted">Nenhuma alteração registrada.</p>}
+        </Card>
+      </main>
+    </div>
+  );
+}
