@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { setModuleStatus, setModuleValidity } from "./actions";
+import { reconcileModule, setModuleStatus, setModuleValidity } from "./actions";
 import { signOut } from "@/app/login/actions";
 import { Card, Logo, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { isStaff } from "@/lib/data";
 import { formatDay } from "@/lib/format";
 import { getCompanyModules } from "@/lib/module-admin-data";
 import { disableWarning, EVENT_LABEL, moduleViews } from "@/lib/module-admin";
+import { canReconcile, kindLabel, type ReconcilePlan } from "@/lib/module-reconcile";
+import { previewAgendaReconcile } from "@/lib/module-reconcile-data";
 
 export const metadata = { title: "Módulos da empresa · Painel Naya" };
 
@@ -25,6 +27,13 @@ export default async function ModulosEmpresa({ params, searchParams }: PageProps
   const views = moduleViews(data.rows);
   const enf = ENFORCEMENT[data.enforcement];
   const warning = disableWarning(data.futureAppointments, data.queuedTasks);
+  // Prévia da reconciliação (só com a Agenda ativa). Falha na leitura não derruba a página.
+  const agenda = views.find((v) => v.key === "agenda");
+  let plan: ReconcilePlan | null = null;
+  let planFailed = false;
+  if (agenda && canReconcile(agenda)) {
+    try { plan = await previewAgendaReconcile(data.client.id); } catch { planFailed = true; }
+  }
 
   return (
     <div className="min-h-screen bg-ground">
@@ -64,6 +73,35 @@ export default async function ModulosEmpresa({ params, searchParams }: PageProps
                 <div><button className={off ? buttonClass : ghostButtonClass}>{off ? `Ligar ${v.name}` : `Desligar ${v.name}`}</button></div>
               </form>
 
+              {v.key === "agenda" && (
+                <div className="mt-4 rounded-xl border border-line bg-ground p-3 text-sm">
+                  <b>Reconciliar tarefas</b>
+                  {off || v.expired ? (
+                    <p className="mt-1 text-muted">Ligue o módulo (dentro do vencimento) para poder reabrir as tarefas que ficaram canceladas enquanto ele esteve desligado.</p>
+                  ) : planFailed ? (
+                    <p className="mt-1 text-muted">Não foi possível calcular a prévia agora. Recarregue a página.</p>
+                  ) : plan && plan.total === 0 ? (
+                    <p className="mt-1 text-muted">Nenhuma tarefa ficou cancelada por módulo desligado. Nada a reconciliar.</p>
+                  ) : plan ? (
+                    <>
+                      <p className="mt-1 text-muted">{plan.total} tarefa(s) foram canceladas porque o módulo estava desligado. Nada volta sozinho: você decide aqui.</p>
+                      <ul className="mt-2 list-disc pl-5">
+                        <li><b>{plan.reopen.length}</b> voltam para a fila{Object.keys(plan.byKind).length ? ` (${Object.entries(plan.byKind).map(([k, n]) => `${kindLabel(k)}: ${n}`).join(", ")})` : ""}</li>
+                        <li>{plan.pastDue} já passaram do horário e não voltam (nada é enviado em atraso)</li>
+                        <li>{plan.inactive} são de máquinas desligadas ou arquivadas e não voltam</li>
+                      </ul>
+                      {plan.reopen.length > 0 && (
+                        <form action={bind(reconcileModule)} className="mt-3 flex flex-col gap-2">
+                          <label className="flex items-center gap-2"><input type="checkbox" name="confirmo" value="1" required className="size-4" /> Entendi e quero reabrir {plan.reopen.length} tarefa(s)</label>
+                          <div><button className={buttonClass}>Reabrir {plan.reopen.length} tarefa(s)</button></div>
+                          <span className="text-xs text-muted">No envio, a Naya confere de novo se o agendamento ainda vale. Rodar duas vezes não repete nada.</span>
+                        </form>
+                      )}
+                    </>
+                  ) : null}
+                </div>
+              )}
+
               <form action={bind(setModuleValidity)} className="mt-4 flex flex-wrap items-end gap-2">
                 <label className="flex flex-col gap-1 text-sm">
                   <span className="text-muted">Vence em (último dia de uso)</span>
@@ -81,7 +119,7 @@ export default async function ModulosEmpresa({ params, searchParams }: PageProps
             <ul className="flex flex-col divide-y divide-line text-sm">
               {data.events.map((e) => (
                 <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span><b>{EVENT_LABEL[e.action] ?? e.action}</b> · {e.module_key}</span>
+                  <span><b>{EVENT_LABEL[e.action] ?? e.action}</b> · {e.module_key}{e.action === "reconciled" && typeof e.summary?.reopened === "number" ? ` · ${e.summary.reopened} tarefa(s) reaberta(s)` : ""}</span>
                   <span className="text-xs text-muted">{formatDay(e.created_at)}</span>
                 </li>
               ))}

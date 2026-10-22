@@ -10,10 +10,14 @@ const h = vi.hoisted(() => ({
   impact: { futureAppointments: 0, queuedTasks: 0 },
   updates: [] as { table: string; patch: unknown }[],
   inserts: [] as { table: string; row: unknown }[],
+  reconciles: [] as unknown[][], reconcileFails: false, reopened: 0,
 }));
 
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error("REDIRECT:" + url); } }));
-vi.mock("@/lib/data", () => ({ isStaff: async () => h.staff }));
+vi.mock("@/lib/data", () => ({ isStaff: async () => h.staff, getUser: async () => ({ id: "u1" }) }));
+vi.mock("@/lib/module-reconcile-data", () => ({
+  applyAgendaReconcile: async (...a: unknown[]) => { h.reconciles.push(a); if (h.reconcileFails) throw new Error("x"); return { reopened: h.reopened }; },
+}));
 vi.mock("@/lib/module-admin-data", () => ({ futureAgendaImpact: async () => h.impact }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -36,7 +40,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { setModuleStatus, setModuleValidity } from "@/app/painel/empresa/[slug]/modulos/actions";
+import { reconcileModule, setModuleStatus, setModuleValidity } from "@/app/painel/empresa/[slug]/modulos/actions";
 
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
 const run = async (fn: () => Promise<unknown>) => {
@@ -48,6 +52,7 @@ beforeEach(() => {
   h.staff = true; h.client = { id: "c1" };
   h.rows = [{ module_key: "agenda", status: "enabled" }]; h.updateHits = [{ module_key: "agenda" }];
   h.impact = { futureAppointments: 0, queuedTasks: 0 }; h.updates = []; h.inserts = [];
+  h.reconciles = []; h.reconcileFails = false; h.reopened = 0;
 });
 
 describe("setModuleStatus", () => {
@@ -103,5 +108,39 @@ describe("setModuleValidity", () => {
     expect(await run(() => setModuleValidity("emp", "agenda", form({ vence_em: "2026-12-31" })))).toContain("Vencimento salvo");
     expect(await run(() => setModuleValidity("emp", "agenda", form({ vence_em: "" })))).toContain("Vencimento removido");
     expect(h.updates.map((u) => u.patch)).toEqual([{ valid_until: "2026-12-31T23:59:59-03:00" }, { valid_until: null }]);
+  });
+});
+
+describe("reconcileModule", () => {
+  const rec = (f: Record<string, string> = { confirmo: "1" }) => run(() => reconcileModule("emp", "agenda", form(f)));
+  it("só a equipe Naya reconcilia", async () => {
+    h.staff = false;
+    expect(await rec()).toMatch(/^\/painel\?aviso=/);
+    expect(h.reconciles).toEqual([]);
+  });
+  it("sem a confirmação não reabre nada", async () => {
+    expect(await rec({})).toContain("Confirme para reabrir");
+    expect(h.reconciles).toEqual([]);
+  });
+  it("com o módulo desligado ou vencido não reconcilia", async () => {
+    h.rows = [{ module_key: "agenda", status: "disabled", valid_until: null } as never];
+    expect(await rec()).toContain("Ligue o módulo");
+    h.rows = [{ module_key: "agenda", status: "enabled", valid_until: "2020-01-01T00:00:00Z" } as never];
+    expect(await rec()).toContain("Ligue o módulo");
+    expect(h.reconciles).toEqual([]);
+  });
+  it("com o módulo ativo e a confirmação, reabre e conta quantas voltaram", async () => {
+    h.reopened = 7;
+    expect(await rec()).toContain("7 tarefa(s) reaberta(s)");
+    expect(h.reconciles).toEqual([["c1", "u1"]]);
+    h.reopened = 0;
+    expect(await rec()).toContain("Nada a reabrir");
+  });
+  it("erro na reabertura vira aviso, sem derrubar a página", async () => {
+    h.reconcileFails = true;
+    expect(await rec()).toContain("Não foi possível reconciliar");
+  });
+  it("módulo sem reconciliação é recusado", async () => {
+    expect(await run(() => reconcileModule("emp", "inexistente", form({ confirmo: "1" })))).toContain("Módulo desconhecido");
   });
 });
