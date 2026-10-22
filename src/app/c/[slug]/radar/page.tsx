@@ -74,7 +74,8 @@ async function Lists({
   replyTo?: string; company: string;
 }) {
   const q = (apply: (x: unknown) => unknown) => apply;
-  const SMART_LISTS = smartListsFor(await isModuleOff(clientId, "agenda", "ui:radar"));
+  const agendaOff = await isModuleOff(clientId, "agenda", "ui:radar");
+  const SMART_LISTS = smartListsFor(agendaOff);
   const counts = await Promise.all([
     ...SMART_LISTS.map((l) => countList(clientId, q(l.apply))),
     ...filters.map((f) => countList(clientId, q((x) => applyConditions(x, f.conditions)))),
@@ -144,7 +145,7 @@ async function Lists({
                     <th className="py-2 font-medium">Temperatura</th>
                     <th className="py-2 font-medium">NPS</th>
                     <th className="py-2 font-medium">Responsável</th>
-                    <th className="py-2 font-medium text-right">Visitas</th>
+                    {!agendaOff && <th className="py-2 font-medium text-right">Visitas</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -176,10 +177,10 @@ async function Lists({
                         ) : <span className="text-xs text-muted">—</span>}
                       </td>
                       <td className="py-2.5 pr-2 text-muted">{r.assigned_to ?? "Naya (IA)"}</td>
-                      <td className="py-2.5 text-right tabular-nums">{r.visits > 0 ? formatInt(r.visits) : "—"}</td>
+                      {!agendaOff && <td className="py-2.5 text-right tabular-nums">{r.visits > 0 ? formatInt(r.visits) : "—"}</td>}
                     </tr>
                   ))}
-                  {rows.length === 0 && <tr><td colSpan={7} className="py-4 text-muted">Ninguém nesta lista agora.</td></tr>}
+                  {rows.length === 0 && <tr><td colSpan={agendaOff ? 6 : 7} className="py-4 text-muted">Ninguém nesta lista agora.</td></tr>}
                 </tbody>
               </table>
             </div>

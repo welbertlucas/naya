@@ -3,20 +3,28 @@ import { describe, expect, it } from "vitest";
 import { dailySummarySubject, renderDailySummaryEmail } from "@/lib/daily-summary-email";
 import { AGENDA_TALK_REASONS, talkWithoutAgenda } from "@/lib/daily-summary-rules";
 import { PIPELINE, pipelineFor, SMART_LISTS, smartListsFor } from "@/lib/radar";
-import { AGENDA_SECTIONS, pickSections, SECTIONS, TEMPLATES } from "@/lib/report-builder";
+import { AGENDA_SECTIONS, pickSections, SECTION_TEXT_SEM_AGENDA, SECTIONS, TEMPLATES } from "@/lib/report-builder";
 
 describe("Radar sem a Agenda", () => {
   it("as listas que dependem de comparecimento, falta ou horário marcado saem; as outras ficam", () => {
     const keys = smartListsFor(true).map((l) => l.key);
-    for (const k of ["sumiram", "faltaram", "pos_atendimento"]) expect(keys, k).not.toContain(k);
+    for (const k of ["sumiram", "faltaram", "pos_atendimento", "frequentes"]) expect(keys, k).not.toContain(k);
     for (const k of ["aniversarios", "sem_resposta", "quentes", "qualificados_parados", "nps_sem_resposta", "detratores", "promotores"]) expect(keys, k).toContain(k);
     expect(smartListsFor(false)).toBe(SMART_LISTS);
-    expect(SMART_LISTS.filter((l) => l.agenda).map((l) => l.key).sort()).toEqual(["faltaram", "pos_atendimento", "sumiram"]);
+    expect(SMART_LISTS.filter((l) => l.agenda).map((l) => l.key).sort()).toEqual(["faltaram", "frequentes", "pos_atendimento", "sumiram"]);
   });
   it("sem a Agenda, a lista 'quentes' não fala de horário nem de agendar; com a Agenda o texto é o de sempre", () => {
     const q = smartListsFor(true).find((l) => l.key === "quentes")!;
     expect(`${q.title} ${q.why} ${q.template}`).not.toMatch(/hor[aá]rio|agend/i);
     expect(SMART_LISTS.find((l) => l.key === "quentes")!.title).toBe("Interessados para agendar");
+  });
+  it("sem a Agenda, 'qualificados parados' não fala de agendar nem de horários; com a Agenda o texto é o de sempre", () => {
+    const q = smartListsFor(true).find((l) => l.key === "qualificados_parados")!;
+    expect(`${q.title} ${q.why} ${q.template}`).not.toMatch(/hor[aá]rio|agend/i);
+    expect(SMART_LISTS.find((l) => l.key === "qualificados_parados")!.title).toBe("Qualificados sem agendar");
+  });
+  it("sem a Agenda, as descrições das seções de relatório não citam agenda nem agendamentos", () => {
+    for (const [k, text] of Object.entries(SECTION_TEXT_SEM_AGENDA)) expect(text, k).not.toMatch(/agend|compare/i);
   });
   it("o funil perde a etapa 'Agendados' e mantém as demais, na mesma ordem", () => {
     expect(pipelineFor(true).map(([k]) => k)).not.toContain("agendado");

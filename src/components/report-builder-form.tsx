@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { generateReport } from "@/app/c/[slug]/relatorios/actions";
-import { SECTIONS, type SectionKey, TEMPLATES } from "@/lib/report-builder";
+import { SECTION_TEXT_SEM_AGENDA, SECTIONS, type SectionKey, TEMPLATES } from "@/lib/report-builder";
 import { PERIODS } from "@/lib/reports";
 
 const field = "rounded-lg border border-line bg-ground px-3 py-2 text-sm";
@@ -100,7 +100,7 @@ export function ReportBuilderForm({ slug, canFinance, hide = [], initial }: {
                 <input type="checkbox" className="mt-0.5 accent-accent" checked={picked.includes(s.key)} disabled={locked} onChange={() => toggle(s.key)} />
                 <span className="flex flex-col">
                   <span className="font-medium">{s.title}</span>
-                  <span className="text-xs text-muted">{locked ? "Seu cargo não tem acesso ao financeiro." : s.text}</span>
+                  <span className="text-xs text-muted">{locked ? "Seu cargo não tem acesso ao financeiro." : (hide.includes("agenda") && SECTION_TEXT_SEM_AGENDA[s.key]) || s.text}</span>
                 </span>
               </label>
             );
