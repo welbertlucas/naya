@@ -6,6 +6,7 @@ import { getClientBySlug } from "@/lib/data";
 import { formatDuration, formatInt } from "@/lib/format";
 import { afterHours, alerts, change, closeReasons, messageHeatmap, npsReport, panelCompare, replyLayers, type ServiceRow, serviceDashboard, waitingReply } from "@/lib/metrics";
 import { PERIODS, panelPeriod } from "@/lib/period";
+import { isModuleOff } from "@/lib/module-access-data";
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 const DOW = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -17,6 +18,8 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
   const { slug } = await params;
   const { periodo } = await searchParams;
   const client = await getClientBySlug(slug);
+  // Agenda como módulo comercial: desligada (enforcement on), somem os cartões, colunas e linhas de agendamento.
+  const agendaOff = await isModuleOff(client.id, "agenda", "ui:dashboard");
   const period = panelPeriod(typeof periodo === "string" ? periodo : undefined);
   const [{ current: s, previous: p }, d, heat, off, layers, waiting, reasons, a, nps] = await Promise.all([
     panelCompare(client.id, period.from, period.to), serviceDashboard(client.id, period.from, period.to), messageHeatmap(client.id, period.from, period.to),
@@ -50,7 +53,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
           <span className="text-sm">Responder →</span>
         </Link>
       )}
-      {a.pending_approval > 0 && (
+      {!agendaOff && a.pending_approval > 0 && (
         <Link href={`${base}/agenda`} className="flex items-center justify-between gap-3 rounded-2xl bg-warn px-5 py-4 text-white hover:opacity-95">
           <span className="font-medium">{a.pending_approval === 1 ? "1 agendamento espera" : `${a.pending_approval} agendamentos esperam`} aprovação (pedidos pelo site ou pela Naya)</span>
           <span className="text-sm">Ver na Agenda →</span>
@@ -90,17 +93,17 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
           </dl>
         </Card>
 
-        <Card title="Agenda e clientes" note={`${formatInt(s.booked)} agendamentos`} className="gap-3">
-          <div className="flex flex-col items-center gap-1">
+        <Card title={agendaOff ? "Clientes" : "Agenda e clientes"} note={agendaOff ? `${formatInt(s.new_contacts)} novos contatos` : `${formatInt(s.booked)} agendamentos`} className="gap-3">
+          {!agendaOff && <div className="flex flex-col items-center gap-1">
             <Gauge value={s.attendance_rate === null ? null : Math.round(s.attendance_rate * 100)} display={pct(s.attendance_rate)} caption="comparecimento" />
             <span className="flex items-center gap-1.5 text-xs text-muted">agendamentos <Delta value={change(s.booked, p.booked)} /></span>
-          </div>
-          <BarList format={formatInt} items={[
+          </div>}
+          {!agendaOff && <BarList format={formatInt} items={[
             { label: "Agendamentos", value: s.booked, color: CHART_PRIMARY },
             { label: "Compareceram", value: s.attended, color: "var(--color-ok)" },
             { label: "Faltas", value: s.no_show, color: "var(--color-bad)" },
             { label: "Cancelados", value: s.canceled, color: "var(--color-warn)" },
-          ]} />
+          ]} />}
           <p className="text-xs text-muted">Novos contatos <b className="text-ink">{formatInt(s.new_contacts)}</b> <Delta value={change(s.new_contacts, p.new_contacts)} /> · fora do horário <b className="text-ink">{formatInt(off.inbound)}</b> ({pct(off.answered_ai_rate)} pela IA)</p>
         </Card>
       </section>
@@ -109,7 +112,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
         <StackedBars
           items={[
             { label: "Conversas atendidas", values: [d.by_ai, d.by_team] },
-            { label: "Agendamentos feitos", values: [d.booked_ai, d.booked_team] },
+            ...(agendaOff ? [] : [{ label: "Agendamentos feitos", values: [d.booked_ai, d.booked_team] }]),
           ]}
           parts={[{ label: "Naya (IA)", color: CHART_PRIMARY }, { label: "Equipe", color: "var(--color-accent)" }]}
           format={formatInt}
@@ -132,7 +135,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
             <>
               <PieChart items={[
                 { label: "Cérebro direto (sem IA)", value: layers.cerebro, color: "var(--color-ok)" },
-                { label: "Dados da empresa: preços e agenda (sem IA)", value: layers.dados, color: "color-mix(in srgb, var(--color-ok) 50%, white)" },
+                { label: agendaOff ? "Dados da empresa: preços e serviços (sem IA)" : "Dados da empresa: preços e agenda (sem IA)", value: layers.dados, color: "color-mix(in srgb, var(--color-ok) 50%, white)" },
                 { label: "Menu com números (sem IA)", value: layers.menu, color: "var(--color-accent)" },
                 { label: "IA", value: layers.ia, color: CHART_PRIMARY },
               ]} format={formatInt} center={formatInt(layers.total)} />
@@ -178,7 +181,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
       </Card>
 
       <Card title="Principais números de cada atendente" note="conversas que passaram para a equipe">
-        <AttendantTable rows={d.by_attendant} teamTotal={d.by_team} ai={{ conversations: d.by_ai, firstResponse: d.avg_first_response_ai_s, booked: d.booked_ai, nps: d.nps_ai, npsN: d.nps_ai_responses }} />
+        <AttendantTable agendaOff={agendaOff} rows={d.by_attendant} teamTotal={d.by_team} ai={{ conversations: d.by_ai, firstResponse: d.avg_first_response_ai_s, booked: d.booked_ai, nps: d.nps_ai, npsN: d.nps_ai_responses }} />
       </Card>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -223,7 +226,7 @@ function ServiceTable({ rows, empty, ai }: { rows: ServiceRow[]; empty: string; 
   );
 }
 
-function AttendantTable({ rows, teamTotal, ai }: { rows: ServiceRow[]; teamTotal: number; ai: { conversations: number; firstResponse: number | null; booked: number; nps: number | null; npsN: number | null } }) {
+function AttendantTable({ agendaOff, rows, teamTotal, ai }: { agendaOff: boolean; rows: ServiceRow[]; teamTotal: number; ai: { conversations: number; firstResponse: number | null; booked: number; nps: number | null; npsN: number | null } }) {
   const th = "py-1.5 text-right font-medium";
   const td = "py-2 text-right tabular-nums";
   return (
@@ -232,13 +235,13 @@ function AttendantTable({ rows, teamTotal, ai }: { rows: ServiceRow[]; teamTotal
         <thead className="text-left text-xs text-muted">
           <tr>
             <th className="py-1.5 font-medium">Quem</th><th className={th}>Conversas</th><th className={th}>% da equipe</th><th className={th}>1ª resposta</th>
-            <th className={th}>Espera</th><th className={th}>Duração</th><th className={th}>Encerradas</th><th className={th}>Agendamentos</th><th className={th}>NPS</th>
+            <th className={th}>Espera</th><th className={th}>Duração</th><th className={th}>Encerradas</th>{!agendaOff && <th className={th}>Agendamentos</th>}<th className={th}>NPS</th>
           </tr>
         </thead>
         <tbody>
           <tr className="border-t border-line bg-accent-soft/40">
             <td className="py-2 font-medium">Naya (IA)</td><td className={td}>{formatInt(ai.conversations)}</td><td className={td}>—</td><td className={td}>{formatDuration(ai.firstResponse)}</td>
-            <td className={td}>na hora</td><td className={td}>—</td><td className={td}>—</td><td className={td}>{formatInt(ai.booked)}</td>
+            <td className={td}>na hora</td><td className={td}>—</td><td className={td}>—</td>{!agendaOff && <td className={td}>{formatInt(ai.booked)}</td>}
             <td className={td}>{ai.nps ?? "—"}{ai.npsN ? <span className="text-xs text-muted"> ({ai.npsN})</span> : null}</td>
           </tr>
           {rows.map((r) => (
@@ -250,7 +253,7 @@ function AttendantTable({ rows, teamTotal, ai }: { rows: ServiceRow[]; teamTotal
               <td className={td}>{formatDuration(r.avg_wait_s)}</td>
               <td className={td}>{formatDuration(r.avg_handling_s)}</td>
               <td className={td}>{formatInt(r.closed ?? 0)}</td>
-              <td className={td}>{formatInt(r.booked ?? 0)}</td>
+              {!agendaOff && <td className={td}>{formatInt(r.booked ?? 0)}</td>}
               <td className={td}>{r.nps ?? "—"}{r.nps_responses ? <span className="text-xs text-muted"> ({r.nps_responses})</span> : null}</td>
             </tr>
           ))}

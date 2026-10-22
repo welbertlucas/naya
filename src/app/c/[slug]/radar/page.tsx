@@ -10,9 +10,10 @@ import { exampleVars, VARIABLES } from "@/lib/templates";
 import { BrainIcon, buttonClass, Card, ChannelBadge, CheckIcon, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
+import { isModuleOff } from "@/lib/module-access-data";
 import { formatDay, formatInt } from "@/lib/format";
 import {
-  applyConditions, type Conditions, countList, type CrmRow, describeConditions, listRows, PIPELINE, SMART_LISTS,
+  applyConditions, type Conditions, countList, type CrmRow, describeConditions, listRows, pipelineFor, smartListsFor,
   PIPELINE_FIRST,
 } from "@/lib/radar";
 const CHANNELS = Object.fromEntries(["whatsapp", "instagram", "telegram"].map((k) => [k, { label: CHANNEL_LABEL[k] }]));
@@ -73,6 +74,7 @@ async function Lists({
   replyTo?: string; company: string;
 }) {
   const q = (apply: (x: unknown) => unknown) => apply;
+  const SMART_LISTS = smartListsFor(await isModuleOff(clientId, "agenda", "ui:radar"));
   const counts = await Promise.all([
     ...SMART_LISTS.map((l) => countList(clientId, q(l.apply))),
     ...filters.map((f) => countList(clientId, q((x) => applyConditions(x, f.conditions)))),
@@ -201,7 +203,7 @@ async function Lists({
         </Card>
       )}
 
-      {manager && <FilterBuilder slug={slug} />}
+      {manager && <FilterBuilder slug={slug} clientId={clientId} />}
     </div>
   );
 }
@@ -230,7 +232,8 @@ function ListCard({ href, title, why, count, active, custom = false }: { href: s
   );
 }
 
-function FilterBuilder({ slug }: { slug: string }) {
+async function FilterBuilder({ slug, clientId }: { slug: string; clientId: string }) {
+  const agendaOff = await isModuleOff(clientId, "agenda", "ui:radar");
   const check = (name: string, value: string, label: string) => (
     <label key={value} className="flex items-center gap-1.5 text-sm">
       <input type="checkbox" name={name} value={value} /> {label}
@@ -244,7 +247,7 @@ function FilterBuilder({ slug }: { slug: string }) {
         <Field label="Nome do filtro" className="md:col-span-2"><input name="name" required placeholder="Ex.: Clientes VIP sem vir há 60 dias" className={inputClass} /></Field>
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1 text-xs text-muted">Etapa</legend>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">{Object.entries(PIPELINE).map(([k, v]) => check("pipeline_stage_in", k, v.label))}</div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">{pipelineFor(agendaOff).map(([k, v]) => check("pipeline_stage_in", k, v.label))}</div>
         </fieldset>
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1 text-xs text-muted">Temperatura</legend>
@@ -258,8 +261,8 @@ function FilterBuilder({ slug }: { slug: string }) {
         <Field label="Responsável"><input name="assigned_to" placeholder="Ex.: Juliana (recepção)" className={inputClass} /></Field>
         <Field label="Sem contato há pelo menos (dias)"><input name="days_since_activity_gte" inputMode="numeric" className={inputClass} /></Field>
         <Field label="Teve contato nos últimos (dias)"><input name="days_since_activity_lte" inputMode="numeric" className={inputClass} /></Field>
-        <Field label="Sem vir há pelo menos (dias)"><input name="days_since_attendance_gte" inputMode="numeric" className={inputClass} /></Field>
-        <Field label="Veio pelo menos (vezes)"><input name="visits_gte" inputMode="numeric" className={inputClass} /></Field>
+        {!agendaOff && <Field label="Sem vir há pelo menos (dias)"><input name="days_since_attendance_gte" inputMode="numeric" className={inputClass} /></Field>}
+        {!agendaOff && <Field label="Veio pelo menos (vezes)"><input name="visits_gte" inputMode="numeric" className={inputClass} /></Field>}
         <Field label="Aniversário nos próximos (dias)"><input name="days_to_birthday_lte" inputMode="numeric" className={inputClass} /></Field>
         <Field label="Mensagem padrão (opcional)" className="md:col-span-2">
           <textarea name="message_template" rows={2} placeholder="Oi {primeiro_nome}! ..." className={inputClass} />
@@ -271,7 +274,7 @@ function FilterBuilder({ slug }: { slug: string }) {
 }
 
 async function Pipeline({ slug, clientId, perms }: { slug: string; clientId: string; perms: string[] }) {
-  const stages = Object.entries(PIPELINE).sort((a, b) => a[1].order - b[1].order);
+  const stages = pipelineFor(await isModuleOff(clientId, "agenda", "ui:radar")).sort((a, b) => a[1].order - b[1].order);
   const columns = await Promise.all(
     stages.map(async ([key, v]) => ({
       key,

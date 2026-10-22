@@ -13,6 +13,8 @@ export const SECTIONS = [
   { key: "sugestoes", title: "Sugestões do Cérebro da IA", text: "Atendimento, agenda, satisfação e oportunidades." },
 ] as const;
 export type SectionKey = (typeof SECTIONS)[number]["key"];
+// Seções que só fazem sentido com o módulo Agenda; com ele desligado ficam de fora do gerador e do documento.
+export const AGENDA_SECTIONS: readonly SectionKey[] = ["agenda"];
 
 export const TEMPLATES = [
   { key: "dono", title: "Reunião com o dono", text: "Visão do negócio para decidir o próximo mês.", sections: ["resumo", "atendimento", "evolucao", "agenda", "clientes", "nps", "sugestoes"] },
@@ -23,12 +25,12 @@ export const TEMPLATES = [
 export type TemplateKey = (typeof TEMPLATES)[number]["key"];
 
 // Seções pedidas no endereço (?secoes=resumo,vendas); sem nada, as do modelo (padrão: reunião com o dono).
-export function pickSections(sp: Record<string, string | string[] | undefined>): SectionKey[] {
+export function pickSections(sp: Record<string, string | string[] | undefined>, hide: readonly SectionKey[] = []): SectionKey[] {
   const raw = [sp.secoes].flat().filter(Boolean).join(",").split(",");
-  const chosen = SECTIONS.map((s) => s.key).filter((k) => raw.includes(k));
+  const chosen = SECTIONS.map((s) => s.key).filter((k) => raw.includes(k) && !hide.includes(k));
   if (chosen.length) return chosen;
   const t = TEMPLATES.find((x) => x.key === sp.modelo) ?? TEMPLATES[0];
-  return [...t.sections];
+  return t.sections.filter((k) => !hide.includes(k));
 }
 
 export type Kpi = { label: string; value: string; delta: number | null; lowerIsBetter?: boolean; hint?: string };

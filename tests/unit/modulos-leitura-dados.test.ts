@@ -129,6 +129,32 @@ describe("permBlockedByModule e moduleBlockedPerms (ações e telas com sessão)
   });
 });
 
+describe("isModuleOff (telas com sessão)", () => {
+  it("'on' com o módulo desligado: true; módulo ligado: false", async () => {
+    h.clientRow = { data: { module_enforcement: "on" }, error: null };
+    h.disabled = { data: ["agenda"], error: null };
+    const { isModuleOff } = await import("@/lib/module-access-data");
+    expect(await isModuleOff(id(), "agenda", "ui:dashboard")).toBe(true);
+    h.disabled = { data: [], error: null };
+    expect(await isModuleOff(id(), "agenda", "ui:dashboard")).toBe(false);
+  });
+  it("'shadow': false e registra o contexto da tela; 'off' ou erro: false sem registrar", async () => {
+    h.clientRow = { data: { module_enforcement: "shadow" }, error: null };
+    h.disabled = { data: ["agenda"], error: null };
+    const { isModuleOff } = await import("@/lib/module-access-data");
+    const cid = id();
+    expect(await isModuleOff(cid, "agenda", "ui:radar")).toBe(false);
+    await Promise.resolve(); await Promise.resolve();
+    expect(h.adminRpcs).toEqual([{ fn: "module_gate", args: { target: cid, key: "agenda", context: "ui:radar" } }]);
+    h.adminRpcs = [];
+    h.clientRow = { data: { module_enforcement: "off" }, error: null };
+    expect(await isModuleOff(id(), "agenda", "ui:radar")).toBe(false);
+    h.clientRow = { data: null, error: { message: "column does not exist" } };
+    expect(await isModuleOff(id(), "agenda", "ui:radar")).toBe(false);
+    expect(h.adminRpcs).toEqual([]);
+  });
+});
+
 describe("getModuleAccessAdmin (MCP, sem sessão)", () => {
   it("'on' devolve os módulos desabilitados e os vencidos; ignora habilitados e chaves desconhecidas", async () => {
     h.adminTables = {

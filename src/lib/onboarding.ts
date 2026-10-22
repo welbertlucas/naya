@@ -3,12 +3,14 @@ import type { Client } from "@/lib/data";
 import { toBrand } from "@/lib/brand-kit";
 import { brainMaturity } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
+import { isModuleOff } from "@/lib/module-access-data";
 
 // Primeiros passos (como no Motriz): o que falta configurar para a Naya trabalhar por completo.
 export type Step = { key: string; title: string; text: string; done: boolean; href: string; soon?: boolean };
 
 export async function getOnboarding(client: Client) {
   const supabase = await createClient();
+  const agendaOff = await isModuleOff(client.id, "agenda", "ui:onboarding");
   const count = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
   const [m, offerings, professionals, emails, members, { data: s }, { data: ai }, connected, { data: kit }] = await Promise.all([
     brainMaturity(client.id),
@@ -35,6 +37,7 @@ export async function getOnboarding(client: Client) {
     { key: "ia", title: "Escolher a inteligência artificial", text: "Sem IA a Naya responde pelo Cérebro; com IA, conversa livremente. O passo a passo está na tela.", done: !!ai && ai.chat_provider !== "sistema", href: `${b}/configuracoes/ia` },
     { key: "canal", title: "Conectar um canal", text: "WhatsApp (Instagram vem na próxima fase), para a Naya atender de verdade.", done: connected > 0 && !client.demo, href: `${b}/configuracoes/canais` },
   ];
-  const counted = steps.filter((x) => !x.soon);
-  return { steps, done: counted.filter((x) => x.done).length, total: counted.length };
+  const visible = agendaOff ? steps.filter((x) => x.key !== "agendamento") : steps; // Agenda desligada (módulo): sem o passo do agendamento online
+  const counted = visible.filter((x) => !x.soon);
+  return { steps: visible, done: counted.filter((x) => x.done).length, total: counted.length };
 }
