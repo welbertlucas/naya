@@ -107,8 +107,8 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
         );
       })()}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Visitas" value={formatInt(s.visits)} hint={s.last_visit ? `última em ${formatDay(s.last_visit)}` : undefined} />
-        <Kpi label="Faltas" value={formatInt(s.no_shows)} />
+        {!agendaOff && <Kpi label="Visitas" value={formatInt(s.visits)} hint={s.last_visit ? `última em ${formatDay(s.last_visit)}` : undefined} />}
+        {!agendaOff && <Kpi label="Faltas" value={formatInt(s.no_shows)} />}
         {!agendaOff && <Kpi label="Próximo horário" value={s.next_appointment ? formatDay(s.next_appointment) : "—"} hint={s.next_appointment ? formatTime(s.next_appointment) : undefined} />}
         <Kpi label="Nota de satisfação" value={p.nps_last === null ? "—" : String(p.nps_last)} hint={p.nps_count > 1 ? `média ${String(p.nps_avg).replace(".", ",")} em ${p.nps_count} respostas` : p.nps_last_at ? `em ${formatDay(p.nps_last_at)}` : "ainda não respondeu"} />
       </div>
