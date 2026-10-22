@@ -4,7 +4,15 @@ Plano operacional para ligar a regra de módulos (`clients.module_enforcement`) 
 Continua o F63 do `docs/FALTA.md` (passos 1 a 8, todos no ar em 22/10/2026) e o desenho da seção 7 de `docs/AUDITORIA_FUNCIONAL_NAYA.md`.
 
 **Este documento é só um plano. Nada aqui foi executado em nenhuma empresa real**, e nada neste texto autoriza ligar `shadow` ou `on` em produção: cada troca de modo em uma empresa continua dependendo da autorização expressa do dono.
-Os números de prazo e de volume marcados como **(proposta)** são sugestões para o dono aprovar ou trocar; não vêm de nenhuma decisão anterior.
+
+## Aprovação do plano (registro)
+
+- **Plano aprovado pelo dono em 22/10/2026**, com estes parâmetros iniciais:
+  - **janela de observação de 7 dias** (em `shadow` e depois do `on`);
+  - **lotes de até 3 empresas**, com **validação antes de avançar para o próximo lote** (seção 2).
+- **A aprovação do plano não autoriza nenhuma liberação.** Escolher a primeira empresa real e trocar o modo de qualquer empresa real continuam dependendo de decisão e autorização expressas do dono, uma por uma (seção 8).
+- **Pendente:** (1) seleção da primeira empresa real; (2) avaliação de segurança da RLS por módulo. Os bloqueadores da primeira liberação estão na seção 12.
+- Os parâmetros acima valem como ponto de partida e podem ser revistos pelo dono depois da primeira empresa, com base no que se observar.
 
 ## 0. O que já existe (não refazer)
 
@@ -46,7 +54,8 @@ Critérios objetivos, em vez de nomes. A ordem é por **risco crescente**.
 | D. Empresas médias e grandes | Volume alto de agendamentos, várias pessoas na equipe, canais ligados | Só depois de B e C sem ocorrência inesperada. |
 
 Regras de avanço:
-- **Uma empresa por vez** dentro do grupo B; **em lotes pequenos** nos grupos C e D (tamanho do lote: **proposta**, até 3 empresas por vez, a confirmar pelo dono).
+- **Uma empresa por vez** dentro do grupo B; **em lotes de até 3 empresas** nos grupos C e D (tamanho aprovado em 22/10/2026).
+- **Validação antes do próximo lote:** o lote seguinte só começa quando o anterior concluiu o acompanhamento da seção 6 **sem ocorrência aberta**, os critérios da seção 4 foram registrados para cada empresa do lote e o dono autorizou expressamente o novo lote (nomeando as empresas).
 - Só passa para o grupo seguinte quando **todas** as empresas do grupo anterior tiverem saído de `shadow` pelos critérios da seção 4 e ficado em `on` pela janela da seção 6 sem ocorrência aberta.
 - Nenhum nome, data ou compromisso de calendário é fixado aqui. Quando houver empresas candidatas, o dono as indica e elas entram na tabela do registro (seção 9).
 
@@ -89,7 +98,7 @@ Todos precisam estar verdadeiros e registrados:
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | **Janela mínima de observação** | **(proposta)** 7 dias corridos, incluindo ao menos um dia útil de movimento normal da empresa. |
+| 1 | **Janela mínima de observação** | 7 dias corridos (aprovado em 22/10/2026), incluindo ao menos um dia útil de movimento normal da empresa. |
 | 2 | **Interface** | Na janela, nenhuma tela quebrada ou texto estranho nos contextos `ui:*`; conferência visual feita com a regra em `on` na empresa de exemplo **com a mesma versão do código** (menu, Dashboard, Radar, relatórios, ficha, resumo diário, onboarding). |
 | 3 | **Permissões** | Pessoas com cargos diferentes (dono, perfil sem a permissão da Agenda, recepção) continuam vendo o que o cargo permite; as ações da Agenda (`action:agenda`, exportação) estão entre os contextos registrados e nada fora da Agenda foi tocado. |
 | 4 | **Isolamento entre empresas** | "Isolamento no Supabase completo" verde na `main`; nenhuma linha de `client_modules` ou `client_module_events` de uma empresa visível para outra (a RLS é por empresa, escrita só da equipe Naya). |
@@ -113,7 +122,7 @@ Se qualquer item falhar: ficar em `shadow` (ou voltar para `off`), corrigir e re
 
 ## 6. Acompanhamento depois do `on`
 
-Janela de acompanhamento: **(proposta)** 7 dias. Consultas de leitura:
+Janela de acompanhamento: 7 dias (aprovado em 22/10/2026). Consultas de leitura:
 
 ```sql
 -- Tarefas canceladas pelo módulo desligado (esperado: só as da Agenda)
@@ -179,8 +188,53 @@ Copiar uma tabela por empresa para o canal onde a equipe acompanha (não colocar
 4. **Métricas e textos** que citam a Agenda foram tratados em `on`, mas o motivo de encerramento "Agendou" (escolha da equipe) e as seções "Serviços" e "Contatos" dos relatórios ainda usam dados de atendimento.
 5. **Só a Agenda é módulo.** Outros módulos entram um a um, cada um com o mesmo ciclo: `off`, `shadow`, `on`.
 6. **Falhas conhecidas fora do escopo** (F52 a F68 do `docs/FALTA.md`), em especial F57 (leitura sem gate) e F67 (lacunas de teste), não bloqueiam a liberação, mas são o motivo de a regra ser tratada como camada de aplicação.
-7. **Nenhuma empresa real foi liberada;** os limites de janela e de lote são propostas a aprovar.
+7. **Nenhuma empresa real foi liberada.** A janela de 7 dias e os lotes de até 3 empresas estão aprovados; a escolha da primeira empresa não está.
 
 ## 11. Depois da Agenda
 
 Próximos módulos, na ordem de menor risco da seção 8.3 da auditoria (módulos "folha" primeiro): Questionários, Artes, Chat da equipe e Relatórios; depois NPS, Pesquisas, Indicações, Radar, Campanhas e E-mail marketing; por último o bloco Atendimento, Canais, IA e Cérebro. Cada um ganha o mesmo roteiro deste documento e a RLS por módulo vem depois do primeiro ciclo completo.
+
+## 12. Revisão de prontidão para a primeira liberação real (22/10/2026)
+
+Revisão feita por leitura do código, dos testes e dos documentos, **sem nenhuma leitura nova de produção**: o que se afirma sobre produção vem das conferências de 21 e 22/10/2026 e precisa ser reconferido na hora. Nenhuma empresa foi escolhida ou ativada, e a studio-exemplo não foi tocada (continua em `on`, com a Agenda desligada e sem vencimento).
+
+### 12.1 Bloqueadores (resolver antes da primeira liberação real)
+
+| # | Bloqueador | Por quê | Quem resolve |
+|---|---|---|---|
+| B1 | **Nenhuma empresa real escolhida e nenhuma decisão comercial registrada** (a empresa contrata ou não a Agenda?) | Pré-requisitos 3 e 4 da seção 1. Sem isso não há o que ligar. | Dono |
+| B2 | **Responsável pela operação e pela observação não nomeado** | Pré-requisito 6. Observar `shadow` é por consulta manual ao banco (a tela não mostra `shadow_block`), então alguém precisa ser dono dessa rotina, com frequência definida. | Dono (escolhe) e equipe Naya |
+| B3 | **Aceite explícito do limite de segurança do `on`** (regra de aplicação, não barreira de dados), ou avaliação da RLS por módulo antes | Seção 10, item 1 e seção 12.4. A leitura pela API direta continua por empresa, não por módulo; o dono precisa dizer se aceita isso para o piloto. | Dono |
+| B4 | **Reabertura de tarefas (reconciliação) nunca exercitada com dados reais em produção** | Só foi testada com banco simulado e com a prévia vazia; a consulta com junção do PostgREST e o UPDATE em lote não rodaram contra o banco real. A reversão completa (seção 7) depende dela. **Para o piloto do grupo B (0 agendamentos futuros e 0 tarefas) o risco é baixo; para os grupos C e D é bloqueador.** Exercitar exige alterar o estado de uma empresa de teste, o que precisa de autorização própria. | Dono autoriza; desenvolvimento executa |
+
+### 12.2 Recomendações (não bloqueiam, mas reduzem risco)
+
+1. **Leitura de produção antes do piloto (com autorização):** confirmar as versões das migrations, que `automation_runs` continua recebendo inserções desde a migration `20261214000005` (o gatilho da fila só foi coberto por teste de integração, não visto com tráfego real nesta revisão), que não há erro novo nos logs, e quantas empresas existem.
+2. **Reensaiar `shadow` e `on` na empresa de exemplo com a versão atual** antes da primeira empresa real. Muda o estado dela, então precisa de autorização e de voltar a `on`, Agenda desligada e sem vencimento, ao final.
+3. **Mostrar `shadow_block` na tela** (resumo por contexto, últimos 7 dias) para a observação não depender de SQL manual.
+4. **Rotina de saúde:** usar `/api/health/worker` (batimento do worker) junto da observação, e definir a frequência (B2). Não existe alerta automático para eventos de módulo.
+5. **Texto pronto para o dono da empresa** com o que vai sumir e o que continua (seção 12.3), para a comunicação não ficar improvisada.
+6. **Escolher o piloto com 0 agendamentos futuros e 0 tarefas da Agenda na fila** (grupo B da seção 2); é o caminho de menor risco e dispensa B4 para o primeiro passo.
+7. **Decidir o F57** (leitura sem gate por módulo ou permissão em Contatos, Dashboard e Primeiros passos): é a mesma camada que o `on` reforça.
+
+### 12.3 Itens informativos (estado verificado e efeitos a conhecer)
+
+- **Ativação:** a troca de modo é só pela tela da equipe Naya; `on` pede confirmação e mostra o que vai sumir; trocar para o mesmo modo é recusado; cada troca vira "Regra alterada" no histórico (migration `20261214000006`, aplicada e exercitada em produção em 22/10/2026).
+- **Reversão imediata:** voltar para `off` ou `shadow` devolve a visão à empresa na hora. A troca `on → shadow → on` foi exercitada em produção na empresa de exemplo; o rollback da migration do modo foi testado só em banco local, não em produção.
+- **Reversão das tarefas:** as tarefas já canceladas por `modulo_desligado` não voltam sozinhas; voltam pela reconciliação (B4), só as que ainda estão no futuro e de máquinas ativas.
+- **Isolamento entre empresas:** só a equipe Naya escreve em `client_modules` e em `clients` (policies "equipe naya altera" e "equipe naya gerencia empresas"); membros leem o estado da própria empresa; o histórico é legível pela equipe e por quem tem Configurações na própria empresa; a decisão interna (`module_*`) só roda para o servidor. O job "Isolamento no Supabase completo" passou no último run da `main` com código (commit `bcd0ae9`).
+- **Efeito para o cliente final (com `on`):** agendamentos futuros continuam marcados, mas somem da tela da empresa; a confirmação 1/2/3 pela conversa deixa de valer; **cancelar ou remarcar pela conversa um agendamento já existente deixa de funcionar** (o pedido cai como pergunta nova, porque esse fluxo depende da configuração de agendamento, que o módulo desligado fecha); as páginas públicas `/agendar` e de confirmação respondem como indisponíveis; as tarefas da Agenda entram `cancelado`. Empresas com agendamentos futuros precisam ser avisadas (grupos C e D).
+- **Cobertura dos pontos de entrada:** menu, busca, páginas, ações, exportação, assistente, conector MCP, páginas públicas, fila e worker passam pela mesma regra e têm teste. O que não é da Agenda (encerramento, NPS de conversa, aniversário, e-mail marketing) segue funcionando.
+- **Só a Agenda é módulo.** Conversas e NPS ficam fora desta etapa.
+
+### 12.4 RLS por módulo: o que avaliar antes de implementar (nada foi implementado)
+
+Riscos e dependências a avaliar, para decidir B3:
+1. **Dado legível por API direta:** as policies "ver" das tabelas da Agenda (`appointments` e relacionadas) usam `can_access` por empresa; com o módulo desligado em `on`, quem tem acesso direto à API ainda lê os agendamentos. Fechar exige policies por módulo em várias tabelas.
+2. **Desempenho:** a RLS já foi otimizada em lotes (`rls_barata_lote1` a `lote3`, `docs/PERFORMANCE.md`); consultar o estado do módulo dentro de cada policy pode desfazer esse ganho. Precisa de função estável e medição antes e depois.
+3. **Quem escreve:** triggers e workers usam `service_role` e não passam pela RLS; a regra precisa continuar valendo para eles pelo gatilho e pelo worker (como hoje).
+4. **Snapshots e testes:** o snapshot `rls-visibilidade.json` e o `isolamento.test.ts` mudam; cada policy nova precisa de teste de "módulo desligado" e de "módulo ligado".
+5. **Interação com F57:** decidir antes se a leitura sem gate de Contatos e Dashboard é intencional.
+6. **Compatibilidade:** `delete_contact`, LGPD e exportações precisam continuar funcionando com o módulo desligado.
+7. **Risco de migração:** policy errada pode bloquear a empresa inteira; exige plano de aplicação, rollback e janela, e autorização expressa.
+Dependências: decisão do F57, medição de desempenho das policies atuais e a escolha de quais tabelas entram na primeira fase.
