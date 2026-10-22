@@ -1,6 +1,6 @@
 // Interruptor de módulos no Painel Naya: regras puras (estado exibido, ligar/desligar com dependências, vencimento, aviso).
 import { describe, expect, it } from "vitest";
-import { checkToggle, disableWarning, EVENT_LABEL, moduleViews, parseValidUntil } from "@/lib/module-admin";
+import { checkToggle, disableWarning, EVENT_LABEL, moduleViews, parseValidUntil, validUntilDay } from "@/lib/module-admin";
 import type { ModuleKey } from "@/lib/modules";
 
 const NOW = Date.parse("2026-10-22T12:00:00Z");
@@ -43,6 +43,24 @@ describe("parseValidUntil", () => {
   });
   it("rejeita formato errado e datas que não existem", () => {
     for (const bad of ["31/12/2026", "2026-13-01", "2026-02-30", "amanhã", "2026-1-1"]) expect(parseValidUntil(bad), bad).toEqual({ ok: false });
+  });
+});
+
+describe("validUntilDay (campo de data)", () => {
+  it("sem vencimento (ou valor inválido) o campo fica vazio", () => {
+    expect(validUntilDay(null)).toBe("");
+    expect(validUntilDay("lixo")).toBe("");
+  });
+  it("mostra o dia em Brasília: 23:59:59-03:00 é o dia seguinte em UTC, e o campo não pode andar um dia", () => {
+    expect(validUntilDay("2026-12-31T23:59:59-03:00")).toBe("2026-12-31");
+    expect(validUntilDay("2027-01-01T02:59:59+00:00")).toBe("2026-12-31"); // o mesmo instante, como o banco devolve (UTC)
+    expect(validUntilDay("2026-10-22T02:59:59Z")).toBe("2026-10-21"); // o caso visto em produção: salvo como 21/10
+  });
+  it("salvar sem mexer na data não muda o vencimento (ida e volta com parseValidUntil)", () => {
+    for (const d of ["2026-01-01", "2026-10-21", "2026-12-31", "2028-02-29"]) {
+      const p = parseValidUntil(d);
+      expect(p.ok && validUntilDay(new Date(p.value!).toISOString())).toBe(d);
+    }
   });
 });
 

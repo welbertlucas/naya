@@ -46,6 +46,13 @@ export function parseValidUntil(raw: string): { ok: true; value: string | null }
   return { ok: true, value: `${s}T23:59:59-03:00` };
 }
 
+// O inverso de parseValidUntil, para preencher o campo de data: o dia em Brasília (e não em UTC, que já é o dia seguinte às 21h).
+export function validUntilDay(iso: string | null): string {
+  if (!iso) return "";
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? "" : new Date(ms).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }); // sv-SE = AAAA-MM-DD
+}
+
 export const EVENT_LABEL: Record<string, string> = {
   disabled: "Desligado", enabled: "Ligado", validity_changed: "Vencimento alterado", shadow_block: "Bloqueio simulado (shadow)", reconciled: "Reconciliado",
 };
