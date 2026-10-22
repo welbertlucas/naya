@@ -1,22 +1,18 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { reconcileModule, setModuleStatus, setModuleValidity } from "./actions";
+import { reconcileModule, setEnforcement, setModuleStatus, setModuleValidity } from "./actions";
 import { signOut } from "@/app/login/actions";
 import { Card, Logo, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { isStaff } from "@/lib/data";
 import { formatDay } from "@/lib/format";
 import { getCompanyModules } from "@/lib/module-admin-data";
-import { disableWarning, EVENT_LABEL, moduleViews, validUntilDay } from "@/lib/module-admin";
+import { checkEnforcementChange, disableWarning, ENFORCEMENT_MODES, EVENT_LABEL, moduleViews, validUntilDay } from "@/lib/module-admin";
 import { canReconcile, kindLabel, type ReconcilePlan } from "@/lib/module-reconcile";
 import { previewAgendaReconcile } from "@/lib/module-reconcile-data";
 
 export const metadata = { title: "Módulos da empresa · Painel Naya" };
 
-const ENFORCEMENT: Record<string, { label: string; tone: "ok" | "warn" | "muted"; text: string }> = {
-  off: { label: "Regra desligada (off)", tone: "muted", text: "Ligar ou desligar módulo aqui só fica registrado: a empresa continua vendo tudo." },
-  shadow: { label: "Simulação (shadow)", tone: "warn", text: "Nada é bloqueado; cada bloqueio que aconteceria é registrado no histórico interno." },
-  on: { label: "Regra valendo (on)", tone: "ok", text: "Módulo desligado ou vencido some para a empresa e para a IA, e as tarefas dele deixam de entrar na fila." },
-};
+const TONE = { off: "muted", shadow: "warn", on: "ok" } as const;
 
 export default async function ModulosEmpresa({ params, searchParams }: PageProps<"/painel/empresa/[slug]/modulos">) {
   const { slug } = await params;
@@ -25,7 +21,6 @@ export default async function ModulosEmpresa({ params, searchParams }: PageProps
   const data = await getCompanyModules(slug);
   if (!data) notFound();
   const views = moduleViews(data.rows);
-  const enf = ENFORCEMENT[data.enforcement];
   const warning = disableWarning(data.futureAppointments, data.queuedTasks);
   // Prévia da reconciliação (só com a Agenda ativa). Falha na leitura não derruba a página.
   const agenda = views.find((v) => v.key === "agenda");
@@ -48,8 +43,26 @@ export default async function ModulosEmpresa({ params, searchParams }: PageProps
         <h1 className="font-display text-2xl font-semibold">Módulos de {data.client.name}</h1>
         <Notice message={typeof sp.aviso === "string" ? sp.aviso : undefined} />
         <Card title="Regra de módulos" note={data.client.slug}>
-          <div className="flex flex-wrap items-center gap-2"><Pill tone={enf.tone}>{enf.label}</Pill></div>
-          <p className="mt-2 text-sm text-muted">{enf.text} A mudança do modo (off, shadow, on) é a etapa de liberação gradual e ainda não está nesta tela.</p>
+          <div className="flex flex-wrap items-center gap-2"><Pill tone={TONE[data.enforcement]}>{ENFORCEMENT_MODES[data.enforcement].label}</Pill></div>
+          <p className="mt-2 text-sm text-muted">{ENFORCEMENT_MODES[data.enforcement].text}</p>
+          <div className="mt-4 flex flex-col gap-3">
+            {(["off", "shadow", "on"] as const).filter((m) => m !== data.enforcement).map((m) => {
+              const c = checkEnforcementChange(data.enforcement, m, views);
+              return (
+                <form key={m} action={setEnforcement.bind(null, data.client.slug)} className="flex flex-col gap-2 rounded-xl border border-line bg-ground p-3 text-sm">
+                  <input type="hidden" name="modo" value={m} />
+                  <span><b>{ENFORCEMENT_MODES[m].label}</b>: {ENFORCEMENT_MODES[m].text}</span>
+                  {m === "on" && c.ok && (
+                    <>
+                      <Notice tone="warn">{c.hides.length ? `Vão sumir para a empresa agora: ${c.hides.join(", ")}.` : "Nenhum módulo está desligado ou vencido agora: nada vai sumir."}</Notice>
+                      <label className="flex items-center gap-2"><input type="checkbox" name="confirmo" value="1" required className="size-4" /> Entendi e quero ligar a regra nesta empresa</label>
+                    </>
+                  )}
+                  <div><button className={m === "on" ? buttonClass : ghostButtonClass}>Mudar para {ENFORCEMENT_MODES[m].label}</button></div>
+                </form>
+              );
+            })}
+          </div>
         </Card>
 
         {views.map((v) => {
@@ -119,7 +132,7 @@ export default async function ModulosEmpresa({ params, searchParams }: PageProps
             <ul className="flex flex-col divide-y divide-line text-sm">
               {data.events.map((e) => (
                 <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span><b>{EVENT_LABEL[e.action] ?? e.action}</b> · {e.module_key}{e.action === "reconciled" && typeof e.summary?.reopened === "number" ? ` · ${e.summary.reopened} tarefa(s) reaberta(s)` : ""}</span>
+                  <span><b>{EVENT_LABEL[e.action] ?? e.action}</b>{e.module_key === "*" ? "" : ` · ${e.module_key}`}{e.action === "reconciled" && typeof e.summary?.reopened === "number" ? ` · ${e.summary.reopened} tarefa(s) reaberta(s)` : ""}{e.action === "enforcement_changed" ? ` · ${String(e.summary?.from ?? "?")} → ${String(e.summary?.to ?? "?")}` : ""}</span>
                   <span className="text-xs text-muted">{formatDay(e.created_at)}</span>
                 </li>
               ))}
