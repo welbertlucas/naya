@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 
 const h = vi.hoisted(() => ({
   staff: true,
-  client: { id: "c1" } as { id: string } | null,
+  client: { id: "c1", module_enforcement: "off" } as { id: string; module_enforcement?: string } | null,
   rows: [{ module_key: "agenda", status: "enabled" }] as { module_key: string; status: string }[],
   updateHits: [{ module_key: "agenda" }] as unknown[],
   impact: { futureAppointments: 0, queuedTasks: 0 },
@@ -40,7 +40,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { reconcileModule, setModuleStatus, setModuleValidity } from "@/app/painel/empresa/[slug]/modulos/actions";
+import { reconcileModule, setEnforcement, setModuleStatus, setModuleValidity } from "@/app/painel/empresa/[slug]/modulos/actions";
 
 const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
 const run = async (fn: () => Promise<unknown>) => {
@@ -49,7 +49,7 @@ const run = async (fn: () => Promise<unknown>) => {
 };
 
 beforeEach(() => {
-  h.staff = true; h.client = { id: "c1" };
+  h.staff = true; h.client = { id: "c1", module_enforcement: "off" };
   h.rows = [{ module_key: "agenda", status: "enabled" }]; h.updateHits = [{ module_key: "agenda" }];
   h.impact = { futureAppointments: 0, queuedTasks: 0 }; h.updates = []; h.inserts = [];
   h.reconciles = []; h.reconcileFails = false; h.reopened = 0;
@@ -142,5 +142,47 @@ describe("reconcileModule", () => {
   });
   it("módulo sem reconciliação é recusado", async () => {
     expect(await run(() => reconcileModule("emp", "inexistente", form({ confirmo: "1" })))).toContain("Módulo desconhecido");
+  });
+});
+
+describe("setEnforcement", () => {
+  const set = (f: Record<string, string>) => run(() => setEnforcement("emp", form(f)));
+  it("só a equipe Naya troca o modo", async () => {
+    h.staff = false;
+    expect(await set({ modo: "shadow" })).toMatch(/^\/painel\?aviso=Só a equipe Naya/);
+    expect(h.updates).toEqual([]);
+  });
+  it("modo desconhecido, empresa inexistente e mesmo modo não gravam", async () => {
+    expect(await set({ modo: "ligado" })).toContain("Modo desconhecido");
+    expect(await set({})).toContain("Modo desconhecido");
+    expect(await set({ modo: "off" })).toContain("já está em");
+    h.client = null;
+    expect(await set({ modo: "shadow" })).toContain("Empresa não encontrada");
+    expect(h.updates).toEqual([]);
+  });
+  it("shadow e off gravam sem confirmação, só em clients.module_enforcement", async () => {
+    expect(await set({ modo: "shadow" })).toContain("Regra em Simulação (shadow)");
+    h.client = { id: "c1", module_enforcement: "on" };
+    expect(await set({ modo: "off" })).toContain("Regra em Desligada (off)");
+    expect(h.updates).toEqual([
+      { table: "clients", patch: { module_enforcement: "shadow" } },
+      { table: "clients", patch: { module_enforcement: "off" } },
+    ]);
+  });
+  it("'on' sem confirmação não grava e diz o que vai sumir", async () => {
+    h.rows = [{ module_key: "agenda", status: "disabled" }];
+    const url = await set({ modo: "on" });
+    expect(url).toContain("Confirme para ligar a regra");
+    expect(url).toContain("Agenda");
+    expect(h.updates).toEqual([]);
+  });
+  it("'on' com confirmação grava", async () => {
+    h.rows = [{ module_key: "agenda", status: "disabled" }];
+    expect(await set({ modo: "on", confirmo: "1" })).toContain("Regra em Valendo (on)");
+    expect(h.updates).toEqual([{ table: "clients", patch: { module_enforcement: "on" } }]);
+  });
+  it("se o banco não alterou nenhuma linha (sem permissão), avisa em vez de dizer que deu certo", async () => {
+    h.updateHits = [];
+    expect(await set({ modo: "shadow" })).toContain("Não foi possível trocar a regra");
   });
 });

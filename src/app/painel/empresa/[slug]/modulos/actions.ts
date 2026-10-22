@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { getUser, isStaff } from "@/lib/data";
 import { applyAgendaReconcile } from "@/lib/module-reconcile-data";
 import { futureAgendaImpact } from "@/lib/module-admin-data";
-import { checkToggle, disableWarning, moduleViews, parseValidUntil } from "@/lib/module-admin";
+import { checkEnforcementChange, checkToggle, disableWarning, ENFORCEMENT_MODES, isEnforcement, moduleViews, parseValidUntil } from "@/lib/module-admin";
+import { parseEnforcement } from "@/lib/module-access";
 import { canReconcile } from "@/lib/module-reconcile";
 import { isModuleKey, MODULES, type ModuleKey } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
@@ -76,4 +77,24 @@ export async function reconcileModule(slug: string, key: string, form: FormData)
     return back(slug, "Não foi possível reconciliar. Tente de novo.");
   }
   back(slug, reopened ? `${reopened} tarefa(s) reaberta(s) na fila.` : "Nada a reabrir.");
+}
+
+// Trocar o modo da regra (off, shadow, on) da empresa. Só 'on' muda o que a empresa vê e pede confirmação. O histórico ("Regra alterada") sai
+// do gatilho do banco (migration 20261214000006); sem ela a troca funciona do mesmo jeito, só sem o registro.
+export async function setEnforcement(slug: string, form: FormData) {
+  if (!(await isStaff())) redirect("/painel?aviso=" + encodeURIComponent("Só a equipe Naya altera a regra de módulos."));
+  const to = String(form.get("modo"));
+  if (!isEnforcement(to)) return back(slug, "Modo desconhecido.");
+  const supabase = await createClient();
+  const { data: client } = await supabase.from("clients").select("id, module_enforcement").eq("slug", slug).maybeSingle();
+  if (!client) redirect("/painel?aviso=" + encodeURIComponent("Empresa não encontrada."));
+  const { data: rows } = await supabase.from("client_modules").select("module_key, status, valid_until").eq("client_id", client!.id);
+  const check = checkEnforcementChange(parseEnforcement(client!.module_enforcement), to, moduleViews(rows ?? []));
+  if (!check.ok) return back(slug, check.reason);
+  if (check.needsConfirm && String(form.get("confirmo")) !== "1") {
+    return back(slug, check.hides.length ? `Confirme para ligar a regra: vão sumir para a empresa: ${check.hides.join(", ")}.` : "Confirme para ligar a regra.");
+  }
+  const { data, error } = await supabase.from("clients").update({ module_enforcement: to }).eq("id", client!.id).select("id");
+  if (error || !data?.length) return back(slug, "Não foi possível trocar a regra. Tente de novo.");
+  back(slug, `Regra em ${ENFORCEMENT_MODES[to].label}.`);
 }
