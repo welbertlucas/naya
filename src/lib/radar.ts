@@ -149,6 +149,7 @@ export const SMART_LISTS: SmartList[] = [
     reason: (r) => `${r.visits} visita(s)`,
     template: "Oi {primeiro_nome}! Você é um cliente especial para nós. Temos uma novidade em primeira mão para você.",
     order: ["visits", false],
+    agenda: true, // "visitas" vêm dos atendimentos da Agenda
   },
 ];
 
@@ -198,10 +199,13 @@ export function describeConditions(c: Conditions) {
 }
 
 // Com a Agenda desligada (módulo) as listas e a etapa do funil que dependem de agendamento ficam de fora.
-// A lista "quentes" continua, mas sem falar de horário marcado nem de agendar.
-const QUENTES_SEM_AGENDA = { title: "Interessados recentes", why: "Demonstraram interesse recentemente", template: "Oi {primeiro_nome}! Vi que você se interessou. Posso te ajudar com alguma dúvida?" };
+// Listas que continuam sem a Agenda, mas sem falar de horário marcado nem de agendar.
+const TEXTO_SEM_AGENDA: Record<string, Pick<SmartList, "title" | "why" | "template">> = {
+  quentes: { title: "Interessados recentes", why: "Demonstraram interesse recentemente", template: "Oi {primeiro_nome}! Vi que você se interessou. Posso te ajudar com alguma dúvida?" },
+  qualificados_parados: { title: "Qualificados parados", why: "Qualificados há 3 dias ou mais", template: "Oi {primeiro_nome}! Ficou alguma dúvida? Posso te ajudar com alguma coisa?" },
+};
 export const smartListsFor = (agendaOff: boolean): SmartList[] =>
-  agendaOff ? SMART_LISTS.filter((l) => !l.agenda).map((l) => (l.key === "quentes" ? { ...l, ...QUENTES_SEM_AGENDA } : l)) : SMART_LISTS;
+  agendaOff ? SMART_LISTS.filter((l) => !l.agenda).map((l) => (TEXTO_SEM_AGENDA[l.key] ? { ...l, ...TEXTO_SEM_AGENDA[l.key] } : l)) : SMART_LISTS;
 
 export const PIPELINE: Record<string, { label: string; order: number }> = {
   novo: { label: "Novos", order: 1 },

@@ -51,7 +51,7 @@ export default async function ReportsPage({ params, searchParams }: PageProps<"/
         <Card title="Exportar dados" note="abre no Excel ou no Google Planilhas">
           <div className="flex flex-wrap items-center gap-3">
             <ReportExportButton slug={slug} />
-            <span className="text-xs text-muted">Escolha o dado e o período no menu. Contatos e agenda também têm o botão de exportar nas próprias telas. Cada exportação fica registrada.</span>
+            <span className="text-xs text-muted">Escolha o dado e o período no menu. {hide.length ? "Contatos" : "Contatos e agenda"} também têm o botão de exportar nas próprias telas. Cada exportação fica registrada.</span>
           </div>
         </Card>
       )}

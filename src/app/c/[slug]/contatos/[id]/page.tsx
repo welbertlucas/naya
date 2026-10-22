@@ -227,7 +227,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
             <Field label="Etapa no funil (Radar)">
               <select name="pipeline_stage" defaultValue={c.pipeline_stage ?? ""} disabled={!canEdit} className={inputClass}>
                 <option value="">Automática</option>
-                {Object.entries(PIPELINE).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                {Object.entries(PIPELINE).filter(([k]) => !agendaOff || k !== "agendado" || c.pipeline_stage === k).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </select>
             </Field>
             <Field label="Etiquetas (separadas por vírgula)" className="sm:col-span-2"><input name="tags" defaultValue={(c.tags as string[]).join(", ")} placeholder="vip, interessado" disabled={!canEdit} className={inputClass} /></Field>

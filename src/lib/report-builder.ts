@@ -13,6 +13,11 @@ export const SECTIONS = [
   { key: "sugestoes", title: "Sugestões do Cérebro da IA", text: "Atendimento, agenda, satisfação e oportunidades." },
 ] as const;
 export type SectionKey = (typeof SECTIONS)[number]["key"];
+// Descrições das seções que citam a Agenda, para quando o módulo está desligado.
+export const SECTION_TEXT_SEM_AGENDA: Partial<Record<SectionKey, string>> = {
+  evolucao: "Conversas e contatos novos por dia ou mês.",
+  sugestoes: "Atendimento, satisfação e oportunidades.",
+};
 // Seções que só fazem sentido com o módulo Agenda; com ele desligado ficam de fora do gerador e do documento.
 export const AGENDA_SECTIONS: readonly SectionKey[] = ["agenda"];
 
