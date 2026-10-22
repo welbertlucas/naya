@@ -1,11 +1,9 @@
-// M0 (avaliação B3): CARACTERIZAÇÃO do que o banco permite hoje com a Agenda desligada em `on`.
+// M0 (avaliação B3), ATUALIZADO NO M1: caracterização do que o banco permite com a Agenda desligada em `on`.
 //
-// Isto NÃO é a regra desejada: é o retrato do comportamento atual, para que qualquer mudança futura (M1, M2, M3) apareça como diferença
-// explícita e revisada. Os pontos marcados com "M1-ALVO" são os que o M1 deve mudar (escrita direta em `appointments`); os marcados com
-// "LEITURA" são o residual de leitura aceito provisoriamente (M3 não implementado). Nenhuma lógica de produção é alterada por este arquivo.
-//
-// Estado do módulo é decidido por module_state/module_allowed (servidor); as policies de RLS NÃO o consultam. Por isso o resultado abaixo
-// é o mesmo em off, shadow e on, e com a Agenda ligada ou desligada.
+// No M0 (PR anterior) este arquivo retratava o comportamento ANTES do M1: a escrita direta em `appointments` passava. O M1 (migração
+// 20261214000007) bloqueia essa escrita; as asserções que mudaram estão nos testes "ESCRITA" e "efeitos indiretos" (o diff deste arquivo no M1
+// mostra exatamente o que mudou). Os pontos "LEITURA" são o residual de leitura aceito provisoriamente (M3 não implementado) e NÃO mudaram.
+// A matriz completa (papel x modo x estado da Agenda x comando) está em modulos-agenda-rls-escrita.test.ts.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDb, rejects, type TestDb } from "./db";
@@ -123,18 +121,18 @@ describe("LEITURA com a Agenda desligada em on (residual aceito provisoriamente)
   });
 });
 
-describe("ESCRITA direta em appointments com a Agenda desligada em on (M1-ALVO)", () => {
-  it("recepção insere, altera e apaga; o dono e a equipe Naya também", async () => {
+describe("ESCRITA direta em appointments com a Agenda desligada em on (bloqueada pelo M1)", () => {
+  it("recepção, dono e equipe Naya NÃO inserem, alteram nem apagam (antes do M1 passavam)", async () => {
     await tx(async () => {
       await agendaOffOn(A);
       for (const [nome, who] of [["recepção", A.reception], ["dono", A.owner], ["equipe Naya", staff]] as const) {
         await asRole({ user: who });
-        const ins = await insertAppt(A);
-        expect(ins.rowCount, `${nome}: insert`).toBe(1);
-        const id = String(ins.rows[0].id);
-        expect((await db.query("update appointments set status = 'confirmado' where id = $1", [id])).rowCount, `${nome}: update`).toBe(1);
-        expect((await db.query("delete from appointments where id = $1", [id])).rowCount, `${nome}: delete`).toBe(1);
+        await denied(() => insertAppt(A));
+        expect((await db.query("update appointments set status = 'confirmado' where id = $1", [A.ids.appointment])).rowCount, `${nome}: update`).toBe(0);
+        expect((await db.query("delete from appointments where id = $1", [A.ids.appointment])).rowCount, `${nome}: delete`).toBe(0);
       }
+      await asRole("postgres");
+      expect(await nAppts(A)).toBe(1);
     });
   });
   it("membro sem a permissão 'agenda' não escreve (a RLS por permissão já funciona)", async () => {
@@ -146,27 +144,14 @@ describe("ESCRITA direta em appointments com a Agenda desligada em on (M1-ALVO)"
       expect((await db.query("delete from appointments where client_id = $1", [A.id])).rowCount).toBe(0);
     });
   });
-  it("a RPC change_appointment (invoker) também passa: remarca e cancela como a recepção", async () => {
+  it("a RPC change_appointment (invoker) também é recusada: SEM_PERMISSAO, e nada muda (antes do M1 passava)", async () => {
     await tx(async () => {
       await agendaOffOn(A);
       await asRole({ user: A.reception });
-      await db.query("select public.change_appointment($1, 'cancelado', null, 'teste')", [A.ids.appointment]);
-      expect((await db.query("select status from appointments where id = $1", [A.ids.appointment])).rows[0].status).toBe("cancelado");
-      await db.query("select public.change_appointment($1, null, $2)", [A.ids.appointment, when(8)]);
+      expect(await denied(() => db.query("select public.change_appointment($1, 'cancelado', null, 'teste')", [A.ids.appointment]))).toContain("SEM_PERMISSAO");
+      expect(await denied(() => db.query("select public.change_appointment($1, null, $2)", [A.ids.appointment, when(8)]))).toContain("SEM_PERMISSAO");
+      await asRole("postgres");
       expect((await db.query("select status from appointments where id = $1", [A.ids.appointment])).rows[0].status).toBe("marcado");
-    });
-  });
-  it("o resultado é o mesmo em off, shadow e on, e com a Agenda ligada ou desligada: a RLS não consulta o módulo", async () => {
-    await tx(async () => {
-      for (const mode of ["off", "shadow", "on"]) {
-        for (const status of ["enabled", "disabled"] as const) {
-          await asRole("postgres");
-          await setEnforcement(A, mode);
-          await setAgenda(A, status);
-          await asRole({ user: A.reception });
-          expect((await insertAppt(A, 9)).rowCount, `${mode}/${status}`).toBe(1);
-        }
-      }
     });
   });
   it("o servidor (service_role) grava com o módulo desligado: ignora a RLS, e é o gate da aplicação que o protege", async () => {
@@ -178,11 +163,11 @@ describe("ESCRITA direta em appointments com a Agenda desligada em on (M1-ALVO)"
   });
 });
 
-describe("efeitos indiretos de uma escrita direta com a Agenda desligada em on", () => {
+describe("efeitos indiretos de uma escrita que passa pelo servidor com a Agenda desligada em on", () => {
   it("o histórico do agendamento é gravado (appointments_track não consulta o módulo)", async () => {
     await tx(async () => {
       await agendaOffOn(A);
-      await asRole({ user: A.reception });
+      await asRole("service");
       const id = String((await insertAppt(A)).rows[0].id);
       await asRole("postgres");
       expect(await count("select count(*)::int as n from appointment_history where appointment_id = $1 and action = 'criado'", [id])).toBe(1);
@@ -192,7 +177,7 @@ describe("efeitos indiretos de uma escrita direta com a Agenda desligada em on",
     await tx(async () => {
       await agendaOffOn(A);
       await db.query("update automations set active = true where client_id = $1 and kind in ('lembrete', 'confirmacao')", [A.id]);
-      await asRole({ user: A.reception });
+      await asRole("service");
       const id = String((await insertAppt(A, 6)).rows[0].id);
       await asRole("postgres");
       const runs = (await db.query("select status, reason from automation_runs where appointment_id = $1", [id])).rows as { status: string; reason: string | null }[];
@@ -200,7 +185,7 @@ describe("efeitos indiretos de uma escrita direta com a Agenda desligada em on",
       expect(runs.every((r) => r.status === "cancelado" && r.reason === "modulo_desligado")).toBe(true);
     });
   });
-  it("a indicação do contato avança e a recompensa é criada (referrals_on_appointment não consulta o módulo)", async () => {
+  it("a indicação do contato avança e a recompensa é criada (referrals_on_appointment não consulta o módulo: resíduo para o M2)", async () => {
     await tx(async () => {
       await agendaOffOn(A);
       const referrer = String((await db.query("insert into contacts (client_id, name, phone) values ($1, 'Indicadora', '5511911112222') returning id", [A.id])).rows[0].id);
@@ -208,7 +193,7 @@ describe("efeitos indiretos de uma escrita direta com a Agenda desligada em on",
       const ref = String((await db.query("insert into referrers (client_id, program_id, contact_id, code) values ($1, $2, $3, $4) returning id", [A.id, program, referrer, "CARAC-1"])).rows[0].id);
       const indicado = String((await db.query("insert into contacts (client_id, name, phone) values ($1, 'Indicado', '5511933334444') returning id", [A.id])).rows[0].id);
       await db.query("insert into referrals (client_id, program_id, referrer_id, referred_contact_id) values ($1, $2, $3, $4)", [A.id, program, ref, indicado]);
-      await asRole({ user: A.reception });
+      await asRole("service");
       await db.query("insert into appointments (client_id, contact_id, starts_at, ends_at) values ($1, $2, $3, $4)", [A.id, indicado, when(5), when(5.05)]);
       await asRole("postgres");
       expect((await db.query("select status from referrals where referred_contact_id = $1", [indicado])).rows[0].status).toBe("agendou");
