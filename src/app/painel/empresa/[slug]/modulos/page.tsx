@@ -6,7 +6,7 @@ import { Card, Logo, Notice, Pill, buttonClass, ghostButtonClass, inputClass } f
 import { isStaff } from "@/lib/data";
 import { formatDay } from "@/lib/format";
 import { getCompanyModules } from "@/lib/module-admin-data";
-import { checkEnforcementChange, disableWarning, ENFORCEMENT_MODES, EVENT_LABEL, moduleViews } from "@/lib/module-admin";
+import { checkEnforcementChange, disableWarning, ENFORCEMENT_MODES, EVENT_LABEL, moduleViews, validUntilDay } from "@/lib/module-admin";
 import { canReconcile, kindLabel, type ReconcilePlan } from "@/lib/module-reconcile";
 import { previewAgendaReconcile } from "@/lib/module-reconcile-data";
 
@@ -118,7 +118,7 @@ export default async function ModulosEmpresa({ params, searchParams }: PageProps
               <form action={bind(setModuleValidity)} className="mt-4 flex flex-wrap items-end gap-2">
                 <label className="flex flex-col gap-1 text-sm">
                   <span className="text-muted">Vence em (último dia de uso)</span>
-                  <input type="date" name="vence_em" defaultValue={v.validUntil ? v.validUntil.slice(0, 10) : ""} className={inputClass} />
+                  <input type="date" name="vence_em" defaultValue={validUntilDay(v.validUntil)} className={inputClass} />
                 </label>
                 <button className={ghostButtonClass}>Salvar vencimento</button>
                 <span className="text-xs text-muted">Em branco = sem vencimento.</span>
