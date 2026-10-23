@@ -1,6 +1,6 @@
 # Plano de aplicação em produção: D2, visão porteiro da Agenda (migration `20261214000012_d2_visao_porteiro_agenda.sql`)
 
-**Status: preparado e testado (CI completo), NÃO aplicado em produção.** Só aplicar com autorização expressa do dono. Plano de origem: `docs/PLANO_M3_D2_LEITURA_AGENDA.md` (opção γ). O M3 (policies de `appointments`) é uma fase seguinte e não faz parte desta.
+**Status: mesclado na `main` (#186 e #187, CI completo verde); pré-validação de produção feita em 23/10/2026 (seção 3); NÃO aplicado em produção.** Só aplicar com autorização expressa do dono. Plano de origem: `docs/PLANO_M3_D2_LEITURA_AGENDA.md` (opção γ). O M3 (policies de `appointments`) é uma fase seguinte e não faz parte desta.
 
 ## 1. O que muda
 - Novo schema **`private`** (fora da API: `api.schemas = ["public","graphql_public"]`), com:
@@ -60,3 +60,19 @@ Logs agregados: respostas não 2xx em `/rest/v1/rpc/*` e `/rest/v1/contact_crm`;
 - Sessões sem `SET ROLE` (editor SQL, cron) ignoram a regra, como já ignoravam a RLS.
 - A leitura linha a linha de `appointments` (Agenda) segue aberta a membros até o M3.
 - Não libera empresa nem substitui B1, B2 e B4.
+
+## 8. Resultado da pré-validação (23/10/2026, somente leitura)
+| # | Verificação | Resultado |
+|---|---|---|
+| P1 | schema `private` | **não existe** (como esperado) |
+| P2 | 15 definições (14 funções + `contact_crm`) | `md5` das 15 funções `732212df9abdd818ed54e8e8cac0361c`; `contact_crm` `a85edc3dc707eca9e2406c96f3e32120` (referências para comparar depois da aplicação) |
+| P3 | funções do `public` / privilégios | 137 funções; `md5` das funções `b94b6634e4ac687b13d30c4b313aa8c3`; `authenticated` `482d583424e55a4e6e1a9e0b1d7d7fa0`; `service_role` `fa9a867666f7d50beff67776e3a9b5e8`; tabelas `authenticated` `954be314382d49464b1dc1a5fcdeb5e4` |
+| P4 | policies | 170 |
+| P5 | `contact_crm` | `security_invoker = true` |
+| P6 | histórico de migrations | 109 |
+| P7 | avisos de segurança | 4 + 10 + 27 + 1 (iguais) |
+| P8 | logs 24h dessas funções e da view | `authenticated`: `contact_crm` 48, `alerts` 10, `panel_compare` 8, `service_dashboard` 8, todos 2xx; **`service_role`: `booking_demand` 2 (2xx)**, o que confirma que o ramo do servidor é indispensável |
+| P9 | `EXPLAIN` das consultas | **não feito em produção** (exigiria assumir o papel do usuário); a base tem 41 contatos e 74 agendamentos, custo desprezível; a medição fica para antes de qualquer empresa real |
+| Contexto | empresas em `on` / agendamentos | 1 / 74 |
+
+Nenhuma divergência em relação ao esperado; nada foi aplicado.
