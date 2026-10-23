@@ -1,6 +1,6 @@
 # Plano de aplicação em produção: grants de `anon` (passos 3b e 3c, PR #180)
 
-**Status: plano. Nada foi aplicado em produção.** Só executar com autorização expressa do dono, uma etapa de cada vez.
+**Status: aplicado em produção em 23/10/2026 (seção 8).** O plano abaixo foi seguido sem desvios.
 
 ## 1. O que será aplicado
 `supabase/migrations/20261214000010_grants_anon.sql` (PR #180, CI completo verde no commit `a9d44ca`):
@@ -79,3 +79,22 @@ Efeito esperado do rollback no app: nenhum (o app não usa `anon`). O risco real
 - Atualizar `docs/AUDITORIA_PRODUCAO_SEGURANCA_RLS.md` (seção de grants) com data, pré e pós-validação.
 - GraphQL segue fora (não revogável por migration; `pg_graphql` não instalada). Decisão do dono: manter inoperante ou desligar o schema pelo painel.
 - Sequências e Storage ficam para uma etapa própria, se o dono quiser.
+
+## 8. Resultado da aplicação (23/10/2026)
+**Autorizada expressamente pelo dono.** Registrada em produção como a migration `grants_anon`, versão `20261023133554` (SQL idêntico ao arquivo `20261214000010_grants_anon.sql`, `md5` conferido contra o commit aprovado `a9d44ca`).
+
+| Etapa | Resultado |
+|---|---|
+| Véspera | logs da API (24h): 0 requisições `anon` a `/rest/v1` ou `/graphql`; estado igual ao da pré-validação (87 relações com privilégio de `anon`, 105 migrations) |
+| Aplicação | `apply_migration`: sucesso, uma chamada, sem edição |
+| V1 a V3 | `anon`: **0** relações com privilégio, **0** funções executáveis, **0** funções com `EXECUTE` para o `PUBLIC` |
+| V4 e V5 | `md5` de funções e de privilégios de tabela de `authenticated` e de `service_role` **idênticos** aos da pré-validação |
+| V6 | policies (164) e funções (137) **idênticas** (`md5`) |
+| V7 | privilégios padrão do `postgres` no `public`: `anon` saiu de tabelas e funções; `authenticated` e `service_role` ficaram. Sequências ainda concedem a `anon` (fora do escopo) |
+| V8 | 106 migrations |
+| V9 | avisos de segurança **idênticos** (4 + 10 + 27 + 1) |
+| Logs após a aplicação | tráfego do worker (`sb_secret`) e do app (`authenticated`) **100% 2xx**; 0 `permission denied` no Postgres |
+| Fumaça com login (dono) | Dashboard, Radar/Contatos, Conversas, Satisfação, Cérebro e Marketing normais; Agenda mantida inativa de propósito. `contact_crm` e `contacts` devolveram linhas |
+| Fumaça sem login | `/login` 200, `/privacidade` 200, `/agendar/studio-exemplo` 200, `/q/<token inválido>` 200, `/indicacao`, `/pesquisa`, `/p` e `/minhas-indicacoes` com token inválido 404 (página de "não encontrado", sem erro 500), `/painel` redireciona (307) para o login, `/api/health/worker` 200 |
+
+**Limites:** objetos criados pelo `supabase_admin` (plataforma) seguem com o padrão antigo; sequências, GraphQL e Storage ficaram fora. **Rollback não foi necessário** (os comandos estão no cabeçalho da migration e na seção 6).
