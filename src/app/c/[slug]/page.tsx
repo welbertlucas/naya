@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { BarList, CHART_PRIMARY, Gauge, PieChart, SplitBar, Sparkline, StackedBars } from "@/components/charts";
-import { Card, Delta, Empty, PageHeader } from "@/components/ui";
+import { Card, Delta, Empty, NoAccess, PageHeader } from "@/components/ui";
 import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
-import { getClientBySlug } from "@/lib/data";
+import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
+import { canSeeDashboard } from "@/lib/read-access";
 import { formatDuration, formatInt } from "@/lib/format";
 import { afterHours, alerts, change, closeReasons, messageHeatmap, npsReport, panelCompare, replyLayers, type ServiceRow, serviceDashboard, waitingReply } from "@/lib/metrics";
 import { PERIODS, panelPeriod } from "@/lib/period";
@@ -18,8 +19,12 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
   const { slug } = await params;
   const { periodo } = await searchParams;
   const client = await getClientBySlug(slug);
-  // Agenda como módulo comercial: desligada (enforcement on), somem os cartões, colunas e linhas de agendamento.
-  const agendaOff = await isModuleOff(client.id, "agenda", "ui:dashboard");
+  // F57 (fase 1): o painel exige ao menos uma permissão operacional; cada cartão segue a área (agenda e satisfação). Atendimento fica aberto a quem entra (decisão do dono).
+  const perms = await myPerms(client.id);
+  if (!canSeeDashboard(perms)) return <NoAccess area="Dashboard" />;
+  const canNps = hasPerm(perms, "nps");
+  // Agenda como módulo comercial: desligada (enforcement on), somem os cartões, colunas e linhas de agendamento. Sem a permissão da Agenda, o efeito é o mesmo.
+  const agendaOff = (await isModuleOff(client.id, "agenda", "ui:dashboard")) || !hasPerm(perms, "agenda");
   const period = panelPeriod(typeof periodo === "string" ? periodo : undefined);
   const [{ current: s, previous: p }, d, heat, off, layers, waiting, reasons, a, nps] = await Promise.all([
     panelCompare(client.id, period.from, period.to), serviceDashboard(client.id, period.from, period.to), messageHeatmap(client.id, period.from, period.to),
@@ -62,7 +67,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
 
       {/* Resumo visual: satisfação, quanto a IA resolve sozinha e o caminho da agenda. */}
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card title="Satisfação (NPS)" note={`${formatInt(s.nps_responses)} respostas`} className="gap-3">
+        {canNps && <Card title="Satisfação (NPS)" note={`${formatInt(s.nps_responses)} respostas`} className="gap-3">
           <div className="flex flex-col items-center gap-1">
             <Gauge value={s.nps} min={-100} max={100} caption="de -100 a 100" tone={s.nps === null ? undefined : s.nps < 0 ? "var(--color-bad)" : s.nps < 50 ? "var(--color-warn)" : "var(--color-ok)"} />
             <Delta value={change(s.nps, p.nps)} />
@@ -74,7 +79,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
           ]} />
           <Sparkline label="Evolução do NPS no período" points={nps.series.map((t) => ({ label: t.m, value: t.nps }))} />
           <p className="text-xs text-muted">IA <b className="text-ink">{d.nps_ai ?? "—"}</b> · equipe <b className="text-ink">{d.nps_team ?? "—"}</b></p>
-        </Card>
+        </Card>}
 
         <Card title="Atendimento" note={`${formatInt(s.conversations)} conversas`} className="gap-3">
           <div className="flex flex-col items-center gap-1">

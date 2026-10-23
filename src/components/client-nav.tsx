@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { ProfileMenu, type ProfileLinks, type ViewAsOptions } from "@/components/profile-menu";
 import { ClaudeMarkIcon, MachineIcon } from "@/components/brand-icons";
 import { areaSections, childIsActive, hasAny, type AreaKey } from "@/lib/nav-areas";
+import { DASHBOARD_PERMS } from "@/lib/read-access";
 
 const NAV_KEY = "naya_nav_collapsed";
 const ICON = 20; // todos os ícones do menu têm o mesmo tamanho
@@ -54,7 +55,7 @@ function NavIcon({ name }: { name: IconName }) {
 // "perm" pode ser uma lista; "match" = outros caminhos que acendem o item; "area" = as seções da área (decidem para onde o item leva).
 type NavLink = { href: string; label: string; icon: IconName; perm?: string | string[]; unless?: string; match?: string[]; hint?: string; area?: AreaKey };
 export const LINKS: NavLink[] = [
-  { href: "", label: "Dashboard", icon: "dashboard", match: ["/atendimento"] },
+  { href: "", label: "Dashboard", icon: "dashboard", perm: [...DASHBOARD_PERMS], match: ["/atendimento"] }, // F57 fase 1: ao menos uma permissão operacional
   { href: "/conversas", label: "Conversas", icon: "conversas", perm: "conversas", match: ["/equipe"] },
   // O Chat da equipe mora dentro de Conversas (painel de canais). Só quem NÃO tem a permissão de conversas ainda o vê aqui, para não perder o acesso.
   { href: "/equipe", label: "Chat da equipe", icon: "equipe", unless: "conversas" },
