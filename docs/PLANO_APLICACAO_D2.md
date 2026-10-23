@@ -92,4 +92,4 @@ Registrada em produção como `d2_visao_porteiro_agenda` (versão `2026102320454
 | Coerência | 74 agendamentos; a visão lida por sessão sem `SET ROLE` devolve os 74 (como a tabela) |
 | Observação de logs | tráfego autenticado (42) e do servidor (15) **100% 2xx** logo após a aplicação; 0 `permission denied`, 0 violação de RLS, 0 "does not exist" |
 
-**Limites:** o `md5` isolado das outras 122 funções não foi guardado antes (só o do conjunto); a migration é transacional e só recria as 15, e os testes do CI (Supabase real) cobrem a igualdade das demais. `EXPLAIN` em produção não feito. **Fumaça com login: do dono, depois da aplicação.** Rollback não foi necessário.
+**Limites:** o `md5` isolado das outras 122 funções não foi guardado antes (só o do conjunto); a migration é transacional e só recria as 15, e os testes do CI (Supabase real) cobrem a igualdade das demais. `EXPLAIN` em produção não feito. **O dono abriu o app logado depois da aplicação e confirmou que está tudo normal** (Dashboard com agendamentos zerados, como esperado, 23/10/2026). Rollback não foi necessário.
