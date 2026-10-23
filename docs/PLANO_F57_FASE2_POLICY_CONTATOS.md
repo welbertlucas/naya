@@ -31,5 +31,5 @@ Registrada em produção como `f57_leitura_contatos` (versão `20261023191255`),
 | Pós-validação (leitura) | 170 policies (167 + 3 restritivas de `SELECT`); `md5` das outras policies, das 137 funções, de privilégios de funções (`authenticated`/`service_role`) e de tabelas (`authenticated`) **idênticos** aos da pré; 7 gatilhos em `appointments`; 109 migrations; contagens de contatos, identidades e memórias **iguais**; avisos de segurança idênticos (4 + 10 + 27 + 1) |
 | Logs após a aplicação | tráfego autenticado e do worker 100% 2xx; 0 `permission denied` e 0 violações de RLS no Postgres |
 
-**Não feito por mim:** fumaça com login (não entro com senha) e `EXPLAIN` das consultas em produção (a base tem 41 contatos; custo desprezível). A fumaça com login é do dono.
+**Não feito por mim:** fumaça com login (não entro com senha) e `EXPLAIN` das consultas em produção (a base tem 41 contatos; custo desprezível). **O dono abriu o app logado depois da aplicação e confirmou que está tudo normal** (23/10/2026).
 **Rollback não foi necessário** (soltar as três policies, comandos no cabeçalho da migration).
