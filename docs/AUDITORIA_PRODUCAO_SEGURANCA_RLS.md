@@ -134,3 +134,6 @@ Foram aplicados o passo 3a (seção 9) e os passos 3b e 3c (seção 10); o resto
 | Observação | tráfego autenticado e do worker 100% 2xx, 0 `permission denied` e 0 violações de RLS; o dono abriu o app logado e confirmou que está tudo normal |
 
 **Limites:** o ensaio de escrita como `authenticated` em produção não foi feito (bloqueado pelo classificador de permissões); o comportamento é coberto pelos testes de integração, verdes no CI contra o Supabase real. O M3 (leitura) não foi implementado: depende do F57 (`docs/CONTRATO_LEITURA_F57.md`). O M2 segue com a omissão silenciosa aceita pelo dono (sem M2b). Rollback não foi necessário.
+
+## 12. Aplicação em produção da fase 2 do F57 (23/10/2026)
+**Autorizada expressamente pelo dono.** Policies restritivas de leitura em `contacts`, `contact_identities` e `contact_memory` (clientes, conversas, agenda, radar ou campanhas, ou equipe Naya), migration `f57_leitura_contatos` (versão `20261023191255`). Plano e resultado: `docs/PLANO_F57_FASE2_POLICY_CONTATOS.md`. Pós-validação: 170 policies (167 + 3), `md5` de funções, de privilégios e das demais policies idênticos, avisos iguais, logs 100% 2xx. A fase 1 (telas, #182) foi mesclada junto. Ainda abertos no F57: o módulo como condição de leitura (M3) e as funções agregadas com checagem (D2).
