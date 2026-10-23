@@ -53,15 +53,22 @@ describe("contact_crm", () => {
 });
 
 describe("RPCs de leitura de dados da Agenda (invoker, só a RLS)", () => {
-  it("nenhuma tem checagem própria de permissão ou de módulo no corpo (a RLS é a única barreira)", async () => {
+  it("D2: continuam invoker, leem a Agenda pela visão porteiro (private.agenda_appointments) e não consultam o módulo no corpo; só free_professionals tem guarda própria", async () => {
     const nomes = FUNCOES.map((f) => f.nome);
     const r = (await db.query(
       `select p.proname, p.prosecdef, pg_get_functiondef(p.oid) as def from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any($1)`, [nomes])).rows as { proname: string; prosecdef: boolean; def: string }[];
     expect(r.map((x) => x.proname).sort()).toEqual([...nomes].sort());
     for (const f of r) {
       expect(f.prosecdef, `${f.proname} é invoker`).toBe(false);
-      expect(f.def, `${f.proname} não consulta módulo`).not.toMatch(/can_use_module|module_allowed|module_state|module_gate/);
-      expect(f.def, `${f.proname} não checa permissão`).not.toMatch(/has_perm\(|can_access\(|is_staff\(/);
+      expect(f.def, `${f.proname} não consulta o módulo no corpo`).not.toMatch(/module_allowed|module_state|module_gate/);
+      if (f.proname === "free_professionals") continue; // disponibilidade: guarda própria (agenda + módulo), testada em f57-d2-visao-porteiro.test.ts
+      expect(f.def, `${f.proname} não checa permissão no corpo`).not.toMatch(/has_perm\(|can_access\(|is_staff\(|can_use_module/);
+    }
+    for (const f of r) if (/appointments/.test(f.def) || nomes.includes(f.proname)) {
+      if (/\bappointments\b/.test(f.def.replace(/private\.agenda_appointments/g, ""))) {
+        // só pode aparecer se não for a tabela public.appointments lida direto
+        expect(f.def.replace(/private\.agenda_appointments/g, ""), `${f.proname} não lê public.appointments direto`).not.toMatch(/(from|join)\s+(public\.)?appointments\b/i);
+      }
     }
   });
 

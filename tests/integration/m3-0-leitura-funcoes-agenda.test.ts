@@ -1,11 +1,10 @@
-// M3-0 (plano: docs/PLANO_M3_D2_LEITURA_AGENDA.md): CARACTERIZAÇÃO do que as 16 funções invoker e a view contact_crm devolvem de DADOS DA AGENDA, por identidade e por
-// estado do módulo, e a distância até o contrato (docs/CONTRATO_LEITURA_F57.md). Só testes: nenhuma policy, função ou migration é alterada.
+// M3-0 e D2 (plano: docs/PLANO_M3_D2_LEITURA_AGENDA.md): o que as 14 funções invoker de leitura e a view contact_crm devolvem de DADOS DA AGENDA, por identidade e por
+// estado do módulo. Nasceu como caracterização do retrato antigo (S1 e S2 iguais, sem consultar o módulo); com o D2 (visão porteiro) passou a travar o contrato do F57.
 //
 // Como se mede: cada função tem um "sinal de Agenda", um número que só é positivo se a função enxergou agendamentos (por exemplo, o campo booked do resumo do painel).
 // "lê" = sinal positivo; "—" = zero, vazio ou erro. A empresa de teste ganha 3 agendamentos extras (compareceu, faltou e um marcado para amanhã) para que todos os sinais existam.
 //
-// Estados: S1 = Agenda ativa; S2 = enforcement on com a Agenda desligada. Hoje o banco NÃO consulta o módulo nem a permissão agenda nessas leituras, então S1 e S2 dão o mesmo
-// resultado (ESTE É O RETRATO ATUAL, não o desejado). Quando o D2 for implementado, o bloco "distância" muda de propósito.
+// Estados: S1 = Agenda ativa; S2 = enforcement on com a Agenda desligada.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PROFILE_PRESETS } from "@/lib/profiles";
@@ -41,6 +40,10 @@ beforeAll(async () => {
   await ins("compareceu", "-3 days", "-3 days +1 hour");
   await ins("faltou", "-1 day", "-1 day +1 hour");
   await ins("marcado", "1 day", "1 day 1 hour");
+  // Um contato que compareceu e nunca comprou: só ele separa o "ativo por visita" (Agenda) do "ativo por compra" (vendas) em report_customers.
+  const so = (await db.query("insert into contacts (client_id, name, source) values ($1, 'Só visitou', 'organico') returning id", [A.id])).rows[0].id;
+  await db.query("insert into appointments (client_id, contact_id, offering_id, professional_id, starts_at, ends_at, status) values ($1,$2,$3,$4, now() - interval '2 days', now() - interval '2 days' + interval '1 hour', 'compareceu')",
+    [A.id, so, A.ids.offering, A.ids.professional]);
   U["dono"] = A.owner;
   U["recepção"] = A.reception;
   U["gerente"] = await entrar("Gerente", preset("Gerente"));
@@ -73,7 +76,7 @@ const leituras = (): Leitura[] => [
   { nome: "contact_summary", sql: `select public.contact_summary('${A.ids.contact}') as r`, params: "nenhum", sinal: (r) => Number(obj(r).visits ?? 0) + Number(obj(r).no_shows ?? 0) },
   { nome: "panel_summary", sql: `select public.panel_summary($1, ${JANELA}) as r`, params: "empresa", sinal: (r) => Number(obj(r).booked ?? 0) },
   { nome: "report_series", sql: `select * from public.report_series($1, ${JANELA}, 'day')`, params: "empresa", sinal: (r) => soma(r, "booked") },
-  { nome: "report_customers", sql: `select public.report_customers($1, ${JANELA}) as r`, params: "empresa", sinal: (r) => Number(obj(r).active ?? 0) },
+  { nome: "report_customers", sql: `select public.report_customers($1, ${JANELA}) as r`, params: "empresa", sinal: (r) => (Number(obj(r).active ?? 0) >= 2 ? 1 : 0) }, // 2 = comprador + quem só visitou; sem a Agenda sobra só o comprador
   { nome: "report_offerings", sql: `select * from public.report_offerings($1, ${JANELA})`, params: "empresa", sinal: (r) => soma(r, "total") },
   { nome: "report_professionals", sql: `select * from public.report_professionals($1, ${JANELA})`, params: "empresa", sinal: (r) => soma(r, "total") },
   { nome: "report_top_customers", sql: `select * from public.report_top_customers($1, ${JANELA}, 5)`, params: "empresa", sinal: (r) => soma(r, "visits") },
@@ -97,53 +100,23 @@ async function medir(quem: Identidade): Promise<Record<string, Cel>> {
   return out;
 }
 
-// ----- O retrato atual (comprovado): o banco não consulta nem o módulo nem a permissão agenda nestas leituras -----
-// Todo membro da empresa lê todos os sinais, com uma exceção que NÃO é do módulo: desde a fase 2 do F57 quem não tem permissão de contatos (o perfil sem permissões) não lê a
-// tabela contacts, e as 6 leituras que juntam contatos (a view contact_crm, ads_return, alerts, report_top_customers, report_top_visitors e talk_today) já saem vazias para ele.
-const DEPENDEM_DE_CONTATOS = ["contact_crm", "ads_return", "alerts", "report_top_customers", "report_top_visitors", "talk_today"];
-const ATUAL = (quem: Identidade): Record<string, Cel> => {
-  const membro = MEMBROS.includes(quem);
-  return Object.fromEntries(NOMES().map((n) => [n, membro && !(quem === "sem permissões" && DEPENDEM_DE_CONTATOS.includes(n)) ? "lê" : "—"]));
-};
-
-// ----- O contrato proposto (docs/CONTRATO_LEITURA_F57.md): NÃO implementado -----
+// ----- O contrato (docs/CONTRATO_LEITURA_F57.md), cumprido pelo D2 (migração 20261214000012) -----
 // S1 (Agenda ativa): fatos e agregados para quem tem agenda, radar, clientes, campanhas ou relatórios (todos os perfis de teste menos o sem permissões) e para a equipe Naya.
 // S2 (on com a Agenda desligada): neutro para todo membro; a equipe Naya segue lendo (suporte).
-const PROPOSTO = (s: "S1" | "S2", quem: Identidade): Record<string, Cel> => {
+const ESPERADO = (s: "S1" | "S2", quem: Identidade): Record<string, Cel> => {
   const le = s === "S1" ? MEMBROS.includes(quem) && quem !== "sem permissões" : quem === "equipe Naya";
   return Object.fromEntries(NOMES().map((n) => [n, le ? "lê" : "—"]));
 };
 
-describe("o retrato atual: S1 e S2 dão o mesmo resultado (o banco não consulta o módulo)", () => {
+describe("D2 aplicado: cada identidade lê exatamente o que o contrato manda, função por função", () => {
   for (const s of ["S1", "S2"] as const) {
-    it(`${s}: cada identidade lê exatamente o que o retrato atual diz, função por função`, async () => {
+    it(`${s}: ${s === "S1" ? "Agenda ativa (só o perfil sem permissões fica sem fatos)" : "Agenda desligada em on (todo membro vê neutro; a equipe Naya segue lendo)"}`, async () => {
       await estado(s);
       const medido: Record<string, Record<string, Cel>> = {};
       for (const i of IDENTIDADES) medido[i] = await medir(i);
-      const esperado = Object.fromEntries(IDENTIDADES.map((i) => [i, ATUAL(i)]));
-      expect(medido).toEqual(esperado);
+      expect(medido).toEqual(Object.fromEntries(IDENTIDADES.map((i) => [i, ESPERADO(s, i)])));
     });
   }
-});
-
-describe("a distância até o contrato (lista fechada: quando o D2 for implementado, este bloco muda de propósito)", () => {
-  const diferencas = (s: "S1" | "S2") => {
-    const out: string[] = [];
-    for (const i of IDENTIDADES) for (const n of NOMES()) if (ATUAL(i)[n] !== PROPOSTO(s, i)[n]) out.push(`${s} ${i} ${n}: ${ATUAL(i)[n]} → ${PROPOSTO(s, i)[n]}`);
-    return out;
-  };
-  it("S1 (Agenda ativa): só o perfil sem permissões muda, nas 9 leituras que ainda mostram a Agenda (as outras 6 já saem vazias por depender de contatos, fase 2 do F57)", () => {
-    const d = diferencas("S1");
-    expect(d).toHaveLength(9);
-    expect(d.every((x) => x.startsWith("S1 sem permissões "))).toBe(true);
-    expect(DEPENDEM_DE_CONTATOS.some((n) => d.some((x) => x.includes(` ${n}:`)))).toBe(false);
-  });
-  it("S2 (on com a Agenda desligada): todo membro, menos a equipe Naya, passa a ver neutro (7 perfis × 15 leituras, menos as 6 do sem permissões que já saem vazias)", () => {
-    const d = diferencas("S2");
-    expect(d).toHaveLength(7 * 15 - 6);
-    expect(d.some((x) => x.includes("equipe Naya"))).toBe(false);
-    expect(d.some((x) => x.includes("outra empresa") || x.includes("visitante"))).toBe(false); // isolamento: nada muda entre empresas
-  });
 });
 
 describe("casos que o plano do D2 precisa tratar à parte", () => {
@@ -153,8 +126,7 @@ describe("casos que o plano do D2 precisa tratar à parte", () => {
       const r = await db.as({ user: A.owner }, "select * from public.free_professionals($1, now() + interval '1 day 10 minutes', now() + interval '1 day 30 minutes')", [A.id]);
       expect(r.rows, s).toHaveLength(0); // ocupada hoje em S1 e em S2
     }
-    // Atenção para o D2: se a visão porteiro devolver "zero agendamentos", esta função diria que o profissional está LIVRE. Ela precisa de guarda própria
-    // (lista vazia quando a pessoa não tem agenda ou o módulo está desligado), não de resultado neutro.
+    // Com o D2, a lista vazia em S2 vem da guarda própria (sem agenda ou módulo desligado), não de 'zero agendamentos' (que faria o profissional parecer livre).
   });
   it("staff_overview (painel da equipe Naya) só devolve a empresa para a equipe; o dono de empresa recebe zero empresas", async () => {
     await estado("S1");
