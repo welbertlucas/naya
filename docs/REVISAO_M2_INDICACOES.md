@@ -1,7 +1,7 @@
 # Revisão do M2 (PR #175): recompensas, rastreabilidade e recuperação
 
 Revisão pedida antes de aprovar a semântica "ignorar" do gatilho `referrals_on_appointment` quando a Agenda está desligada ou vencida em `on`.
-**Decisão do dono (23/10/2026): aceitar a omissão silenciosa (a "alternativa mínima" da seção 5); o M2b (rastro e reconciliação) NÃO foi pedido.** O M2 (PR #175, em rascunho) segue como está; a aplicação em produção continua dependendo de autorização expressa. As perguntas 2 e 3 da seção 6 (Indicações depende da Agenda; escopo do piloto) seguem em aberto, e a omissão aceita só é adequada para um piloto sem agendamentos e sem programa de indicações em curso.
+**Decisão do dono (23/10/2026): aceitar a omissão silenciosa (a "alternativa mínima" da seção 5); o M2b (rastro e reconciliação) NÃO foi pedido.** O M2 (PR #175) foi mesclado e **aplicado em produção em 23/10/2026**, com autorização expressa do dono (ver `docs/PLANO_APLICACAO_M1_M2.md`). As perguntas 2 e 3 da seção 6 (Indicações depende da Agenda; escopo do piloto) seguem em aberto, e a omissão aceita só é adequada para um piloto sem agendamentos e sem programa de indicações em curso.
 
 **Conclusão da revisão: a semântica é aceitável como defesa em profundidade, mas não deve ir para produção sozinha.** Ela deixa uma omissão **silenciosa e sem recuperação pela interface**. Antes de aplicar, recomendo (a) um rastro durável da omissão e (b) uma reconciliação das indicações, descritos na seção 5. **Não alterei a #175.** Nada foi aplicado em produção.
 Evidências: código e migrations, testes da #175, e um **experimento local não versionado** (PGlite, banco montado com as migrations do M2), descrito na seção 3. Não autoriza liberar nenhuma empresa.

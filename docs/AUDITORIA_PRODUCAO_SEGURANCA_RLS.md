@@ -82,7 +82,7 @@ Os documentos #172 e #176 descreveram as policies de `appointments` pela forma o
 ## 7. Decisões sobre as recomendações (23/10/2026)
 | Recomendação | Decisão do dono | Onde está |
 |---|---|---|
-| 1. Endurecer grants | autorizado o passo 3a (revogar `TRUNCATE` de `anon` e `authenticated`, também nos privilégios padrão), **aplicado em produção em 23/10/2026** (seção 9); os passos 3b e 3c (DML de `anon` e `EXECUTE` de `anon` nas 42 funções) foram autorizados depois e **aplicados em produção em 23/10/2026** (seção 10, PR #180); a varredura de uso de `anon` está em `docs/VARREDURA_USO_ANON.md` | PR #178 (rascunho, **ainda não mesclada**) |
+| 1. Endurecer grants | autorizado o passo 3a (revogar `TRUNCATE` de `anon` e `authenticated`, também nos privilégios padrão), **aplicado em produção em 23/10/2026** (seção 9); os passos 3b e 3c (DML de `anon` e `EXECUTE` de `anon` nas 42 funções) foram autorizados depois e **aplicados em produção em 23/10/2026** (seção 10, PR #180); a varredura de uso de `anon` está em `docs/VARREDURA_USO_ANON.md` | PR #178 (mesclada) e PR #180 (mesclada) |
 | 3. GraphQL | **desligar sem apagar** (revogar `USAGE` e `EXECUTE`; sem instalar a extensão) | **não foi possível por migração**: o schema `graphql_public` e a função `graphql()` pertencem ao `supabase_admin` e o papel `postgres` não consegue revogar o que ele concedeu (ver a seção 9). Já está inoperante pela ausência da `pg_graphql` |
 | 5. Papel somente leitura | **opção A**: modo somente leitura no próprio conector do Supabase, configurado pelo responsável (não é algo que eu consiga ligar) | até lá vale a guarda mecânica da seção 1 |
 Foram aplicados o passo 3a (seção 9) e os passos 3b e 3c (seção 10); o resto exige autorização expressa, com pré e pós-validação somente leitura e rollback à vista.
@@ -108,7 +108,7 @@ Foram aplicados o passo 3a (seção 9) e os passos 3b e 3c (seção 10); o resto
 **Limites do que foi feito**
 - Os privilégios padrão cobrem só objetos criados pelo papel `postgres`; os do `supabase_admin` (plataforma) seguem com `TRUNCATE` no padrão.
 - A view `contact_crm` mantém `TRUNCATE` na lista de privilégios de `anon` e `authenticated` (a migration só tratou tabelas); `TRUNCATE` não se aplica a view, então é cosmético.
-- **O histórico de produção passou a ter uma migration que ainda não está na `main`** (a #178 está em rascunho): até ela ser mesclada, repositório e produção divergem por esse arquivo.
+- ~~O histórico de produção passou a ter uma migration que ainda não está na `main`~~ Resolvido: a #178 foi mesclada e repositório e produção voltaram a coincidir.
 - **Rollback** (não executado): `grant truncate on all tables in schema public to anon, authenticated;` e `alter default privileges in schema public grant truncate on tables to anon, authenticated;`.
 
 ## 10. Aplicação em produção dos passos 3b e 3c (23/10/2026)
@@ -123,3 +123,14 @@ Foram aplicados o passo 3a (seção 9) e os passos 3b e 3c (seção 10); o resto
 | Observação | tráfego autenticado e do worker 100% 2xx; 0 `permission denied`; fumaça com e sem login normal (Agenda inativa de propósito) |
 
 **Limites:** o `supabase_admin` e as sequências ainda concedem a `anon`; GraphQL e Storage fora do escopo. **Rollback não foi necessário.**
+
+## 11. Aplicação em produção do M1 e do M2 (23/10/2026)
+**Autorizada expressamente pelo dono** (mesclar #173 a #175 e aplicar M1 e M2). Plano e resultado completos em `docs/PLANO_APLICACAO_M1_M2.md` (PR #181, mesclada). Registradas em produção como `agenda_rls_escrita` (versão `20261023151105`) e `agenda_gatilho_indicacoes` (versão `20261023151209`).
+
+| Etapa | Resultado |
+|---|---|
+| M1 (#174) | 3 policies restritivas em `appointments` (inserir, alterar, apagar); `appointments` passou de 2 para 5 policies e o banco, de 164 para 167; funções, privilégios e gatilhos **idênticos** (`md5`) |
+| M2 (#175) | `referrals_on_appointment()` recriada com a regra do módulo; `SECURITY DEFINER`, `search_path=public`, executam só `postgres` e `service_role`; as outras 136 funções e os privilégios **idênticos**; contagens de agendamentos, indicações, recompensas e eventos **iguais**; avisos de segurança idênticos (4 + 10 + 27 + 1) |
+| Observação | tráfego autenticado e do worker 100% 2xx, 0 `permission denied` e 0 violações de RLS; o dono abriu o app logado e confirmou que está tudo normal |
+
+**Limites:** o ensaio de escrita como `authenticated` em produção não foi feito (bloqueado pelo classificador de permissões); o comportamento é coberto pelos testes de integração, verdes no CI contra o Supabase real. O M3 (leitura) não foi implementado: depende do F57 (`docs/CONTRATO_LEITURA_F57.md`). O M2 segue com a omissão silenciosa aceita pelo dono (sem M2b). Rollback não foi necessário.
