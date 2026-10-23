@@ -108,6 +108,6 @@ drop policy "agenda ativa: apagar" on public.appointments;
 
 **Não feito, e por quê**
 - **B5 (ensaio desfeito de escrita como `authenticated`)** não foi executado: o bloco faz `UPDATE`/`DELETE`/`INSERT` (mesmo desfeitos) em produção e o classificador de permissões do modo automático o bloqueou. O comportamento é coberto pelos testes de integração (`modulos-agenda-rls-escrita.test.ts`, `modulos-agenda-gatilho-indicacoes.test.ts`), verdes no CI contra o Supabase real.
-- **Fumaça com login** não foi feita por mim: não entro com senha (regra de segurança); o navegador embutido não tinha sessão. O tráfego autenticado visto nos logs (77 chamadas, todas 2xx) vem do uso do dono. A conferência visual com login fica com o dono.
+- **Fumaça com login** não foi feita por mim: não entro com senha (regra de segurança); o navegador embutido não tinha sessão. O tráfego autenticado visto nos logs (77 chamadas, todas 2xx) vem do uso do dono. **O dono abriu o app logado depois da aplicação e confirmou que está tudo normal** (23/10/2026).
 
 **Rollback não foi necessário.** Comandos na seção 7.
