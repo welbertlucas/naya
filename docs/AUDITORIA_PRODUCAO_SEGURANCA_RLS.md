@@ -79,7 +79,15 @@ Os documentos #172 e #176 descreveram as policies de `appointments` pela forma o
 4. Ligar a **proteção contra senha vazada** no Auth (configuração do Supabase).
 5. Usar, em auditorias futuras, um **papel somente leitura** dedicado para a introspecção.
 
-## 7. Limitações
+## 7. Decisões sobre as recomendações (23/10/2026)
+| Recomendação | Decisão do dono | Onde está |
+|---|---|---|
+| 1. Endurecer grants | autorizado o passo 3a (revogar `TRUNCATE` de `anon` e `authenticated`, também nos privilégios padrão); **os passos 3b e 3c (DML de `anon` e `EXECUTE` de `anon` nas 42 funções) NÃO foram autorizados** e dependem de verificar antes o uso de `anon` | PR #178, em rascunho, **não aplicada** |
+| 3. GraphQL | **desligar sem apagar** (revogar `USAGE` e `EXECUTE`; sem instalar a extensão) | incluído na PR #178 |
+| 5. Papel somente leitura | **opção A**: modo somente leitura no próprio conector do Supabase, configurado pelo responsável (não é algo que eu consiga ligar) | até lá vale a guarda mecânica da seção 1 |
+Nada disso foi aplicado em produção; aplicar a #178 exige autorização expressa, com pré e pós-validação somente leitura e rollback à vista.
+
+## 8. Limitações
 - Impressões digitais comparam **texto de definição**; não provam comportamento (isso é papel dos testes).
 - A comparação local usa PGlite (Postgres embarcado); a normalização de espaços foi aplicada nos dois lados.
 - Grants de tabela não têm linha de base versionada: só as revogações explícitas das migrations (`client_modules`, `client_module_events`, `contacts`) foram conferidas.

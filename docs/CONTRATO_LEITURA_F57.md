@@ -1,7 +1,7 @@
 # Contrato de leitura da Agenda (F57), antes do módulo como condição de leitura
 
 Resolve a ordem recomendada na avaliação do B3: **primeiro definir quem pode LER o quê (F57), só depois usar o estado do módulo como condição adicional de leitura (M3).**
-**É uma proposta para decisão: nada foi implementado, nenhuma policy foi alterada.** Base de fatos: `docs/AUDITORIA_PRODUCAO_SEGURANCA_RLS.md` (policies confirmadas em produção), código e testes. Não autoriza liberar nenhuma empresa.
+**Estado (23/10/2026): proposta aprovada pelo dono nos pontos da seção 10; implementação NÃO iniciada, nenhuma policy foi alterada.** A primeira fase do F57 são os testes de caracterização (PR #179). Base de fatos: `docs/AUDITORIA_PRODUCAO_SEGURANCA_RLS.md` (policies confirmadas em produção), código e testes. Não autoriza liberar nenhuma empresa.
 
 ## 1. Estado atual (confirmado em produção e em testes)
 
@@ -108,3 +108,16 @@ Cada célula é **"hoje → proposto"**. "lê" = leitura permitida; "—" = nega
 
 ## 9. Limites
 Proposta, sem implementação, sem teste novo e sem medição de desempenho. A coluna "hoje" vem de policies confirmadas em produção (`docs/AUDITORIA_PRODUCAO_SEGURANCA_RLS.md`) e do snapshot de visibilidade; "proposto" é uma recomendação, não um fato.
+
+## 10. Decisões do dono (23/10/2026)
+O dono concordou com as recomendações da seção 6 e autorizou seguir:
+
+| # da seção 6 | Decisão |
+|---|---|
+| 1. Marketing e perfis personalizados leem a Agenda linha a linha? | **Não** (a leitura linha a linha exige a permissão `agenda`) |
+| 2. Quem vê o Dashboard e a lista de contatos? | **Em aberto**: não havia recomendação nesta pergunta; será proposta antes da fase correspondente |
+| 3. Quais permissões veem os fatos derivados por contato? | `agenda`, `radar`, `clientes`, `campanhas` e `relatorios`, como proposto |
+| 4. Em S2, a equipe Naya lê para suporte? | **Sim** |
+| 5. Opção técnica | **Opção 1, duas camadas** |
+
+**Faseamento do F57:** (1) testes de caracterização do contrato, **PR #179 em rascunho** (retrato atual e a distância até o contrato: 4 células em S1 e 26 em S2); (2) decidir o item 2; (3) implementação por fases, cada uma com migration, testes por perfil, rollback e autorização expressa antes de aplicar; (4) só depois, o módulo como condição adicional de leitura (M3). **A aprovação do contrato não autoriza aplicar nada em produção nem liberar empresa.**
