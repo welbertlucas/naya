@@ -68,16 +68,20 @@ async function medir(quem: Identidade): Promise<Linha> {
   return { A: c(A1 + A2), B: c(B1 + B2), C: c(C), D: c(D) };
 }
 
-// ----- O retrato atual (comprovado): igual em S1 e S2 -----
+// ----- O retrato atual (comprovado). Desde o D2, S1 e S2 diferem nos fatos e agregados (C e D) -----
+const MEMBROS_NAO_STAFF: string[] = ["dono", "gerente", "atendente", "recepção", "profissional", "marketing", "sem permissões"];
 const LE: Linha = { A: "lê", B: "lê", C: "lê", D: "lê" };
-const ATUAL: Record<Identidade, Linha> = {
+const ATUAL_S1: Record<Identidade, Linha> = {
   dono: LE, gerente: LE, atendente: LE, recepção: LE, profissional: LE,
   marketing: { A: "lê", B: "—", C: "lê", D: "lê" },          // sem a permissão agenda: lê a Agenda linha a linha, mas não reservas nem pedidos
-  "sem permissões": { A: "lê", B: "—", C: "—", D: "lê" },    // lê a Agenda linha a linha (A), mas desde a fase 2 do F57 não lê contatos, então a view contact_crm vem vazia (C)
+  "sem permissões": { A: "lê", B: "—", C: "—", D: "—" },    // lê a Agenda linha a linha (A), mas desde a fase 2 do F57 não lê contatos, então a view contact_crm vem vazia (C)
   "equipe Naya": LE,
   "dono de outra empresa": { A: "—", B: "—", C: "—", D: "—" },
   visitante: { A: "—", B: "—", C: "—", D: "—" },
 };
+// D2 (visão porteiro): com a Agenda desligada em on, os fatos (C) e agregados (D) viram neutro para todo membro, menos a equipe Naya. A leitura linha a linha (A, B) só muda no M3.
+const ATUAL_S2: Record<Identidade, Linha> = Object.fromEntries(IDENTIDADES.map((i) => [i, MEMBROS_NAO_STAFF.includes(i) ? { ...ATUAL_S1[i], C: "—", D: "—" } : ATUAL_S1[i]])) as Record<Identidade, Linha>;
+const ATUAL = { S1: ATUAL_S1, S2: ATUAL_S2 };
 
 // ----- O contrato proposto (docs/CONTRATO_LEITURA_F57.md): NÃO implementado -----
 const TEM_AGENDA = ["dono", "gerente", "atendente", "recepção", "profissional"];
@@ -92,13 +96,13 @@ const PROPOSTO: Record<"S1" | "S2", Record<Identidade, Linha>> = {
   S2: Object.fromEntries(IDENTIDADES.map((i) => [i, i === "equipe Naya" ? LE : { A: "—", B: "—", C: "—", D: "—" }])) as Record<Identidade, Linha>,
 };
 
-describe("o retrato atual: o banco não consulta o módulo, então S1 e S2 dão o mesmo resultado", () => {
+describe("o retrato atual: fatos e agregados (C e D) já seguem o módulo desde o D2; a leitura linha a linha (A e B) ainda não", () => {
   for (const s of ["S1", "S2"] as const) {
     it(`${s}: cada identidade lê exatamente o que o retrato atual diz`, async () => {
       await estado(s);
       const medido = {} as Record<Identidade, Linha>;
       for (const i of IDENTIDADES) medido[i] = await medir(i);
-      expect(medido).toEqual(ATUAL);
+      expect(medido).toEqual(ATUAL[s]);
     });
   }
 });
@@ -106,19 +110,19 @@ describe("o retrato atual: o banco não consulta o módulo, então S1 e S2 dão 
 describe("a distância até o contrato proposto (lista fechada: quando o F57 for implementado, este teste muda de propósito)", () => {
   const diferencas = (s: "S1" | "S2") => {
     const out: string[] = [];
-    for (const i of IDENTIDADES) for (const r of ["A", "B", "C", "D"] as Recurso[]) if (ATUAL[i][r] !== PROPOSTO[s][i][r]) out.push(`${s} ${i} ${r}: ${ATUAL[i][r]} → ${PROPOSTO[s][i][r]}`);
+    for (const i of IDENTIDADES) for (const r of ["A", "B", "C", "D"] as Recurso[]) if (ATUAL[s][i][r] !== PROPOSTO[s][i][r]) out.push(`${s} ${i} ${r}: ${ATUAL[s][i][r]} → ${PROPOSTO[s][i][r]}`);
     return out;
   };
-  it("S1 (Agenda ativa): só marketing e 'sem permissões' mudam, por falta da permissão agenda", () => {
+  it("S1 (Agenda ativa): só marketing e 'sem permissões' mudam, e só na leitura linha a linha (A), por falta da permissão agenda (M3); fatos e agregados já seguem o contrato (D2)", () => {
     expect(diferencas("S1")).toEqual([
       "S1 marketing A: lê → —",
       "S1 sem permissões A: lê → —",
-      "S1 sem permissões D: lê → —", // C já coincide com o contrato desde a fase 2 do F57 (contatos por permissão)
     ]);
   });
-  it("S2 (on com a Agenda desligada): todo membro da empresa passa a não ler (25 células; eram 26 antes da fase 2 do F57), e a equipe Naya segue lendo", () => {
+  it("S2 (on com a Agenda desligada): o que falta é só a leitura linha a linha (A e B) dos 7 perfis de membro (12 células); fatos e agregados já são neutro (D2) e a equipe Naya segue lendo", () => {
     const d = diferencas("S2");
-    expect(d).toHaveLength(25);
+    expect(d).toHaveLength(12);
+    expect(d.every((x) => / [AB]: /.test(x))).toBe(true); // C e D já coincidem com o contrato
     expect(d.some((x) => x.includes("equipe Naya"))).toBe(false);
     expect(d.some((x) => x.includes("outra empresa") || x.includes("visitante"))).toBe(false); // isolamento: nada muda entre empresas
   });

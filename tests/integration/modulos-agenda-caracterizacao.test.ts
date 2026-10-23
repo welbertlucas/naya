@@ -86,7 +86,7 @@ describe("semântica dos três modos (decisão do servidor, que as policies não
   });
 });
 
-describe("LEITURA com a Agenda desligada em on (residual aceito provisoriamente)", () => {
+describe("LEITURA com a Agenda desligada em on (a leitura linha a linha segue aberta até o M3; fatos e agregados já são neutros, D2)", () => {
   it("dono, recepção, membro sem permissões e equipe Naya leem os agendamentos da própria empresa", async () => {
     await tx(async () => {
       await agendaOffOn(A);
@@ -106,17 +106,21 @@ describe("LEITURA com a Agenda desligada em on (residual aceito provisoriamente)
       expect(await count("select count(*)::int as n from booking_holds where client_id = $1", [A.id])).toBe(0);
     });
   });
-  it("a view contact_crm (invoker) e as RPCs de métricas continuam devolvendo dados da Agenda", async () => {
+  it("D2: com a Agenda desligada em on, a view contact_crm e as RPCs de métricas devolvem NEUTRO (a equipe Naya segue vendo, para suporte)", async () => {
     await tx(async () => {
       await agendaOffOn(A);
-      await asRole({ user: A.reception }); // recepção lê contatos (conversas e agenda); o perfil sem permissões deixou de ler contatos na fase 2 do F57
+      await asRole({ user: A.reception }); // recepção lê contatos (conversas e agenda); o módulo desligado zera os fatos da Agenda
       const crm = (await db.query("select pipeline_stage, next_appointment_at from contact_crm where client_id = $1 and id = $2", [A.id, A.ids.contact])).rows[0];
-      expect(crm.pipeline_stage).toBe("agendado");
-      expect(crm.next_appointment_at).not.toBeNull();
+      expect(crm.pipeline_stage).not.toBe("agendado");
+      expect(crm.next_appointment_at).toBeNull();
       const summary = (await db.query("select public.panel_summary($1, now() - interval '30 days', now() + interval '30 days') as r", [A.id])).rows[0].r as { booked: number };
-      expect(summary.booked).toBe(1); // o agendamento da fixture aparece nos números, mesmo com a Agenda desligada
+      expect(summary.booked).toBe(0);
       const series = await db.query("select * from public.report_series($1, now() - interval '30 days', now() + interval '30 days', 'day')", [A.id]);
-      expect(series.rows.length).toBeGreaterThan(0);
+      expect(series.rows.length).toBeGreaterThan(0); // as linhas do período seguem lá, só que zeradas
+      expect(series.rows.reduce((t, r) => t + Number(r.booked), 0)).toBe(0);
+      await asRole({ user: staff });
+      const doStaff = (await db.query("select public.panel_summary($1, now() - interval '30 days', now() + interval '30 days') as r", [A.id])).rows[0].r as { booked: number };
+      expect(doStaff.booked).toBe(1);
     });
   });
 });
