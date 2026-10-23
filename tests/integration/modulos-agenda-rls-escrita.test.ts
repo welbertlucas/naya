@@ -205,8 +205,8 @@ describe("o que NÃO pode ser bloqueado (servidor, gatilhos e funções definer)
   });
 });
 
-describe("efeitos indiretos de uma escrita que passa pelo servidor com a Agenda desligada (resíduo para o M2)", () => {
-  it("a indicação do contato avança e a recompensa é criada: referrals_on_appointment (definer) não consulta o módulo", async () => {
+describe("efeitos indiretos de uma escrita que passa pelo servidor com a Agenda desligada (M2: o gatilho de indicações respeita o módulo)", () => {
+  it("a indicação do contato NÃO avança: referrals_on_appointment (definer) passou a consultar o módulo (antes do M2 avançava)", async () => {
     await tx(async () => {
       await setState(A, "on", "desligada");
       const referrer = String((await db.query("insert into contacts (client_id, name, phone) values ($1, 'Indicadora', '5511911112222') returning id", [A.id])).rows[0].id);
@@ -217,7 +217,7 @@ describe("efeitos indiretos de uma escrita que passa pelo servidor com a Agenda 
       await asRole("service");
       await db.query("insert into appointments (client_id, contact_id, starts_at, ends_at) values ($1, $2, $3, $4)", [A.id, indicado, when(5), when(5.05)]);
       await asRole("postgres");
-      expect((await db.query("select status from referrals where referred_contact_id = $1", [indicado])).rows[0].status).toBe("agendou");
+      expect((await db.query("select status from referrals where referred_contact_id = $1", [indicado])).rows[0].status).toBe("lead");
     });
   });
 });

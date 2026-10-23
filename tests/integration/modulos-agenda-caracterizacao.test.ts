@@ -1,7 +1,7 @@
 // M0 (avaliação B3), ATUALIZADO NO M1: caracterização do que o banco permite com a Agenda desligada em `on`.
 //
 // No M0 (PR anterior) este arquivo retratava o comportamento ANTES do M1: a escrita direta em `appointments` passava. O M1 (migração
-// 20261214000007) bloqueia essa escrita; as asserções que mudaram estão nos testes "ESCRITA" e "efeitos indiretos" (o diff deste arquivo no M1
+// 20261214000007) bloqueia essa escrita; as asserções que mudaram estão nos testes "ESCRITA" e "efeitos indiretos" (o diff deste arquivo no M1 e no M2
 // mostra exatamente o que mudou). Os pontos "LEITURA" são o residual de leitura aceito provisoriamente (M3 não implementado) e NÃO mudaram.
 // A matriz completa (papel x modo x estado da Agenda x comando) está em modulos-agenda-rls-escrita.test.ts.
 import { randomUUID } from "node:crypto";
@@ -185,7 +185,7 @@ describe("efeitos indiretos de uma escrita que passa pelo servidor com a Agenda 
       expect(runs.every((r) => r.status === "cancelado" && r.reason === "modulo_desligado")).toBe(true);
     });
   });
-  it("a indicação do contato avança e a recompensa é criada (referrals_on_appointment não consulta o módulo: resíduo para o M2)", async () => {
+  it("a indicação do contato NÃO avança e nenhuma recompensa é criada (M2: referrals_on_appointment respeita o módulo; antes do M2 avançava)", async () => {
     await tx(async () => {
       await agendaOffOn(A);
       const referrer = String((await db.query("insert into contacts (client_id, name, phone) values ($1, 'Indicadora', '5511911112222') returning id", [A.id])).rows[0].id);
@@ -196,8 +196,8 @@ describe("efeitos indiretos de uma escrita que passa pelo servidor com a Agenda 
       await asRole("service");
       await db.query("insert into appointments (client_id, contact_id, starts_at, ends_at) values ($1, $2, $3, $4)", [A.id, indicado, when(5), when(5.05)]);
       await asRole("postgres");
-      expect((await db.query("select status from referrals where referred_contact_id = $1", [indicado])).rows[0].status).toBe("agendou");
-      expect(await count("select count(*)::int as n from referral_rewards where client_id = $1 and beneficiary = 'indicador'", [A.id])).toBe(1);
+      expect((await db.query("select status from referrals where referred_contact_id = $1", [indicado])).rows[0].status).toBe("lead");
+      expect(await count("select count(*)::int as n from referral_rewards where client_id = $1 and beneficiary = 'indicador'", [A.id])).toBe(0);
     });
   });
 });
