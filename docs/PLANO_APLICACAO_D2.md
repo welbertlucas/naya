@@ -1,6 +1,6 @@
 # Plano de aplicação em produção: D2, visão porteiro da Agenda (migration `20261214000012_d2_visao_porteiro_agenda.sql`)
 
-**Status: mesclado na `main` (#186 e #187, CI completo verde); pré-validação de produção feita em 23/10/2026 (seção 3); NÃO aplicado em produção.** Só aplicar com autorização expressa do dono. Plano de origem: `docs/PLANO_M3_D2_LEITURA_AGENDA.md` (opção γ). O M3 (policies de `appointments`) é uma fase seguinte e não faz parte desta.
+**Status: mesclado na `main` (#186 e #187, CI completo verde); pré-validação e **aplicação em produção feitas em 23/10/2026 (seções 8 e 9)**, por autorização expressa do dono.** Plano de origem: `docs/PLANO_M3_D2_LEITURA_AGENDA.md` (opção γ). O M3 (policies de `appointments`) é uma fase seguinte e não faz parte desta.
 
 ## 1. O que muda
 - Novo schema **`private`** (fora da API: `api.schemas = ["public","graphql_public"]`), com:
@@ -76,3 +76,20 @@ Logs agregados: respostas não 2xx em `/rest/v1/rpc/*` e `/rest/v1/contact_crm`;
 | Contexto | empresas em `on` / agendamentos | 1 / 74 |
 
 Nenhuma divergência em relação ao esperado; nada foi aplicado.
+
+## 9. Resultado da aplicação (23/10/2026)
+Registrada em produção como `d2_visao_porteiro_agenda` (versão `20261023204545`), com o arquivo `20261214000012_d2_visao_porteiro_agenda.sql` da `main` (`md5` `a8e7552df87c0ee881c7f1c82b89a1ff`) aplicado inteiro, numa chamada. Pilha mesclada com CI completo verde: #186 `0ed1e77`, #187 `af2c80e`.
+
+| Etapa | Resultado |
+|---|---|
+| Aplicação | `apply_migration`: sucesso |
+| V1 | schema `private` com `agenda_clients` e `agenda_livre_para` (definer) e a visão `agenda_appointments` (`security_invoker=false`); `anon` sem `USAGE` no schema e sem `SELECT` na visão; `authenticated` e `service_role` com `SELECT` |
+| V2 | as **15 funções** contêm `private.agenda_appointments` e **todas continuam invoker** (0 definer entre elas); `contact_crm` usa a visão e **não lê mais `appointments`** |
+| V3 | 137 funções no `public` (igual); `md5` do conjunto mudou como esperado (`b94b6634…` → `616b1c71…`) |
+| V4 | privilégios de `authenticated`/`service_role` (funções) e de tabelas de `authenticated`: **idênticos** (`482d5834…`, `fa9a8676…`, `954be314…`) |
+| V5, V6, V7 | 170 policies (igual); `contact_crm` `security_invoker=true`; histórico 109 → 110 |
+| V8 | avisos de segurança idênticos (4 + 10 + 27 + 1) |
+| Coerência | 74 agendamentos; a visão lida por sessão sem `SET ROLE` devolve os 74 (como a tabela) |
+| Observação de logs | tráfego autenticado (42) e do servidor (15) **100% 2xx** logo após a aplicação; 0 `permission denied`, 0 violação de RLS, 0 "does not exist" |
+
+**Limites:** o `md5` isolado das outras 122 funções não foi guardado antes (só o do conjunto); a migration é transacional e só recria as 15, e os testes do CI (Supabase real) cobrem a igualdade das demais. `EXPLAIN` em produção não feito. **Fumaça com login: do dono, depois da aplicação.** Rollback não foi necessário.
