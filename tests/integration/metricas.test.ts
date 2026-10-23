@@ -198,8 +198,8 @@ describe("Painel da equipe Naya", () => {
     const owner = (await db.as({ user: A.owner }, "select staff_overview(now() - interval '30 days', now() + interval '1 day') as o")).rows[0].o as { clients: unknown[]; totals: { clients: number } };
     expect(owner.clients).toEqual([]);
     expect(Number(owner.totals.clients)).toBe(0);
-    // Visitante sem login: as funções de acesso do RLS deixaram de ser executáveis por anon, então a função é recusada (antes devolvia lista vazia).
-    expect(await rejects(db.as("anon", "select staff_overview(now() - interval '30 days', now()) as o"))).toMatch(/permission denied for function (is_staff|can_access|has_perm)/);
+    // Visitante sem login: anon não executa funções do public (migração 20261214000010), então a própria função é recusada (antes devolvia lista vazia).
+    expect(await rejects(db.as("anon", "select staff_overview(now() - interval '30 days', now()) as o"))).toMatch(/permission denied for function (staff_overview|is_staff|can_access|has_perm)/);
   });
 });
 
