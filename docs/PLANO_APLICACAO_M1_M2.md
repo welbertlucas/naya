@@ -1,6 +1,6 @@
 # Plano de aplicação em produção: M1 e M2 da Agenda como módulo (PRs #174 e #175)
 
-**Status: plano. Nada foi aplicado em produção.** Só executar com autorização expressa do dono, uma etapa de cada vez, com a janela e o responsável definidos. Os resultados da seção 2 foram lidos hoje (23/10/2026), somente leitura.
+**Status: aplicado em produção em 23/10/2026 (seção 10).** O plano foi seguido; os desvios estão na seção 10. Os resultados da seção 2 foram lidos no mesmo dia, somente leitura.
 
 ## 1. O que cada migration faz
 | | Migration | Efeito | Rollback |
@@ -92,3 +92,22 @@ drop policy "agenda ativa: apagar" on public.appointments;
 1. "Pode atualizar a pilha #173–#175 com a `main` e rodar o CI completo" (sem mesclar).
 2. Depois: "Pode aplicar o M1" e, em seguida, "Pode aplicar o M2" (ou ambos de uma vez, com a pausa de observação entre eles).
 3. Confirmar quem faz a fumaça com login.
+
+## 10. Resultado da aplicação (23/10/2026)
+**Autorizada expressamente pelo dono** (mesclar #173 a #175, aplicar M1 e M2). Pilha mesclada na `main` em ordem, cada PR com CI completo verde e `--match-head-commit`: #173 `2f1dddf`, #174 `fc07c19`, #175 `6d5ae86`. Registradas em produção como `agenda_rls_escrita` (versão `20261023151105`) e `agenda_gatilho_indicacoes` (versão `20261023151209`). O SQL aplicado é o dos arquivos da `main`, sem os comentários de cabeçalho (mesmas instruções).
+
+| Etapa | Resultado |
+|---|---|
+| Pré-validação (A1 a A9) | como o esperado: 2 policies em `appointments`, `md5` do gatilho `f74a40d1…`, 7 gatilhos, `EXECUTE` de `authenticated` em `can_use_module` e de `service_role` em `module_state`/`module_gate`, 164 policies, 106 migrations; 74 agendamentos, 9 indicações, 16 recompensas, 15 eventos; 1 empresa em `on`. Logs de 24h: nenhuma escrita em `appointments` |
+| M1, aplicação | `apply_migration`, uma chamada: sucesso |
+| M1, pós-validação | `appointments` com 5 policies (as 2 de antes + 3 restritivas); 167 policies no total; `md5` das funções (137), de privilégios de `authenticated`/`service_role` (funções e tabelas) **idênticos**; 7 gatilhos; 107 migrations; 74 agendamentos |
+| M1, observação | tráfego autenticado e do worker 100% 2xx; 0 `permission denied` e 0 violações de RLS no Postgres |
+| M2, aplicação | `apply_migration`, uma chamada: sucesso |
+| M2, pós-validação | `md5` de `referrals_on_appointment` mudou (`f74a40d1…` → `5a8a08fb4e1c59f1acfb98ed088fcb34`), como esperado; `SECURITY DEFINER`, `search_path=public`; executam só `postgres` e `service_role` (`anon` e `authenticated` não); 7 gatilhos com `appointments_referrals`; as outras 136 funções e os privilégios **idênticos**; 167 policies; 108 migrations; contagens de agendamentos, indicações, recompensas e eventos **iguais**; avisos de segurança idênticos (4 + 10 + 27 + 1) |
+| M2, observação | tráfego 100% 2xx; o único registro no log do Postgres é o próprio `CREATE OR REPLACE` aplicado (severidade LOG) |
+
+**Não feito, e por quê**
+- **B5 (ensaio desfeito de escrita como `authenticated`)** não foi executado: o bloco faz `UPDATE`/`DELETE`/`INSERT` (mesmo desfeitos) em produção e o classificador de permissões do modo automático o bloqueou. O comportamento é coberto pelos testes de integração (`modulos-agenda-rls-escrita.test.ts`, `modulos-agenda-gatilho-indicacoes.test.ts`), verdes no CI contra o Supabase real.
+- **Fumaça com login** não foi feita por mim: não entro com senha (regra de segurança); o navegador embutido não tinha sessão. O tráfego autenticado visto nos logs (77 chamadas, todas 2xx) vem do uso do dono. A conferência visual com login fica com o dono.
+
+**Rollback não foi necessário.** Comandos na seção 7.
