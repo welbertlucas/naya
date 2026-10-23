@@ -2779,14 +2779,14 @@
    "d": 0
   },
   "visitante → empresa A": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   },
   "visitante → empresa B": {
-   "s": 0,
-   "u": 0,
-   "d": 0
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
   }
  },
  "integrations": {
