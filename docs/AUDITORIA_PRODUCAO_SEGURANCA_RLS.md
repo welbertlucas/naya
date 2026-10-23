@@ -82,10 +82,10 @@ Os documentos #172 e #176 descreveram as policies de `appointments` pela forma o
 ## 7. Decisões sobre as recomendações (23/10/2026)
 | Recomendação | Decisão do dono | Onde está |
 |---|---|---|
-| 1. Endurecer grants | autorizado o passo 3a (revogar `TRUNCATE` de `anon` e `authenticated`, também nos privilégios padrão), **aplicado em produção em 23/10/2026** (seção 9); **os passos 3b e 3c (DML de `anon` e `EXECUTE` de `anon` nas 42 funções) NÃO foram autorizados**; a varredura de uso de `anon` está em `docs/VARREDURA_USO_ANON.md` | PR #178 (rascunho, **ainda não mesclada**) |
+| 1. Endurecer grants | autorizado o passo 3a (revogar `TRUNCATE` de `anon` e `authenticated`, também nos privilégios padrão), **aplicado em produção em 23/10/2026** (seção 9); os passos 3b e 3c (DML de `anon` e `EXECUTE` de `anon` nas 42 funções) foram autorizados depois e **aplicados em produção em 23/10/2026** (seção 10, PR #180); a varredura de uso de `anon` está em `docs/VARREDURA_USO_ANON.md` | PR #178 (rascunho, **ainda não mesclada**) |
 | 3. GraphQL | **desligar sem apagar** (revogar `USAGE` e `EXECUTE`; sem instalar a extensão) | **não foi possível por migração**: o schema `graphql_public` e a função `graphql()` pertencem ao `supabase_admin` e o papel `postgres` não consegue revogar o que ele concedeu (ver a seção 9). Já está inoperante pela ausência da `pg_graphql` |
 | 5. Papel somente leitura | **opção A**: modo somente leitura no próprio conector do Supabase, configurado pelo responsável (não é algo que eu consiga ligar) | até lá vale a guarda mecânica da seção 1 |
-Só o passo 3a foi aplicado (seção 9); o resto exige autorização expressa, com pré e pós-validação somente leitura e rollback à vista.
+Foram aplicados o passo 3a (seção 9) e os passos 3b e 3c (seção 10); o resto exige autorização expressa, com pré e pós-validação somente leitura e rollback à vista.
 
 ## 8. Limitações
 - Impressões digitais comparam **texto de definição**; não provam comportamento (isso é papel dos testes).
@@ -110,3 +110,16 @@ Só o passo 3a foi aplicado (seção 9); o resto exige autorização expressa, c
 - A view `contact_crm` mantém `TRUNCATE` na lista de privilégios de `anon` e `authenticated` (a migration só tratou tabelas); `TRUNCATE` não se aplica a view, então é cosmético.
 - **O histórico de produção passou a ter uma migration que ainda não está na `main`** (a #178 está em rascunho): até ela ser mesclada, repositório e produção divergem por esse arquivo.
 - **Rollback** (não executado): `grant truncate on all tables in schema public to anon, authenticated;` e `alter default privileges in schema public grant truncate on tables to anon, authenticated;`.
+
+## 10. Aplicação em produção dos passos 3b e 3c (23/10/2026)
+**Autorizada expressamente pelo dono**, com plano (`docs/PLANO_APLICACAO_GRANTS_ANON.md`) e pré-validação (`docs/PRE_VALIDACAO_GRANTS_ANON.md`) à vista, na PR #180. Registrada em produção como a migration `grants_anon`, versão `20261023133554`.
+
+| Etapa | Resultado |
+|---|---|
+| Evidência prévia | varredura do código (`docs/VARREDURA_USO_ANON.md`) e logs da API de 24h: zero requisições `anon` a `/rest/v1` ou `/graphql` |
+| Pré-validação | 87 de 93 relações com privilégio de `anon`; 42 de 137 funções executáveis por `anon` (e pelo `PUBLIC`); nenhuma policy de Storage citando funções do `public` |
+| Aplicação | `apply_migration` com o SQL idêntico ao arquivo da #180 (`md5` conferido): sucesso |
+| Pós-validação | `anon` com **0** relações e **0** funções; `md5` de `authenticated`/`service_role` (funções e tabelas), de policies (164) e de funções (137) **idênticos**; privilégios padrão do `postgres` sem `anon` em tabelas e funções; 106 migrations; avisos de segurança idênticos |
+| Observação | tráfego autenticado e do worker 100% 2xx; 0 `permission denied`; fumaça com e sem login normal (Agenda inativa de propósito) |
+
+**Limites:** o `supabase_admin` e as sequências ainda concedem a `anon`; GraphQL e Storage fora do escopo. **Rollback não foi necessário.**
