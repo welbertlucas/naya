@@ -1633,7 +1633,7 @@
    "d": 0
   },
   "sem permissões A → empresa A": {
-   "s": 1,
+   "s": 0,
    "u": 0,
    "d": 0
   },
@@ -1695,7 +1695,7 @@
    "d": 0
   },
   "sem permissões A → empresa A": {
-   "s": 1,
+   "s": 0,
    "u": 0,
    "d": 0
   },
@@ -1881,7 +1881,7 @@
    "d": "ERR"
   },
   "sem permissões A → empresa A": {
-   "s": 2,
+   "s": 0,
    "u": 0,
    "d": "ERR"
   },

@@ -73,7 +73,7 @@ const LE: Linha = { A: "lê", B: "lê", C: "lê", D: "lê" };
 const ATUAL: Record<Identidade, Linha> = {
   dono: LE, gerente: LE, atendente: LE, recepção: LE, profissional: LE,
   marketing: { A: "lê", B: "—", C: "lê", D: "lê" },          // sem a permissão agenda: lê a Agenda linha a linha, mas não reservas nem pedidos
-  "sem permissões": { A: "lê", B: "—", C: "lê", D: "lê" },    // idem
+  "sem permissões": { A: "lê", B: "—", C: "—", D: "lê" },    // lê a Agenda linha a linha (A), mas desde a fase 2 do F57 não lê contatos, então a view contact_crm vem vazia (C)
   "equipe Naya": LE,
   "dono de outra empresa": { A: "—", B: "—", C: "—", D: "—" },
   visitante: { A: "—", B: "—", C: "—", D: "—" },
@@ -113,13 +113,12 @@ describe("a distância até o contrato proposto (lista fechada: quando o F57 for
     expect(diferencas("S1")).toEqual([
       "S1 marketing A: lê → —",
       "S1 sem permissões A: lê → —",
-      "S1 sem permissões C: lê → —",
-      "S1 sem permissões D: lê → —",
+      "S1 sem permissões D: lê → —", // C já coincide com o contrato desde a fase 2 do F57 (contatos por permissão)
     ]);
   });
-  it("S2 (on com a Agenda desligada): todo membro da empresa passa a não ler (26 células), e a equipe Naya segue lendo", () => {
+  it("S2 (on com a Agenda desligada): todo membro da empresa passa a não ler (25 células; eram 26 antes da fase 2 do F57), e a equipe Naya segue lendo", () => {
     const d = diferencas("S2");
-    expect(d).toHaveLength(26);
+    expect(d).toHaveLength(25);
     expect(d.some((x) => x.includes("equipe Naya"))).toBe(false);
     expect(d.some((x) => x.includes("outra empresa") || x.includes("visitante"))).toBe(false); // isolamento: nada muda entre empresas
   });

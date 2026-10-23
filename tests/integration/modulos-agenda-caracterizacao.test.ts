@@ -109,7 +109,7 @@ describe("LEITURA com a Agenda desligada em on (residual aceito provisoriamente)
   it("a view contact_crm (invoker) e as RPCs de métricas continuam devolvendo dados da Agenda", async () => {
     await tx(async () => {
       await agendaOffOn(A);
-      await asRole({ user: noPerm });
+      await asRole({ user: A.reception }); // recepção lê contatos (conversas e agenda); o perfil sem permissões deixou de ler contatos na fase 2 do F57
       const crm = (await db.query("select pipeline_stage, next_appointment_at from contact_crm where client_id = $1 and id = $2", [A.id, A.ids.contact])).rows[0];
       expect(crm.pipeline_stage).toBe("agendado");
       expect(crm.next_appointment_at).not.toBeNull();
