@@ -198,7 +198,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
           </ul>
         </Card>
 
-        {!agendaOff && <Card title="Agendamentos">
+        {!agendaOff && hasPerm(perms, "agenda") && <Card title="Agendamentos">
           {appts?.length ? (
             <ul className="flex flex-col divide-y divide-line">
               {appts.map((a) => (

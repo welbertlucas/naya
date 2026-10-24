@@ -15,6 +15,7 @@ const U: Record<string, string> = {};
 const raiz = process.cwd();
 const SUBIDA = readFileSync(join(raiz, "supabase", "migrations", "20261214000012_d2_visao_porteiro_agenda.sql"), "utf8");
 const DESCIDA = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000012_d2_visao_porteiro_agenda.down.sql"), "utf8");
+const DESCIDA_M3 = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000013_m3_leitura_agenda.down.sql"), "utf8"); // o M3 usa o schema private: sai antes do D2
 const roda = (sql: string) => (db.exec ? db.exec(sql) : db.query(sql));
 
 const entrar = async (nome: string, perms: string[]) => {
@@ -94,9 +95,9 @@ describe("a visão porteiro", () => {
     } finally { await db.query("rollback"); }
     expect(Number((await db.query("select count(*)::int as n from private.agenda_appointments where client_id = $1", [A.id])).rows[0].n)).toBeGreaterThan(0);
   });
-  it("a leitura direta de public.appointments não mudou (isso é o M3): o dono ainda lê com a Agenda desligada", async () => {
+  it("a leitura direta de public.appointments é do M3 (f57-m3-leitura-agenda): com a Agenda desligada em on o dono não lê, e a visão continua independente dessa policy", async () => {
     await estado("S2");
-    expect(Number((await db.as({ user: A.owner }, "select count(*)::int as n from appointments where client_id = $1", [A.id])).rows[0].n)).toBeGreaterThan(0);
+    expect(Number((await db.as({ user: A.owner }, "select count(*)::int as n from appointments where client_id = $1", [A.id])).rows[0].n)).toBe(0);
   });
 });
 
@@ -138,6 +139,7 @@ describe("rollback", () => {
     await estado("S1");
     await db.query("begin");
     try {
+      await roda(DESCIDA_M3);
       await roda(DESCIDA);
       const defs = (await db.query(`select p.proname, pg_get_functiondef(p.oid) as def from pg_proc p where p.pronamespace = 'public'::regnamespace
         and p.proname = any($1)`, [["ads_return", "alerts", "booking_demand", "contact_journey", "contact_summary", "free_professionals", "panel_summary", "report_series",

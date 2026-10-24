@@ -77,6 +77,7 @@ describe("as policies novas", () => {
   it("são três, restritivas, uma por comando de escrita, só para authenticated; nenhuma policy existente mudou de natureza", async () => {
     const r = (await db.query(`select policyname, permissive, cmd, roles::text as roles from pg_policies where schemaname = 'public' and tablename = 'appointments' order by policyname`)).rows;
     const novas = r.filter((p) => String(p.policyname).startsWith("agenda ativa"));
+    expect(r.filter((p) => p.policyname === "agenda: leitura por permissão e módulo").map((p) => [p.permissive, p.cmd])).toEqual([["RESTRICTIVE", "SELECT"]]); // M3, testada em f57-m3-leitura-agenda
     expect(novas.map((p) => [p.policyname, p.permissive, p.cmd])).toEqual([
       ["agenda ativa: alterar", "RESTRICTIVE", "UPDATE"],
       ["agenda ativa: apagar", "RESTRICTIVE", "DELETE"],
@@ -84,7 +85,7 @@ describe("as policies novas", () => {
     ]);
     expect(novas.every((p) => String(p.roles).includes("authenticated"))).toBe(true);
     // As que já existiam continuam permissivas: "ver" (SELECT) e "alterar" (ALL).
-    const antigas = r.filter((p) => !String(p.policyname).startsWith("agenda ativa"));
+    const antigas = r.filter((p) => !String(p.policyname).startsWith("agenda ativa") && p.policyname !== "agenda: leitura por permissão e módulo");
     expect(antigas.map((p) => [p.policyname, p.permissive, p.cmd])).toEqual([["alterar", "PERMISSIVE", "ALL"], ["ver", "PERMISSIVE", "SELECT"]]);
   });
 });
@@ -96,15 +97,19 @@ describe("matriz: papel x modo x estado da Agenda x comando", () => {
       it(`${mode} + Agenda ${agenda}: INSERT, UPDATE, DELETE e change_appointment ${bloqueia ? "são recusados" : "passam"} para recepção, dono e equipe Naya`, async () => {
         await tx(async () => {
           await setState(A, mode, agenda);
+          await asRole("postgres");
+          // O alvo é escolhido sem RLS: desde o M3 quem não lê a Agenda (desligada em on) nem enxerga a linha.
+          const alvoFixo = String((await db.query("select id from appointments where client_id = $1 order by created_at limit 1", [A.id])).rows[0].id);
           for (const [nome, who] of ROLES()) {
             await asRole(who);
-            const alvo = String((await db.query("select id from appointments where client_id = $1 order by created_at limit 1", [A.id])).rows[0].id);
+            const alvo = alvoFixo;
             if (bloqueia) {
               await denied(() => insertAppt(A));
               expect((await db.query("update appointments set status = 'confirmado' where id = $1", [alvo])).rowCount, `${nome}: update`).toBe(0);
               expect((await db.query("delete from appointments where id = $1", [alvo])).rowCount, `${nome}: delete`).toBe(0);
-              expect(await denied(() => db.query("select public.change_appointment($1, 'cancelado', null, 'teste')", [alvo])), `${nome}: rpc`).toContain("SEM_PERMISSAO");
-              expect(await denied(() => db.query("select public.change_appointment($1, null, $2)", [alvo, when(40)])), `${nome}: rpc remarcar`).toContain("SEM_PERMISSAO");
+              expect(await denied(() => db.query("select public.change_appointment($1, 'cancelado', null, 'teste')", [alvo])), `${nome}: rpc`).toMatch(/SEM_PERMISSAO|NAO_ENCONTRADO/); // desde o M3 a RPC nem enxerga a linha (leitura bloqueada) e responde NAO_ENCONTRADO
+              expect(await denied(() => db.query("select public.change_appointment($1, null, $2)", [alvo, when(40)])), `${nome}: rpc remarcar`).toMatch(/SEM_PERMISSAO|NAO_ENCONTRADO/);
+              await asRole("postgres"); // sem RLS: desde o M3 quem não lê a Agenda nem enxerga a linha para conferir
               expect(await status(alvo), `${nome}: nada mudou`).toBe("marcado");
             } else {
               const novo = String((await insertAppt(A)).rows[0].id);
@@ -132,13 +137,13 @@ describe("o que já era recusado continua recusado, e o resto não mudou", () =>
       expect((await db.query("delete from appointments where client_id = $1", [A.id])).rowCount).toBe(0);
     });
   });
-  it("LEITURA não mudou (M3 não implementado): todos os membros e a equipe Naya leem com a Agenda desligada em on", async () => {
+  it("LEITURA (mudou no M3, ver f57-m3-leitura-agenda): com a Agenda desligada em on só a equipe Naya lê", async () => {
     await tx(async () => {
       await setState(A, "on", "desligada");
-      for (const [nome, who] of [["dono", A.owner], ["recepção", A.reception], ["sem permissões", noPerm], ["equipe Naya", staff]] as const) {
+      for (const [nome, who, esperado] of [["dono", A.owner, 0], ["recepção", A.reception, 0], ["sem permissões", noPerm, 0], ["equipe Naya", staff, 1]] as const) {
         await asRole({ user: who });
-        expect(await count("select count(*)::int as n from appointments where client_id = $1", [A.id]), nome).toBe(1);
-        expect(await count("select count(*)::int as n from appointment_history where client_id = $1", [A.id]), nome).toBe(1);
+        expect(await count("select count(*)::int as n from appointments where client_id = $1", [A.id]), nome).toBe(esperado);
+        expect(await count("select count(*)::int as n from appointment_history where client_id = $1", [A.id]), nome).toBe(esperado);
       }
     });
   });
@@ -257,6 +262,7 @@ describe("rollback", () => {
       await db.query('drop policy "agenda ativa: inserir" on public.appointments');
       await db.query('drop policy "agenda ativa: alterar" on public.appointments');
       await db.query('drop policy "agenda ativa: apagar" on public.appointments');
+      await db.query('drop policy "agenda: leitura por permissão e módulo" on public.appointments'); // a leitura (M3) tem o próprio rollback; aqui isola-se o da escrita (M1)
       await asRole({ user: A.reception });
       expect((await insertAppt(A)).rowCount).toBe(1);
       const alvo = String((await db.query("select id from appointments where client_id = $1 limit 1", [A.id])).rows[0].id);

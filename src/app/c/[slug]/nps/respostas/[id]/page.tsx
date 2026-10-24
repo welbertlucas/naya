@@ -7,6 +7,7 @@ import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatTime } from "@/lib/format";
 import { npsCategory, REPLY_CHANNEL_LABEL, suggestedReply } from "@/lib/nps";
 import { loadReplyOptions } from "@/lib/nps-reply-data";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 type Answer = { question_id: string; value: { score?: number; option?: string; options?: string[]; text?: string; bool?: boolean }; survey_questions: { text: string; type: string; sort: number } };
@@ -38,7 +39,8 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
   // Contexto do contato (só identificada): última visita = último agendamento "compareceu"; NPS anterior = a nota
   // NPS mais recente ANTES desta resposta, venha ela de outra pesquisa ou do NPS tradicional (nps_responses).
   const [lastVisit, previousNps] = contactId ? await Promise.all([
-    supabase.from("appointments").select("starts_at").eq("client_id", client.id).eq("contact_id", contactId).eq("status", "compareceu")
+    // Fato derivado, pela chave do servidor e preso à empresa: a página exige "nps" e quem tem só ele não lê a Agenda linha a linha (M3).
+    createAdminClient().from("appointments").select("starts_at").eq("client_id", client.id).eq("contact_id", contactId).eq("status", "compareceu")
       .order("starts_at", { ascending: false }).limit(1).maybeSingle().then((r) => r.data?.starts_at ?? null),
     (async () => {
       const { data: invites } = await supabase.from("survey_invites").select("response_id").eq("client_id", client.id).eq("contact_id", contactId).not("response_id", "is", null).neq("response_id", id);

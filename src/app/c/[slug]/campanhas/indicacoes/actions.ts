@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { addDaysISO } from "@/lib/csv";
 import { cleanCode, DEFAULT_INVITE, FRIEND_TYPES, newCode, REWARD_TYPES, rewardText, TRIGGERS } from "@/lib/referrals";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 // Ações das Indicações (portado do Motriz, sem vendas). Permissão "campanhas" (o banco também confere).
@@ -67,7 +68,8 @@ export async function addReferrers(form: FormData) {
     const { data } = await supabase.from("nps_responses").select("contact_id").eq("client_id", client.id).gte("score", 9).not("contact_id", "is", null).limit(5000);
     ids = [...new Set((data ?? []).map((x) => x.contact_id as string))];
   } else if (group === "clientes") {
-    const { data } = await supabase.from("appointments").select("contact_id").eq("client_id", client.id).eq("status", "compareceu").limit(20000);
+    // Fato derivado (quem já foi atendido): lido com a chave do servidor, porque quem tem só "campanhas" não lê a Agenda linha a linha (M3). context() já conferiu empresa e permissão.
+    const { data } = await createAdminClient().from("appointments").select("contact_id").eq("client_id", client.id).eq("status", "compareceu").limit(20000);
     ids = [...new Set((data ?? []).map((x) => x.contact_id as string))];
   }
   if (!ids.length) done(client.slug, "Nenhum contato para adicionar.", str(form, "back") || "campanhas/indicacoes");
@@ -114,7 +116,8 @@ export async function registerReferral(form: FormData) {
   if (!ref || !contactId) done(client.slug, "Escolha quem indicou e quem foi indicado.");
   if (ref!.contact_id === contactId) done(client.slug, "A pessoa não pode indicar a si mesma.");
   const { data: p } = await supabase.from("referral_programs").select("friend_reward_type, friend_reward_value, friend_reward_description, reward_valid_days, friend:offerings!referral_programs_friend_reward_offering_id_fkey(name)").eq("id", ref!.program_id).maybeSingle();
-  const { count } = await supabase.from("appointments").select("id", { count: "exact", head: true }).eq("contact_id", contactId).eq("status", "compareceu");
+  // Fato derivado ("já era cliente"), pela chave do servidor e preso à empresa: sem isso, quem tem só "campanhas" (M3) veria zero e registraria cliente antigo como lead.
+  const { count } = await createAdminClient().from("appointments").select("id", { count: "exact", head: true }).eq("client_id", client.id).eq("contact_id", contactId).eq("status", "compareceu");
   const { data: referral, error } = await supabase.from("referrals").insert({
     client_id: client.id, program_id: ref!.program_id, referrer_id: ref!.id, referred_contact_id: contactId, source: "manual",
     status: count ? "invalida" : "lead", invalid_reason: count ? "já era cliente" : null, created_by_name: who,
