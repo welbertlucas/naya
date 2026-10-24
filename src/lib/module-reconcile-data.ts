@@ -12,7 +12,7 @@ async function cancelledByModule(clientId: string): Promise<CancelledRun[]> {
   const out: CancelledRun[] = [];
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db.from("automation_runs")
-      .select("id, due_at, automations!inner(kind, active, archived_at)")
+      .select("id, due_at, automations!automation_runs_automation_id_fkey!inner(kind, active, archived_at)") // automation_runs tem duas FKs para automations (id e client_id+id): sem a dica o PostgREST recusa por ambiguidade
       .eq("client_id", clientId).eq("status", "cancelado").eq("reason", MODULE_OFF_RUN_REASON)
       .order("id").range(from, from + PAGE - 1);
     if (error) throw new Error(error.message);
