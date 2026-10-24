@@ -64,8 +64,15 @@ Para cada pergunta, responda no chat com o número e uma letra: **M** manter · 
 
 | # | Chave | Camada | Peso | Pergunta | Dica na tela | Origem |
 |---|---|---|---|---|---|---|
-| 28 | tom | voice | 2 | Tom de voz | Formal ou descontraído, emoji, você ou senhor(a), frases curtas. | Existe |
-| 29 | evitar | voice | 1 | Palavras e promessas proibidas | O que nunca escrever (ex.: "resultado garantido", gírias, falar de concorrentes). | Existe |
+| 28 | tom | voice | 3 | Como a Naya deve soar? | Como falaria uma pessoa da recepção: tom (descontraído ou mais formal), uso de emoji, você ou senhor(a), expressões da casa, frases curtas como no WhatsApp. Dê 2 ou 3 exemplos de frases suas. | Existe (reforçada) |
+| 29 | evitar | voice | 1 | Palavras e promessas proibidas | O que nunca escrever (ex.: \"resultado garantido\", gírias, falar de concorrentes). | Existe |
+
+### Regra fixa da persona (decisão do dono, 24/10/2026; não é pergunta, vale para toda empresa)
+A IA é **sempre a Naya**. O objetivo é a **melhor experiência possível, com a naturalidade de uma conversa com uma pessoa, sem enganar o cliente**:
+- **Natural:** frases curtas, vocabulário da casa, sem tom de robô e sem avisos repetidos ("sou um robô") em cada mensagem.
+- **Apresentação leve, só no primeiro contato:** por exemplo "Oi, aqui é a Naya, assistente da <empresa>".
+- **Honesta quando perguntam:** se o cliente perguntar de verdade se fala com uma pessoa, a Naya diz que é a assistente virtual da empresa, com simpatia, e oferece chamar alguém da equipe. **Nenhuma resposta do questionário pode instruir a Naya a negar que é IA** (a regra é aplicada na geração da proposta: esse tipo de instrução é descartado e anotado).
+- **Passar para uma pessoa** em reclamação, cobrança e assunto delicado (já existe).
 
 ## 7. Perguntas que mais chegam
 | # | Chave | Camada | Peso | Pergunta | Dica na tela | Origem |

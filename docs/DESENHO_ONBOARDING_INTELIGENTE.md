@@ -62,6 +62,7 @@ Observação: a **Agenda é desligada neste piloto**, então não há perguntas 
 - **Respeita o teto de gasto da IA** e registra o custo da sessão; sem IA configurada, o questionário funciona como formulário e a proposta é a cópia organizada das respostas.
 - **Registro e desfazer:** quem aplicou, quando, o que foi criado; desfazer arquiva (nunca apaga) o que a sessão criou.
 - **Isolamento entre empresas** com teste na matriz de visibilidade.
+- **Persona fixa (decisão do dono, 24/10/2026):** a IA é sempre a Naya, com tom o mais natural possível, **sem enganar o cliente**: apresentação leve no primeiro contato e resposta honesta se perguntarem se é uma pessoa. Nenhuma resposta do questionário pode instruir a Naya a negar que é IA; a geração da proposta descarta e anota esse tipo de instrução.
 
 ## 8. Fases (cada uma: PR em rascunho, testes, rollback, autorização expressa antes de produção)
 | Fase | Entrega | Migration |
@@ -73,7 +74,7 @@ Observação: a **Agenda é desligada neste piloto**, então não há perguntas 
 | **F4** | Outros segmentos e geração do questionário por IA para um segmento novo | possível |
 
 ## 9. Testes que precisam existir
-Analisador do JSON (chaves desconhecidas, tamanhos, tipos); **injeção** (resposta com instruções falsas não altera a proposta); campo sem resposta continua vazio; módulo desligado não gera itens de agendamento; aplicar duas vezes não duplica; desfazer devolve o estado; isolamento entre empresas e perfis sem permissão; teto de gasto atingido; sem IA configurada; snapshot de visibilidade revisado.
+Analisador do JSON (chaves desconhecidas, tamanhos, tipos); **instrução para negar ser IA** numa resposta (descartada e anotada); **injeção** (resposta com instruções falsas não altera a proposta); campo sem resposta continua vazio; módulo desligado não gera itens de agendamento; aplicar duas vezes não duplica; desfazer devolve o estado; isolamento entre empresas e perfis sem permissão; teto de gasto atingido; sem IA configurada; snapshot de visibilidade revisado.
 
 ## 10. Decisões do dono (24/10/2026) e pendências
 | # | Decisão |
