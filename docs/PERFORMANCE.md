@@ -82,3 +82,18 @@ Dono da `studio-exemplo` que não é da equipe Naya (`set local role authenticat
 **Achado:** o `contact_crm` está ~12x acima da linha de base. Sem RLS ele leva ~6 ms para os mesmos 41 contatos, então ~18 ms são de RLS e da visão da Agenda. O plano mostra a causa: cada referência a `appointments` dentro da view (~14) repete o `InitPlan` de `private.agenda_clients()` (5 `perm_clients` + `module_allowed`, ~1,4 ms cada), somado aos 5 `perm_clients` da policy de `contacts` (fase 2 do F57). É custo **fixo** por consulta, não por contato (por contato, ~0,04 ms por busca em `appointments`). Não medido: com a Agenda ligada, onde a visão devolve linhas, nem com centenas de contatos.
 
 **Leitura:** aceitável para o piloto (poucos contatos, tela que responde em dezenas de ms). **Otimização possível, sem urgência:** calcular o conjunto de empresas permitidas uma vez (função `STABLE` em `private` que o planejador avalie num único `InitPlan`, ou um CTE na view). Reavaliar antes de uma empresa com milhares de contatos.
+
+### Otimização aplicada (24/10/2026, migration `20261214000014`, #192)
+
+`private.agenda_clients()` e `private.agenda_leitura_clients()` passaram a fazer uma consulta a `members`/`roles` (`r.perms && array[...]`) em vez de uma `perm_clients` por permissão. Mesma semântica (teste de equivalência por identidade e estado do módulo). Função: ~1,2 ms -> ~0,5 ms.
+
+Pós-aplicação, mesma medição (dono não-staff, 41 contatos, Agenda desligada em `on`; execuções 2 a 6, a primeira é fria):
+
+| Consulta | Antes | Depois |
+|---|---|---|
+| `contact_crm`, até 100 contatos | 24 a 28 ms | 17 a 23 ms |
+| `panel_compare` 30d | 16 a 17 ms | 11 a 12 ms |
+
+A medição oscila de uma execução para outra. Conferido na aplicação: 112 migrations, 192 policies, `md5` das funções do `public` inalterado, grants das três funções de `private` iguais (sem `anon`), e o dono segue lendo 0 em agendamentos, histórico, reservas e pedidos e os 41 contatos no `contact_crm`.
+
+**O que resta (fora do escopo):** os ~14 pontos de uso da visão dentro do `contact_crm` (um `InitPlan` por referência) e os 5 `perm_clients` das policies de `contacts`, `contact_identities` e `contact_memory` (fase 2 do F57), que somam o piso. Mexer neles exige reescrever policies ou a view; só vale reavaliar com uma empresa de milhares de contatos. Não medido: Agenda ligada (a visão devolve linhas) nem centenas de contatos.
