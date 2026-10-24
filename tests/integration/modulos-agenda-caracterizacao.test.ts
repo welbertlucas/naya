@@ -2,7 +2,7 @@
 //
 // No M0 (PR anterior) este arquivo retratava o comportamento ANTES do M1: a escrita direta em `appointments` passava. O M1 (migração
 // 20261214000007) bloqueia essa escrita; as asserções que mudaram estão nos testes "ESCRITA" e "efeitos indiretos" (o diff deste arquivo no M1 e no M2
-// mostra exatamente o que mudou). Os pontos "LEITURA" são o residual de leitura aceito provisoriamente (M3 não implementado) e NÃO mudaram.
+// mostra exatamente o que mudou). No M3 (20261214000013) a leitura linha a linha também passou a exigir permissão e módulo: os pontos "LEITURA" mudaram de propósito (só a equipe Naya lê com a Agenda desligada em on).
 // A matriz completa (papel x modo x estado da Agenda x comando) está em modulos-agenda-rls-escrita.test.ts.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -86,24 +86,29 @@ describe("semântica dos três modos (decisão do servidor, que as policies não
   });
 });
 
-describe("LEITURA com a Agenda desligada em on (a leitura linha a linha segue aberta até o M3; fatos e agregados já são neutros, D2)", () => {
-  it("dono, recepção, membro sem permissões e equipe Naya leem os agendamentos da própria empresa", async () => {
+describe("LEITURA com a Agenda desligada em on (M3: linha a linha só para a equipe Naya; fatos e agregados neutros, D2)", () => {
+  it("dono, recepção e membro sem permissões NÃO leem agendamentos nem histórico; a equipe Naya lê, para suporte", async () => {
     await tx(async () => {
       await agendaOffOn(A);
-      for (const [nome, who] of [["dono", A.owner], ["recepção", A.reception], ["sem permissões", noPerm], ["equipe Naya", staff]] as const) {
+      for (const [nome, who, esperado] of [["dono", A.owner, 0], ["recepção", A.reception, 0], ["sem permissões", noPerm, 0], ["equipe Naya", staff, 1]] as const) {
         await asRole({ user: who });
-        expect(Number((await db.query("select count(*)::int as n from appointments where client_id = $1", [A.id])).rows[0].n), nome).toBe(1);
-        expect(Number((await db.query("select count(*)::int as n from appointment_history where client_id = $1", [A.id])).rows[0].n), nome).toBe(1);
+        expect(Number((await db.query("select count(*)::int as n from appointments where client_id = $1", [A.id])).rows[0].n), nome).toBe(esperado);
+        expect(Number((await db.query("select count(*)::int as n from appointment_history where client_id = $1", [A.id])).rows[0].n), nome).toBe(esperado);
       }
     });
   });
-  it("a permissão 'agenda' só vale para as reservas de horário: o membro sem permissões não as lê", async () => {
+  it("reservas de horário: com a Agenda ligada só quem tem 'agenda' as lê; desligada em on, só a equipe Naya", async () => {
     await tx(async () => {
-      await agendaOffOn(A);
       await asRole({ user: A.reception });
       expect(await count("select count(*)::int as n from booking_holds where client_id = $1", [A.id])).toBe(1);
       await asRole({ user: noPerm });
       expect(await count("select count(*)::int as n from booking_holds where client_id = $1", [A.id])).toBe(0);
+      await asRole("postgres");
+      await agendaOffOn(A);
+      await asRole({ user: A.reception });
+      expect(await count("select count(*)::int as n from booking_holds where client_id = $1", [A.id])).toBe(0);
+      await asRole({ user: staff });
+      expect(await count("select count(*)::int as n from booking_holds where client_id = $1", [A.id])).toBe(1);
     });
   });
   it("D2: com a Agenda desligada em on, a view contact_crm e as RPCs de métricas devolvem NEUTRO (a equipe Naya segue vendo, para suporte)", async () => {
@@ -148,12 +153,12 @@ describe("ESCRITA direta em appointments com a Agenda desligada em on (bloqueada
       expect((await db.query("delete from appointments where client_id = $1", [A.id])).rowCount).toBe(0);
     });
   });
-  it("a RPC change_appointment (invoker) também é recusada: SEM_PERMISSAO, e nada muda (antes do M1 passava)", async () => {
+  it("a RPC change_appointment (invoker) também é recusada, e nada muda (antes do M1 passava; desde o M3 ela nem enxerga a linha: NAO_ENCONTRADO em vez de SEM_PERMISSAO)", async () => {
     await tx(async () => {
       await agendaOffOn(A);
       await asRole({ user: A.reception });
-      expect(await denied(() => db.query("select public.change_appointment($1, 'cancelado', null, 'teste')", [A.ids.appointment]))).toContain("SEM_PERMISSAO");
-      expect(await denied(() => db.query("select public.change_appointment($1, null, $2)", [A.ids.appointment, when(8)]))).toContain("SEM_PERMISSAO");
+      expect(await denied(() => db.query("select public.change_appointment($1, 'cancelado', null, 'teste')", [A.ids.appointment]))).toMatch(/SEM_PERMISSAO|NAO_ENCONTRADO/);
+      expect(await denied(() => db.query("select public.change_appointment($1, null, $2)", [A.ids.appointment, when(8)]))).toMatch(/SEM_PERMISSAO|NAO_ENCONTRADO/);
       await asRole("postgres");
       expect((await db.query("select status from appointments where id = $1", [A.ids.appointment])).rows[0].status).toBe("marcado");
     });

@@ -4,7 +4,7 @@
 // Estados: S1 = Agenda ativa (off, Agenda ligada); S2 = on com a Agenda desligada.
 // Recursos: A = appointments e appointment_history (linha a linha); B = booking_holds e pending_actions; C = fatos da Agenda por contato (contact_crm);
 // D = agregado (panel_summary).
-// "lê" = devolve dado; "—" = nada ou erro. Hoje o banco NÃO consulta o módulo, então S1 e S2 dão o mesmo resultado (ESTE É O RETRATO ATUAL, não o desejado).
+// "lê" = devolve dado; "—" = nada ou erro. Desde o D2 (fatos e agregados) e o M3 (linha a linha) o banco consulta permissão e módulo: o retrato abaixo É o contrato.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PROFILE_PRESETS } from "@/lib/profiles";
@@ -68,22 +68,22 @@ async function medir(quem: Identidade): Promise<Linha> {
   return { A: c(A1 + A2), B: c(B1 + B2), C: c(C), D: c(D) };
 }
 
-// ----- O retrato atual (comprovado). Desde o D2, S1 e S2 diferem nos fatos e agregados (C e D) -----
+// ----- O retrato atual (comprovado): S1 e S2 diferem em tudo para os membros (D2 + M3) -----
 const MEMBROS_NAO_STAFF: string[] = ["dono", "gerente", "atendente", "recepção", "profissional", "marketing", "sem permissões"];
 const LE: Linha = { A: "lê", B: "lê", C: "lê", D: "lê" };
 const ATUAL_S1: Record<Identidade, Linha> = {
   dono: LE, gerente: LE, atendente: LE, recepção: LE, profissional: LE,
-  marketing: { A: "lê", B: "—", C: "lê", D: "lê" },          // sem a permissão agenda: lê a Agenda linha a linha, mas não reservas nem pedidos
-  "sem permissões": { A: "lê", B: "—", C: "—", D: "—" },    // lê a Agenda linha a linha (A), mas desde a fase 2 do F57 não lê contatos, então a view contact_crm vem vazia (C)
+  marketing: { A: "—", B: "—", C: "lê", D: "lê" },          // sem a permissão agenda: não lê a Agenda linha a linha (M3), mas lê os fatos derivados e agregados (D2)
+  "sem permissões": { A: "—", B: "—", C: "—", D: "—" },    // não lê a Agenda (M3) nem contatos (fase 2 do F57), então a view contact_crm vem vazia (C)
   "equipe Naya": LE,
   "dono de outra empresa": { A: "—", B: "—", C: "—", D: "—" },
   visitante: { A: "—", B: "—", C: "—", D: "—" },
 };
-// D2 (visão porteiro): com a Agenda desligada em on, os fatos (C) e agregados (D) viram neutro para todo membro, menos a equipe Naya. A leitura linha a linha (A, B) só muda no M3.
-const ATUAL_S2: Record<Identidade, Linha> = Object.fromEntries(IDENTIDADES.map((i) => [i, MEMBROS_NAO_STAFF.includes(i) ? { ...ATUAL_S1[i], C: "—", D: "—" } : ATUAL_S1[i]])) as Record<Identidade, Linha>;
+// D2 e M3: com a Agenda desligada em on, a linha a linha (A, B), os fatos (C) e os agregados (D) viram neutro para todo membro, menos a equipe Naya.
+const ATUAL_S2: Record<Identidade, Linha> = Object.fromEntries(IDENTIDADES.map((i) => [i, MEMBROS_NAO_STAFF.includes(i) ? { A: "—", B: "—", C: "—", D: "—" } : ATUAL_S1[i]])) as Record<Identidade, Linha>;
 const ATUAL = { S1: ATUAL_S1, S2: ATUAL_S2 };
 
-// ----- O contrato proposto (docs/CONTRATO_LEITURA_F57.md): NÃO implementado -----
+// ----- O contrato (docs/CONTRATO_LEITURA_F57.md), escrito de forma independente do retrato: os dois precisam coincidir -----
 const TEM_AGENDA = ["dono", "gerente", "atendente", "recepção", "profissional"];
 const TEM_FATOS = [...TEM_AGENDA, "marketing"]; // agenda, radar, clientes, campanhas ou relatorios
 const PROPOSTO: Record<"S1" | "S2", Record<Identidade, Linha>> = {
@@ -96,7 +96,7 @@ const PROPOSTO: Record<"S1" | "S2", Record<Identidade, Linha>> = {
   S2: Object.fromEntries(IDENTIDADES.map((i) => [i, i === "equipe Naya" ? LE : { A: "—", B: "—", C: "—", D: "—" }])) as Record<Identidade, Linha>,
 };
 
-describe("o retrato atual: fatos e agregados (C e D) já seguem o módulo desde o D2; a leitura linha a linha (A e B) ainda não", () => {
+describe("o retrato atual: tudo (A a D) segue permissão e módulo desde o D2 e o M3", () => {
   for (const s of ["S1", "S2"] as const) {
     it(`${s}: cada identidade lê exatamente o que o retrato atual diz`, async () => {
       await estado(s);
@@ -107,25 +107,14 @@ describe("o retrato atual: fatos e agregados (C e D) já seguem o módulo desde 
   }
 });
 
-describe("a distância até o contrato proposto (lista fechada: quando o F57 for implementado, este teste muda de propósito)", () => {
-  const diferencas = (s: "S1" | "S2") => {
-    const out: string[] = [];
-    for (const i of IDENTIDADES) for (const r of ["A", "B", "C", "D"] as Recurso[]) if (ATUAL[s][i][r] !== PROPOSTO[s][i][r]) out.push(`${s} ${i} ${r}: ${ATUAL[s][i][r]} → ${PROPOSTO[s][i][r]}`);
-    return out;
-  };
-  it("S1 (Agenda ativa): só marketing e 'sem permissões' mudam, e só na leitura linha a linha (A), por falta da permissão agenda (M3); fatos e agregados já seguem o contrato (D2)", () => {
-    expect(diferencas("S1")).toEqual([
-      "S1 marketing A: lê → —",
-      "S1 sem permissões A: lê → —",
-    ]);
-  });
-  it("S2 (on com a Agenda desligada): o que falta é só a leitura linha a linha (A e B) dos 7 perfis de membro (12 células); fatos e agregados já são neutro (D2) e a equipe Naya segue lendo", () => {
-    const d = diferencas("S2");
-    expect(d).toHaveLength(12);
-    expect(d.every((x) => / [AB]: /.test(x))).toBe(true); // C e D já coincidem com o contrato
-    expect(d.some((x) => x.includes("equipe Naya"))).toBe(false);
-    expect(d.some((x) => x.includes("outra empresa") || x.includes("visitante"))).toBe(false); // isolamento: nada muda entre empresas
-  });
+describe("o contrato está cumprido: o retrato atual coincide com o contrato, célula a célula", () => {
+  for (const s of ["S1", "S2"] as const) {
+    it(`${s}: nenhuma diferença entre o que o banco devolve e o contrato`, () => {
+      const out: string[] = [];
+      for (const i of IDENTIDADES) for (const r of ["A", "B", "C", "D"] as Recurso[]) if (ATUAL[s][i][r] !== PROPOSTO[s][i][r]) out.push(`${s} ${i} ${r}: ${ATUAL[s][i][r]} → ${PROPOSTO[s][i][r]}`);
+      expect(out).toEqual([]);
+    });
+  }
 });
 
 describe("isolamento: nenhuma identidade de outra empresa lê a Agenda da A, em nenhum estado", () => {
