@@ -60,25 +60,26 @@ Para cada pergunta, responda no chat com o número e uma letra: **M** manter · 
 | 27 | garantia | policy | 1 | Reembolso ou devolução | Se houver: prazos e condições. Em branco se não houver. | Existe |
 
 ## 6. Jeito de falar
+*(Decisão do dono, 24/10/2026: **a IA é sempre a Naya**; não há pergunta sobre o nome. A configuração do nome da assistente continua existindo no sistema, mas o Onboarding não a oferece.)*
+
 | # | Chave | Camada | Peso | Pergunta | Dica na tela | Origem |
 |---|---|---|---|---|---|---|
-| 28 | nome_ia | voice | 1 | Como a IA se apresenta? | Nome da atendente virtual ou "equipe da academia". | Existe |
-| 29 | tom | voice | 2 | Tom de voz | Formal ou descontraído, emoji, você ou senhor(a), frases curtas. | Existe |
-| 30 | evitar | voice | 1 | Palavras e promessas proibidas | O que nunca escrever (ex.: "resultado garantido", gírias, falar de concorrentes). | Existe |
+| 28 | tom | voice | 2 | Tom de voz | Formal ou descontraído, emoji, você ou senhor(a), frases curtas. | Existe |
+| 29 | evitar | voice | 1 | Palavras e promessas proibidas | O que nunca escrever (ex.: "resultado garantido", gírias, falar de concorrentes). | Existe |
 
 ## 7. Perguntas que mais chegam
 | # | Chave | Camada | Peso | Pergunta | Dica na tela | Origem |
 |---|---|---|---|---|---|---|
-| 31 | faq | faq | 2 | As 10 perguntas que mais chegam e como responder | Pergunta e resposta, uma por uma. Vira as perguntas frequentes (FAQ) do Cérebro. | Novo (formato) |
+| 30 | faq | faq | 2 | As 10 perguntas que mais chegam e como responder | Pergunta e resposta, uma por uma. Vira as perguntas frequentes (FAQ) do Cérebro. | Novo (formato) |
 
 ## 8. Limites da IA
 | # | Chave | Camada | Peso | Pergunta | Dica na tela | Origem |
 |---|---|---|---|---|---|---|
-| 32 | nunca | limit | 3 | O que a IA nunca deve fazer ou dizer | Ex.: prometer resultado, passar preço fora da tabela, dar desconto. | Existe |
-| 33 | transferir | limit | 3 | Quando passar para uma pessoa | Reclamação, pedido de desconto, cancelamento, assunto delicado, pedido do aluno. | Existe |
-| 34 | cobranca | limit | 3 | Cobrança e inadimplência | O que a IA pode dizer e quando passa a pessoa. **Nunca cobrar ou ameaçar.** | Novo |
-| 35 | saude_treino | limit | 3 | Dúvidas de saúde, lesão, dieta e treino personalizado | O que a IA não responde e para quem encaminhar (instrutor, profissional de saúde). | Novo |
-| 36 | urgencias | limit | 1 | Urgências | Mal-estar ou acidente na academia: o que orientar e quem avisar. | Existe |
+| 31 | nunca | limit | 3 | O que a IA nunca deve fazer ou dizer | Ex.: prometer resultado, passar preço fora da tabela, dar desconto. | Existe |
+| 32 | transferir | limit | 3 | Quando passar para uma pessoa | Reclamação, pedido de desconto, cancelamento, assunto delicado, pedido do aluno. | Existe |
+| 33 | cobranca | limit | 3 | Cobrança e inadimplência | O que a IA pode dizer e quando passa a pessoa. **Nunca cobrar ou ameaçar.** | Novo |
+| 34 | saude_treino | limit | 3 | Dúvidas de saúde, lesão, dieta e treino personalizado | O que a IA não responde e para quem encaminhar (instrutor, profissional de saúde). | Novo |
+| 35 | urgencias | limit | 1 | Urgências | Mal-estar ou acidente na academia: o que orientar e quem avisar. | Existe |
 
 ## Perguntas que deixei de fora de propósito
 - **Preços e descontos:** vêm do catálogo na F2, nunca de texto livre.
