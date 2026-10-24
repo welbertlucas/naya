@@ -124,7 +124,7 @@ Ação de servidor que confere de novo empresa, permissão `cerebro` e módulo, 
 **Decisão.** **Não alterar na F1.** Qualquer mudança exige **decisão técnica** (por exemplo, métrica por modelo de segmento, sem afetar as empresas atuais) e **testes de regressão** com as empresas existentes antes de qualquer migration. **A F1 não depende de migration para a maturidade.**
 
 ## 11. LGPD e proteção de dados pessoais no onboarding
-> **Aviso:** esta seção organiza requisitos de produto a partir dos princípios da Lei nº 13.709/2018 (LGPD), em especial **finalidade, adequação, necessidade, transparência, segurança, prevenção e responsabilização**. **Não é parecer jurídico.** Papéis, bases legais, retenção e contratos precisam de **validação por advogado** antes da produção, como já previsto nos itens abertos F46 e F61 de `docs/FALTA.md`.
+> **Aviso:** esta seção organiza requisitos de produto a partir dos princípios da Lei nº 13.709/2018 (LGPD), em especial **finalidade, adequação, necessidade, transparência, segurança, prevenção e responsabilização**. **Não é parecer jurídico.** Papéis, bases legais, retenção e contratos estão **fora do escopo deste documento** (decisão do dono, 24/10/2026).
 
 ### 11.0 Dados da empresa e dados de pessoas naturais
 | Tipo | Exemplos no onboarding | Tratamento |
@@ -146,13 +146,13 @@ Antes da primeira pergunta, um aviso **curto, claro e acessível**, com acesso �
 - como o titular exerce seus direitos e quais são os canais de contato;
 - onde está a política completa.
 
-**Não inventar** nome de controlador, endereço de contato, prazo, provedor, local de armazenamento ou prática operacional que não esteja confirmada. O que não estiver documentado fica na **lista de pendências (seção 16)**, a resolver **antes** de o fluxo ir para produção.
+**Não inventar** nome de controlador, endereço de contato, prazo, provedor, local de armazenamento ou prática operacional que não esteja confirmada. O aviso só traz **informações confirmadas**; o que não estiver confirmado **não é afirmado** e fica como campo a preencher (O5, seção 16).
 
-**O que já está documentado e o que não está.** A política pública atual (`/privacidade`, atualizada em 28/09/2026) foi escrita para o **cliente final que conversa com a empresa**: diz que a empresa é controladora e a Naya operadora, cita provedores de IA como exemplos, declara servidores em São Paulo e retenção "enquanto a empresa usar a Naya.ia ou até você pedir para apagar". **Ela não cobre o onboarding** (dados do responsável) e **não informa encarregado nem canal próprio de titular**. Papéis no fluxo do onboarding, retenção específica, contratos e transferência internacional estão **abertos** (F46).
+**O que já está documentado e o que não está.** A política pública atual (`/privacidade`, atualizada em 28/09/2026) foi escrita para o **cliente final que conversa com a empresa**: diz que a empresa é controladora e a Naya operadora, cita provedores de IA como exemplos, declara servidores em São Paulo e retenção "enquanto a empresa usar a Naya.ia ou até você pedir para apagar". **Ela não cobre o onboarding** (dados do responsável) e **não informa encarregado nem canal próprio de titular**. Por isso o aviso do onboarding deve ser escrito com informações confirmadas (O5).
 
 ### 11.3 Consentimento e bases legais
 - O aceite de **leitura** do aviso **não é consentimento universal** para todas as operações.
-- Cada **finalidade** precisa ter sua **base legal** identificada conforme o contexto real (LGPD, art. 7º). Hoje **não há** base legal documentada para o onboarding: pendência jurídica.
+- Cada **finalidade** precisa ter sua **base legal** identificada conforme o contexto real (LGPD, art. 7º).
 - **Quando houver finalidade que dependa de consentimento:** livre, informado, inequívoco, para finalidade determinada; **ação afirmativa específica, sem caixa pré-marcada**; recusar finalidade opcional **não bloqueia** as funcionalidades essenciais quando o tratamento não for necessário para elas; **revogação** explicada e viável.
 - **Não pedir consentimento genérico** para usos futuros. **Se uma finalidade não depende de consentimento, não colocar uma caixa por formalidade**; o aviso continua necessário.
 - **Na F1 não há finalidade opcional prevista** (como melhoria de modelos): por isso, **nenhuma caixa de consentimento está prevista**. Se surgir uma, ela passa por esta regra.
@@ -179,7 +179,6 @@ A F1 usa **a IA configurada pela empresa** (as chaves são por empresa). Requisi
 - **Informar** (no aviso) que respostas podem ser enviadas ao provedor externo para processamento.
 - Reutilizar os **controles de consumo e segurança** existentes; **nunca expor chaves de API** ao responsável, a outras empresas ou a registros acessíveis indevidamente (hoje as chaves ficam cifradas e o código só lista os **nomes** dos provedores com chave salva, nunca o valor).
 - **Não enviar dados pessoais desnecessários** à geração: enviar as respostas e o contexto mínimo, sem dados de cadastro de pessoas.
-- **Antes da produção, verificar** contratos, termos, configuração de retenção e condições de uso de cada provedor envolvido, e avaliar **transferência internacional** de dados (LGPD, art. 33) quando aplicável.
 - **Não prometer** que o provedor não retém nem usa os dados se isso **não estiver comprovado**.
 - **Separar** o uso dos dados para **executar a solicitação** do uso para **treinamento ou melhoria de modelos** ou outras finalidades; não são equivalentes e **não se presume** que o provedor configurado não use para a segunda.
 
@@ -201,7 +200,7 @@ Qualquer item que dependa de funcionalidade inexistente é **pendência** (seç�
 O responsável distingue, na revisão: **o que ele respondeu**; **o que já existia no Cérebro**; **o que a IA sugeriu**; **o que está pendente de confirmação**; **o que foi aprovado**; **o que foi efetivamente aplicado**. (Leitura de fonte pública **não existe** na F1.) A aprovação é **explícita**; a IA **não** converte sugestão em política oficial.
 
 ### 11.10 Aviso sugerido para o início do questionário
-> ⚠️ **PROPOSTA DE INTERFACE. NÃO PUBLICAR como aviso definitivo** até validar controlador, operadores, provedores, finalidades, bases legais, retenção e canais de contato (seção 16).
+> ⚠️ **PROPOSTA DE INTERFACE.** Conferir e preencher com informações confirmadas antes de publicar (O5, seção 16).
 >
 > **Privacidade e proteção de dados**
 >
@@ -227,8 +226,8 @@ O responsável distingue, na revisão: **o que ele respondeu**; **o que já exis
 |---|---|
 | Isolamento por empresa (RLS) com testes de visibilidade; permissão `cerebro` para editar o Cérebro | Aviso de privacidade do onboarding e registro de versão e leitura |
 | Histórico do Cérebro e "desfazer"; aprovação humana na entrevista | Autorização rastreável da equipe Naya em nome da empresa (T1) |
-| Teto de gasto de IA e IA por empresa; chaves cifradas; `ai_usage` sem texto | Aviso e documentação de **provedores e transferência internacional** (F46) |
-| Política de privacidade pública para o cliente final | Papéis, bases legais, retenção e canais de titular **do onboarding** |
+| Teto de gasto de IA e IA por empresa; chaves cifradas; `ai_usage` sem texto | Aviso do onboarding preenchido com informações confirmadas (O5) |
+| Política de privacidade pública para o cliente final | Retenção e canal de titular **do onboarding** (T4, O2) |
 | Documentos e importação de site bloqueados | Detecção de dados pessoais e sensíveis nas respostas (T3) |
 | Persona e regras fixas do prompt (sem dado de saúde, sem inventar) | Retenção, expurgo e exclusão das sessões (T4); precedência do catálogo (T5) |
 
@@ -264,17 +263,16 @@ Modelo de perguntas por segmento lido por `knowledgeChunks`, pela entrevista, pe
 17. O formulário **não exige dados pessoais desnecessários** (nenhum CPF, documento, endereço residencial, dado bancário ou senha).
 18. Há **orientação contra dados de terceiros** antes de todo campo aberto.
 19. **Dados de saúde e outros sensíveis não são solicitados** para o Cérebro institucional; item sinalizado com dado sensível não é aplicado.
-20. **Bases legais e papéis de controlador e operador** estão definidos e validados **antes da produção**.
-21. O **tratamento por provedores externos de IA** está documentado e verificado (contratos, retenção, transferência internacional) e informado no aviso.
-22. **Retenção, exclusão e exercício de direitos** têm **responsáveis definidos**; nenhuma promessa de exclusão sem comprovação técnica.
-23. O conteúdo do Cérebro **permanece sujeito à aprovação humana**.
-24. **Informações pessoais não são compartilhadas entre empresas**; logs e erros não carregam o conteúdo das respostas.
-25. Esta documentação **distingue controles implementados de requisitos pendentes** (seção 11.12 e 16).
+20. O **uso de provedores externos de IA** é informado no aviso.
+21. **Nenhuma promessa de retenção ou exclusão** sem comprovação técnica; o **canal e o responsável** pelos pedidos de titulares estão definidos (O2).
+22. O conteúdo do Cérebro **permanece sujeito à aprovação humana**.
+23. **Informações pessoais não são compartilhadas entre empresas**; logs e erros não carregam o conteúdo das respostas.
+24. Esta documentação **distingue controles implementados de requisitos pendentes** (seção 11.12 e 16).
 
 ## 15. Fases
 | Fase | Entrega | Migration |
 |---|---|---|
-| **F0** | Este desenho aprovado e as pendências jurídicas encaminhadas | não |
+| **F0** | Este desenho aprovado | não |
 | **F1** | Modelo academia, entrevista adaptativa, níveis básico e com IA, proposta, revisão e aplicação **só no Cérebro**, com aviso de privacidade | sim (`onboarding_sessions`) |
 | Etapa própria | Leitura automatizada de documentos e sites (D2) | a avaliar |
 | Futuras | Preços como dados operacionais; catálogo, profissionais e horários; métrica de maturidade por segmento; outros segmentos; IA da plataforma | a avaliar |
@@ -282,16 +280,7 @@ Modelo de perguntas por segmento lido por `knowledgeChunks`, pela entrevista, pe
 **A F1 só vai para produção depois de resolvidas as pendências marcadas "bloqueia produção" na seção 16.**
 
 ## 16. Pendências antes da produção
-**Jurídicas** (validar com advogado; relacionadas a F46 e F61 de `docs/FALTA.md`)
-| # | Pendência | Bloqueia produção? |
-|---|---|---|
-| J1 | **Papéis** de controlador e operador no fluxo do onboarding (dados do responsável) e no tratamento das respostas | Sim |
-| J2 | **Base legal por finalidade** do onboarding | Sim |
-| J3 | **Aviso de privacidade** completo para o onboarding e dados de **encarregado e canal do titular** (a política atual não cobre este fluxo nem informa encarregado) | Sim |
-| J4 | **Provedores de IA:** contratos, termos, retenção, uso para treinamento, **suboperadores e transferência internacional** (inclui região de armazenamento) | Sim |
-| J5 | **Acordo de tratamento de dados** com a empresa cliente | Sim |
-| J6 | **Retenção**: prazos e critérios para respostas, sessões abandonadas, versões do Cérebro, logs e cópias no provedor | Sim |
-| J7 | Confirmar se haverá **alguma finalidade que dependa de consentimento** (a F1 prevê nenhuma) | Sim (decidir) |
+> **Nota:** as pendências jurídicas (papéis, bases legais, contratos, provedores de IA e transferência internacional, retenção formal) foram **retiradas deste documento por decisão do dono em 24/10/2026** e permanecem fora do seu escopo; esta revisão não as resolve nem as dá por resolvidas.
 
 **Técnicas**
 | # | Pendência | Bloqueia produção? |
@@ -299,12 +288,12 @@ Modelo de perguntas por segmento lido por `knowledgeChunks`, pela entrevista, pe
 | T1 | **Autorização rastreável** para a equipe Naya atuar em nome da empresa (não existe hoje) | Sim |
 | T2 | Registro da **versão do aviso** e da **leitura** (quem, quando) | Sim |
 | T3 | **Alerta de dados pessoais e sensíveis** nas respostas antes da aprovação | Sim |
-| T4 | **Retenção e expurgo** de sessões (inclusive abandonadas) e exclusão a pedido | Sim, conforme J6 |
+| T4 | **Retenção e expurgo** de sessões (inclusive abandonadas) e exclusão a pedido | Sim |
 | T5 | **Precedência do catálogo** sobre texto de preço e **detecção de conflito** (D1) | Sim |
 | T6 | Registro de **perguntas por segmento** alimentando `knowledgeChunks` | Sim |
 | T7 | Logs e mensagens de erro **sem o conteúdo das respostas** | Sim |
 | T8 | Decisão técnica e testes da **métrica de maturidade** (D4), se algum dia for alterada | Não |
-| T9 | Correção, exportação e exclusão das respostas e versões (direitos do titular) | Conforme J6 |
+| T9 | Correção, exportação e exclusão das respostas e versões (direitos do titular) | Conforme a retenção definida (T4) |
 
 **Operacionais**
 | # | Pendência | Bloqueia produção? |
@@ -313,12 +302,12 @@ Modelo de perguntas por segmento lido por `knowledgeChunks`, pela entrevista, pe
 | O2 | **Canal e responsável** por atender pedidos de titulares | Sim |
 | O3 | **Roteiro** para a equipe Naya preencher em nome da empresa (autorização, o que pode e não pode) | Sim |
 | O4 | Primeiro ensaio com medição de **custo e qualidade** da geração | Não (antes de ampliar) |
+| O5 | **Preencher o aviso do onboarding só com informações confirmadas** (quem trata os dados, contato, retenção, provedores). O que não estiver confirmado não é afirmado | Sim |
 
 ## 17. Decisões que ainda exigem autorização do dono
 1. **Mecanismo da autorização para a equipe atuar em nome da empresa** (T1). Recomendação: o **responsável registra uma autorização com escopo (Onboarding), validade e quem autorizou**, dentro da própria sessão, e a equipe só preenche e aplica enquanto ela valer.
 2. Se a **confirmação reforçada** exige o perfil **Dono** ou aceita `cerebro` indicado pelo Dono.
-3. Aprovar o **envio das pendências jurídicas (J1 a J7)** a um advogado, junto de F46 e F61.
-4. Autorizar a **abertura da F1** (PRs em rascunho) quando as pendências "bloqueia produção" estiverem encaminhadas.
+3. Autorizar a **abertura da F1** (PRs em rascunho) quando as pendências "bloqueia produção" estiverem encaminhadas.
 
 ## 18. Limites deste desenho
 Baseado na leitura do código, do esquema e da função `brain_maturity` em produção (somente leitura). **Não** é parecer jurídico. **Não** medi custo de IA, tempo de resposta nem a qualidade das propostas. Os contratos e as condições dos provedores de IA **não foram consultados**. O que a página `/privacidade` declara (servidores em São Paulo, provedores, retenção) **não foi verificado** por mim: está registrado como declarado. Nada foi implementado nem alterado em produção.
