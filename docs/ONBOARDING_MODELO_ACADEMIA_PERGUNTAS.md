@@ -6,6 +6,8 @@
 - **42 perguntas** em 8 seções: **4 reutilizadas**, **13 adaptadas** e **25 novas**.
 - **Obrigatoriedade:** 17 essenciais, 12 condicionais e 13 opcionais. Ninguém precisa responder tudo: o fluxo é guiado por lacunas (seção 7 do desenho).
 - **Confirmação humana:** 23 perguntas pedem **confirmação reforçada** (confirmação explícita do responsável ou fonte oficial aprovada); as outras 19 passam pela revisão normal da proposta. **Toda** resposta passa por aprovação humana antes de entrar no Cérebro ativo.
+- **Decisões D1 a D6 aplicadas (24/10/2026):** preços como texto só se confirmados pelo responsável, e o catálogo operacional prevalece (D1); **sem leitura automática** de documentos, sites ou redes: só links e referências (D2, D3); a fórmula de maturidade **não muda** (D4); aplicar exige `cerebro` e autorização rastreável (D5); aula experimental só como informação (D6).
+- **Privacidade:** cada pergunta de texto livre traz a orientação de não incluir dados pessoais de terceiros; as perguntas de maior risco estão em "Perguntas com risco de dado pessoal", ao fim. **Nenhuma pergunta nova foi criada** por esta revisão.
 - **A Naya é sempre a Naya** (decisão do dono): não há pergunta sobre o nome. Regra fixa de persona: natural, sem enganar (seção 9 do desenho).
 
 ## Legenda
@@ -27,17 +29,17 @@
 | A05 | Estrutura e diferenciais | Sim: `diferenciais` (a `estrutura` da proposta anterior foi unificada aqui) | Questionário do Cérebro | Adaptada | Áreas, equipamentos, método, ambiente, o que a destaca | `diferenciais` (identity) | Opcional | Padrão |
 | A06 | Perfil de público | Sim: `publico` | Questionário do Cérebro | Reutilizada | Faixa etária, objetivos mais comuns, de onde chegam | `publico` (identity) | Opcional | Padrão |
 | A07 | Contatos oficiais | Sim: `contatos` (hoje mistura contatos e redes) | Questionário do Cérebro | Adaptada | Telefone, WhatsApp, e-mail; as redes passam para A08 | `contatos` (operations) | Essencial | Padrão |
-| A08 | Presença digital: links oficiais | Parcial: citada em texto livre em `contatos`; importação de site existe mas está bloqueada | Pergunta estruturada por tipo + leitor de páginas públicas (`fetchSiteText`), se reaberto | Nova | Links por tipo: site, Instagram, Facebook, TikTok, YouTube, LinkedIn, Google Maps/Perfil da Empresa, WhatsApp comercial, matrícula/aula experimental, outros | `presenca_digital` (operations) | Opcional (recomendada) | Padrão |
+| A08 | Presença digital: links oficiais | Parcial: citada em texto livre em `contatos`; a importação de site existe mas está bloqueada e continua assim na F1 | Pergunta estruturada por tipo. **Só guarda os links como referência (D2 e D3): a F1 não lê nem importa o conteúdo** | Nova | Links por tipo: site, Instagram, Facebook, TikTok, YouTube, LinkedIn, Google Maps/Perfil da Empresa, WhatsApp comercial, matrícula/aula experimental, outros | `presenca_digital` (operations) | Opcional (recomendada) | Padrão |
 | A09 | Outras unidades e particularidades desta unidade | Não | — | Nova | Se há outras unidades e o que muda nesta | `unidades` (identity) | Condicional (se houver) | Padrão |
 
 ## 2. Planos e matrícula
 
 | ID | Pergunta | Equivalente no sistema atual | Mecanismo reaproveitado | Classe | Resposta esperada | Destino no Cérebro | Obrigatoriedade | Confirmação |
 |---|---|---|---|---|---|---|---|---|
-| P01 | Planos e preços (nome, valor, periodicidade e o que cada plano inclui) | Parcial: o catálogo (`offerings`, tipo plano) existe, mas a F1 não o cadastra | Texto no Cérebro; catálogo fica para a F2 | Nova | Por plano: nome, preço (só se informado), periodicidade, itens inclusos | `planos` (operations) | Essencial | Reforçada |
+| P01 | Planos e preços (nome, valor, periodicidade e o que cada plano inclui) | Parcial: o catálogo (`offerings`, tipo plano) existe, mas a F1 não o cadastra | Texto no Cérebro; catálogo fica para a F2 | Nova | Por plano: nome, preço **só se o responsável informou ou confirmou**, periodicidade, itens inclusos. Preço do Cérebro nunca prevalece sobre o catálogo operacional (D1) | `planos` (operations) | Essencial | Reforçada |
 | P02 | Taxas adicionais | Não | — | Nova | Matrícula, anuidade, avaliação, armário: o quê, quanto, quando incide | `taxas` (operations) | Condicional | Reforçada |
 | P03 | Processo de matrícula | Não | — | Nova | Passo a passo, documentos, idade mínima, presencial ou online | `matricula` (operations) | Essencial | Reforçada |
-| P04 | Aula experimental e visitas | Não | — | Nova | Se existe, quem pode, duração, como pedir, o que levar | `experimental` (operations) | Condicional | Reforçada |
+| P04 | Aula experimental e visitas | Não | — | Nova | Se é **gratuita ou cobrada**, condições de participação, duração (se aplicável), **se exige agendamento**, regras e restrições. Só informação: não cria reserva nem agenda (D6) | `experimental` (operations) | Condicional | Reforçada |
 | P05 | Fidelidade e renovação | Não (`cancelamento` cobre sair, não fidelidade) | — | Nova | Prazo mínimo, renovação automática, o que acontece ao fim do prazo | `fidelidade` (policy) | Condicional | Reforçada |
 | P06 | Formas de pagamento | Sim: `pagamento` | Questionário do Cérebro | Adaptada | Pix, cartão, recorrente, boleto, vencimento, parcelamento | `pagamento` (operations) | Essencial | Reforçada |
 | P07 | Convênios e condições comerciais | Sim: `convenios` | Questionário do Cérebro | Adaptada | Plataformas de benefício, empresas parceiras e para quais planos | `convenios` (operations) | Condicional | Reforçada |
@@ -68,7 +70,7 @@
 | R02 | Trancamento | Não | — | Nova | Quando pode, por quanto tempo, documentos | `trancamento` (policy) | Condicional | Reforçada |
 | R03 | Acesso de convidados | Não | — | Nova | Pode? Quantas vezes? Como funciona | `convidados` (policy) | Opcional | Padrão |
 | R04 | Regras para menores | Não | — | Nova | Idade mínima, autorização do responsável, acompanhante | `menores` (policy) | Condicional | Reforçada |
-| R05 | Atestados e procedimentos administrativos | Não | — | Nova | O que a academia exige (atestado, avaliação) e quando. Sem orientar sobre saúde | `atestados` (policy) | Condicional | Reforçada |
+| R05 | Atestados e procedimentos administrativos | Não | — | Nova | Política geral: o que a academia exige (atestado, avaliação) e quando. **Sem identificar pessoas e sem dados de saúde de alunos.** Sem orientar sobre saúde | `atestados` (policy) | Condicional | Reforçada |
 | R06 | Utilização de equipamentos e espaços | Não | — | Nova | Vestiário, armário, toalha, equipamentos, objetos perdidos | `uso_espacos` (policy) | Opcional | Padrão |
 | R07 | Regras de convivência | Não | — | Nova | Conduta, vestuário, celular e fotos, o que é proibido | `convivencia` (policy) | Opcional | Padrão |
 | R08 | Restrições e exceções aplicáveis | Não | — | Nova | Casos especiais e quem pode autorizar | `excecoes` (policy) | Opcional | Reforçada |
@@ -95,7 +97,7 @@
 | L02 | Quando passar para uma pessoa; reclamações e conflitos | Sim: `transferir` | Questionário + transferência para humano | Adaptada | Gatilhos de transferência; como tratar reclamação e conflito | `transferir` (limit) | Essencial | Reforçada |
 | L03 | Quando pedir esclarecimentos antes de responder | Não (hoje é regra do prompt) | — | Nova | Casos em que a Naya deve perguntar em vez de responder | `esclarecer` (limit) | Opcional | Padrão |
 | L04 | Dúvidas de cobrança | Não | — | Nova | O que a Naya pode dizer, o que nunca faz (inventar débito, confirmar pagamento sem fonte) e quando passa a uma pessoa | `cobranca` (limit) | Essencial | Reforçada |
-| L05 | Dúvidas de saúde, lesão e treino | Não (o prompt só proíbe pedir ou comentar dados de saúde) | — | Nova | O que não responde (diagnóstico, tratamento, treino individual) e para quem encaminhar | `saude_treino` (limit) | Essencial | Reforçada |
+| L05 | Dúvidas de saúde, lesão e treino | Não (o prompt só proíbe pedir ou comentar dados de saúde) | — | Nova | O que não responde (diagnóstico, tratamento, treino individual) e para quem encaminhar. **Descreva regras, não casos de pessoas** | `saude_treino` (limit) | Essencial | Reforçada |
 | L06 | Urgências | Sim: `urgencias` | Questionário do Cérebro | Reutilizada | O que orientar e quem avisar em mal-estar ou acidente | `urgencias` (limit) | Opcional (recomendada) | Reforçada |
 
 ## Validação das 36 perguntas originais (levantamento do código)
@@ -123,3 +125,19 @@
 | "Contatos e redes" misturava contatos e links | A07 (contatos) e A08 (presença digital). |
 | "Expressões preferidas" como pergunta nova | Cabe na dica de `tom` (V01); sem pergunta nova, pois não há lacuna comprovada. |
 | `nome_ia` | Removida: a IA é sempre a Naya. |
+
+## Perguntas com risco de dado pessoal (orientação visível antes do campo)
+Texto padrão exibido antes de **todo campo aberto**: *"Informe apenas os dados necessários para descrever sua empresa e orientar o atendimento. Evite inserir CPF, documentos pessoais, dados de saúde, dados financeiros ou informações privadas de alunos, clientes e colaboradores. Se precisar descrever uma situação, prefira exemplos sem identificação de pessoas."*
+
+| ID | Risco | Orientação específica |
+|---|---|---|
+| A01 | Razão social de empresário individual pode coincidir com o nome de uma pessoa | Pedir só o nome empresarial; não pedir CPF nem endereço residencial |
+| A07 | Contato pessoal do responsável no lugar do contato da empresa | Só canais **profissionais** da empresa |
+| M03 | Nomes e dados de instrutores (pessoas naturais) | Apenas informação institucional (função, especialidade, como a academia os apresenta); sem CPF, endereço, saúde ou vida privada; confirmar se a pessoa pode ser citada |
+| M04 | Nome e contato dos responsáveis por cada atendimento | Função, horário e canal **profissional**; evitar telefone pessoal |
+| R03, R04 | Casos de convidados ou menores | Descrever a **regra**, nunca casos nem dados de menores |
+| R05, L05 | Dados de saúde, atestados, lesões (podem ser dados sensíveis) | Política geral, sem identificar pessoas e sem anexar atestados ou laudos |
+| L04 | Situações de cobrança com nome de alunos | Regra geral de cobrança; sem lista nem exemplos identificados de inadimplentes |
+| F01 | Perguntas e respostas copiadas de conversas reais | Reescrever sem nomes, telefones nem detalhes que identifiquem alguém; **não colar conversas reais** |
+| L02, L06 | Relatos de reclamações e acidentes | Critérios de transferência e orientação geral, sem casos individuais |
+

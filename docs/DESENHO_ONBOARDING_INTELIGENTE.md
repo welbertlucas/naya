@@ -1,154 +1,324 @@
 # Onboarding Inteligente: desenho funcional e técnico da F1
 
-**Status: revisão consolidada para o dono, 24/10/2026. Nada implementado, nenhuma migration escrita ou aplicada, nada em produção.** Substitui o desenho anterior (#199 e #200). A matriz de perguntas está em `docs/ONBOARDING_MODELO_ACADEMIA_PERGUNTAS.md`. Esta F1 **não bloqueia** o primeiro piloto, que segue com o questionário e a entrevista que já existem.
+**Status: consolidação final para o dono, 24/10/2026. Nada implementado, nenhuma migration escrita ou aplicada, nada em produção.** Esta é uma revisão documental: não é parecer jurídico. A matriz de perguntas está em `docs/ONBOARDING_MODELO_ACADEMIA_PERGUNTAS.md`. A F1 **não bloqueia** o primeiro piloto, que segue com o questionário e a entrevista que já existem.
+
+> **Princípio da F1:** coletar somente o necessário, explicar com transparência como as informações serão usadas e permitir que a empresa revise e aprove o conhecimento antes de aplicá-lo, **sem criar funcionalidades nem promessas de privacidade que o sistema ainda não consegue cumprir.**
 
 ## 1. Objetivo e limites
-Quando uma empresa é criada, a pessoa responsável (com ajuda da equipe Naya, se preciso) passa por uma **entrevista adaptativa**, guiada por lacunas e adaptada ao segmento (primeiro, academias). No fim, a IA prepara uma **proposta organizada para o Cérebro**, que um humano **revisa e aplica**. Menos configuração à mão, com a mesma regra de hoje: a IA organiza o que foi dito ou o que uma fonte mostra, **nunca inventa**, e nada entra sem aprovação.
+Quando uma empresa é criada, a pessoa responsável (com ajuda da equipe Naya, se autorizada) passa por uma **entrevista adaptativa**, guiada por lacunas e adaptada ao segmento (primeiro, academias). No fim, a IA prepara uma **proposta organizada para o Cérebro**, que um humano **revisa e aplica**. A IA organiza o que foi dito, **nunca inventa**, e nada entra sem aprovação.
 
-**Fora da F1** (só em fases futuras, com proposta, revisão e aplicação explícita): cadastro de serviços, catálogo operacional, profissionais, horários ou agendas, configuração de máquinas, criação ou ativação de automações, disparo de mensagens ou campanhas, ativação automática de módulos.
+**Fora da F1** (só em fases futuras, com proposta, revisão e aplicação explícita): cadastro de serviços, catálogo operacional, profissionais, horários ou agendas, reservas, configuração de máquinas, criação ou ativação de automações, disparo de mensagens ou campanhas, ativação de módulos, **leitura automática de documentos, sites ou redes sociais**, e qualquer mudança na fórmula de maturidade.
 
-## 2. Decisões já definidas
-| Tema | Decisão |
-|---|---|
-| Segmento inicial | Academias |
-| Escopo | **Exclusivamente o Cérebro** (`brain_items`) |
-| Quem participa | O responsável da empresa e a equipe Naya, quando necessário (rastreando quem preencheu) |
-| IA | A **IA configurada pela própria empresa**, dentro do teto de gasto que já existe. Sem IA ou sem orçamento: a empresa continua manualmente e retoma a geração depois |
-| Revisão | **Aprovação humana obrigatória** antes de aplicar ao Cérebro ativo |
-| Perguntas | Adaptativas; ninguém precisa responder tudo |
-| Fontes | Links oficiais e materiais fornecidos, quando tecnicamente acessíveis |
-| Reaproveitamento | Questionário, Entrevista e Primeiros Passos existentes |
-| Persona | A IA é **sempre a Naya**. Tom o mais natural possível, **sem enganar o cliente** (seção 9) |
+## 2. Decisões consolidadas
+| # | Tema | Decisão (24/10/2026) |
+|---|---|---|
+| — | Segmento, escopo, participação | Academias; **exclusivamente o Cérebro**; responsável da empresa e equipe Naya, quando autorizada |
+| — | IA | A **IA configurada pela própria empresa**, dentro do teto de gasto existente. Sem IA ou sem orçamento: continua manualmente e retoma depois |
+| — | Revisão | **Aprovação humana obrigatória** antes de aplicar ao Cérebro ativo |
+| — | Persona | A IA é **sempre a Naya**; tom o mais natural possível, **sem enganar o cliente** (seção 9) |
+| **D1** | Preços no Cérebro | Podem ser registrados como **texto** na F1, **só se declarados ou confirmados pelo responsável** e aprovados antes da aplicação. Nunca inventar preço, taxa, desconto ou condição. **O catálogo operacional, quando existir com preço vigente, prevalece** na resposta ao cliente. O texto do Cérebro **não pode contradizer o catálogo em silêncio**: divergência é sinalizada para revisão e o preço conflitante **não conta como confirmado**. Estruturar preços em dados operacionais fica para fase futura (seção 8.3) |
+| **D2** | Documentos e importação de sites | **Não reabrir na F1.** O onboarding coleta **links e referências**, mas **não promete** que serão lidos ou incorporados. Qualquer leitura automatizada será avaliada em **etapa própria**, com segurança, proteção de dados, limites de acesso, rastreabilidade e testes (seção 5) |
+| **D3** | Redes sociais | Coletar os **links oficiais como referências institucionais**: site, Instagram, Facebook, TikTok, YouTube, LinkedIn, Perfil da Empresa no Google ou Google Maps, WhatsApp comercial, link de matrícula ou aula experimental. **Sem leitura automática** de redes nem de páginas com login |
+| **D4** | Maturidade do Cérebro | **Não alterar** a fórmula, a meta de 60% nem o cálculo global. A F1 **não depende de migration** para isso. Funcionamento, impacto e riscos estão documentados na seção 10 |
+| **D5** | Permissão para aplicar | Respeita a permissão `cerebro` e os controles existentes. A equipe Naya **só aplica em nome da empresa com autorização adequada e rastreável**; acesso administrativo **não** equivale a autorização. Registro mínimo na seção 8.4 |
+| **D6** | Aula experimental e reservas | Registrar no Cérebro **gratuidade ou cobrança, condições, duração, necessidade de agendamento, regras e restrições**. **Não criar** reservas, agendas, horários operacionais nem agendamentos |
 
 ## 3. O que existe hoje (verificado no código) e o que isso implica
 | Fato verificado | Onde | Implicação para a F1 |
 |---|---|---|
-| O questionário atual tem **20** perguntas fixas em 5 seções | `src/lib/brain.ts` (`SECTIONS`) | O modelo da academia precisa de um **registro de perguntas por segmento**; hoje só existe o conjunto único |
-| Os trechos que a Naya consulta vêm só das chaves de `SECTIONS` | `knowledgeChunks` em `src/lib/brain-data.ts` | **Resposta com chave nova ficaria salva, mas a Naya não a usaria.** O registro por segmento precisa alimentar `knowledgeChunks` |
-| Respostas rápidas por tópico usam uma lista fixa de 11 chaves | `TOPICS` em `src/lib/reply-data.ts` | Chaves novas não viram tópico rápido; a Naya as acha pela busca no Cérebro |
-| A "maturidade do Cérebro" (meta de 60% nos Primeiros Passos) está **escrita no banco com as mesmas 20 chaves** | função `brain_maturity` | Chaves novas não contam para a meta. Sem mudança, uma academia sem `nome_ia`, `como_agendar`, `atraso` e `preparo` chega a ~58 pontos pelo questionário e precisa de **pelo menos 2 FAQs aprovadas** para passar de 60. Pede decisão (seção 14) |
-| O questionário **sobrescreve em silêncio** respostas existentes e **apaga** o item quando a resposta é deixada em branco; a entrevista também atualiza por chave sem conferir conflito | `saveAnswers`, `saveInterview` em `src/app/c/[slug]/cerebro/actions.ts` | A aplicação do Onboarding **não pode reaproveitar esses caminhos como estão**: precisa comparar, mostrar a diferença e nunca apagar por omissão |
-| O banco registra histórico e há "desfazer" | `brain_history`, `undoBrainChange` | Reaproveitado para desfazer o que o Onboarding gravar |
-| Perguntas frequentes são `brain_items` da camada `faq`, **sem chave** (sem unicidade) | `saveFaq`, `answerPending` | Aplicar duas vezes **duplicaria** FAQ: é preciso deduplicar pela pergunta normalizada |
-| `brain_items.source` aceita `interview`, `manual`, `suggested`, `document`; há `approved` e `version` | `20260927000001_base.sql` | Origem detalhada fica na sessão do Onboarding (seção 8); o campo existente basta |
-| **Documentos e importação de site estão bloqueados** ("só para consulta") | `DOCUMENTS_READ_ONLY` em `cerebro/actions.ts` | Enviar tabelas e regulamentos depende de **reabrir essa trilha** (decisão, seção 14). O leitor de páginas públicas `fetchSiteText` existe e já tem proteção contra rede interna e DNS rebinding |
-| A entrevista usa IA só se há cadeia configurada **e** orçamento do dia; senão devolve o texto como foi escrito | `interviewAnswer`; `aiRuntime` | É o "nível básico" que a F1 mantém |
-| As chaves de IA são **por empresa** | `aiKeys` (tabela `secrets`) | Empresa nova não tem IA: por isso há dois níveis (seção 7) |
-| Os Primeiros Passos já têm o passo "Cérebro" e pré-preenchem dados do cadastro | `src/lib/onboarding.ts` | O Onboarding Inteligente vira o caminho desse passo |
+| O questionário atual tem **20** perguntas fixas em 5 seções | `src/lib/brain.ts` (`SECTIONS`) | O modelo da academia precisa de um **registro de perguntas por segmento** |
+| Os trechos que a Naya consulta vêm só das chaves de `SECTIONS` | `knowledgeChunks`, `src/lib/brain-data.ts` | **Resposta com chave nova ficaria salva, mas a Naya não a usaria**; o registro por segmento precisa alimentar `knowledgeChunks` |
+| Respostas rápidas por tópico usam uma lista fixa de 11 chaves | `TOPICS`, `src/lib/reply-data.ts` | Chaves novas não viram tópico rápido; a Naya as acha pela busca no Cérebro |
+| A maturidade do Cérebro está **escrita no banco com as mesmas 20 chaves** | função `brain_maturity` | Ver seção 10 (D4) |
+| O catálogo (`offerings`) entra nos trechos da Naya como "Serviços e preços (do catálogo)" **ao lado** do texto do Cérebro; **não existe regra de precedência** entre os dois, e o prompt diz só "use somente as informações da empresa" | `knowledgeChunks`; `buildInstructions` em `src/lib/ai-prompt.ts` | A regra do D1 (catálogo prevalece) **não existe hoje** e precisa ser implementada (pendência T5) |
+| O questionário **sobrescreve em silêncio** respostas existentes e **apaga** o item quando a resposta fica em branco; a entrevista atualiza por chave sem conferir conflito | `saveAnswers`, `saveInterview` em `src/app/c/[slug]/cerebro/actions.ts` | A aplicação do Onboarding **não reaproveita esses caminhos como estão**: compara, mostra a diferença e nunca apaga por omissão |
+| Há histórico e "desfazer" do Cérebro; o histórico guarda o usuário que fez a mudança | `brain_history`, `undoBrainChange` | Reaproveitados. **Não há** campo de "aprovador" nem de "em nome de", por isso a sessão do Onboarding os registra (seção 8.4) |
+| FAQ são `brain_items` da camada `faq`, **sem chave** (sem unicidade) | `saveFaq`, `answerPending` | Aplicar duas vezes **duplicaria** FAQ: deduplicar pela pergunta normalizada |
+| `brain_items.source` aceita `interview`, `manual`, `suggested`, `document`; há `approved` e `version` | `20260927000001_base.sql` | Origem detalhada fica na sessão do Onboarding |
+| **Documentos e importação de site estão bloqueados** ("só para consulta") | `DOCUMENTS_READ_ONLY`, `cerebro/actions.ts` | **Continuam assim na F1** (D2). O leitor `fetchSiteText` existe, mas não é usado |
+| "Ver como" só troca a perspectiva de perfil na tela; **não é** autorização para a equipe atuar em nome da empresa. As permissões da equipe Naya vêm de `is_staff()`, que passa em qualquer `has_perm` | `view-as-actions.ts`, `has_perm` | **Não existe hoje um registro de autorização** da empresa para a equipe atuar em nome dela: é pendência técnica T1 |
+| A entrevista usa IA só com cadeia configurada **e** orçamento do dia; senão devolve o texto como foi escrito | `interviewAnswer`, `aiRuntime` | É o "nível básico" |
+| As chaves de IA são **por empresa**, guardadas cifradas | `aiKeys` (tabela `secrets`), `openKey` | Empresa nova não tem IA: dois níveis (seção 7) |
+| O registro de consumo de IA grava empresa, tarefa, provedor, modelo, tokens, custo e tempo, **sem o texto** | `ai_usage` (`src/lib/ai.ts`) | O custo é rastreável sem guardar conteúdo em log |
+| Os Primeiros Passos já têm o passo "Cérebro" e pré-preenchem dados do cadastro | `src/lib/onboarding.ts` | O Onboarding vira o caminho desse passo |
 | Com a Agenda desligada, o passo de agendamento online some | `isModuleOff` | O modelo não faz perguntas de agendamento |
 
 ## 4. As oito seções
-Estrutura aprovada; as 42 perguntas, com classe (reutilizada, adaptada ou nova), destino, obrigatoriedade e confirmação, estão na matriz.
-1. **A academia:** nome e razão social, situação e inauguração, descrição, endereço, estrutura e diferenciais, público, contatos oficiais, **presença digital**, outras unidades.
-2. **Planos e matrícula:** planos e preços, taxas, matrícula, aula experimental, fidelidade e renovação, pagamento, convênios, promoções. **Nada de preço, desconto ou condição é inventado ou inferido.**
-3. **Modalidades, aulas e equipe:** modalidades, grade e regras de participação, equipe institucional, quem atende cada assunto e como encaminhar. **Só Cérebro**: nada vira modalidade, serviço, profissional ou aula operacional.
-4. **Horários:** funcionamento por dia e feriados, picos, diferenças entre unidades. *Horário de funcionamento* (seção 4), *grade de aulas* (seção 3) e *disponibilidade de profissionais* (não existe na F1) são coisas distintas e não se misturam.
-5. **Regras da casa:** cancelamento, trancamento, convidados, menores, atestados, uso de espaços, convivência, restrições e exceções, reembolso. Confirmadas pelo responsável ou por fonte oficial aprovada.
-6. **Jeito de falar:** reaproveita `tom` e `evitar`; nenhuma pergunta nova, pois não há lacuna comprovada.
-7. **Perguntas frequentes:** as dúvidas reais e as respostas oficiais; dez é referência, não exigência.
+Estrutura aprovada; as 42 perguntas (4 reutilizadas, 13 adaptadas, 25 novas), com os dez campos pedidos, estão na matriz.
+1. **A academia:** nome e razão social, situação e inauguração, descrição, endereço, estrutura e diferenciais, público, contatos oficiais, **presença digital (links)**, outras unidades.
+2. **Planos e matrícula:** planos e preços, taxas, matrícula, aula experimental, fidelidade e renovação, pagamento, convênios, promoções. **Nada de preço, desconto ou condição é inventado ou inferido** (D1).
+3. **Modalidades, aulas e equipe:** modalidades, grade e regras de participação, equipe institucional, quem atende e como encaminhar. **Só Cérebro.**
+4. **Horários:** funcionamento por dia e feriados, picos, diferenças entre unidades. *Horário de funcionamento* (seção 4), *grade de aulas* (seção 3) e *disponibilidade de profissionais* (não existe na F1) são coisas distintas.
+5. **Regras da casa:** cancelamento, trancamento, convidados, menores, atestados (política geral), uso de espaços, convivência, restrições, reembolso. Confirmadas pelo responsável ou por fonte oficial aprovada.
+6. **Jeito de falar:** reaproveita `tom` e `evitar`; nenhuma pergunta nova.
+7. **Perguntas frequentes:** dúvidas reais e respostas oficiais; a quantidade é referência, não exigência.
 8. **Limites da IA:** o que não promete nem decide, quando passa a uma pessoa, cobrança, saúde e treino, urgências.
 
 Regras fixas de comportamento (sistema, não perguntas): a Naya responde **só com o conhecimento aprovado**; na dúvida, diz que vai confirmar com a equipe; não inventa débito, não confirma pagamento sem fonte autorizada, não concede desconto não aprovado, não diagnostica lesão nem prescreve tratamento.
 
-## 5. Presença digital e fontes externas
-**Coleta (seção 1, pergunta A08):** site oficial, Instagram, Facebook, TikTok, YouTube, LinkedIn, Perfil da Empresa no Google ou Google Maps, WhatsApp comercial, link de matrícula ou de aula experimental e outros canais. Também materiais institucionais (tabela de preços, regulamento, catálogo, FAQ), **se a trilha de documentos for reaberta** (decisão D2).
-
-**O que a Naya pode ler, tecnicamente:**
-| Fonte | Leitura |
-|---|---|
-| Site oficial público (HTML ou texto) | **Sim**, pelo `fetchSiteText` já existente: até 3 redirecionamentos, 10 s, 2 MB, só `text/html` e `text/plain`, sem rede interna. **Não executa JavaScript**: site que monta o conteúdo no navegador devolve pouco texto e o fluxo cai no preenchimento manual |
-| Redes sociais, Google Maps e Perfil da Empresa | **Não**: costumam exigir login, bloquear leitura automática ou depender de JavaScript, e os termos não permitem. Ficam guardadas como **link de referência**, sem leitura |
-| Conteúdo privado | **Nunca** |
-| Documentos enviados | Dependem de reabrir a trilha (D2) |
-
-**Regras:**
-- Cada informação carrega a **origem**: *declarada pelo responsável*, *declarada pela equipe Naya*, *encontrada em fonte pública* (URL e data de leitura), *já existente no Cérebro*, *sugerida pela IA* ou *pendente de confirmação*.
-- **Uma página pública não é fonte automaticamente atualizada**: a leitura guarda a data; ao reabrir, o sistema avisa que a página pode ter mudado.
-- **Divergência** entre uma resposta e uma fonte pública vira um **cartão de conflito** para o humano decidir; nunca é resolvida pela IA.
-- Fonte inacessível: preenchimento manual e a limitação fica registrada na sessão.
+## 5. Presença digital: links como referência (D2 e D3)
+- **A pergunta A08** coleta os links oficiais por tipo. Eles são **guardados como referência institucional** e podem ser mostrados à equipe e usados pela Naya como **endereço a informar ao cliente** (por exemplo, "nosso Instagram é…", "matrícula online em…"), **depois de aprovados**.
+- **A F1 não lê, não importa nem consulta** o conteúdo desses endereços, nem de documentos enviados. O texto da tela **não promete** leitura: diz que os links ficam registrados como referência.
+- **Não se presume** que redes sociais, Google Maps ou páginas com login sejam legíveis, nem que uma página pública seja fonte atualizada.
+- O leitor de páginas públicas `fetchSiteText` e o envio de documentos **não são usados na F1**.
+- **Etapa própria futura** (leitura automatizada), com requisitos mínimos: avaliação de segurança (rede interna, redirecionamentos, tamanho, tipo de arquivo), avaliação de proteção de dados (finalidade, base legal, retenção, dados pessoais em páginas e documentos), limites de acesso e de frequência, rastreabilidade da origem e da data de leitura, tratamento de divergência com o que o responsável declarou, e testes.
+- Como não há leitura, **as origens possíveis de uma informação na F1** são: declarada pelo responsável, declarada pela equipe Naya, já existente no Cérebro, sugerida pela IA e pendente de confirmação.
 
 ## 6. Matriz de perguntas
-Ver `docs/ONBOARDING_MODELO_ACADEMIA_PERGUNTAS.md`: 42 perguntas (4 reutilizadas, 13 adaptadas, 25 novas), com os dez campos pedidos, a validação das 36 originais contra o código e a lista de duplicações eliminadas.
+Ver `docs/ONBOARDING_MODELO_ACADEMIA_PERGUNTAS.md`: 42 perguntas, a validação das 36 originais contra o código (17 existentes e 19 novas, confirmadas), as duplicações eliminadas e a lista de perguntas com risco de dado pessoal.
 
 ## 7. Fluxo conversacional adaptativo
+0. **Aviso de privacidade antes de qualquer pergunta** (seção 11.2 e 11.10): o responsável lê o aviso curto, com acesso à versão completa, e confirma que leu. Registra-se **quem**, **quando** e **qual versão** do aviso. Essa confirmação **não é consentimento**.
 1. **Abertura.** Pré-preenche o que já existe: cadastro da empresa (nome, endereço, telefone), respostas já aprovadas no Cérebro e FAQ. **Não repete** o que já está registrado e válido (resposta aprovada com pelo menos 3 caracteres, como a maturidade já considera).
-2. **Triagem curta.** Duas ou três perguntas de entrada que ramificam o restante: situação (em funcionamento ou em preparação para inaugurar), se há outras unidades, se há aula experimental, aulas coletivas, menores. Respostas negativas **dispensam** as condicionais dependentes. Em preparação, preços e horários são marcados como **previstos**, para a Naya não os afirmar como fato.
-3. **Uma pergunta por vez**, as mais importantes primeiro (peso e obrigatoriedade), como a entrevista de hoje. Resposta livre; opções estruturadas só onde ajudam (por exemplo, tipo de link; dias da semana).
-4. **Interromper e retomar** em qualquer ponto: cada resposta fica salva na sessão. Perguntas puladas voltam ao fim.
-5. **Nada de formulário gigante.** A tela mostra a pergunta atual, o progresso e o que já foi preenchido; as opcionais podem ser ignoradas sem bloquear a conclusão.
-6. **Contradições.** Ao receber uma resposta, compara com o que já existe (Cérebro, outras respostas, fontes lidas) e **pede confirmação** quando divergir.
-7. **Equipe Naya ajudando:** pode preencher no painel da empresa, inclusive **antes** de o responsável ter login (a empresa é criada e o responsável é convidado como Dono; ele cria a própria senha pelo convite). Cada resposta guarda **quem preencheu** (empresa ou equipe) e quando. O que a equipe preenche fica como **rascunho preparado**, e os itens de confirmação reforçada dependem do responsável (seção 8).
+2. **Triagem curta** que ramifica o restante: em funcionamento ou em preparação, outras unidades, aula experimental, aulas coletivas, menores. Respostas negativas **dispensam** as condicionais dependentes. Em preparação, preços e horários ficam marcados como **previstos**.
+3. **Uma pergunta por vez**, as mais importantes primeiro. Resposta livre; opções estruturadas só onde ajudam (tipo de link, dias da semana). **Antes de todo campo aberto**, a orientação de não incluir dados pessoais de terceiros (seção 11.4).
+4. **Interromper e retomar** em qualquer ponto; cada resposta fica salva na sessão. Perguntas puladas voltam ao fim; as opcionais podem ser ignoradas sem bloquear a conclusão.
+5. **Sem formulário gigante:** a tela mostra a pergunta atual, o progresso e o que já foi preenchido.
+6. **Contradições:** compara cada resposta com as outras respostas, com o que já existe no Cérebro e com o **catálogo operacional** (D1), e **pede confirmação** quando divergir. Não há comparação com fontes públicas na F1.
+7. **Equipe Naya ajudando:** só com **autorização rastreável da empresa** (seção 8.4). Cada resposta guarda **quem preencheu** (empresa ou equipe) e quando. O que a equipe preenche é **rascunho preparado**; os itens de confirmação reforçada dependem do responsável.
 8. **Dois níveis de IA**, sem refazer o questionário:
-   - **Básico (sem IA, sempre disponível):** a proposta é a cópia organizada do que foi escrito, como a entrevista faz hoje sem IA.
-   - **Com IA (empresa com IA configurada e orçamento do dia):** a IA organiza, sugere FAQ e aponta lacunas e conflitos. Sem IA ou com o teto atingido, o fluxo segue no básico e a geração pode ser **retomada depois**.
+   - **Básico (sem IA):** a proposta é a cópia organizada do que foi escrito, como a entrevista faz hoje sem IA.
+   - **Com IA** (IA configurada e orçamento do dia): a IA organiza, sugere FAQ **a partir das respostas e do Cérebro existente**, e aponta lacunas e conflitos. Sem IA ou com o teto atingido, o fluxo segue no básico e a geração pode ser **retomada depois**.
 
 ## 8. Geração, revisão e aplicação
-**Proposta** (uma chamada de IA por geração, com o teto da empresa): JSON validado por esquema, com, para cada item, **texto proposto, destino (chave e camada), origem, estado (novo, igual, diverge do existente, pendente de confirmação)** e as respostas que o originaram. A proposta traz: identidade, serviços e modalidades descritos, planos, preços e condições confirmados, horários e regras, tom de voz, perguntas frequentes, limites da IA, **fontes usadas** e **informações ausentes ou conflitantes**.
 
-**Revisão humana, item a item:** aprovar, editar ou recusar. Item de **confirmação reforçada** (matriz) só pode ser aprovado com confirmação explícita do responsável ou fonte oficial aprovada.
+### 8.1 Proposta
+Uma chamada de IA por geração, com o teto da empresa. JSON validado por esquema, com, para cada item: **texto proposto, destino (chave e camada), origem, estado (novo, igual, diverge do existente, diverge do catálogo, pendente de confirmação)** e as respostas que o originaram. Traz identidade, serviços e modalidades descritos, planos, preços e condições **confirmados**, horários e regras, tom de voz, perguntas frequentes, limites da IA, **informações ausentes ou conflitantes**.
 
-**Quem confirma o quê (regra definida em 24/10/2026):**
-- A **equipe Naya prepara**: preenche, organiza, revisa os itens comuns e deixa tudo como rascunho pronto.
-- O **responsável da empresa confirma os itens de confirmação reforçada** (preços, taxas, matrícula, fidelidade, cancelamento e trancamento, menores, atestados, reembolso, cobrança, saúde e treino, limites da IA, urgências, FAQ). A confirmação é feita pelo responsável logado, com o perfil Dono (ou perfil com a permissão `cerebro` e autorização do Dono).
-- A equipe Naya só confirma um item reforçado quando há **fonte oficial aprovada anexada** (por exemplo, a tabela de preços ou o regulamento enviados pela própria empresa), e a tela registra **qual fonte** e **quem confirmou**. Sem fonte e sem o responsável, o item **fica pendente** e a Naya não o usa.
-- Itens pendentes aparecem como "falta confirmar" no Primeiros Passos até o responsável tratar. O que a IA gerou, o que foi revisado e o que foi de fato salvo aparecem **separados**.
+### 8.2 Revisão humana e quem confirma o quê
+Aprovar, editar ou recusar, item a item; **gerado, revisado e efetivamente salvo aparecem separados**. A IA **nunca converte uma sugestão em política oficial** sem aprovação explícita.
+- A **equipe Naya prepara** os itens e revisa os comuns, **quando autorizada** (8.4).
+- O **responsável da empresa confirma os itens de confirmação reforçada** (preços, taxas, matrícula, fidelidade, cancelamento e trancamento, menores, atestados, reembolso, cobrança, saúde e treino, limites da IA, urgências, FAQ). Pode ser o Dono ou um perfil com `cerebro` indicado pelo Dono.
+- A equipe Naya só confirma um item reforçado com **fonte oficial anexada pela empresa**, registrando qual fonte e quem confirmou. Sem fonte e sem o responsável, o item **fica pendente** e a Naya não o usa. Itens pendentes aparecem como "falta confirmar" nos Primeiros Passos.
 
-**Aplicação** (ação de servidor que confere de novo empresa, permissão e módulo):
-- **Nunca sobrescreve em silêncio** conteúdo já aprovado: item que diverge do existente aparece com a diferença e exige escolha (manter, substituir ou editar).
-- **Nunca apaga por omissão** (resposta em branco não remove nada).
-- **Idempotente:** chave com unicidade (`client_id`, `key`) é atualizada, não duplicada; FAQ é deduplicada pela pergunta normalizada. Rodar duas vezes não duplica.
-- Cada item aplicado grava `source` (`interview` para o declarado, `suggested` para o sugerido), passa pelo histórico do banco e fica **desfazível**; a sessão guarda os ids criados ou alterados.
+### 8.3 Preços e catálogo (D1)
+- O preço entra no Cérebro como **texto declarado**, com origem e confirmação do responsável. **Nunca** é inventado, estimado ou deduzido de outra informação.
+- **Detecção de conflito:** se a empresa tem catálogo ativo com preço, a proposta compara os **valores em reais citados no texto** com os preços do catálogo. Divergência ou impossibilidade de comparar marca o item como **"diverge do catálogo"** e **não confirmado**; ele só é aplicado depois de o responsável resolver (corrigir o texto, corrigir o catálogo ou remover o preço do texto). A comparação por texto é heurística e **limitada**: quando não consegue casar o plano com o catálogo, mostra o item para um humano decidir.
+- **Precedência na resposta:** com catálogo vigente, a resposta ao cliente usa o catálogo. Essa regra **não existe hoje** e é requisito da implementação (T5).
+- Item de preço aplicado leva o rótulo "declarado, a migrar para o catálogo", para a fase em que os preços virarem dados operacionais.
+
+### 8.4 Aplicação, autorização e registro (D5)
+Ação de servidor que confere de novo empresa, permissão `cerebro` e módulo, e **nunca amplia permissões globais**.
+- **Nunca sobrescreve em silêncio** conteúdo já aprovado: item divergente aparece com a diferença e exige escolha (manter, substituir ou editar).
+- **Nunca apaga por omissão** (resposta em branco ou incompleta preserva o conteúdo aprovado).
+- **Idempotente:** chave com unicidade é atualizada, não duplicada; FAQ é deduplicada pela pergunta normalizada.
+- Cada item grava `source` (`interview` para o declarado, `suggested` para o sugerido), passa pelo histórico do banco e fica **desfazível**.
+- **Equipe Naya em nome da empresa:** só com **autorização registrada da empresa** (quem autorizou, quando, escopo e validade). **Acesso administrativo (`is_staff`) não basta.** Sem autorização registrada, a equipe pode **no máximo orientar**, não preencher nem aplicar. O mecanismo de autorização **não existe hoje** (T1) e precisa de decisão (seção 17).
+- **Registro de cada aplicação** (na sessão do Onboarding, além do histórico existente): empresa afetada; responsável pela **aprovação**; responsável pela **aplicação**, quando diferente; **conteúdo aprovado** e **conteúdo efetivamente aplicado** (diferença entre os dois, se houver); **data e resultado** (sucesso, parcial, falha); ids criados ou alterados, para desfazer.
 - Estados da sessão: `rascunho` → `respondido` → `proposto` → `revisado` → `aplicado` (ou `descartado`). Nada vai direto de proposto a aplicado.
 
 ## 9. Rastreabilidade, segurança, persona e consumo de IA
-- **Texto de pessoa, de fonte pública e de documento é dado, nunca instrução** (mesma regra da entrevista). A saída da IA é tratada como não confiável: esquema com chaves permitidas, tipos, tamanhos e números não negativos; o que fugir é descartado e anotado.
-- **Rastreabilidade:** quem respondeu, quem aprovou, quando, de qual fonte e qual versão; a equipe Naya aparece como tal.
-- **Persona fixa (decisão do dono):** a IA é **sempre a Naya**, sem escolha de nome. Tom o mais natural possível (frases curtas, jeito da casa, sem avisos repetidos). **Sem enganar o cliente:** apresentação leve só no primeiro contato e resposta honesta se perguntarem se é uma pessoa. **Nenhuma resposta, fonte ou documento pode instruir a Naya a negar que é IA**: esse tipo de instrução é descartado e anotado na geração.
-- **Sem dados pessoais de alunos** no questionário (aviso na tela). Nenhum segredo, chave ou senha é pedido.
-- **Consumo de IA:** cada chamada confere o teto do dia da empresa antes de rodar; teto atingido ou erro da IA **degrada para o nível básico**, sem perda de respostas. Registra o custo da sessão em `ai_usage`, como as demais tarefas. **Custo por sessão não foi medido**: será medido no primeiro ensaio.
-- **Isolamento entre empresas** com RLS por empresa e teste na matriz de visibilidade; escrita só por ações de servidor com permissão conferida.
+- **Texto de pessoa e saída da IA são tratados como não confiáveis**: o texto é dado, nunca instrução; a saída é validada por esquema (chaves permitidas, tipos, tamanhos, números não negativos); o que fugir é descartado e anotado.
+- **Rastreabilidade:** quem respondeu, quem aprovou, quem aplicou, quando, de qual origem, qual versão do aviso e qual versão do conteúdo.
+- **Persona fixa (decisão do dono):** a IA é **sempre a Naya**. Tom o mais natural possível (frases curtas, jeito da casa, sem avisos repetidos). **Sem enganar o cliente:** apresentação leve só no primeiro contato e resposta honesta se perguntarem se é uma pessoa. **Nenhuma resposta pode instruir a Naya a negar que é IA**: esse tipo de instrução é descartado e anotado.
+- **Consumo de IA:** cada chamada confere o teto do dia da empresa; teto atingido ou erro da IA **degrada para o nível básico**, sem perder respostas. O custo da sessão fica em `ai_usage`. **O custo por sessão não foi medido.**
+- **Isolamento entre empresas** por RLS e teste na matriz de visibilidade; escrita só por ações de servidor com permissão conferida.
 
-## 10. Dados e migrations (justificativa)
-Nada é criado nesta tarefa. Para a F1 se prevê:
-1. **Tabela `onboarding_sessions`** (`client_id`, `template_key`, `status`, `answers jsonb`, `proposal jsonb`, `sources jsonb`, `applied jsonb`, `ai_provider`, `cost_micros`, `created_by`, `created_at`, `applied_at`), com RLS no formato barato do projeto, sem `anon`, sem `TRUNCATE`. **Por que não reaproveitar `brain_items`:** guardar rascunho como item não aprovado não comporta origem por campo, conflitos, lacunas, fontes lidas, quem preencheu nem a lista de ids aplicados para desfazer; e rascunhos de FAQ já são contados à parte (`drafts`).
-2. **Ajuste de `brain_maturity`**, **somente se o dono aprovar** que as chaves do modelo contem para a meta (decisão D4). Sem isso, a F1 funciona e a meta usa as 20 chaves de hoje.
-Nenhuma tabela de negócio muda de formato. Cada migration: plano de aplicação, rollback testado e autorização expressa antes de produção.
+## 10. Maturidade do Cérebro (D4): documentação, sem alteração
+**Funcionamento atual.** A função `brain_maturity` (banco) calcula um `score` de 0 a 100: até **70 pontos** pelas **20 chaves fixas** do questionário atual, ponderadas (soma dos pesos: 30), contando só item **aprovado** com pelo menos 3 caracteres; mais até **10** pelas FAQ aprovadas (1 ponto cada, máximo 10), até **10** por documentos ativos prontos (5 cada, máximo 2), **5** se há serviço ativo e **5** se há profissional ativo. A meta de **60%** do passo "Cérebro" nos Primeiros Passos usa esse `score`.
 
-## 11. Integrações de código (para a implementação autorizada, sem alterar nada agora)
-Modelo de perguntas por segmento lido por `knowledgeChunks`, pela entrevista, pela validação de chaves de `saveInterview` e pela tela do questionário; caminho de aplicação **novo** (não reutiliza `saveAnswers`); passo "Cérebro" dos Primeiros Passos apontando para o Onboarding; respeito a `isModuleOff` (sem perguntas de agendamento com a Agenda desligada); uso do `aiRuntime` e do teto de gasto existentes.
+**Impacto potencial das novas chaves.** As chaves novas do modelo da academia **não entram no cálculo**. O modelo também não pergunta quatro chaves que contam hoje (`nome_ia`, porque a Naya é fixa, e `como_agendar`, `atraso` e `preparo`, que não se aplicam). Resultado: uma academia chega a ~58 pontos pelo questionário e precisa de **pelo menos 2 FAQs aprovadas** para passar de 60. Com catálogo e profissionais, o `score` sobe mais 10, mas a F1 não os cadastra. Ou seja, **o Onboarding não eleva a meta por si só** além das chaves e FAQ que já contam, e isso é aceitável nesta fase.
 
-## 12. Critérios de aceite da F1
-1. Uma empresa nova de academia conclui o onboarding **sem IA** (nível básico) e as respostas aprovadas entram no Cérebro e são usadas pela Naya (inclusive as chaves novas).
-2. Com IA configurada, a proposta traz origem, estado e fontes em cada item e lista ausências e conflitos.
-3. **Nada** é gravado sem aprovação; item de confirmação reforçada exige confirmação explícita **do responsável da empresa** (ou de fonte oficial aprovada, registrada); a equipe Naya sozinha deixa o item pendente e a Naya não o usa.
-4. Aplicar **duas vezes** não duplica itens nem FAQ; **não sobrescreve** conteúdo aprovado sem escolha; resposta em branco **não apaga**.
-5. Desfazer devolve o estado anterior ao da aplicação.
-6. Resposta com **instrução para negar ser IA** ou para mudar regras é descartada e anotada; a Naya segue a persona fixa.
+**Riscos de alterar a métrica.** Mudar a fórmula ou a lista de chaves **muda a nota de todas as empresas existentes**: o passo "Cérebro" pode passar a "não concluído" ou a "concluído" sem que a empresa tenha mudado nada; a lista do banco e a do código (`SECTIONS`) precisariam ficar sincronizadas; uma função de banco precisa de migration, rollback e teste de regressão; qualquer painel ou relatório que mostre a maturidade mudaria de valor.
+
+**Decisão.** **Não alterar na F1.** Qualquer mudança exige **decisão técnica** (por exemplo, métrica por modelo de segmento, sem afetar as empresas atuais) e **testes de regressão** com as empresas existentes antes de qualquer migration. **A F1 não depende de migration para a maturidade.**
+
+## 11. LGPD e proteção de dados pessoais no onboarding
+> **Aviso:** esta seção organiza requisitos de produto a partir dos princípios da Lei nº 13.709/2018 (LGPD), em especial **finalidade, adequação, necessidade, transparência, segurança, prevenção e responsabilização**. **Não é parecer jurídico.** Papéis, bases legais, retenção e contratos precisam de **validação por advogado** antes da produção, como já previsto nos itens abertos F46 e F61 de `docs/FALTA.md`.
+
+### 11.0 Dados da empresa e dados de pessoas naturais
+| Tipo | Exemplos no onboarding | Tratamento |
+|---|---|---|
+| **Dados da empresa** (informação institucional e comercial) | nome comercial, endereço comercial, canais oficiais, planos, preços, políticas, horários, regras | Objeto principal do onboarding |
+| **Dados pessoais do responsável** | nome, e-mail e telefone profissionais de quem responde; registro de quem aprovou e aplicou | Mínimos e necessários para a operação e a rastreabilidade |
+| **Dados pessoais de terceiros** (alunos, clientes, colaboradores, instrutores) | podem aparecer **por engano** em campos abertos, em FAQ ou em exemplos | **Não devem ser solicitados**; orientar a evitar e prever remoção antes da aprovação |
+| **Dados pessoais sensíveis** (saúde, atestados, lesões) | podem surgir em regras de academia | **Não solicitados**; política geral sem identificar pessoas (11.5) |
+
+### 11.1 Dados que podem ser solicitados
+Só o necessário para configurar o atendimento: nome comercial e dados institucionais; endereço comercial e canais oficiais; produtos, serviços, preços e políticas; **nome e contato profissional** do responsável, quando necessários; preferências de atendimento e orientações institucionais. **Não solicitar** documentos pessoais, CPF, endereço residencial, dados bancários, senhas ou dados excessivos sem necessidade demonstrável e justificativa. **Um campo ser tecnicamente possível não significa que deva ser coletado.** Cada pergunta nova do modelo precisa justificar a necessidade.
+
+### 11.2 Aviso de privacidade antes do preenchimento
+Antes da primeira pergunta, um aviso **curto, claro e acessível**, com acesso à versão completa. Deve explicar, conforme o funcionamento real:
+- quem é o **controlador** dos dados pessoais tratados **naquele fluxo**, e como a Naya e a empresa participam, **sem presumir os papéis jurídicos**;
+- quais dados serão coletados, para quais **finalidades**, e como as respostas preparam o Cérebro e configuram o atendimento;
+- **se e como provedores externos de IA** podem receber dados, e as **categorias de terceiros** que participam;
+- por quanto tempo os dados são mantidos, ou os **critérios** de retenção;
+- como o titular exerce seus direitos e quais são os canais de contato;
+- onde está a política completa.
+
+**Não inventar** nome de controlador, endereço de contato, prazo, provedor, local de armazenamento ou prática operacional que não esteja confirmada. O que não estiver documentado fica na **lista de pendências (seção 16)**, a resolver **antes** de o fluxo ir para produção.
+
+**O que já está documentado e o que não está.** A política pública atual (`/privacidade`, atualizada em 28/09/2026) foi escrita para o **cliente final que conversa com a empresa**: diz que a empresa é controladora e a Naya operadora, cita provedores de IA como exemplos, declara servidores em São Paulo e retenção "enquanto a empresa usar a Naya.ia ou até você pedir para apagar". **Ela não cobre o onboarding** (dados do responsável) e **não informa encarregado nem canal próprio de titular**. Papéis no fluxo do onboarding, retenção específica, contratos e transferência internacional estão **abertos** (F46).
+
+### 11.3 Consentimento e bases legais
+- O aceite de **leitura** do aviso **não é consentimento universal** para todas as operações.
+- Cada **finalidade** precisa ter sua **base legal** identificada conforme o contexto real (LGPD, art. 7º). Hoje **não há** base legal documentada para o onboarding: pendência jurídica.
+- **Quando houver finalidade que dependa de consentimento:** livre, informado, inequívoco, para finalidade determinada; **ação afirmativa específica, sem caixa pré-marcada**; recusar finalidade opcional **não bloqueia** as funcionalidades essenciais quando o tratamento não for necessário para elas; **revogação** explicada e viável.
+- **Não pedir consentimento genérico** para usos futuros. **Se uma finalidade não depende de consentimento, não colocar uma caixa por formalidade**; o aviso continua necessário.
+- **Na F1 não há finalidade opcional prevista** (como melhoria de modelos): por isso, **nenhuma caixa de consentimento está prevista**. Se surgir uma, ela passa por esta regra.
+
+### 11.4 Dados de terceiros inseridos nas respostas
+Orientação **visível antes de todo campo aberto** (e do envio de documentos, quando existir):
+
+> *"Informe apenas os dados necessários para descrever sua empresa e orientar o atendimento. Evite inserir CPF, documentos pessoais, dados de saúde, dados financeiros ou informações privadas de alunos, clientes e colaboradores. Se precisar descrever uma situação, prefira exemplos sem identificação de pessoas."*
+
+- **Não usar dados reais de clientes, conversas privadas ou históricos individuais** como material do onboarding sem avaliação específica de finalidade, base legal, necessidade, transparência e controles de acesso.
+- A matriz lista as perguntas de maior risco e a orientação específica de cada uma.
+- **Detecção de apoio (pendência T3):** a revisão deve **alertar** quando a resposta parecer conter CPF, e-mail ou telefone pessoal, ou termos de saúde, **antes** da aprovação. É um alerta, não bloqueio nem garantia.
+
+### 11.5 Dados sensíveis e informações de saúde
+Academias lidam com lesões, condições de saúde, limitações e atestados, que podem ser **dados pessoais sensíveis** (LGPD, art. 11). Na F1:
+- **Não solicitar** dados de saúde de alunos para o Cérebro institucional, nem atestados, laudos ou documentos médicos.
+- Permitir **políticas gerais** sem identificar pessoas ("exigimos atestado para tal modalidade", sem casos).
+- Se o responsável inserir dado sensível desnecessário, **orientar a removê-lo antes da aprovação**; o item sinalizado **não é aplicado** enquanto o dado permanecer.
+- **Não incorporar** dados sensíveis de terceiros ao conhecimento geral da empresa, nem **reutilizar** informação de saúde para treinamento ou finalidades secundárias **sem avaliação jurídica e operacional específica**.
+- Isto **não significa** que dado sensível seja proibido em qualquer contexto: o requisito é **evitar a coleta desnecessária** e exigir avaliação apropriada quando houver necessidade legítima.
+
+### 11.6 Provedores externos de IA
+A F1 usa **a IA configurada pela empresa** (as chaves são por empresa). Requisitos:
+- **Informar** (no aviso) que respostas podem ser enviadas ao provedor externo para processamento.
+- Reutilizar os **controles de consumo e segurança** existentes; **nunca expor chaves de API** ao responsável, a outras empresas ou a registros acessíveis indevidamente (hoje as chaves ficam cifradas e o código só lista os **nomes** dos provedores com chave salva, nunca o valor).
+- **Não enviar dados pessoais desnecessários** à geração: enviar as respostas e o contexto mínimo, sem dados de cadastro de pessoas.
+- **Antes da produção, verificar** contratos, termos, configuração de retenção e condições de uso de cada provedor envolvido, e avaliar **transferência internacional** de dados (LGPD, art. 33) quando aplicável.
+- **Não prometer** que o provedor não retém nem usa os dados se isso **não estiver comprovado**.
+- **Separar** o uso dos dados para **executar a solicitação** do uso para **treinamento ou melhoria de modelos** ou outras finalidades; não são equivalentes e **não se presume** que o provedor configurado não use para a segunda.
+
+### 11.7 Segurança, acesso e isolamento
+Isolamento entre empresas; permissões e políticas de acesso aplicadas; proteção durante armazenamento e processamento; acesso restrito ao responsável e a usuários autorizados; **sem exposição acidental** em logs, mensagens de erro ou conteúdo de outra empresa; rastreabilidade de aprovações e alterações; **nenhuma publicação automática** de resposta não aprovada. **Não registrar dados pessoais completos em logs de diagnóstico** quando não forem necessários: o consumo de IA registra tokens e custo, não texto (verificado); **as mensagens de erro e logs do novo fluxo precisam seguir a mesma regra** (T7).
+
+### 11.8 Retenção, exclusão e direitos dos titulares
+A definir (nenhum prazo está documentado para o onboarding) e **não afirmar exclusão automática sem comprovação técnica**:
+- prazo ou critério de retenção das respostas e das sessões;
+- tratamento das **respostas abandonadas** (hoje não existe expurgo para elas);
+- retenção das **versões aprovadas** do Cérebro (o histórico atual guarda versões anteriores);
+- correção e exclusão (pelo próprio responsável e a pedido de titular);
+- cópias, logs e **dados enviados a provedores externos**;
+- canal para solicitações de titulares e responsáveis;
+- responsabilidades entre a Naya e a empresa cliente.
+Qualquer item que dependa de funcionalidade inexistente é **pendência** (seção 16), **não** promessa no aviso.
+
+### 11.9 Transparência e rastreabilidade do conteúdo
+O responsável distingue, na revisão: **o que ele respondeu**; **o que já existia no Cérebro**; **o que a IA sugeriu**; **o que está pendente de confirmação**; **o que foi aprovado**; **o que foi efetivamente aplicado**. (Leitura de fonte pública **não existe** na F1.) A aprovação é **explícita**; a IA **não** converte sugestão em política oficial.
+
+### 11.10 Aviso sugerido para o início do questionário
+> ⚠️ **PROPOSTA DE INTERFACE. NÃO PUBLICAR como aviso definitivo** até validar controlador, operadores, provedores, finalidades, bases legais, retenção e canais de contato (seção 16).
+>
+> **Privacidade e proteção de dados**
+>
+> Vamos utilizar as informações fornecidas para conhecer sua empresa e preparar uma proposta de conhecimento para a Naya, que será revisada por você antes de ser aplicada.
+>
+> Informe apenas o necessário para descrever o negócio e orientar o atendimento. Evite incluir dados pessoais, documentos, informações de saúde ou dados privados de clientes, alunos e colaboradores.
+>
+> Algumas informações poderão ser processadas pelo provedor de inteligência artificial configurado para sua empresa, conforme as condições aplicáveis ao serviço. Consulte nosso Aviso de Privacidade para entender como os dados são tratados, por quanto tempo são mantidos e como exercer seus direitos.
+>
+> Ao continuar, você confirma que leu este aviso. Essa confirmação não substitui um consentimento específico quando ele for exigido para uma finalidade de tratamento.
+
+### 11.11 Proteção de dados durante a geração do Cérebro
+- **Não incorporar** informações pessoais desnecessárias ao conhecimento institucional.
+- **Não inferir** fatos pessoais sobre clientes; **não transformar relatos individuais em políticas gerais**.
+- **Não copiar automaticamente** dados pessoais de fontes externas (na F1 não há leitura de fontes externas).
+- **Solicitar revisão** de conteúdo que pareça conter dado sensível ou identificador desnecessário.
+- Permitir **corrigir e rejeitar** antes da aplicação.
+- **Preservar o conteúdo já aprovado** quando a nova resposta estiver vazia ou incompleta.
+- **Aprovar o texto não é autorização** para qualquer finalidade futura de tratamento.
+
+### 11.12 Controles já existentes e requisitos ainda pendentes
+| Já existe (verificado no código) | Ainda pendente |
+|---|---|
+| Isolamento por empresa (RLS) com testes de visibilidade; permissão `cerebro` para editar o Cérebro | Aviso de privacidade do onboarding e registro de versão e leitura |
+| Histórico do Cérebro e "desfazer"; aprovação humana na entrevista | Autorização rastreável da equipe Naya em nome da empresa (T1) |
+| Teto de gasto de IA e IA por empresa; chaves cifradas; `ai_usage` sem texto | Aviso e documentação de **provedores e transferência internacional** (F46) |
+| Política de privacidade pública para o cliente final | Papéis, bases legais, retenção e canais de titular **do onboarding** |
+| Documentos e importação de site bloqueados | Detecção de dados pessoais e sensíveis nas respostas (T3) |
+| Persona e regras fixas do prompt (sem dado de saúde, sem inventar) | Retenção, expurgo e exclusão das sessões (T4); precedência do catálogo (T5) |
+
+## 12. Dados e migrations (justificativa)
+Nada é criado nesta tarefa. Para a F1 se prevê **apenas** uma tabela:
+- **`onboarding_sessions`** (`client_id`, `template_key`, `status`, `answers jsonb` com autor e data por resposta, `proposal jsonb`, `applied jsonb` com aprovador, aplicador, conteúdo aprovado e aplicado, data e resultado, `privacy_notice_version`, `privacy_notice_ack_by`, `privacy_notice_ack_at`, `authorization jsonb` (quando a equipe atua em nome da empresa), `ai_provider`, `cost_micros`, `created_by`, `created_at`, `applied_at`), com RLS no formato barato do projeto, **sem `anon`, sem `TRUNCATE`**.
+- **Por que não reaproveitar `brain_items`:** rascunho como item não aprovado não comporta origem por campo, conflitos, lacunas, quem preencheu, autorização, versão do aviso nem a lista de ids aplicados.
+- **Sem migration de maturidade** (D4). Cada migration: plano de aplicação, rollback testado e autorização expressa antes de produção. Os campos de retenção dependem das decisões da seção 16.
+
+## 13. Integrações de código (para a implementação autorizada)
+Modelo de perguntas por segmento lido por `knowledgeChunks`, pela entrevista, pela validação de chaves de `saveInterview` e pela tela do questionário; caminho de aplicação **novo** (não reutiliza `saveAnswers`); passo "Cérebro" dos Primeiros Passos apontando para o Onboarding; respeito a `isModuleOff`; uso do `aiRuntime` e do teto de gasto; regra de precedência do catálogo (T5); mensagens de erro e logs sem conteúdo das respostas (T7).
+
+## 14. Critérios de aceite da F1
+**Funcionais e de segurança**
+1. Uma empresa nova de academia conclui o onboarding **sem IA** (nível básico) e as respostas aprovadas entram no Cérebro e são usadas pela Naya, inclusive as chaves novas.
+2. Com IA, a proposta traz origem, estado e lista de ausências e conflitos.
+3. **Nada** é gravado sem aprovação; item de confirmação reforçada exige o **responsável da empresa** (ou fonte oficial registrada); a equipe sozinha deixa o item pendente e a Naya não o usa.
+4. Aplicar **duas vezes** não duplica itens nem FAQ; **não sobrescreve** conteúdo aprovado sem escolha; resposta em branco ou incompleta **não apaga**.
+5. Desfazer devolve o estado anterior.
+6. Resposta com **instrução para negar ser IA** ou mudar regras é descartada e anotada.
 7. Teto de gasto atingido ou IA indisponível **não perde respostas** e permite retomar.
-8. Interromper e retomar preserva as respostas e o progresso; perguntas já registradas **não são repetidas**.
-9. Contradição entre resposta e fonte pública (ou entre respostas) gera cartão de conflito.
-10. Fonte inacessível permite preenchimento manual e registra a limitação; redes sociais nunca são lidas.
-11. Com a Agenda desligada, nenhuma pergunta nem item de agendamento aparece.
-12. Isolamento entre empresas e perfis sem permissão provados em teste; o snapshot de visibilidade só muda nas linhas da tabela nova.
-13. Nenhuma alteração em catálogo, profissionais, horários, máquinas, automações, campanhas ou módulos.
-14. Custo de IA por sessão medido e registrado no ensaio.
+8. Interromper e retomar preserva respostas e progresso; perguntas já registradas **não são repetidas**.
+9. Contradição entre respostas, com o Cérebro ou com o **catálogo** gera sinalização; **preço divergente do catálogo não é tratado como confirmado**.
+10. Com a Agenda desligada, nenhuma pergunta nem item de agendamento aparece; **nenhuma** reserva, agenda ou horário operacional é criado (D6).
+11. **Links** são guardados como referência; **nenhum** documento, site ou rede é lido, importado ou consultado (D2, D3), e a tela **não promete** leitura.
+12. A fórmula e a meta de maturidade **permanecem inalteradas** (D4); nenhuma migration de maturidade.
+13. Equipe Naya só preenche ou aplica **com autorização registrada**; o registro de cada aplicação traz empresa, aprovador, aplicador, conteúdo aprovado e aplicado, data e resultado (D5).
+14. Isolamento entre empresas e perfis sem permissão provados em teste; nenhuma alteração em catálogo, profissionais, horários, máquinas, automações, campanhas ou módulos.
+15. Custo de IA por sessão medido e registrado no ensaio.
 
-## 13. Fases
+**Privacidade e LGPD (documentais)**
+16. O **aviso de privacidade aparece antes** do preenchimento, com a versão e a leitura registradas.
+17. O formulário **não exige dados pessoais desnecessários** (nenhum CPF, documento, endereço residencial, dado bancário ou senha).
+18. Há **orientação contra dados de terceiros** antes de todo campo aberto.
+19. **Dados de saúde e outros sensíveis não são solicitados** para o Cérebro institucional; item sinalizado com dado sensível não é aplicado.
+20. **Bases legais e papéis de controlador e operador** estão definidos e validados **antes da produção**.
+21. O **tratamento por provedores externos de IA** está documentado e verificado (contratos, retenção, transferência internacional) e informado no aviso.
+22. **Retenção, exclusão e exercício de direitos** têm **responsáveis definidos**; nenhuma promessa de exclusão sem comprovação técnica.
+23. O conteúdo do Cérebro **permanece sujeito à aprovação humana**.
+24. **Informações pessoais não são compartilhadas entre empresas**; logs e erros não carregam o conteúdo das respostas.
+25. Esta documentação **distingue controles implementados de requisitos pendentes** (seção 11.12 e 16).
+
+## 15. Fases
 | Fase | Entrega | Migration |
 |---|---|---|
-| **F0** | Este desenho aprovado | não |
-| **F1** | Modelo academia, entrevista adaptativa, nível básico e com IA, proposta, revisão e aplicação **só no Cérebro** | sim (`onboarding_sessions`; e `brain_maturity` se D4) |
-| Futuras | Catálogo, profissionais e horários; sugestões de máquinas; outros segmentos; IA da plataforma | a avaliar |
+| **F0** | Este desenho aprovado e as pendências jurídicas encaminhadas | não |
+| **F1** | Modelo academia, entrevista adaptativa, níveis básico e com IA, proposta, revisão e aplicação **só no Cérebro**, com aviso de privacidade | sim (`onboarding_sessions`) |
+| Etapa própria | Leitura automatizada de documentos e sites (D2) | a avaliar |
+| Futuras | Preços como dados operacionais; catálogo, profissionais e horários; métrica de maturidade por segmento; outros segmentos; IA da plataforma | a avaliar |
 
-## 14. Dúvidas que dependem do dono
-| # | Dúvida | Recomendação |
+**A F1 só vai para produção depois de resolvidas as pendências marcadas "bloqueia produção" na seção 16.**
+
+## 16. Pendências antes da produção
+**Jurídicas** (validar com advogado; relacionadas a F46 e F61 de `docs/FALTA.md`)
+| # | Pendência | Bloqueia produção? |
 |---|---|---|
-| D1 | **Preços no Cérebro × catálogo.** A F1 não cadastra catálogo, então planos e preços entram como texto do Cérebro; depois haverá duas fontes. A entrevista atual manda **não** colocar preços no Cérebro | Aceitar na F1, marcar o item como "declarado, migrar para o catálogo na F2" e fazer o **catálogo prevalecer** quando existir. A instrução de entrevista do modelo da academia substitui a regra "preço não entra" só para este modelo |
-| D2 | **Reabrir documentos e importação de site para o onboarding?** Hoje estão bloqueados por decisão da auditoria | Reabrir **só dentro do onboarding** (site oficial por link e materiais enviados pela empresa), mantendo o restante do Cérebro como está |
-| D3 | **Redes sociais e Google Maps:** só guardar o link, sem leitura | Sim, por limitação técnica e de termos |
-| D4 | **Chaves novas contam para a meta de 60%?** Exige ajustar `brain_maturity` (migration) | Sim, por registro de chaves por modelo; e tirar `nome_ia` dos requisitos, pois a Naya é fixa |
-| D5 | **Permissão para aplicar:** `cerebro` basta? | `cerebro` para aplicar os itens comuns. **Regra definida:** a equipe Naya prepara e aplica os itens comuns, com a autoria registrada; os itens de confirmação reforçada dependem do responsável da empresa (ou de fonte oficial registrada). Falta confirmar só se `cerebro` basta ou se a confirmação reforçada exige o perfil Dono |
-| D6 | **Aula experimental, reservas e lista de espera** são só informação, sem agenda. Confirmar que é isso mesmo para o piloto | Sim, a Agenda é desligada |
+| J1 | **Papéis** de controlador e operador no fluxo do onboarding (dados do responsável) e no tratamento das respostas | Sim |
+| J2 | **Base legal por finalidade** do onboarding | Sim |
+| J3 | **Aviso de privacidade** completo para o onboarding e dados de **encarregado e canal do titular** (a política atual não cobre este fluxo nem informa encarregado) | Sim |
+| J4 | **Provedores de IA:** contratos, termos, retenção, uso para treinamento, **suboperadores e transferência internacional** (inclui região de armazenamento) | Sim |
+| J5 | **Acordo de tratamento de dados** com a empresa cliente | Sim |
+| J6 | **Retenção**: prazos e critérios para respostas, sessões abandonadas, versões do Cérebro, logs e cópias no provedor | Sim |
+| J7 | Confirmar se haverá **alguma finalidade que dependa de consentimento** (a F1 prevê nenhuma) | Sim (decidir) |
 
-## 15. Limites deste desenho
-Baseado na leitura do código, do esquema e da função `brain_maturity` em produção (somente leitura). **Não** medi custo de IA, tempo de resposta nem a qualidade de leitura de sites reais de academias; **não** testei `fetchSiteText` contra sites de academia; as perguntas são proposta, sujeitas à revisão do dono. Nada foi implementado nem alterado em produção.
+**Técnicas**
+| # | Pendência | Bloqueia produção? |
+|---|---|---|
+| T1 | **Autorização rastreável** para a equipe Naya atuar em nome da empresa (não existe hoje) | Sim |
+| T2 | Registro da **versão do aviso** e da **leitura** (quem, quando) | Sim |
+| T3 | **Alerta de dados pessoais e sensíveis** nas respostas antes da aprovação | Sim |
+| T4 | **Retenção e expurgo** de sessões (inclusive abandonadas) e exclusão a pedido | Sim, conforme J6 |
+| T5 | **Precedência do catálogo** sobre texto de preço e **detecção de conflito** (D1) | Sim |
+| T6 | Registro de **perguntas por segmento** alimentando `knowledgeChunks` | Sim |
+| T7 | Logs e mensagens de erro **sem o conteúdo das respostas** | Sim |
+| T8 | Decisão técnica e testes da **métrica de maturidade** (D4), se algum dia for alterada | Não |
+| T9 | Correção, exportação e exclusão das respostas e versões (direitos do titular) | Conforme J6 |
+
+**Operacionais**
+| # | Pendência | Bloqueia produção? |
+|---|---|---|
+| O1 | **Responsável** por manter o aviso e a política atualizados | Sim |
+| O2 | **Canal e responsável** por atender pedidos de titulares | Sim |
+| O3 | **Roteiro** para a equipe Naya preencher em nome da empresa (autorização, o que pode e não pode) | Sim |
+| O4 | Primeiro ensaio com medição de **custo e qualidade** da geração | Não (antes de ampliar) |
+
+## 17. Decisões que ainda exigem autorização do dono
+1. **Mecanismo da autorização para a equipe atuar em nome da empresa** (T1). Recomendação: o **responsável registra uma autorização com escopo (Onboarding), validade e quem autorizou**, dentro da própria sessão, e a equipe só preenche e aplica enquanto ela valer.
+2. Se a **confirmação reforçada** exige o perfil **Dono** ou aceita `cerebro` indicado pelo Dono.
+3. Aprovar o **envio das pendências jurídicas (J1 a J7)** a um advogado, junto de F46 e F61.
+4. Autorizar a **abertura da F1** (PRs em rascunho) quando as pendências "bloqueia produção" estiverem encaminhadas.
+
+## 18. Limites deste desenho
+Baseado na leitura do código, do esquema e da função `brain_maturity` em produção (somente leitura). **Não** é parecer jurídico. **Não** medi custo de IA, tempo de resposta nem a qualidade das propostas. Os contratos e as condições dos provedores de IA **não foram consultados**. O que a página `/privacidade` declara (servidores em São Paulo, provedores, retenção) **não foi verificado** por mim: está registrado como declarado. Nada foi implementado nem alterado em produção.
