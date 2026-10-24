@@ -97,6 +97,8 @@ export async function summary({ supabase, client }: Ctx, period: "hoje" | "7d" |
 
 }
 
+export const NO_ACCESS_MESSAGE = "O seu perfil não tem acesso à agenda. Peça a quem administra a empresa para ajustar as suas permissões.";
+
 // Permissão da área que cada pedido toca (só as que são módulo comercial importam aqui).
 const intentPerm = (intent: ReturnType<typeof parseIntent>): string | null =>
   intent.kind === "agenda" || intent.kind === "livres" || intent.kind === "faltas" || intent.kind === "agendar" || intent.kind === "desmarcar" || (intent.kind === "abrir" && intent.target === "agenda")
@@ -112,6 +114,12 @@ export async function runCommand(client: Ctx["client"], command: string, blocked
   const base = `/c/${client.slug}`;
   const ok = (r: AssistantResult) => ({ ...r, understood: true });
   if (blocked.length && intentPerm(intent) && blocked.includes(intentPerm(intent)!)) return ok({ answer: MODULE_OFF_MESSAGE, actions: [] });
+  // Pedido da Agenda sem a permissão "agenda": o banco já não devolve as linhas (M3), então responder "nada marcado" enganaria. Quem tem a permissão (ou é da equipe Naya) segue como antes.
+  const needed = intentPerm(intent);
+  if (needed) {
+    const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: needed });
+    if (!allowed) return ok({ answer: NO_ACCESS_MESSAGE, actions: [] });
+  }
 
   if (intent.kind === "abrir") return ok({ answer: `Abrindo ${LABEL[intent.target]}.`, actions: [], link: { href: `${base}/${intent.target}`, label: `Abrir ${LABEL[intent.target]}` } });
   if (intent.kind === "agenda") return ok(await agendaOf(ctx, intent.day));
