@@ -65,3 +65,20 @@ O primeiro pedido depois de um deploy ou de uma migration pode levar 1 a 2 s (ca
 - `nps_report` roda duas vezes na Visão geral (período atual e anterior), ~130 ms cada.
 - Logo (82 KB) e favicon (100 KB) maiores que o necessário.
 - Os dados de teste são da empresa de exemplo; num cliente com milhares de contatos, repetir a medição.
+
+## Medição pós-M3 (24/10/2026, produção, somente leitura, transação desfeita)
+
+Dono da `studio-exemplo` que não é da equipe Naya (`set local role authenticated`), Agenda desligada em `on` (a visão da Agenda devolve zero linhas), 41 contatos, 74 agendamentos. Três execuções; a primeira é a fria.
+
+| Consulta | 1ª (fria) | 2ª e 3ª | Linha de base (acima) |
+|---|---|---|---|
+| `panel_compare` 30d | 231 ms | 16 a 17 ms | 15 ms |
+| `service_dashboard` 30d | 38 ms | 13 a 15 ms | 20 ms |
+| `alerts` | 86 ms | 12 ms | 19 ms |
+| `panel_summary` | 8 ms | 8 ms | n/d |
+| `talk_today` | 5 ms | 5 ms | n/d |
+| `contact_crm`, até 100 contatos | 98 ms | 24 a 28 ms | 2 ms |
+
+**Achado:** o `contact_crm` está ~12x acima da linha de base. Sem RLS ele leva ~6 ms para os mesmos 41 contatos, então ~18 ms são de RLS e da visão da Agenda. O plano mostra a causa: cada referência a `appointments` dentro da view (~14) repete o `InitPlan` de `private.agenda_clients()` (5 `perm_clients` + `module_allowed`, ~1,4 ms cada), somado aos 5 `perm_clients` da policy de `contacts` (fase 2 do F57). É custo **fixo** por consulta, não por contato (por contato, ~0,04 ms por busca em `appointments`). Não medido: com a Agenda ligada, onde a visão devolve linhas, nem com centenas de contatos.
+
+**Leitura:** aceitável para o piloto (poucos contatos, tela que responde em dezenas de ms). **Otimização possível, sem urgência:** calcular o conjunto de empresas permitidas uma vez (função `STABLE` em `private` que o planejador avalie num único `InitPlan`, ou um CTE na view). Reavaliar antes de uma empresa com milhares de contatos.
