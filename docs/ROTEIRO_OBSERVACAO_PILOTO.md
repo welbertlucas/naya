@@ -72,4 +72,4 @@ Empresa sem conseguir usar algo que não é da Agenda; `503` em `/api/health/wor
 ## Limites
 - O `shadow_block` só existe em empresas em `shadow`; no piloto em `on` ele não aparece (esperado). Se o piloto entrar antes por `shadow`, usar as consultas da seção 3 do plano de liberação.
 - Não há alerta automático para eventos de módulo: a rotina depende de alguém olhar (por isso a checagem diária).
-- Nenhuma consulta daqui foi executada para esta empresa ainda (não há empresa escolhida): são as da `studio-exemplo`, trocando `<id>`.
+- As consultas foram **validadas contra a `studio-exemplo`** em 24/10/2026 (rodam sem erro); não há empresa piloto escolhida ainda. Na `studio-exemplo` os valores **não** são os do piloto (74 agendamentos e 50 tarefas da Agenda, porque é a empresa de exemplo); no piloto o esperado é 0 e 0. Os 4 eventos de módulo dela nos últimos dias são os ensaios de 22/10.
