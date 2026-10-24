@@ -110,7 +110,7 @@ Todas precisam estar cumpridas e registradas. Estado em 22/10/2026:
 | 6 | Rollback testado em banco local e período de `shadow` ou reensaio na empresa de exemplo, com autorização | rollbacks testados (M1 e M3); o reensaio **depende de autorização** |
 | 7 | Piloto sem exposição: empresa com 0 agendamentos futuros e 0 tarefas da Agenda | **depende da escolha da empresa** (B1) |
 
-**Atualização de 24/10/2026:** as condições 1 a 4 e 6 (rollback) estão cumpridas; **a 5 (desempenho) segue pendente**. B2 está resolvido (o dono é o responsável pela operação). Continuam abertos B1 (empresa e decisão comercial; o dono prevê testar em empresa real em breve) e B4 (reconciliação nunca exercitada com dados reais).
+**Atualização de 24/10/2026:** as condições 1 a 4 e 6 (rollback) estão cumpridas; **a 5 (desempenho) segue pendente**. B2 está resolvido (o dono é o responsável pela operação). Continuam abertos B1 (empresa e decisão comercial; o dono prevê testar em empresa real em breve) e B4 (etapa 1, a prévia da reconciliação, cumprida em 24/10/2026 depois de corrigir um bug de produção; etapa 2, a reabertura em lote, pendente).
 
 ## 10. Limitações desta avaliação
 
