@@ -1,5 +1,7 @@
 # Avaliação da RLS por módulo (bloqueador B3)
 
+> **Atualização de 24/10/2026:** o B3 foi resolvido no banco (M1, F57, D2 e M3 aplicados em produção). O restante deste texto é a avaliação original de 22/10 e **está desatualizado**; ver a seção 9.
+
 Resultado da avaliação técnica pedida em 22/10/2026 antes do primeiro piloto real dos módulos por empresa (F63; plano em `docs/LIBERACAO_GRADUAL_MODULOS.md`, seção 12, bloqueador B3).
 **Método:** análise estática de código, migrations, policies e testes. **Nenhuma leitura de produção** foi feita, nenhum teste foi rodado para produzir este texto e nenhuma prova de conceito foi executada. O estado de produção pode diferir das migrations (não verificado).
 **Este documento não autoriza liberar nenhuma empresa real.**
@@ -100,15 +102,15 @@ Todas precisam estar cumpridas e registradas. Estado em 22/10/2026:
 
 | # | Condição | Estado |
 |---|---|---|
-| 1 | Decisão do dono sobre a leitura registrada (aceitar o residual ou implementar o M3) | **provisória** (seção 7); falta a confirmação do dono |
-| 2 | Escrita bloqueada no banco (M1) com teste de integração de `INSERT`, `UPDATE`, `DELETE` e `change_appointment`, para dono, recepção e equipe Naya | PR em rascunho; **não mesclada nem aplicada** |
-| 3 | Nada muda em `off`, em `shadow` ou com o módulo ligado; as outras empresas não são afetadas | coberto pelos testes do M1; **depende do merge** |
-| 4 | Isolamento intacto: `isolamento.test.ts` e o snapshot `rls-visibilidade.json` verdes, com o diff do snapshot revisado | a conferir no CI do M1 |
+| 1 | Decisão do dono sobre a leitura registrada (aceitar o residual ou implementar o M3) | **FEITO (24/10/2026): M3 implementado e aplicado** (leitura por permissão e módulo; #189) |
+| 2 | Escrita bloqueada no banco (M1) com teste de integração de `INSERT`, `UPDATE`, `DELETE` e `change_appointment`, para dono, recepção e equipe Naya | **FEITO: M1 aplicado em produção** |
+| 3 | Nada muda em `off`, em `shadow` ou com o módulo ligado; as outras empresas não são afetadas | **FEITO** (testes do M1 e do M3 verdes no CI) |
+| 4 | Isolamento intacto: `isolamento.test.ts` e o snapshot `rls-visibilidade.json` verdes, com o diff do snapshot revisado | **FEITO**: CI verde; o diff do snapshot do M3 mudou só 2 células, revisadas |
 | 5 | Desempenho medido (`EXPLAIN` da policy) contra a linha de base de `docs/PERFORMANCE.md` | **pendente** |
-| 6 | Rollback testado em banco local e período de `shadow` ou reensaio na empresa de exemplo, com autorização | rollback local testado no M1; o reensaio **depende de autorização** |
+| 6 | Rollback testado em banco local e período de `shadow` ou reensaio na empresa de exemplo, com autorização | rollbacks testados (M1 e M3); o reensaio **depende de autorização** |
 | 7 | Piloto sem exposição: empresa com 0 agendamentos futuros e 0 tarefas da Agenda | **depende da escolha da empresa** (B1) |
 
-Os demais bloqueadores do plano continuam abertos: B1 (empresa e decisão comercial), B2 (responsável pela operação) e B4 (reconciliação nunca exercitada com dados reais).
+**Atualização de 24/10/2026:** as condições 1 a 4 e 6 (rollback) estão cumpridas; **a 5 (desempenho) segue pendente**. B2 está resolvido (o dono é o responsável pela operação). Continuam abertos B1 (empresa e decisão comercial; o dono prevê testar em empresa real em breve) e B4 (reconciliação nunca exercitada com dados reais).
 
 ## 10. Limitações desta avaliação
 
