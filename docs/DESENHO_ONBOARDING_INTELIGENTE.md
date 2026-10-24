@@ -1,6 +1,6 @@
 # Onboarding Inteligente: desenho (sem código)
 
-**Status: desenho para revisão do dono, 24/10/2026. Nada implementado, nenhuma migration escrita, nada em produção.** Não atrasa nem bloqueia o primeiro piloto: ele segue com o questionário e a entrevista que já existem.
+**Status: desenho aprovado em parte pelo dono (decisões da seção 10, 24/10/2026). Nada implementado, nenhuma migration escrita, nada em produção.** Não atrasa nem bloqueia o primeiro piloto: ele segue com o questionário e a entrevista que já existem.
 
 ## 1. Objetivo
 Quando uma empresa é criada, a pessoa responde **um questionário guiado, adaptado ao tipo de negócio**. A partir das respostas, o sistema gera uma **proposta de pré-configuração** (Cérebro da IA, catálogo, horários, sugestões de automações) que a pessoa **revisa e aplica**. Menos configuração manual por empresa, com a mesma segurança de hoje: a IA organiza o que a pessoa disse, nunca inventa, e nada entra sem aprovação.
@@ -20,13 +20,17 @@ Quando uma empresa é criada, a pessoa responde **um questionário guiado, adapt
 
 ## 3. Fluxo
 1. **Equipe Naya cria a empresa** (já existe) e escolhe o segmento, que aponta para um **modelo de questionário** (primeiro: academia).
-2. **Resposta:** a pessoa da empresa com permissão abre `/c/<slug>/onboarding` e responde por seções (pode pular e voltar; salva rascunho). Sem IA: formulário comum. Com IA: pode responder em conversa, como a entrevista de hoje.
-3. **Geração da proposta** (uma chamada à IA por geração, com o teto de gasto): devolve **JSON validado** com itens propostos, cada um com `de_onde_veio` (as chaves das respostas que o originaram).
+2. **Resposta** (antes ou depois do primeiro login de usuário): a equipe Naya preenche no painel da empresa e/ou a pessoa da empresa com permissão abre `/c/<slug>/onboarding` e responde por seções (pode pular e voltar; salva rascunho). As respostas **sempre** ficam salvas.
+   - **Nível básico (sempre disponível, não depende de IA):** a proposta é a cópia organizada das respostas, como a entrevista de hoje sem IA.
+   - **Nível com IA (quando a empresa tem IA configurada):** a IA organiza, gera as perguntas frequentes e propõe o texto. Pode rodar de novo depois que a chave existir, **sem refazer o questionário**.
+3. **Geração da proposta com IA** (uma chamada por geração, com o teto de gasto da empresa): devolve **JSON validado** com itens propostos, cada um com `de_onde_veio` (as chaves das respostas que o originaram).
 4. **Revisão item a item:** a tela mostra a proposta agrupada (Cérebro, catálogo, horários, sugestões); a pessoa edita, recusa ou aprova cada item.
 5. **Aplicar:** só os itens aprovados são gravados, por ações de servidor que conferem permissão e empresa de novo. A sessão guarda o que foi criado, para **desfazer**.
 6. **Resultado:** o checklist "Primeiros passos" avança e o Cérebro sobe de maturidade.
 
 Estados da sessão: `rascunho` → `respondido` → `proposto` → `aplicado` (ou `descartado`).
+
+**Por que dois níveis.** As chaves de IA são **por empresa** (guardadas por empresa; o sistema não tem chave da plataforma) e uma empresa recém-criada não tem IA configurada. Exigir IA travaria o onboarding justamente no cadastro. Uma IA da plataforma, paga pela Naya, resolveria, mas exige guardar uma chave da plataforma, limitar o gasto por empresa e tratar abuso: **fica como evolução futura, fora da F1**.
 
 ## 4. O que a IA propõe, e o que nunca propõe
 | Pode propor (com origem citada) | Nunca propõe |
@@ -63,7 +67,7 @@ Observação: a **Agenda é desligada neste piloto**, então não há perguntas 
 | Fase | Entrega | Migration |
 |---|---|---|
 | **F0** | Este desenho aprovado | não |
-| **F1** | Modelo academia + respostas + proposta **só para o Cérebro** (reaproveita `brain_items` e o desfazer) | sim: `onboarding_sessions` |
+| **F1** | Modelo academia + respostas (equipe Naya e empresa) + proposta **só para o Cérebro**, nos dois níveis (reaproveita `brain_items` e o desfazer) | sim: `onboarding_sessions` |
 | **F2** | Proposta de catálogo, profissionais e horários | não (tabelas existentes) |
 | **F3** | Sugestões de máquinas padrão a revisar (sem ativar nada) | não |
 | **F4** | Outros segmentos e geração do questionário por IA para um segmento novo | possível |
@@ -71,13 +75,15 @@ Observação: a **Agenda é desligada neste piloto**, então não há perguntas 
 ## 9. Testes que precisam existir
 Analisador do JSON (chaves desconhecidas, tamanhos, tipos); **injeção** (resposta com instruções falsas não altera a proposta); campo sem resposta continua vazio; módulo desligado não gera itens de agendamento; aplicar duas vezes não duplica; desfazer devolve o estado; isolamento entre empresas e perfis sem permissão; teto de gasto atingido; sem IA configurada; snapshot de visibilidade revisado.
 
-## 10. Decisões que preciso do dono
-1. **Quem responde:** a pessoa da empresa, a equipe Naya conduzindo junto, ou os dois? (Recomendo os dois: a equipe Naya pode preencher em nome da empresa na primeira vez.)
-2. **Permissão:** `cerebro` basta para aplicar, ou criar uma específica? (Recomendo `cerebro`, e exigir `equipe` para itens de catálogo na F2.)
-3. **IA e custo:** a geração usa a IA e o teto da própria empresa, ou uma IA da plataforma no custo da Naya? (Recomendo a da empresa; sem IA, formulário.)
-4. **Escopo inicial:** começar só pelo Cérebro (F1), como recomendo, ou já incluir catálogo e horários?
-5. **Revisão sempre obrigatória**, sem opção de "aplicar tudo"? (Recomendo sempre revisar.)
-6. **Modelo academia:** ajustar a lista de seções e perguntas da seção 6 com quem conhece a operação.
+## 10. Decisões do dono (24/10/2026) e pendências
+| # | Decisão |
+|---|---|
+| 1. Quem responde | **Os dois**: a pessoa da empresa e a equipe Naya (a equipe pode preencher em nome da empresa, inclusive antes do primeiro login). |
+| 2. IA e custo | **Dois níveis** (seção 3): básico sem IA, sempre; com IA da própria empresa, quando configurada, dentro do teto de gasto dela. IA da plataforma fica como evolução futura. |
+| 3. Escopo inicial | **Só o Cérebro** (F1). Catálogo, profissionais e horários ficam para a F2. |
+| 4. Perguntas do modelo academia | **Em aberto, com ajuda do dono:** o dono dará sugestões; a lista da seção 6 é só ponto de partida. |
+| Permissão | Recomendado `cerebro` para aplicar na F1 (e `equipe` para itens de catálogo na F2). **Não decidido.** |
+| Revisão | Recomendado **sempre obrigatória**, sem "aplicar tudo". **Não decidido.** |
 
 ## 11. Limites deste desenho
 Baseado na leitura do código e do esquema; não medi custo de IA nem tempo de resposta (a medir no primeiro ensaio); não consultei produção; as perguntas do modelo academia são proposta, não validadas; nada foi implementado.
