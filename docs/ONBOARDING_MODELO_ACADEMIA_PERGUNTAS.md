@@ -1,102 +1,125 @@
-# Onboarding Inteligente: perguntas do modelo "academia" (para revisão do dono)
+# Onboarding Inteligente: matriz de perguntas do modelo "academia" (F1)
 
-**Status: proposta para revisão, 24/10/2026. Nada implementado.** Desenho geral: `docs/DESENHO_ONBOARDING_INTELIGENTE.md`. Eu não conheço a operação de uma academia por dentro: **esta lista é um ponto de partida para o dono cortar, mudar e acrescentar.**
+**Status: revisão consolidada, 24/10/2026. Documento de desenho; nada implementado.** Desenho funcional e técnico: `docs/DESENHO_ONBOARDING_INTELIGENTE.md`. Esta matriz substitui a lista anterior (36 perguntas) e valida cada pergunta contra o código.
 
-## Como revisar
-Para cada pergunta, responda no chat com o número e uma letra: **M** manter · **C** cortar · **A** alterar (diga como) · e liste o que **falta**. Pode responder só as que mudam; o resto eu considero mantido.
+## Resumo
+- **42 perguntas** em 8 seções: **4 reutilizadas**, **13 adaptadas** e **25 novas**.
+- **Obrigatoriedade:** 17 essenciais, 12 condicionais e 13 opcionais. Ninguém precisa responder tudo: o fluxo é guiado por lacunas (seção 7 do desenho).
+- **Confirmação humana:** 23 perguntas pedem **confirmação reforçada** (confirmação explícita do responsável ou fonte oficial aprovada); as outras 19 passam pela revisão normal da proposta. **Toda** resposta passa por aprovação humana antes de entrar no Cérebro ativo.
+- **A Naya é sempre a Naya** (decisão do dono): não há pergunta sobre o nome. Regra fixa de persona: natural, sem enganar (seção 9 do desenho).
 
-## Regras que valem para todas as perguntas
-- **Só o Cérebro** (F1). **Preços não entram nas respostas**: eles vêm do catálogo (F2). O Cérebro guarda *o que inclui* cada plano, não *quanto custa*; a regra já existe na entrevista de hoje.
-- **A Agenda é desligada neste piloto**, então não há perguntas de agendamento por horário. "Aula experimental" e "grade de aulas" entram como **informação** (quem atende e onde consultar), não como agenda do sistema.
-- **Sem dados pessoais de alunos.** Cada pergunta tem uma dica na tela; o que ficar em branco continua em branco ("falta informar").
-- Camadas do Cérebro: `identity` (quem somos), `voice` (jeito de falar), `operations` (como funciona), `policy` (regras), `limit` (o que a IA não faz), `faq` (perguntas frequentes). **Peso** 1 a 3: quanto maior, mais cedo a pergunta aparece.
-- "Existe" = a pergunta já está no questionário atual do Cérebro (mesma chave); "Novo" = só para este modelo (chave nova, a criar na F1).
+## Legenda
+- **Classe:** *Reutilizada* = pergunta e chave do questionário atual, sem mudança de sentido; *Adaptada* = mesma chave com texto e dica ajustados para academia, ou mecanismo existente com formato novo; *Nova* = não existe hoje.
+- **Destino:** `chave` e camada do Cérebro (`brain_items`). Chave nova só passa a valer depois que o modelo de perguntas por segmento for implementado (seção 3 do desenho: a Naya hoje só consulta as chaves cadastradas no código).
+- **Obrigatoriedade:** *Essencial* = sem ela a Naya não atende o básico; *Condicional* = só se aplica a certas academias (a pergunta de triagem vem antes); *Opcional* = melhora o atendimento, pode ficar em branco.
+- **Confirmação:** *Padrão* = revisão da proposta; *Reforçada* = envolve dinheiro, regra, promessa, saúde ou segurança: precisa de confirmação explícita do responsável ou de fonte oficial aprovada, e conflito com fonte pública vai para revisão.
+- **Regra geral:** campo sem resposta fica em branco ("falta informar"). A IA nunca preenche preço, desconto, política ou condição comercial que ninguém informou.
+
 
 ## 1. A academia
-| # | Chave | Camada | Peso | Pergunta | Dica na tela | Origem |
-|---|---|---|---|---|---|---|
-| 1 | sobre | identity | 2 | O que a academia oferece? | Modalidades principais, desde quando existe, quantas unidades. | Existe |
-| 2 | diferenciais | identity | 1 | Por que escolher vocês? | Estrutura, equipamentos, equipe, método, ambiente, prêmios. | Existe |
-| 3 | publico | identity | 1 | Quem são os alunos? | Faixa etária, objetivo mais comum, de onde chegam (Instagram, indicação, empresa). | Existe |
-| 4 | endereco | operations | 1 | Onde fica e como chegar? | Endereço, pontos de referência, estacionamento, transporte, acessibilidade. | Existe |
-| 5 | contatos | operations | 1 | Contatos e redes | Telefone, WhatsApp, site, Instagram. | Existe |
-| 6 | estrutura | operations | 1 | Estrutura e áreas | Musculação, salas, piscina, vestiários, armários, bicicletário, área infantil. | Novo |
+
+| ID | Pergunta | Equivalente no sistema atual | Mecanismo reaproveitado | Classe | Resposta esperada | Destino no Cérebro | Obrigatoriedade | Confirmação |
+|---|---|---|---|---|---|---|---|---|
+| A01 | Nome comercial e razão social | Parcial: nome da empresa no cadastro (`clients.name`); razão social não existe | Pré-preencher com o cadastro (passo "Dados da empresa") | Nova | Nome pelo qual é conhecida; razão social se for diferente | `nome_comercial` (identity) | Essencial | Padrão |
+| A02 | O que a academia oferece? (descrição) | Sim: `sobre` | Questionário do Cérebro | Adaptada | Poucas frases: o que é, desde quando, para quem | `sobre` (identity) | Essencial | Padrão |
+| A03 | Situação atual e data de inauguração | Não | — | Nova | "Em funcionamento" ou "em preparação" e a data; define se preços e horários são fatos ou previsões | `situacao` (identity) | Essencial | Padrão |
+| A04 | Endereço e localização | Sim: `endereco`; o cadastro também guarda CEP e rua | Questionário + pré-preenchimento do cadastro | Adaptada | Endereço, referências, estacionamento, acessibilidade | `endereco` (operations) | Essencial | Padrão |
+| A05 | Estrutura e diferenciais | Sim: `diferenciais` (a `estrutura` da proposta anterior foi unificada aqui) | Questionário do Cérebro | Adaptada | Áreas, equipamentos, método, ambiente, o que a destaca | `diferenciais` (identity) | Opcional | Padrão |
+| A06 | Perfil de público | Sim: `publico` | Questionário do Cérebro | Reutilizada | Faixa etária, objetivos mais comuns, de onde chegam | `publico` (identity) | Opcional | Padrão |
+| A07 | Contatos oficiais | Sim: `contatos` (hoje mistura contatos e redes) | Questionário do Cérebro | Adaptada | Telefone, WhatsApp, e-mail; as redes passam para A08 | `contatos` (operations) | Essencial | Padrão |
+| A08 | Presença digital: links oficiais | Parcial: citada em texto livre em `contatos`; importação de site existe mas está bloqueada | Pergunta estruturada por tipo + leitor de páginas públicas (`fetchSiteText`), se reaberto | Nova | Links por tipo: site, Instagram, Facebook, TikTok, YouTube, LinkedIn, Google Maps/Perfil da Empresa, WhatsApp comercial, matrícula/aula experimental, outros | `presenca_digital` (operations) | Opcional (recomendada) | Padrão |
+| A09 | Outras unidades e particularidades desta unidade | Não | — | Nova | Se há outras unidades e o que muda nesta | `unidades` (identity) | Condicional (se houver) | Padrão |
 
 ## 2. Planos e matrícula
-| # | Chave | Camada | Peso | Pergunta | Dica na tela | Origem |
-|---|---|---|---|---|---|---|
-| 7 | planos | operations | 2 | Quais planos existem e o que cada um inclui? | Nome de cada plano e o que dá direito (modalidades, unidades, horários). **Não escreva preços.** | Novo |
-| 8 | matricula | operations | 2 | Como é a matrícula? | Documentos, taxa de adesão (se houver), idade mínima, avaliação física, presencial ou online. | Novo |
-| 9 | experimental | operations | 2 | Existe aula ou dia experimental? | Quem pode, por quanto tempo, como pedir, o que levar. | Novo |
-| 10 | fidelidade | policy | 1 | Fidelidade e renovação | Prazo mínimo, o que acontece ao fim do prazo, renovação automática. | Novo |
-| 11 | pagamento | operations | 2 | Formas de pagamento | Pix, cartão, recorrente, boleto, dia de vencimento, parcelamento. | Existe |
-| 12 | convenios | operations | 1 | Convênios e plataformas de benefício | Quais aceita e para quais planos (ou "não aceitamos"). | Existe |
-| 13 | promocoes | operations | 1 | Promoções em vigor | O que vale agora e até quando; em branco se não houver. | Existe |
+
+| ID | Pergunta | Equivalente no sistema atual | Mecanismo reaproveitado | Classe | Resposta esperada | Destino no Cérebro | Obrigatoriedade | Confirmação |
+|---|---|---|---|---|---|---|---|---|
+| P01 | Planos e preços (nome, valor, periodicidade e o que cada plano inclui) | Parcial: o catálogo (`offerings`, tipo plano) existe, mas a F1 não o cadastra | Texto no Cérebro; catálogo fica para a F2 | Nova | Por plano: nome, preço (só se informado), periodicidade, itens inclusos | `planos` (operations) | Essencial | Reforçada |
+| P02 | Taxas adicionais | Não | — | Nova | Matrícula, anuidade, avaliação, armário: o quê, quanto, quando incide | `taxas` (operations) | Condicional | Reforçada |
+| P03 | Processo de matrícula | Não | — | Nova | Passo a passo, documentos, idade mínima, presencial ou online | `matricula` (operations) | Essencial | Reforçada |
+| P04 | Aula experimental e visitas | Não | — | Nova | Se existe, quem pode, duração, como pedir, o que levar | `experimental` (operations) | Condicional | Reforçada |
+| P05 | Fidelidade e renovação | Não (`cancelamento` cobre sair, não fidelidade) | — | Nova | Prazo mínimo, renovação automática, o que acontece ao fim do prazo | `fidelidade` (policy) | Condicional | Reforçada |
+| P06 | Formas de pagamento | Sim: `pagamento` | Questionário do Cérebro | Adaptada | Pix, cartão, recorrente, boleto, vencimento, parcelamento | `pagamento` (operations) | Essencial | Reforçada |
+| P07 | Convênios e condições comerciais | Sim: `convenios` | Questionário do Cérebro | Adaptada | Plataformas de benefício, empresas parceiras e para quais planos | `convenios` (operations) | Condicional | Reforçada |
+| P08 | Promoções vigentes e regras | Sim: `promocoes` | Questionário do Cérebro | Reutilizada | O que vale, regras e validade; vazio se não houver | `promocoes` (operations) | Condicional | Reforçada |
 
 ## 3. Modalidades, aulas e equipe
-| # | Chave | Camada | Peso | Pergunta | Dica na tela | Origem |
-|---|---|---|---|---|---|---|
-| 14 | modalidades | operations | 2 | Quais modalidades e aulas existem? | Para cada uma: o que é, nível, público (crianças, idosos, gestantes). | Novo |
-| 15 | grade | operations | 1 | Onde o aluno vê a grade de aulas? | Onde consultar (app, recepção, mural) e com que frequência muda. **Não cole a grade inteira.** | Novo |
-| 16 | reserva_aula | policy | 1 | Regras de aula coletiva | Lotação, reserva de vaga, lista de espera, tolerância de atraso. | Novo |
-| 17 | instrutores | identity | 1 | Quem são os instrutores? | Funções e especialidades, como a academia apresenta a equipe. | Novo |
-| 18 | quem_atende | operations | 2 | Quem atende cada assunto? | Recepção, comercial, financeiro, gerência: quem é, em que horário, como acionar. Serve para a IA saber para onde passar. | Novo |
+
+| ID | Pergunta | Equivalente no sistema atual | Mecanismo reaproveitado | Classe | Resposta esperada | Destino no Cérebro | Obrigatoriedade | Confirmação |
+|---|---|---|---|---|---|---|---|---|
+| M01 | Modalidades e serviços oferecidos | Parcial: `sobre` (genérico) | — | Nova | Lista com descrição institucional curta, nível e público de cada uma | `modalidades` (operations) | Essencial | Padrão |
+| M02 | Grade de aulas e regras de participação (a `grade` e a `reserva_aula` da proposta anterior foram unificadas) | Não | — | Nova | Onde consultar a grade ou o resumo dela; lotação, reserva, tolerância de atraso. Não cria agenda | `grade_aulas` (operations) | Condicional (se houver aulas coletivas) | Reforçada |
+| M03 | Instrutores e equipe (institucional) | Parcial: `professionals` (catálogo, não alimentado na F1) | — | Nova | Funções, especialidades e como a academia apresenta a equipe | `equipe_institucional` (identity) | Opcional | Padrão |
+| M04 | Quem atende cada assunto e como encaminhar | Parcial: `transferir` (quando); resumo diário (`notification_targets`) tem outro fim | — | Nova | Área, função do responsável, horário e canal de contato. Os critérios de transferência ficam em L02 | `quem_atende` (operations) | Essencial | Reforçada |
 
 ## 4. Horários
-| # | Chave | Camada | Peso | Pergunta | Dica na tela | Origem |
-|---|---|---|---|---|---|---|
-| 19 | horarios | operations | 2 | Horário de funcionamento | Dias e horários, feriados; se o da recepção é diferente do da sala. | Existe |
-| 20 | picos | operations | 1 | Horários mais cheios e mais tranquilos | Para a IA sugerir quando é melhor ir. | Novo |
+
+| ID | Pergunta | Equivalente no sistema atual | Mecanismo reaproveitado | Classe | Resposta esperada | Destino no Cérebro | Obrigatoriedade | Confirmação |
+|---|---|---|---|---|---|---|---|---|
+| H01 | Horário de funcionamento (por dia da semana e feriados) | Sim: `horarios` | Questionário do Cérebro | Adaptada | Por dia, feriados, e se o da recepção difere do da sala. Não é grade de aulas nem disponibilidade | `horarios` (operations) | Essencial | Reforçada |
+| H02 | Horários de pico e mais tranquilos | Não | — | Nova | Quando costuma lotar e quando é mais tranquilo | `picos` (operations) | Opcional | Padrão |
+| H03 | Diferenças de horário entre unidades | Não | — | Nova | O que muda por unidade | `horarios_unidades` (operations) | Condicional (várias unidades) | Padrão |
 
 ## 5. Regras da casa
-| # | Chave | Camada | Peso | Pergunta | Dica na tela | Origem |
-|---|---|---|---|---|---|---|
-| 21 | cancelamento | policy | 2 | Cancelamento do plano | Como pedir, prazo de aviso, multa (se houver), o que acontece com o pagamento. | Existe |
-| 22 | trancamento | policy | 2 | Trancamento e pausa | Quando pode, por quanto tempo, documentos (ex.: viagem, saúde). | Novo |
-| 23 | convidado | policy | 1 | Aluno trazer convidado | Pode? Quantas vezes? Como funciona. | Novo |
-| 24 | menores | policy | 2 | Menores de idade | Idade mínima, autorização do responsável, acompanhante. | Novo |
-| 25 | saude | policy | 1 | Atestado e avaliação de saúde | O que a academia exige e quando. **Sem orientar ninguém sobre saúde.** | Novo |
-| 26 | uso_espacos | policy | 1 | Uso dos espaços | Vestiário, armário, toalha, objetos perdidos, o que é proibido. | Novo |
-| 27 | garantia | policy | 1 | Reembolso ou devolução | Se houver: prazos e condições. Em branco se não houver. | Existe |
+
+| ID | Pergunta | Equivalente no sistema atual | Mecanismo reaproveitado | Classe | Resposta esperada | Destino no Cérebro | Obrigatoriedade | Confirmação |
+|---|---|---|---|---|---|---|---|---|
+| R01 | Cancelamento do plano | Sim: `cancelamento` | Questionário do Cérebro | Adaptada | Como pedir, aviso, multa, o que acontece com o pagamento | `cancelamento` (policy) | Essencial | Reforçada |
+| R02 | Trancamento | Não | — | Nova | Quando pode, por quanto tempo, documentos | `trancamento` (policy) | Condicional | Reforçada |
+| R03 | Acesso de convidados | Não | — | Nova | Pode? Quantas vezes? Como funciona | `convidados` (policy) | Opcional | Padrão |
+| R04 | Regras para menores | Não | — | Nova | Idade mínima, autorização do responsável, acompanhante | `menores` (policy) | Condicional | Reforçada |
+| R05 | Atestados e procedimentos administrativos | Não | — | Nova | O que a academia exige (atestado, avaliação) e quando. Sem orientar sobre saúde | `atestados` (policy) | Condicional | Reforçada |
+| R06 | Utilização de equipamentos e espaços | Não | — | Nova | Vestiário, armário, toalha, equipamentos, objetos perdidos | `uso_espacos` (policy) | Opcional | Padrão |
+| R07 | Regras de convivência | Não | — | Nova | Conduta, vestuário, celular e fotos, o que é proibido | `convivencia` (policy) | Opcional | Padrão |
+| R08 | Restrições e exceções aplicáveis | Não | — | Nova | Casos especiais e quem pode autorizar | `excecoes` (policy) | Opcional | Reforçada |
+| R09 | Reembolso ou devolução | Sim: `garantia` | Questionário do Cérebro | Adaptada | Prazos e condições; vazio se não houver | `garantia` (policy) | Condicional | Reforçada |
 
 ## 6. Jeito de falar
-*(Decisão do dono, 24/10/2026: **a IA é sempre a Naya**; não há pergunta sobre o nome. A configuração do nome da assistente continua existindo no sistema, mas o Onboarding não a oferece.)*
 
-| # | Chave | Camada | Peso | Pergunta | Dica na tela | Origem |
-|---|---|---|---|---|---|---|
-| 28 | tom | voice | 3 | Como a Naya deve soar? | Como falaria uma pessoa da recepção: tom (descontraído ou mais formal), uso de emoji, você ou senhor(a), expressões da casa, frases curtas como no WhatsApp. Dê 2 ou 3 exemplos de frases suas. | Existe (reforçada) |
-| 29 | evitar | voice | 1 | Palavras e promessas proibidas | O que nunca escrever (ex.: \"resultado garantido\", gírias, falar de concorrentes). | Existe |
+| ID | Pergunta | Equivalente no sistema atual | Mecanismo reaproveitado | Classe | Resposta esperada | Destino no Cérebro | Obrigatoriedade | Confirmação |
+|---|---|---|---|---|---|---|---|---|
+| V01 | Como a Naya deve soar (tom, formalidade, emoji, expressões preferidas) | Sim: `tom` (a lacuna de "expressões preferidas" se resolve na dica, sem pergunta nova) | Questionário do Cérebro | Adaptada | Descrição do jeito de falar da casa e 2 ou 3 frases de exemplo | `tom` (voice) | Essencial | Padrão |
+| V02 | Expressões, promessas e abordagens a evitar | Sim: `evitar` | Questionário do Cérebro | Reutilizada | O que nunca escrever | `evitar` (voice) | Opcional (recomendada) | Padrão |
 
-### Regra fixa da persona (decisão do dono, 24/10/2026; não é pergunta, vale para toda empresa)
-A IA é **sempre a Naya**. O objetivo é a **melhor experiência possível, com a naturalidade de uma conversa com uma pessoa, sem enganar o cliente**:
-- **Natural:** frases curtas, vocabulário da casa, sem tom de robô e sem avisos repetidos ("sou um robô") em cada mensagem.
-- **Apresentação leve, só no primeiro contato:** por exemplo "Oi, aqui é a Naya, assistente da <empresa>".
-- **Honesta quando perguntam:** se o cliente perguntar de verdade se fala com uma pessoa, a Naya diz que é a assistente virtual da empresa, com simpatia, e oferece chamar alguém da equipe. **Nenhuma resposta do questionário pode instruir a Naya a negar que é IA** (a regra é aplicada na geração da proposta: esse tipo de instrução é descartado e anotado).
-- **Passar para uma pessoa** em reclamação, cobrança e assunto delicado (já existe).
+## 7. Perguntas frequentes
 
-## 7. Perguntas que mais chegam
-| # | Chave | Camada | Peso | Pergunta | Dica na tela | Origem |
-|---|---|---|---|---|---|---|
-| 30 | faq | faq | 2 | As 10 perguntas que mais chegam e como responder | Pergunta e resposta, uma por uma. Vira as perguntas frequentes (FAQ) do Cérebro. | Novo (formato) |
+| ID | Pergunta | Equivalente no sistema atual | Mecanismo reaproveitado | Classe | Resposta esperada | Destino no Cérebro | Obrigatoriedade | Confirmação |
+|---|---|---|---|---|---|---|---|---|
+| F01 | Perguntas frequentes e respostas oficiais | Sim: perguntas e respostas do Cérebro (`saveFaq`) e "Ensine a Naya" (`brain_pending`) | Mecanismo de FAQ e de sugestão existentes | Adaptada | Pares pergunta e resposta, em qualquer quantidade (dez é só referência); a IA pode sugerir, com origem | `faq` (camada faq, sem chave) | Opcional | Reforçada |
 
 ## 8. Limites da IA
-| # | Chave | Camada | Peso | Pergunta | Dica na tela | Origem |
-|---|---|---|---|---|---|---|
-| 31 | nunca | limit | 3 | O que a IA nunca deve fazer ou dizer | Ex.: prometer resultado, passar preço fora da tabela, dar desconto. | Existe |
-| 32 | transferir | limit | 3 | Quando passar para uma pessoa | Reclamação, pedido de desconto, cancelamento, assunto delicado, pedido do aluno. | Existe |
-| 33 | cobranca | limit | 3 | Cobrança e inadimplência | O que a IA pode dizer e quando passa a pessoa. **Nunca cobrar ou ameaçar.** | Novo |
-| 34 | saude_treino | limit | 3 | Dúvidas de saúde, lesão, dieta e treino personalizado | O que a IA não responde e para quem encaminhar (instrutor, profissional de saúde). | Novo |
-| 35 | urgencias | limit | 1 | Urgências | Mal-estar ou acidente na academia: o que orientar e quem avisar. | Existe |
 
-## Perguntas que deixei de fora de propósito
-- **Preços e descontos:** vêm do catálogo na F2, nunca de texto livre.
-- **Resultados e promessas** ("emagreça em X dias"): ficam como limite, não como conteúdo.
-- **Dados de alunos** (nome, saúde, pagamento): não são coletados aqui.
-- **Agendamento de aulas e horários no sistema:** a Agenda é desligada neste piloto.
-- **Canais, integrações e chaves:** têm tela própria e segredo próprio.
+| ID | Pergunta | Equivalente no sistema atual | Mecanismo reaproveitado | Classe | Resposta esperada | Destino no Cérebro | Obrigatoriedade | Confirmação |
+|---|---|---|---|---|---|---|---|---|
+| L01 | O que a Naya não pode prometer nem decidir | Sim: `nunca` | Questionário do Cérebro | Adaptada | Promessas, descontos, confirmações de pagamento e decisões fora da alçada | `nunca` (limit) | Essencial | Reforçada |
+| L02 | Quando passar para uma pessoa; reclamações e conflitos | Sim: `transferir` | Questionário + transferência para humano | Adaptada | Gatilhos de transferência; como tratar reclamação e conflito | `transferir` (limit) | Essencial | Reforçada |
+| L03 | Quando pedir esclarecimentos antes de responder | Não (hoje é regra do prompt) | — | Nova | Casos em que a Naya deve perguntar em vez de responder | `esclarecer` (limit) | Opcional | Padrão |
+| L04 | Dúvidas de cobrança | Não | — | Nova | O que a Naya pode dizer, o que nunca faz (inventar débito, confirmar pagamento sem fonte) e quando passa a uma pessoa | `cobranca` (limit) | Essencial | Reforçada |
+| L05 | Dúvidas de saúde, lesão e treino | Não (o prompt só proíbe pedir ou comentar dados de saúde) | — | Nova | O que não responde (diagnóstico, tratamento, treino individual) e para quem encaminhar | `saude_treino` (limit) | Essencial | Reforçada |
+| L06 | Urgências | Sim: `urgencias` | Questionário do Cérebro | Reutilizada | O que orientar e quem avisar em mal-estar ou acidente | `urgencias` (limit) | Opcional (recomendada) | Reforçada |
 
-## O que eu preciso de você
-1. Marque **M / C / A** nas perguntas (ou diga só as exceções).
-2. O que **falta** de importante na sua experiência com academias (por exemplo, personal, avaliação física, aulas para crianças, app da academia, catraca, check-in, controle de acesso).
-3. Quais perguntas **você acha que o dono da academia não vai saber responder** (assim eu deixo opcionais).
-4. Se o **linguajar** das dicas combina com como vocês falam com o dono de uma academia.
+## Validação das 36 perguntas originais (levantamento do código)
+**A contagem original está correta:** das 36 perguntas, **17** existem no questionário atual (`src/lib/brain.ts`) e **19** eram específicas de academia. O questionário atual tem **20** perguntas; três delas não entram neste modelo por não se aplicarem (`como_agendar`, porque a Agenda é desligada neste piloto, `atraso` e `preparo`, que falam de serviço agendado). A diferença para a matriz acima vem do roteiro de revisão do dono, não de erro de contagem.
+
+| Origem | Qtde | Destino na matriz |
+|---|---|---|
+| Existentes mantidas (sobre, diferenciais, publico, endereco, contatos, horarios, pagamento, convenios, promocoes, cancelamento, garantia, tom, evitar, nunca, transferir, urgencias) | 16 | A02, A05, A06, A04, A07, H01, P06, P07, P08, R01, R09, V01, V02, L01, L02, L06 |
+| Existente removida: `nome_ia` | 1 | Decisão do dono: a IA é sempre a Naya |
+| Novas mantidas (planos, matricula, experimental, fidelidade, modalidades, grade, instrutores, quem_atende, picos, trancamento, convidado, menores, saude, uso_espacos, cobranca, saude_treino) | 16 | P01, P03, P04, P05, M01, M02, M03, M04, H02, R02, R03, R04, R05 (ex-`saude`), R06, L04, L05 |
+| Nova reclassificada: `faq` | 1 | F01 (adapta o mecanismo de FAQ que já existe) |
+| Novas unificadas: `estrutura` (em A05) e `reserva_aula` (em M02) | 2 | Sem pergunta própria |
+| **Total** | **36** | |
+| Novas vindas do roteiro de revisão: nome e razão social, situação e inauguração, presença digital, outras unidades, taxas, horários por unidade, convivência, restrições e exceções, esclarecimentos | 9 | A01, A03, A08, A09, P02, H03, R07, R08, L03 |
+
+36 − 3 (unificadas ou removida) + 9 (novas) = **42 perguntas**.
+
+## Duplicações eliminadas
+| Duplicação | Decisão |
+|---|---|
+| Cancelamento e trancamento apareciam nas seções 2 e 5 | Ficam **só na seção 5** (R01, R02). A seção 2 mantém apenas fidelidade e renovação (P05). |
+| Encaminhamento para a equipe aparecia nas seções 3 e 8 | **M04** diz *quem* atende e *como* acionar; **L02** diz *quando* transferir. |
+| Horário de aulas aparecia nas seções 3 e 4 | **M02** (grade e regras de participação); a seção 4 trata só de funcionamento e pico. |
+| `estrutura` e `diferenciais`; `grade` e `reserva_aula` | Unificadas em A05 e M02. |
+| "Contatos e redes" misturava contatos e links | A07 (contatos) e A08 (presença digital). |
+| "Expressões preferidas" como pergunta nova | Cabe na dica de `tom` (V01); sem pergunta nova, pois não há lacuna comprovada. |
+| `nome_ia` | Removida: a IA é sempre a Naya. |
