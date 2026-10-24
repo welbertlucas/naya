@@ -14,7 +14,7 @@
 - **Classe:** *Reutilizada* = pergunta e chave do questionário atual, sem mudança de sentido; *Adaptada* = mesma chave com texto e dica ajustados para academia, ou mecanismo existente com formato novo; *Nova* = não existe hoje.
 - **Destino:** `chave` e camada do Cérebro (`brain_items`). Chave nova só passa a valer depois que o modelo de perguntas por segmento for implementado (seção 3 do desenho: a Naya hoje só consulta as chaves cadastradas no código).
 - **Obrigatoriedade:** *Essencial* = sem ela a Naya não atende o básico; *Condicional* = só se aplica a certas academias (a pergunta de triagem vem antes); *Opcional* = melhora o atendimento, pode ficar em branco.
-- **Confirmação:** *Padrão* = revisão da proposta; *Reforçada* = envolve dinheiro, regra, promessa, saúde ou segurança: precisa de confirmação explícita do responsável ou de fonte oficial aprovada, e conflito com fonte pública vai para revisão.
+- **Confirmação:** *Padrão* = revisão da proposta; *Reforçada* = envolve dinheiro, regra, promessa, saúde ou segurança: precisa de confirmação explícita **do dono** (ou de quem receber dele o escopo "confirmar itens reforçados" no sistema); sem isso o item fica pendente e a Naya não o usa.
 - **Regra geral:** campo sem resposta fica em branco ("falta informar"). A IA nunca preenche preço, desconto, política ou condição comercial que ninguém informou.
 
 
