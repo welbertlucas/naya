@@ -19,7 +19,7 @@ const svc = () => import("@/lib/onboarding-service");
 function montar(opts: { segment?: string; sessao?: boolean; brain?: Row[]; offerings?: Row[]; failRead?: (t: string) => boolean } = {}) {
   const f = fakeTables({
     roles: [{ id: "r-dono", client_id: CLIENTE, is_owner: true, perms: [] }, { id: "r-ger", client_id: CLIENTE, is_owner: false, perms: ["cerebro"] }, { id: "r-rec", client_id: CLIENTE, is_owner: false, perms: ["conversas"] }],
-    members: [{ client_id: CLIENTE, user_id: DONO, role_id: "r-dono" }, { client_id: CLIENTE, user_id: GERENTE, role_id: "r-ger" }, { client_id: CLIENTE, user_id: RECEPCAO, role_id: "r-rec" }],
+    members: [{ client_id: CLIENTE, user_id: DONO, role_id: "r-dono", email: "dono@exemplo.com", name: "Dona Ana" }, { client_id: CLIENTE, user_id: GERENTE, role_id: "r-ger", email: "gerente@exemplo.com", name: "Gerente Beto" }, { client_id: CLIENTE, user_id: RECEPCAO, role_id: "r-rec", email: "recepcao@exemplo.com" }],
     naya_staff: [{ user_id: EQUIPE }],
     brain_items: opts.brain ?? [], offerings: opts.offerings ?? [],
     onboarding_sessions: opts.sessao ? [{ id: "s0", client_id: CLIENTE, template_key: "academia", status: "rascunho", answers: {}, authorizations: [], privacy_notice_version: null, privacy_notice_ack_by: null, privacy_notice_ack_at: null, updated_at: "2026-10-24T10:00:00.000Z", proposal: null, applied: null, cost_micros: 0, ai_provider: null }] : [],
@@ -233,5 +233,45 @@ describe("proposta, revisão e aplicação, ponta a ponta", () => {
     expect(m.sessao()).toMatchObject({ status: "respondido", proposal: null });
     expect(await s.applyAll(m.ctx(DONO))).toMatchObject({ ok: false });
     expect(m.tables.brain_items).toHaveLength(0);
+  });
+});
+
+describe("autorizar pelo e-mail e mostrar quem foi autorizado", () => {
+  const staffPorEmail = async (email: string) => (email === "ana@naya.com" ? EQUIPE : null);
+  it("gerente é achado entre os usuários da empresa; e-mail desconhecido ou de outra pessoa é recusado", async () => {
+    const s = await svc(); const { m } = await pronta();
+    expect(await s.grantByEmail(m.ctx(DONO), { email: " Gerente@Exemplo.com ", kind: "gerente", scopes: ["preencher"] }, { staffUserIdByEmail: staffPorEmail })).toMatchObject({ ok: true });
+    expect(await s.grantByEmail(m.ctx(DONO), { email: "ninguem@exemplo.com", kind: "gerente", scopes: ["preencher"] }, { staffUserIdByEmail: staffPorEmail })).toEqual({ ok: false, error: "Não encontramos essa pessoa entre os usuários da empresa." });
+    expect(await s.grantByEmail(m.ctx(DONO), { email: "recepcao@exemplo.com", kind: "gerente", scopes: ["preencher"] }, { staffUserIdByEmail: staffPorEmail })).toMatchObject({ ok: false }); // sem a permissão do Cérebro
+    expect(await s.grantByEmail(m.ctx(DONO), { email: "isto não é e-mail", kind: "gerente", scopes: ["preencher"] }, { staffUserIdByEmail: staffPorEmail })).toEqual({ ok: false, error: "Digite um e-mail válido." });
+  });
+  it("equipe Naya: só quem de fato é da equipe; a recusa é igual para \"não existe\" e \"não é da equipe\" (não dá para sondar quem é equipe)", async () => {
+    const s = await svc(); const { m } = await pronta();
+    const naoExiste = await s.grantByEmail(m.ctx(DONO), { email: "ninguem@x.com", kind: "equipe_naya", scopes: ["preencher"] }, { staffUserIdByEmail: staffPorEmail });
+    m.tables.naya_staff.length = 0; // a pessoa existe, mas deixou de ser da equipe
+    const naoEquipe = await s.grantByEmail(m.ctx(DONO), { email: "ana@naya.com", kind: "equipe_naya", scopes: ["preencher"] }, { staffUserIdByEmail: async (e) => (e === "ana@naya.com" ? EQUIPE : null) });
+    expect(naoExiste).toEqual(naoEquipe);
+    expect(naoExiste).toEqual({ ok: false, error: "Não encontramos essa pessoa na equipe Naya." });
+  });
+  it("só o dono autoriza por e-mail; validade de 1 a 30 dias; a autorização usa a validade pedida", async () => {
+    const s = await svc(); const { m } = await pronta(); const deps = { staffUserIdByEmail: staffPorEmail };
+    expect(await s.grantByEmail(m.ctx(GERENTE), { email: "gerente@exemplo.com", kind: "gerente", scopes: ["preencher"] }, deps)).toMatchObject({ ok: false });
+    for (const days of [0, 31, 1.5, -2]) expect(await s.grantByEmail(m.ctx(DONO), { email: "gerente@exemplo.com", kind: "gerente", scopes: ["preencher"], days }, deps), String(days)).toMatchObject({ ok: false });
+    const r = await s.grantByEmail(m.ctx(DONO), { email: "gerente@exemplo.com", kind: "gerente", scopes: ["preencher"], days: 3 }, deps);
+    expect(r.ok && Date.parse(r.grant.expires_at) - NOW.getTime()).toBe(3 * 86400000);
+  });
+  it("o dono vê o nome de quem autorizou (gerente pelo nome, equipe como \"Equipe Naya\", sem e-mail nem id), do mais novo para o mais antigo", async () => {
+    const s = await svc(); const { m } = await pronta(); const deps = { staffUserIdByEmail: staffPorEmail };
+    await s.grantByEmail(m.ctx(DONO), { email: "gerente@exemplo.com", kind: "gerente", scopes: ["preencher"] }, deps);
+    await s.grantByEmail(m.ctx(DONO), { email: "ana@naya.com", kind: "equipe_naya", scopes: ["aplicar"] }, deps);
+    const v = await s.getView(m.ctx(DONO));
+    const g = v.available && v.session ? v.session.grants : null;
+    expect(g?.map((x) => x.label)).toEqual(["Equipe Naya", "Gerente Beto"]);
+  });
+  it("sem sessão aberta, mostra quando foi aplicado o último onboarding", async () => {
+    const s = await svc(); const m = montar();
+    m.tables.onboarding_sessions.push({ id: "antiga", client_id: CLIENTE, template_key: "academia", status: "aplicado", applied: { applied_by_kind: "equipe_naya" }, applied_at: "2026-10-20T10:00:00.000Z", answers: {}, authorizations: [] });
+    expect(await s.getView(m.ctx(DONO))).toMatchObject({ available: true, session: null, canStart: true, lastApplied: { at: "2026-10-20T10:00:00.000Z", by_kind: "equipe_naya" } });
+    expect(await s.getView(montar().ctx(DONO))).toMatchObject({ lastApplied: null });
   });
 });

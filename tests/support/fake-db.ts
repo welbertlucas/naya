@@ -31,6 +31,7 @@ export function fakeTables(tables: Record<string, Row[]>, opts: { failWrite?: (t
         select: () => q, insert: (p: Row) => { op = "insert"; payload = p; return q; }, update: (p: Row) => { op = "update"; payload = p; return q; },
         eq: (c: string, v: unknown) => { filters.push((r) => r[c] === v); return q; },
         in: (c: string, v: unknown[]) => { filters.push((r) => v.includes(r[c])); return q; },
+        order: () => q, limit: () => q,
         maybeSingle: async () => { const r = run(); return { data: r.rows[0] ?? null, error: r.error }; },
         then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => { const r = run(); return Promise.resolve({ data: r.rows, error: r.error }).then(ok, bad); },
       };
