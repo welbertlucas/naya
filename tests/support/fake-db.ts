@@ -3,7 +3,7 @@
 export type Row = Record<string, unknown>;
 export type Op = { client: string; table: string; op: "insert" | "update" | "delete"; payload?: Row; id?: unknown };
 
-export function fakeTables(tables: Record<string, Row[]>, opts: { failWrite?: (table: string, op: string, payload: Row) => boolean } = {}) {
+export function fakeTables(tables: Record<string, Row[]>, opts: { failWrite?: (table: string, op: string, payload: Row) => boolean; failRead?: (table: string) => boolean; defaults?: Record<string, Row> } = {}) {
   const log: Op[] = [];
   let seq = 0;
   const client = (label: string) => ({
@@ -15,10 +15,11 @@ export function fakeTables(tables: Record<string, Row[]>, opts: { failWrite?: (t
         const rows = (tables[table] ??= []);
         if (op === "insert") {
           if (opts.failWrite?.(table, "insert", payload)) return { rows: [], error: { message: "falha simulada" } };
-          const row: Row = { id: `${table}-${++seq}`, updated_at: "2026-10-01T00:00:00.000Z", ...payload };
+          const row: Row = { id: `${table}-${++seq}`, updated_at: "2026-10-01T00:00:00.000Z", ...(opts.defaults?.[table] ?? {}), ...payload }; // defaults = os valores padrão da tabela no banco
           rows.push(row); log.push({ client: label, table, op: "insert", payload, id: row.id });
           return { rows: [row], error: null };
         }
+        if (op === "select" && opts.failRead?.(table)) return { rows: [], error: { message: `relation "${table}" does not exist` } };
         const hit = rows.filter((r) => filters.every((f) => f(r)));
         if (op === "update") {
           if (opts.failWrite?.(table, "update", payload)) return { rows: [], error: { message: "falha simulada" } };

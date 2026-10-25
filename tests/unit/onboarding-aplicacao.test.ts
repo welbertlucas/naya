@@ -47,8 +47,15 @@ function montar(opts: { items?: ProposalItem[]; decisions?: Record<string, Row>;
 }
 
 describe("respostas e proposta", () => {
+  const lido = { privacy_notice_version: "v1", privacy_notice_ack_by: DONO, privacy_notice_ack_at: "2026-10-24T09:00:00.000Z" };
+  it("sem o aviso de privacidade lido, nenhuma resposta é aceita (a regra vale na camada de dados)", async () => {
+    const m = montar({ status: "rascunho", sessao: { proposal: null } });
+    const { saveInterviewState } = await lib();
+    expect(await saveInterviewState(m.admin, m.sessao(), DONO, emptyState(), NOW)).toMatchObject({ ok: false, error: "Leia o aviso de privacidade antes de começar." });
+    expect(m.log).toHaveLength(0);
+  });
   it("o dono salva as respostas; havendo proposta, ela é descartada e a sessão volta para respondido", async () => {
-    const m = montar({ status: "proposto" });
+    const m = montar({ status: "proposto", sessao: lido });
     const { saveInterviewState } = await lib();
     const r = await saveInterviewState(m.admin, m.sessao(), DONO, emptyState(), NOW);
     expect(r.ok).toBe(true);
@@ -57,12 +64,12 @@ describe("respostas e proposta", () => {
   });
   it("gerente só preenche com autorização de preencher; sessão encerrada não aceita nada", async () => {
     const { saveInterviewState } = await lib();
-    const sem = montar({ status: "rascunho", sessao: { proposal: null } });
+    const sem = montar({ status: "rascunho", sessao: { proposal: null, ...lido } });
     expect((await saveInterviewState(sem.admin, sem.sessao(), GERENTE, emptyState(), NOW)).ok).toBe(false);
     expect(sem.log).toHaveLength(0);
-    const com = montar({ status: "rascunho", sessao: { proposal: null }, grants: [grant(GERENTE, "gerente", ["preencher"])] });
+    const com = montar({ status: "rascunho", sessao: { proposal: null, ...lido }, grants: [grant(GERENTE, "gerente", ["preencher"])] });
     expect((await saveInterviewState(com.admin, com.sessao(), GERENTE, emptyState(), NOW)).ok).toBe(true);
-    const fechada = montar({ status: "aplicado" });
+    const fechada = montar({ status: "aplicado", sessao: lido });
     expect(await saveInterviewState(fechada.admin, fechada.sessao(), DONO, emptyState(), NOW)).toMatchObject({ ok: false, error: "Esta sessão já foi encerrada." });
   });
   it("guarda a proposta com a revisão zerada, soma o custo e registra o provedor", async () => {

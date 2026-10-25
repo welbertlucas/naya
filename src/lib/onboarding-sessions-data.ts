@@ -35,6 +35,12 @@ export async function isNayaStaff(db: Db, userId: string): Promise<boolean> {
   return !!data;
 }
 
+// A tabela existe neste banco? (a migration 20261214000015 pode ainda não ter sido aplicada). Consulta um id que não existe: só dá erro se a tabela não existir.
+export async function sessionsAvailable(db: Db): Promise<boolean> {
+  const { error } = await db.from("onboarding_sessions").select("id").eq("client_id", "00000000-0000-0000-0000-000000000000").maybeSingle();
+  return !error;
+}
+
 export async function loadOpenSession(db: Db, clientId: string, templateKey: string): Promise<Session | null> {
   const { data } = await db.from("onboarding_sessions").select(COLUMNS).eq("client_id", clientId).eq("template_key", templateKey).in("status", [...OPEN_STATUSES]).maybeSingle();
   return (data as Session | null) ?? null;
@@ -115,6 +121,8 @@ const CLOSED = { ok: false as const, error: "Esta sessão já foi encerrada." };
 export async function saveInterviewState(db: Db, session: Session, userId: string, state: State, now = new Date()): Promise<Result<Session>> {
   if (!isOpen(session)) return CLOSED;
   if (!(await canAct(db, session, userId, "preencher", now))) return NO_RIGHT("preencher");
+  // O aviso de privacidade vem ANTES de qualquer resposta (registrado com versão, quem e quando); a tela também mostra, mas a regra vale aqui, no nível mais baixo.
+  if (!session.privacy_notice_ack_at || !session.privacy_notice_version) return { ok: false, error: "Leia o aviso de privacidade antes de começar." };
   const patch: Record<string, unknown> = { answers: state };
   if (session.proposal) { patch.proposal = null; patch.status = "respondido"; }
   return save(db, session, patch, now);
