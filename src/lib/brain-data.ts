@@ -1,5 +1,6 @@
 import "server-only";
 import { SECTIONS } from "@/lib/brain";
+import { TEMPLATES } from "@/lib/brain-templates";
 import { getPinned, resolvePublic } from "@/lib/safe-fetch";
 import { createClient } from "@/lib/supabase/server";
 
@@ -43,6 +44,15 @@ export function knowledgeChunks(b: Brain) {
   for (const s of SECTIONS) for (const q of s.questions) {
     const a = b.answers.get(q.key)?.answer?.trim();
     if (a) chunks.push({ title: `${s.title} · ${q.label}`, text: a });
+  }
+  // Onboarding Inteligente: respostas das chaves dos modelos por segmento que não estão no questionário atual. Sem isto a Naya ignoraria uma resposta aprovada.
+  // Quem só tem as 20 chaves de SECTIONS não muda em nada (não há resposta para essas chaves).
+  const known = new Set(SECTIONS.flatMap((s) => s.questions.map((x) => x.key)));
+  for (const t of TEMPLATES) for (const s of t.sections) for (const x of s.questions) {
+    if (!x.key || known.has(x.key)) continue;
+    known.add(x.key);
+    const a = b.answers.get(x.key)?.answer?.trim();
+    if (a) chunks.push({ title: `${s.title} · ${x.label}`, text: a });
   }
   for (const f of b.faqs.filter((x) => x.approved)) chunks.push({ title: `Pergunta: ${f.question}`, text: f.answer });
   if (b.offerings.length) {
