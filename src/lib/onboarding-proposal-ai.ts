@@ -5,6 +5,7 @@
 // Privacidade: itens com alerta de dado pessoal (CPF, saúde de pessoa, e-mail ou telefone fora de pergunta de contato) NÃO são enviados ao provedor.
 import type { Template } from "@/lib/brain-templates";
 import type { ChatResult } from "@/lib/ai";
+import { canonNumber } from "@/lib/onboarding-review";
 import { buildBasicProposal, denyAiInstruction, detectAlerts, type Existing, normalize, type Proposal, type ProposalItem, type State } from "@/lib/onboarding-engine";
 
 export const MAX_AI_FAQ = 10;
@@ -50,21 +51,8 @@ export function parseAiOutput(raw: string): AiOutput | null {
   };
 }
 
-// Números do texto, pelo VALOR ("99,90" e "99.90" são o mesmo número; "899" e "899,00" também; "1.299,00" é 1299). A IA não pode trazer número que a pessoa não escreveu.
-function canon(token: string): string {
-  const seps = token.match(/[.,]/g) ?? [];
-  let t = token;
-  if (seps.length) {
-    const last = Math.max(token.lastIndexOf("."), token.lastIndexOf(","));
-    const after = token.length - last - 1;
-    const mixed = token.includes(".") && token.includes(",");
-    const decimal = mixed || (seps.length === 1 && after !== 3) ? last : -1; // vários separadores iguais ou um só com 3 dígitos depois = milhar
-    t = decimal < 0 ? token.replace(/[.,]/g, "") : `${token.slice(0, decimal).replace(/[.,]/g, "")}.${token.slice(decimal + 1)}`;
-  }
-  const n = Number(t);
-  return Number.isFinite(n) ? String(n) : token.replace(/\D/g, "");
-}
-const numbers = (s: string) => new Set([...s.matchAll(/\d+(?:[.,]\d+)*/g)].map((m) => canon(m[0])));
+// Números do texto, pelo VALOR (canonNumber: "99,90" = "99.90"; "899" = "899,00"; "1.299,00" = 1299). A IA não pode trazer número que a pessoa não escreveu.
+const numbers = (s: string) => new Set([...s.matchAll(/\d+(?:[.,]\d+)*/g)].map((m) => canonNumber(m[0])));
 const inventsNumber = (source: string, text: string) => { const ok = numbers(source); return [...numbers(text)].some((n) => !ok.has(n)); };
 const tooLong = (source: string, text: string) => text.length > source.length * 1.6 + 120;
 

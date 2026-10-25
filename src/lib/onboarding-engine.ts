@@ -81,7 +81,7 @@ export function detectAlerts(text: string, opts: { businessContact?: boolean } =
   return out;
 }
 // Perguntas em que contato profissional é o conteúdo esperado.
-const BUSINESS_CONTACT = new Set(["A04", "A07", "A08", "M04"]);
+export const BUSINESS_CONTACT = new Set(["A04", "A07", "A08", "M04"]);
 
 // ---------- seleção da próxima pergunta ----------
 export type Existing = { answers: Record<string, string>; faqs: { question: string; answer: string }[] }; // por chave do Cérebro (já aprovadas)
