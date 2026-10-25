@@ -23,7 +23,10 @@ export type TemplateQuestion = {
   kind: Kind;
 };
 export type TemplateSection = { key: string; title: string; intro: string; questions: TemplateQuestion[] };
-export type Template = { key: string; name: string; sections: TemplateSection[] };
+// Triagem: poucas perguntas de entrada, de resposta curta, que ramificam o resto. "dispenses": ids de perguntas que NÃO precisam ser feitas para aquela resposta;
+// "previsto": ids cuja resposta é uma previsão (academia ainda em preparação), para a Naya não afirmar como fato.
+export type TriageQuestion = { id: string; label: string; options: { value: string; label: string }[]; dispenses?: Record<string, string[]>; previsto?: Record<string, string[]> };
+export type Template = { key: string; name: string; triage: TriageQuestion[]; sections: TemplateSection[] };
 
 const q = (id: string, key: string | null, layer: TemplateLayer, kind: Kind, required: Necessity, confirmation: Confirmation, label: string, hint: string, weight?: number): TemplateQuestion =>
   ({ id, key, layer, kind, required, confirmation, label, hint, ...(weight ? { weight } : {}) });
@@ -31,6 +34,14 @@ const q = (id: string, key: string | null, layer: TemplateLayer, kind: Kind, req
 export const ACADEMIA: Template = {
   key: "academia",
   name: "Academia",
+  triage: [
+    { id: "S1", label: "A academia já está funcionando?", options: [{ value: "funcionando", label: "Já está funcionando" }, { value: "preparacao", label: "Ainda em preparação para inaugurar" }],
+      previsto: { preparacao: ["P01", "P02", "P08", "H01", "H02", "H03"] } },
+    { id: "S2", label: "Há outras unidades?", options: [{ value: "sim", label: "Sim" }, { value: "nao", label: "Não" }], dispenses: { nao: ["A09", "H03"] } },
+    { id: "S3", label: "Oferecem aula experimental?", options: [{ value: "sim", label: "Sim" }, { value: "nao", label: "Não" }], dispenses: { nao: ["P04"] } },
+    { id: "S4", label: "Têm aulas coletivas?", options: [{ value: "sim", label: "Sim" }, { value: "nao", label: "Não" }], dispenses: { nao: ["M02"] } },
+    { id: "S5", label: "Aceitam menores de idade?", options: [{ value: "sim", label: "Sim" }, { value: "nao", label: "Não" }], dispenses: { nao: ["R04"] } },
+  ],
   sections: [
     {
       key: "a_academia", title: "A academia", intro: "Quem é a academia e como falar com ela. Pode deixar em branco o que não souber.",
