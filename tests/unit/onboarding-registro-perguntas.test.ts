@@ -13,10 +13,10 @@ const todas = templateQuestions(ACADEMIA);
 const contar = <T,>(xs: T[], f: (x: T) => string) => xs.reduce<Record<string, number>>((m, x) => ({ ...m, [f(x)]: (m[f(x)] ?? 0) + 1 }), {});
 
 describe("registro do modelo academia", () => {
-  it("tem 8 seções e 42 perguntas, com ids e chaves únicos e bem formados", () => {
+  it("tem 8 seções e 41 perguntas, com ids e chaves únicos e bem formados", () => {
     expect(ACADEMIA.sections).toHaveLength(8);
-    expect(todas).toHaveLength(42);
-    expect(new Set(todas.map((x) => x.id)).size).toBe(42);
+    expect(todas).toHaveLength(41);
+    expect(new Set(todas.map((x) => x.id)).size).toBe(41);
     expect(todas.every((x) => /^[A-Z]\d{2}$/.test(x.id))).toBe(true);
     const chaves = todas.map((x) => x.key).filter((k): k is string => k !== null);
     expect(new Set(chaves).size).toBe(chaves.length);
@@ -24,10 +24,10 @@ describe("registro do modelo academia", () => {
     expect(todas.filter((x) => x.key === null).map((x) => x.id)).toEqual(["F01"]); // só a FAQ não tem chave (sem unicidade no banco)
     expect(todas.every((x) => x.label.trim().length > 5 && x.hint.trim().length > 10)).toBe(true);
   });
-  it("as contagens batem com a matriz: classes 4/13/25, obrigatoriedade 17/12/13, confirmação 23/19", () => {
-    expect(contar(todas, (x) => x.kind)).toEqual({ reutilizada: 4, adaptada: 13, nova: 25 });
-    expect(contar(todas, (x) => x.required)).toEqual({ essencial: 17, condicional: 12, opcional: 13 });
-    expect(contar(todas, (x) => x.confirmation)).toEqual({ reforcada: 23, padrao: 19 });
+  it("as contagens batem com a matriz: classes 4/13/24, obrigatoriedade 17/11/13, confirmação 23/18", () => {
+    expect(contar(todas, (x) => x.kind)).toEqual({ reutilizada: 4, adaptada: 13, nova: 24 });
+    expect(contar(todas, (x) => x.required)).toEqual({ essencial: 17, condicional: 11, opcional: 13 });
+    expect(contar(todas, (x) => x.confirmation)).toEqual({ reforcada: 23, padrao: 18 });
   });
   it("as 16 chaves que já existem no questionário atual têm a mesma camada; as demais são chaves novas", () => {
     const atuais = new Map(QUESTIONS.map((x) => [x.key, x.layer]));
@@ -51,7 +51,7 @@ describe("registro do modelo academia", () => {
     const ids = [...doc.matchAll(/^\| ([A-Z]\d{2}) \|/gm)].map((m) => m[1]);
     // a tabela de risco de dado pessoal também começa com ids; a matriz é a primeira ocorrência de cada um
     expect([...new Set(ids)].sort()).toEqual(todas.map((x) => x.id).sort());
-    expect(doc).toContain("**42 perguntas**");
+    expect(doc).toContain("**41 perguntas**");
   });
 });
 

@@ -3,9 +3,9 @@
 **Status: revisão consolidada, 24/10/2026. Documento de desenho; nada implementado.** Desenho funcional e técnico: `docs/DESENHO_ONBOARDING_INTELIGENTE.md`. Esta matriz substitui a lista anterior (36 perguntas) e valida cada pergunta contra o código.
 
 ## Resumo
-- **42 perguntas** em 8 seções: **4 reutilizadas**, **13 adaptadas** e **25 novas**.
-- **Obrigatoriedade:** 17 essenciais, 12 condicionais e 13 opcionais. Ninguém precisa responder tudo: o fluxo é guiado por lacunas (seção 7 do desenho).
-- **Confirmação humana:** 23 perguntas pedem **confirmação reforçada** (confirmação explícita do responsável ou fonte oficial aprovada); as outras 19 passam pela revisão normal da proposta. **Toda** resposta passa por aprovação humana antes de entrar no Cérebro ativo.
+- **41 perguntas** em 8 seções: **4 reutilizadas**, **13 adaptadas** e **24 novas**.
+- **Obrigatoriedade:** 17 essenciais, 11 condicionais e 13 opcionais. Ninguém precisa responder tudo: o fluxo é guiado por lacunas (seção 7 do desenho).
+- **Confirmação humana:** 23 perguntas pedem **confirmação reforçada** (confirmação explícita do responsável ou fonte oficial aprovada); as outras 18 passam pela revisão normal da proposta. **Toda** resposta passa por aprovação humana antes de entrar no Cérebro ativo.
 - **Decisões D1 a D6 aplicadas (24/10/2026):** preços como texto só se confirmados pelo responsável, e o catálogo operacional prevalece (D1); **sem leitura automática** de documentos, sites ou redes: só links e referências (D2, D3); a fórmula de maturidade **não muda** (D4); aplicar exige `cerebro` e autorização rastreável (D5); aula experimental só como informação (D6).
 - **Privacidade:** cada pergunta de texto livre traz a orientação de não incluir dados pessoais de terceiros; as perguntas de maior risco estão em "Perguntas com risco de dado pessoal", ao fim. **Nenhuma pergunta nova foi criada** por esta revisão.
 - **A Naya é sempre a Naya** (decisão do dono): não há pergunta sobre o nome. Regra fixa de persona: natural, sem enganar (seção 9 do desenho).
@@ -23,7 +23,7 @@
 | ID | Pergunta | Equivalente no sistema atual | Mecanismo reaproveitado | Classe | Resposta esperada | Destino no Cérebro | Obrigatoriedade | Confirmação |
 |---|---|---|---|---|---|---|---|---|
 | A01 | Nome comercial e razão social | Parcial: nome da empresa no cadastro (`clients.name`); razão social não existe | Pré-preencher com o cadastro (passo "Dados da empresa") | Nova | Nome pelo qual é conhecida; razão social se for diferente | `nome_comercial` (identity) | Essencial | Padrão |
-| A02 | O que a academia oferece? (descrição) | Sim: `sobre` | Questionário do Cérebro | Adaptada | Poucas frases: o que é, desde quando, para quem | `sobre` (identity) | Essencial | Padrão |
+| A02 | Apresentação da academia (os serviços ficam em M01) | Sim: `sobre` | Questionário do Cérebro | Adaptada | Poucas frases: o que é, desde quando, para quem | `sobre` (identity) | Essencial | Padrão |
 | A03 | Situação atual e data de inauguração | Não | — | Nova | "Em funcionamento" ou "em preparação" e a data; define se preços e horários são fatos ou previsões | `situacao` (identity) | Essencial | Padrão |
 | A04 | Endereço e localização | Sim: `endereco`; o cadastro também guarda CEP e rua | Questionário + pré-preenchimento do cadastro | Adaptada | Endereço, referências, estacionamento, acessibilidade | `endereco` (operations) | Essencial | Padrão |
 | A05 | Estrutura e diferenciais | Sim: `diferenciais` (a `estrutura` da proposta anterior foi unificada aqui) | Questionário do Cérebro | Adaptada | Áreas, equipamentos, método, ambiente, o que a destaca | `diferenciais` (identity) | Opcional | Padrão |
@@ -60,7 +60,6 @@
 |---|---|---|---|---|---|---|---|---|
 | H01 | Horário de funcionamento (por dia da semana e feriados) | Sim: `horarios` | Questionário do Cérebro | Adaptada | Por dia, feriados, e se o da recepção difere do da sala. Não é grade de aulas nem disponibilidade | `horarios` (operations) | Essencial | Reforçada |
 | H02 | Horários de pico e mais tranquilos | Não | — | Nova | Quando costuma lotar e quando é mais tranquilo | `picos` (operations) | Opcional | Padrão |
-| H03 | Diferenças de horário entre unidades | Não | — | Nova | O que muda por unidade | `horarios_unidades` (operations) | Condicional (várias unidades) | Padrão |
 
 ## 5. Regras da casa
 
@@ -111,9 +110,11 @@
 | Nova reclassificada: `faq` | 1 | F01 (adapta o mecanismo de FAQ que já existe) |
 | Novas unificadas: `estrutura` (em A05) e `reserva_aula` (em M02) | 2 | Sem pergunta própria |
 | **Total** | **36** | |
-| Novas vindas do roteiro de revisão: nome e razão social, situação e inauguração, presença digital, outras unidades, taxas, horários por unidade, convivência, restrições e exceções, esclarecimentos | 9 | A01, A03, A08, A09, P02, H03, R07, R08, L03 |
+| Novas vindas do roteiro de revisão: nome e razão social, situação e inauguração, presença digital, outras unidades (com o WhatsApp de cada uma), taxas, convivência, restrições e exceções, esclarecimentos | 8 | A01, A03, A08, A09, P02, R07, R08, L03 |
 
-36 − 3 (unificadas ou removida) + 9 (novas) = **42 perguntas**.
+36 − 3 (unificadas ou removida) + 8 (novas) = **41 perguntas**.
+
+**Pacote A (revisão do dono após a fumaça, 25/10/2026):** H03 (diferenças de horário entre unidades) saiu, e A09 passou a pedir o nome e o WhatsApp de cada outra unidade. A02 virou "Apresentação da academia" (os serviços ficam só em M01) e M02 passou a tratar só das regras das aulas coletivas, sem pedir a grade.
 
 ## Duplicações eliminadas
 | Duplicação | Decisão |

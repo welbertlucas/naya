@@ -172,6 +172,24 @@ export async function saveDecision(db: Db, session: Session, userId: string, ite
   return save(db, session, { proposal: { ...proposal, review }, status: all ? "revisado" : "proposto" }, now);
 }
 
+// Decisão em lote (Pacote A): grava UMA vez as decisões simples (aprovar ou recusar) de vários itens ainda sem decisão. Quem decide em lote precisa do mesmo direito de revisar de uma decisão
+// individual. Nunca confirma item reforçado, nunca abranda alerta e nunca resolve divergência: o chamador só passa os ids que a revisão já considera livres de qualquer uma dessas coisas.
+export async function saveDecisionsBulk(db: Db, session: Session, userId: string, itemIds: string[], action: "aprovar" | "recusar", now = new Date()): Promise<Result<Session>> {
+  if (!isOpen(session) || !["proposto", "revisado"].includes(session.status)) return { ok: false, error: "Não há proposta aberta para revisar." };
+  const actor = await actorOf(db, session, userId, "preencher", now);
+  if (!actor) return NO_RIGHT("revisar");
+  if (action !== "aprovar" && action !== "recusar") return { ok: false, error: "Decisão inválida." };
+  const items = proposalItems(session);
+  const proposal = session.proposal as Record<string, unknown>;
+  const review: Review = parseReview(proposal.review);
+  for (const id of itemIds) {
+    if (!items.some((i) => i.id === id) || review.decisions[id]) continue; // desconhecido ou já decidido: não mexe
+    review.decisions[id] = { action, decided_by: userId, decided_at: now.toISOString() };
+  }
+  const all = items.every((i) => review.decisions[i.id]);
+  return save(db, session, { proposal: { ...proposal, review }, status: all ? "revisado" : "proposto" }, now);
+}
+
 export type ItemResult = { id: string; key: string | null; action: "criado" | "substituido" | "igual" | "duplicada" | "conflito" | "falhou"; approved_text: string; applied_text?: string; item_id?: string; error?: string };
 export type ApplyOutcome = { ok: true; results: ItemResult[]; session: Session } | { ok: false; error: string; results?: ItemResult[] };
 
