@@ -101,6 +101,11 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   if ((await db.query("select to_regclass('public.client_module_events') as t")).rows[0].t) {
     await db.query("insert into client_module_events (client_id, module_key, action, reason, by_user) values ($1, 'agenda', 'enabled', 'carga de exemplo', $2)", [c, owner]);
   }
+  // Onboarding Inteligente (20261214000015): uma sessão por empresa, para a matriz de visibilidade.
+  // (testes que montam o banco só até uma migração antiga ainda não têm a tabela)
+  if ((await db.query("select to_regclass('public.onboarding_sessions') as t")).rows[0].t) {
+    await db.query("insert into onboarding_sessions (client_id, template_key, created_by) values ($1, 'academia', $2)", [c, owner]);
+  }
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
   await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);
