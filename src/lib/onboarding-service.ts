@@ -51,6 +51,17 @@ async function open(ctx: Ctx): Promise<{ ok: true; template: Template; session: 
   return { ok: true, template, session };
 }
 
+// Quem é cada pessoa autorizada, para o dono reconhecer: nome ou e-mail do gerente; "Equipe Naya" para a equipe (sem expor o e-mail de ninguém da equipe).
+async function labelGrants(ctx: Ctx, grants: Grant[]): Promise<(Grant & { label: string })[]> {
+  const ids = [...new Set(grants.filter((g) => g.grantee_kind === "gerente").map((g) => g.grantee_user_id))];
+  const names = new Map<string, string>();
+  if (ids.length) {
+    const { data } = await ctx.admin.from("members").select("user_id, name, email").eq("client_id", ctx.client.id).in("user_id", ids);
+    for (const m of (data ?? []) as { user_id: string; name: string | null; email: string | null }[]) names.set(m.user_id, m.name || m.email || "Gerente");
+  }
+  return grants.map((g) => ({ ...g, label: g.grantee_kind === "equipe_naya" ? "Equipe Naya" : names.get(g.grantee_user_id) ?? "Gerente" })).reverse();
+}
+
 // ---------- leitura para a tela ----------
 export type ItemView = ProposalItem & { verdict: Pick<Verdict, "state" | "reasons" | "final" | "conflict"> };
 export type SessionView = {
@@ -59,12 +70,12 @@ export type SessionView = {
   role: { isOwner: boolean; canFill: boolean; canConfirm: boolean; canApply: boolean };
   step: Step | null; progress: ReturnType<typeof progress>; answeredCount: number;
   proposal: null | { level: Proposal["level"]; notes: string[]; discarded: Proposal["discarded"]; gaps: string[]; items: ItemView[]; summary: { decided: number; total: number; allDecided: boolean; blocked: number; canApply: boolean } };
-  grants: Grant[] | null; // só o dono vê quem foi autorizado
+  grants: (Grant & { label: string })[] | null; // só o dono vê quem foi autorizado
   applied: unknown | null;
 };
 export type View =
   | { available: false; reason: string }
-  | { available: true; template: { key: string; name: string }; session: null; canStart: boolean }
+  | { available: true; template: { key: string; name: string }; session: null; canStart: boolean; lastApplied: { at: string; by_kind: string } | null }
   | { available: true; template: { key: string; name: string }; session: SessionView; canStart: false };
 
 export async function getView(ctx: Ctx): Promise<View> {
@@ -77,7 +88,11 @@ export async function getView(ctx: Ctx): Promise<View> {
   // Esta leitura usa a conexão do servidor (ignora a RLS), então repete a regra de leitura da tabela: dono, quem tem a permissão do Cérebro, ou a equipe Naya.
   if (!role?.hasCerebro && !(await isNayaStaff(ctx.admin, ctx.userId))) return { available: false, reason: "Você não tem acesso ao Cérebro da IA desta empresa." };
   const session = await loadOpenSession(ctx.admin, ctx.client.id, template.key);
-  if (!session) return { available: true, template: meta, session: null, canStart: !!role?.isOwner };
+  if (!session) {
+    const { data: last } = await ctx.admin.from("onboarding_sessions").select("applied, applied_at").eq("client_id", ctx.client.id).eq("template_key", template.key).eq("status", "aplicado").order("applied_at", { ascending: false }).limit(1).maybeSingle();
+    const l = last as { applied: { applied_by_kind?: string } | null; applied_at: string | null } | null;
+    return { available: true, template: meta, session: null, canStart: !!role?.isOwner, lastApplied: l?.applied_at ? { at: l.applied_at, by_kind: l.applied?.applied_by_kind ?? "empresa" } : null };
+  }
 
   const [fill, confirm, apply] = await Promise.all(["preencher", "confirmar_reforcados", "aplicar"].map((s) => actorOf(ctx.admin, session, ctx.userId, s as never, now)));
   const isOwner = !!role?.isOwner;
@@ -102,7 +117,7 @@ export async function getView(ctx: Ctx): Promise<View> {
       role: { isOwner, canFill: !!fill, canConfirm: !!confirm, canApply: !!apply },
       step: nextStep(template, state, existing), progress: progress(template, state, existing),
       answeredCount: Object.keys(state.answers).length + Object.keys(state.triage).length + state.faq.length,
-      proposal, grants: isOwner ? parseGrants(session.authorizations) : null, applied: session.applied ?? null,
+      proposal, grants: isOwner ? await labelGrants(ctx, parseGrants(session.authorizations)) : null, applied: session.applied ?? null,
     },
   };
 }
@@ -158,6 +173,26 @@ export async function grant(ctx: Ctx, input: GrantInput): Promise<{ ok: true; gr
   if (!o.ok) return o;
   const r = await grantAuthorization(ctx.admin, o.session, ctx.userId, input, ctx.now);
   return r.ok ? { ok: true, grant: r.value } : fail(r.error);
+}
+// O dono escolhe a pessoa pelo e-mail (a equipe Naya não tem nome na tabela e a lista de quem é da equipe não é exposta). Gerente: precisa estar entre os usuários da empresa.
+// Equipe Naya: a resolução do e-mail é injetada e só devolve alguém que de fato é da equipe; a recusa é a mesma para "não existe" e "não é da equipe" (sem sondar quem é equipe).
+export async function grantByEmail(ctx: Ctx, input: { email: string; kind: "gerente" | "equipe_naya"; scopes: string[]; days?: number }, deps: { staffUserIdByEmail: (email: string) => Promise<string | null> }): Promise<{ ok: true; grant: Grant } | Fail> {
+  const email = String(input.email ?? "").trim().toLowerCase().slice(0, 200);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Digite um e-mail válido.");
+  const days = input.days === undefined ? undefined : Number(input.days);
+  if (days !== undefined && (!Number.isInteger(days) || days < 1 || days > 30)) return fail("A validade deve ser de 1 a 30 dias.");
+  let userId: string | null = null;
+  if (input.kind === "gerente") {
+    const { data } = await ctx.admin.from("members").select("user_id").eq("client_id", ctx.client.id).eq("email", email).maybeSingle();
+    userId = (data as { user_id: string } | null)?.user_id ?? null;
+    if (!userId) return fail("Não encontramos essa pessoa entre os usuários da empresa.");
+  } else if (input.kind === "equipe_naya") {
+    userId = await deps.staffUserIdByEmail(email);
+    if (!userId) return fail("Não encontramos essa pessoa na equipe Naya.");
+  } else return fail("Tipo de pessoa inválido.");
+  const now = ctx.now ?? new Date();
+  const r = await grant(ctx, { granteeUserId: userId, granteeKind: input.kind, scopes: input.scopes, ...(days ? { expiresAt: new Date(now.getTime() + days * 86400000).toISOString() } : {}) });
+  return r.ok || input.kind === "gerente" ? r : fail(r.error === "Essa pessoa não é da equipe Naya." ? "Não encontramos essa pessoa na equipe Naya." : r.error);
 }
 export async function revoke(ctx: Ctx, grantId: string): Promise<{ ok: true } | Fail> {
   const o = await open(ctx);

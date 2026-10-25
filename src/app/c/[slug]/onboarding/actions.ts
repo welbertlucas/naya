@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { chat } from "@/lib/ai";
 import type { GrantInput } from "@/lib/onboarding-auth";
 import * as svc from "@/lib/onboarding-service";
@@ -44,4 +45,61 @@ export async function decideOnboardingItem(slug: string, itemId: string, input: 
 export async function applyOnboarding(slug: string) { return run(slug, svc.applyAll); }
 export async function generateOnboardingProposal(slug: string) {
   return run(slug, (ctx) => svc.generate(ctx, { chat: (i) => chat(i as never), runtime: async (id) => { const r = await aiRuntime(id); return { chain: r.chain, underBudget: r.underBudget }; } }));
+}
+
+// Autorizar pelo e-mail: gerente é achado entre os usuários da empresa (no serviço); a equipe Naya é achada aqui, e só vale se a pessoa é de fato da equipe.
+export async function grantOnboardingByEmail(slug: string, input: { email: string; kind: "gerente" | "equipe_naya"; scopes: string[]; days?: number }) {
+  return run(slug, (ctx) => svc.grantByEmail(ctx, input, {
+    staffUserIdByEmail: async (email) => {
+      const { data } = await ctx.admin.auth.admin.listUsers({ perPage: 1000 });
+      const id = data?.users.find((u) => u.email?.toLowerCase() === email)?.id;
+      if (!id) return null;
+      const { data: staff } = await ctx.admin.from("naya_staff").select("user_id").eq("user_id", id).maybeSingle();
+      return staff ? id : null;
+    },
+  }));
+}
+
+// ---------- formulários da tela: leem o FormData, chamam as ações acima e voltam para a tela com um aviso ----------
+const field = (f: FormData, k: string, max = 3000) => String(f.get(k) ?? "").slice(0, max);
+const back = (slug: string, message: string): never => redirect(`/c/${encodeURIComponent(slug)}/onboarding?aviso=${encodeURIComponent(message)}`);
+const alertsText = (alerts: { note: string }[]) => (alerts.length ? ` Atenção: ${alerts.map((a) => a.note).join(" ")}` : "");
+
+export async function formStart(form: FormData) { const slug = field(form, "slug", 80); const r = await startOnboarding(slug); back(slug, r.ok ? "Onboarding iniciado." : r.error); }
+export async function formAcknowledge(form: FormData) { const slug = field(form, "slug", 80); const r = await acknowledgeOnboardingNotice(slug); back(slug, r.ok ? "Aviso lido. Pode começar." : r.error); }
+export async function formAnswer(form: FormData) {
+  const slug = field(form, "slug", 80), kind = field(form, "kind", 20), id = field(form, "id", 20);
+  const input: svc.AnswerInput | null = kind === "triage" ? { kind, id, value: field(form, "value", 40) } : kind === "question" ? { kind, id, text: field(form, "text") } : kind === "na" || kind === "skip" ? { kind, id }
+    : kind === "faq" ? { kind, question: field(form, "question", 300), answer: field(form, "answer") } : null;
+  if (!input) return back(slug, "Pedido inválido.");
+  const r = await answerOnboarding(slug, input);
+  back(slug, r.ok ? `${input.kind === "skip" ? "Pergunta adiada." : "Salvo."}${alertsText(r.alerts)}` : r.error);
+}
+export async function formGenerate(form: FormData) {
+  const slug = field(form, "slug", 80); const r = await generateOnboardingProposal(slug);
+  back(slug, r.ok ? `Proposta gerada ${r.level === "ia" ? "com a IA da sua empresa" : "com as respostas como você escreveu"}: ${r.items} item(ns). Revise abaixo.` : r.error);
+}
+export async function formDecide(form: FormData) {
+  const slug = field(form, "slug", 80);
+  const action = field(form, "action", 10) === "recusar" ? "recusar" : "aprovar";
+  const resolution = field(form, "resolution", 12);
+  const r = await decideOnboardingItem(slug, field(form, "item", 20), {
+    action, text: field(form, "text") || undefined, resolution: resolution === "manter" || resolution === "substituir" ? resolution : undefined,
+    ackAlerts: form.get("ack_alerts") === "1", confirm: form.get("confirm") === "1", ackCatalog: form.get("ack_catalog") === "1",
+  });
+  back(slug, r.ok ? (action === "aprovar" ? "Item aprovado." : "Item recusado.") : r.error);
+}
+export async function formApply(form: FormData) {
+  const slug = field(form, "slug", 80); const r = await applyOnboarding(slug);
+  back(slug, r.ok ? "Pronto: o que você aprovou foi aplicado ao Cérebro da Naya." : r.error);
+}
+export async function formGrant(form: FormData) {
+  const slug = field(form, "slug", 80);
+  const kind = field(form, "kind", 12) === "equipe_naya" ? "equipe_naya" : "gerente";
+  const r = await grantOnboardingByEmail(slug, { email: field(form, "email", 200), kind, scopes: form.getAll("scopes").map(String).slice(0, 6), days: Number(field(form, "days", 3)) || undefined });
+  back(slug, r.ok ? "Autorização registrada." : r.error);
+}
+export async function formRevoke(form: FormData) {
+  const slug = field(form, "slug", 80); const r = await revokeOnboardingAuthorization(slug, field(form, "grant", 80));
+  back(slug, r.ok ? "Autorização revogada." : r.error);
 }
