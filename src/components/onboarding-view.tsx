@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CheckAll, ExampleButtons } from "@/components/onboarding-client";
+import { CheckAll, DraftKeeper, ExampleButtons } from "@/components/onboarding-client";
 import { Card, buttonClass, ghostButtonClass, inputClass, Notice, PageHeader, Pill } from "@/components/ui";
 import { DISCARD_LABEL, GRANT_STATE, ORIGIN_LABEL, PRIVACY_GUIDANCE, PRIVACY_NOTICE_LINK, PRIVACY_NOTICE_PARAGRAPHS, PRIVACY_NOTICE_TITLE, REQUIRED_LABEL, SCOPE_LABEL, STATUS_LABEL, TONE_EXAMPLES } from "@/lib/onboarding-copy";
 import type { ItemView, SessionView, View } from "@/lib/onboarding-service";
@@ -95,7 +95,7 @@ function Interview({ slug, s, actions }: { slug: string; s: SessionView; actions
       <div className="flex flex-col gap-1"><h3 className="text-base font-semibold">{pg.title}</h3><p className="text-sm text-muted">{pg.intro}</p></div>
       {pg.kind === "generate" ? <Generate slug={slug} s={s} actions={actions} href={href} /> : <PageForm slug={slug} s={s} action={actions.saveBlock} href={href} />}
       {pg.kind !== "generate" && pg.key !== "triagem" && pg.faqs !== undefined && (
-        <details className="rounded-lg border border-line p-3">
+        <details open={pg.questions?.length === 0} className="rounded-lg border border-line p-3">
           <summary className="cursor-pointer text-sm font-medium">Adicionar uma pergunta frequente</summary>
           {pg.faqs.length > 0 && <ul className="mt-2 list-disc pl-5 text-sm text-muted">{pg.faqs.map((f) => <li key={f.question}>{f.question}</li>)}</ul>}
           <form action={actions.answer} className="mt-3 flex flex-col gap-2">
@@ -117,8 +117,19 @@ function Interview({ slug, s, actions }: { slug: string; s: SessionView; actions
 
 function PageForm({ slug, s, action, href }: { slug: string; s: SessionView; action: FormAction; href: (key: string) => string }) {
   const pg = s.page;
+  // Etapa sem campo de resposta (só perguntas frequentes): nada a salvar aqui, só navegar.
+  if (pg.questions && pg.questions.length === 0) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {pg.prev && <a href={href(pg.prev)} className={ghostButtonClass}>Voltar</a>}
+        {pg.next && <a href={href(pg.next)} className={buttonClass}>Continuar</a>}
+        <span className={small}>Esta etapa é opcional: adicione perguntas frequentes abaixo, se quiser, e continue.</span>
+      </div>
+    );
+  }
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form id="onb-page-form" action={action} className="flex flex-col gap-4">
+      {pg.questions && pg.questions.length > 0 && <DraftKeeper formId="onb-page-form" storageKey={`onb-draft:${slug}:${pg.key}`} />}
       {hidden(slug, { page: pg.key })}
       {pg.questions && <p className={`${small} rounded-md bg-ground p-2`}>{PRIVACY_GUIDANCE}</p>}
       {pg.triage?.map((t, i) => (

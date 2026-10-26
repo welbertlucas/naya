@@ -163,6 +163,17 @@ describe("a entrevista por páginas", () => {
     expect(g(2, ["A02"])).toContain("Ainda faltam perguntas obrigatórias: A02");
     expect(g(2, [])).not.toContain("<textarea");
   });
+  it("etapa de perguntas frequentes: sem campo de resposta no formulário, com Voltar e Continuar, e o bloco de adicionar já aberto", () => {
+    const h = html(session({ pages: navFor("a_academia"), page: pageQuestions([], { key: "perguntas_frequentes", prev: "triagem", next: "gerar", faqs: [] }) }));
+    expect(h).not.toContain('id="onb-page-form"');
+    expect(tag(h, /<a[^>]*>Continuar<\/a>/)).toContain("pagina=gerar");
+    expect(h).toContain(">Voltar<");
+    expect(tag(h, /<details[^>]*>/)).toContain("open");
+    expect(h).not.toContain("Salvar e continuar");
+  });
+  it("a página de perguntas tem o formulário com id fixo (usado para guardar o rascunho)", () => {
+    expect(html(session({ pages: navFor("a_academia"), page: pageQuestions([qv()]) }))).toContain('id="onb-page-form"');
+  });
   it("Fazer depois leva para o início da empresa, sem bloquear nada, na entrevista e no começo", () => {
     expect(tag(html(session()), /<a[^>]*>Fazer depois<\/a>/)).toContain('href="/c/academia-exemplo"');
     expect(tag(html({ available: true, template: meta, session: null, canStart: true, lastApplied: null }), /<a[^>]*>Fazer depois<\/a>/)).toContain('href="/c/academia-exemplo"');

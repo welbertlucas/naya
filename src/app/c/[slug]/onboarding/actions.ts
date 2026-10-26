@@ -64,7 +64,7 @@ export async function grantOnboardingByEmail(slug: string, input: { email: strin
 
 // ---------- formulários da tela: leem o FormData, chamam as ações acima e voltam para a tela com um aviso ----------
 const field = (f: FormData, k: string, max = 3000) => String(f.get(k) ?? "").slice(0, max);
-const back = (slug: string, message: string, page?: string): never => redirect(`/c/${encodeURIComponent(slug)}/onboarding?${page ? `pagina=${encodeURIComponent(page)}&` : ""}aviso=${encodeURIComponent(message)}`);
+const back = (slug: string, message: string, page?: string, extra = ""): never => redirect(`/c/${encodeURIComponent(slug)}/onboarding?${page ? `pagina=${encodeURIComponent(page)}&` : ""}aviso=${encodeURIComponent(message)}${extra}`);
 const alertsText = (alerts: { note: string }[]) => (alerts.length ? ` Atenção: ${alerts.map((a) => a.note).join(" ")}` : "");
 
 export async function formStart(form: FormData) { const slug = field(form, "slug", 80); const r = await startOnboarding(slug); back(slug, r.ok ? "Onboarding iniciado." : r.error); }
@@ -103,15 +103,16 @@ export async function formSaveBlock(form: FormData) {
   }
   const go = field(form, "go", 12) === "continuar" ? "continuar" : "salvar";
   const r = await saveOnboardingBlock(slug, { page, go, discardProposal: form.get("discard_proposal") === "1", triage, answers, na });
-  if (!r.ok) return back(slug, r.error, page);
+  if (!r.ok) return back(slug, r.error, page, "&rascunho=1"); // o navegador devolve o texto digitado aos campos
   const parts: string[] = [];
   parts.push(r.saved ? `${r.saved} resposta(s) salva(s).` : "Nada mudou.");
   if (r.discardedProposal) parts.push("A proposta anterior foi descartada: gere de novo quando terminar.");
-  if (r.conflicts.length) parts.push(`Não sobrescrevi, porque mudaram desde que você abriu a página: ${r.conflicts.map((c) => c.label).join("; ")}. Recarregue para ver a versão atual.`);
+  if (r.conflicts.length) parts.push(`Não sobrescrevi, porque mudaram desde que você abriu a página: ${r.conflicts.map((c) => c.label).join("; ")}. O campo mostra a versão atual; a sua está logo abaixo dele, com um botão para usá-la.`);
   if (r.tooShort.length) parts.push(`Muito curta(s), escreva um pouco mais: ${r.tooShort.map((c) => c.label).join("; ")}.`);
   if (r.alerts.length) parts.push(`Atenção: ${r.alerts.flatMap((a) => a.notes).join(" ")}`);
   if (go === "continuar" && r.missing.length) parts.push(`Para continuar, responda: ${r.missing.map((m) => m.label).join("; ")}.`);
-  back(slug, parts.join(" "), r.next);
+  const lost = r.conflicts.length > 0 || r.tooShort.length > 0; // o que não foi salvo volta à tela: ao campo, ou ao lado da versão atual se houve conflito
+  back(slug, parts.join(" "), lost ? page : r.next, lost ? `&rascunho=1${r.conflicts.length ? `&conflitos=${r.conflicts.map((c) => c.id).join(",")}` : ""}` : "");
 }
 // Revisão em lote: "aprovar" e "recusar" valem para os marcados (`ids`); "aprovar_livres" aprova todos os que não exigem decisão individual.
 export async function formDecideBulk(form: FormData) {
