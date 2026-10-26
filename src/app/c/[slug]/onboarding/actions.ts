@@ -36,6 +36,11 @@ export async function onboardingView(slug: string, page?: string): Promise<svc.V
   const ctx = await ctxFor(slug);
   return "ok" in ctx ? ctx : svc.getView(ctx, { page: page ? String(page).slice(0, 40) : undefined });
 }
+// Lembrete para o dono (painel e Cérebro). Nunca falha: sem login, sem empresa ou sem direito, devolve null.
+export async function onboardingNoticeFor(slug: string): Promise<svc.NoticeState | null> {
+  const ctx = await ctxFor(slug);
+  return "ok" in ctx ? null : svc.notice(ctx);
+}
 export async function startOnboarding(slug: string) { return run(slug, svc.start); }
 export async function acknowledgeOnboardingNotice(slug: string) { return run(slug, svc.acknowledge); }
 export async function answerOnboarding(slug: string, input: svc.AnswerInput) { return run(slug, (ctx) => svc.answer(ctx, input)); }

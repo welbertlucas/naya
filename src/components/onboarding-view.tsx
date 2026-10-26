@@ -146,9 +146,16 @@ function PageForm({ slug, s, action, href }: { slug: string; s: SessionView; act
             {q.text ? <Pill tone="ok">Respondida</Pill> : q.inBrain ? <Pill tone="muted">Já está no Cérebro</Pill> : q.na ? <Pill tone="muted">Não se aplica</Pill> : null}</label>
           <p className="text-sm text-muted">{q.hint}</p>
           <input type="hidden" name={`base_${q.id}`} value={q.base} />
-          <textarea id={`text_${q.id}`} name={`text_${q.id}`} rows={q.id === "V01" ? 5 : 3} maxLength={3000} defaultValue={q.text} className={inputClass} placeholder={q.na ? "Marcada como \"não se aplica\". Escreva aqui para responder." : q.inBrain ? "Já existe no Cérebro: só escreva se quiser propor uma mudança." : undefined} />
+          <textarea id={`text_${q.id}`} name={`text_${q.id}`} rows={q.id === "V01" ? 5 : 3} maxLength={3000} defaultValue={q.text} className={inputClass} placeholder={q.na ? "Marcada como \"não se aplica\". Escreva aqui para responder." : q.inBrain ? "Já existe no Cérebro (veja abaixo). Escreva aqui só para propor uma mudança." : undefined} />
           <p className={small}>Sem dados pessoais de alunos, clientes ou colaboradores.</p>
           {q.id === "V01" && <ExampleButtons target="text_V01" examples={TONE_EXAMPLES} />}
+          {q.brainText && (
+            <details className="rounded-md border border-line p-2 text-sm">
+              <summary className="cursor-pointer text-muted">Ver o que já está no Cérebro</summary>
+              <p className="mt-2 whitespace-pre-wrap">{q.brainText}</p>
+              <div className="mt-2"><ExampleButtons target={`text_${q.id}`} examples={[{ label: "Usar como ponto de partida", text: q.brainText }]} label="Para atualizar:" /></div>
+            </details>
+          )}
           {!q.essential && !q.text && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name={`na_${q.id}`} value="1" defaultChecked={q.na} />Não se aplica à minha academia</label>}
         </div>
       ))}

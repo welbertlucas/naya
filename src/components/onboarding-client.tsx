@@ -7,7 +7,7 @@ import { parseDraft, planDraft } from "@/lib/onboarding-draft";
 // Onboarding Inteligente: dois ajudantes de tela que precisam de JavaScript no navegador. Nenhum grava nada: só preenchem ou marcam campos do formulário, e quem salva é o servidor.
 
 // Preenche o campo com um exemplo de resposta. Não apaga o que a pessoa já escreveu: acrescenta depois, numa linha separada.
-export function ExampleButtons({ target, examples }: { target: string; examples: { label: string; text: string }[] }) {
+export function ExampleButtons({ target, examples, label = "Exemplos (clique para usar e edite à vontade):" }: { target: string; examples: { label: string; text: string }[]; label?: string }) {
   const use = (text: string) => {
     const el = document.getElementById(target) as HTMLTextAreaElement | null;
     if (!el) return;
@@ -17,7 +17,7 @@ export function ExampleButtons({ target, examples }: { target: string; examples:
   };
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Exemplos de tom">
-      <span className="text-xs text-muted">Exemplos (clique para usar e edite à vontade):</span>
+      <span className="text-xs text-muted">{label}</span>
       {examples.map((e) => <button key={e.label} type="button" onClick={() => use(e.text)} className={ghostButtonClass}>{e.label}</button>)}
     </div>
   );

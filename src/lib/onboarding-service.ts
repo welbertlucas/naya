@@ -85,7 +85,7 @@ function buildPages(template: Template, state: ReturnType<typeof parseState>, ex
   if (p.kind === "questions") {
     page.questions = p.ids.map((id) => qs.find((q) => q.id === id)!).filter((q) => q.layer !== "faq").map((q) => {
       const a = state.answers[q.id], text = a?.text ?? "";
-      return { id: q.id, label: q.label, hint: q.hint, required: q.required, confirmation: q.confirmation, essential: q.required === "essencial", text, na: !!a?.na, base: textHash(text), inBrain: !!q.key && (existing.answers[q.key]?.trim().length ?? 0) >= 3 };
+      return { id: q.id, label: q.label, hint: q.hint, required: q.required, confirmation: q.confirmation, essential: q.required === "essencial", text, na: !!a?.na, base: textHash(text), inBrain: !!q.key && (existing.answers[q.key]?.trim().length ?? 0) >= 3, brainText: q.key ? (existing.answers[q.key]?.trim() ?? "").slice(0, 3000) : "" };
     });
     if (p.ids.some((id) => qs.find((q) => q.id === id)?.layer === "faq")) page.faqs = [...state.faq.map((f) => ({ question: f.question })), ...existing.faqs.map((f) => ({ question: f.question }))];
   }
@@ -95,7 +95,7 @@ function buildPages(template: Template, state: ReturnType<typeof parseState>, ex
 // ---------- leitura para a tela ----------
 // bulk: se o item pode ser aprovado ou recusado em lote (ainda sem decisão e sem nada que exija a decisão individual: confirmação reforçada, alerta, divergência, valor fora do catálogo).
 export type ItemView = ProposalItem & { verdict: Pick<Verdict, "state" | "reasons" | "final" | "conflict">; bulk: { ok: boolean; decided: boolean; why?: string } };
-export type QuestionView = { id: string; label: string; hint: string; required: string; confirmation: string; essential: boolean; text: string; na: boolean; base: string; inBrain: boolean };
+export type QuestionView = { id: string; label: string; hint: string; required: string; confirmation: string; essential: boolean; text: string; na: boolean; base: string; inBrain: boolean; brainText: string };
 export type PageView = {
   key: string; title: string; intro: string; kind: PageInfo["kind"]; prev: string | null; next: string | null; clamped: boolean;
   missing: { id: string; label: string }[];
@@ -166,6 +166,41 @@ export async function getView(ctx: Ctx, opts: { page?: string } = {}): Promise<V
       proposal, grants: isOwner ? await labelGrants(ctx, parseGrants(session.authorizations)) : null, applied: session.applied ?? null,
     },
   };
+}
+
+
+// ---------- aviso no painel (só para o dono) ----------
+export type NoticeState =
+  | { kind: "start" }
+  | { kind: "continue"; done: number; total: number; step: number; steps: number; stepTitle: string }
+  | { kind: "review"; decided: number; total: number }
+  | { kind: "applied"; at: string };
+
+// Estado curto do onboarding para lembrar o DONO de começar, continuar ou revisar, e para oferecer "Atualizar" depois de concluído. Devolve null quando não há o que mostrar: segmento sem modelo,
+// tabela ainda não aplicada, ou quem pergunta não é o dono (gerente e equipe só entram na tela com autorização do dono; o lembrete não é para eles). Não grava nada.
+export async function notice(ctx: Ctx): Promise<NoticeState | null> {
+  const template = templateFor(ctx.client.segment);
+  if (!template) return null;
+  try {
+    if (!(await sessionsAvailable(ctx.admin))) return null;
+    const role = await memberRole(ctx.admin, ctx.client.id, ctx.userId);
+    if (!role?.isOwner) return null;
+    const session = await loadOpenSession(ctx.admin, ctx.client.id, template.key);
+    if (!session) {
+      const { data: last } = await ctx.admin.from("onboarding_sessions").select("applied_at").eq("client_id", ctx.client.id).eq("template_key", template.key).eq("status", "aplicado").order("applied_at", { ascending: false }).limit(1).maybeSingle();
+      const at = (last as { applied_at: string | null } | null)?.applied_at;
+      return at ? { kind: "applied", at } : { kind: "start" };
+    }
+    const raw = session.proposal as (Proposal & { review?: unknown }) | null | undefined;
+    if (raw && Array.isArray(raw.items) && raw.items.length) return { kind: "review", decided: Object.keys(parseReview(raw.review).decisions).length, total: raw.items.length };
+    const existing = await loadExisting(ctx);
+    const state = parseState(session.answers);
+    const { pages, limit } = reachable(template, state, existing);
+    const p = progress(template, state, existing);
+    return { kind: "continue", done: p.done, total: p.total, step: limit + 1, steps: pages.length, stepTitle: pages[limit].title };
+  } catch {
+    return null; // lembrete é opcional: erro de leitura não pode derrubar o painel
+  }
 }
 
 // ---------- operações ----------

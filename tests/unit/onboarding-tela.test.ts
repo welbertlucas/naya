@@ -26,7 +26,7 @@ const navFor = (current: string, over: Record<string, Partial<PageNav>> = {}): P
 ].map((n) => ({ ...n, ...(over[n.key] ?? {}) }));
 const pageTriage: PageView = { key: "triagem", title: "Primeiros passos", intro: "Respostas curtas.", kind: "triage", prev: null, next: "a_academia", clamped: false, missing: [{ id: "S1", label: "A academia já está funcionando?" }],
   triage: [{ id: "S1", label: "A academia já está funcionando?", options: [{ value: "funcionando", label: "Já está funcionando" }, { value: "preparacao", label: "Ainda em preparação" }], value: null }, { id: "S2", label: "Há outras unidades?", options: [{ value: "sim", label: "Sim" }, { value: "nao", label: "Não" }], value: "nao" }] };
-const qv = (over: Partial<QuestionView> = {}): QuestionView => ({ id: "A02", label: "Apresentação da academia", hint: "Em poucas frases: quem é.", required: "essencial", confirmation: "padrao", essential: true, text: "", na: false, base: "0", inBrain: false, ...over });
+const qv = (over: Partial<QuestionView> = {}): QuestionView => ({ id: "A02", label: "Apresentação da academia", hint: "Em poucas frases: quem é.", required: "essencial", confirmation: "padrao", essential: true, text: "", na: false, base: "0", inBrain: false, brainText: "", ...over });
 const pageQuestions = (qs: QuestionView[], over: Partial<PageView> = {}): PageView => ({ key: "a_academia", title: "A academia", intro: "Quem é a academia.", kind: "questions", prev: "triagem", next: "gerar", clamped: false, missing: [], questions: qs, ...over });
 const dono = { isOwner: true, canFill: true, canConfirm: true, canApply: true };
 const ack = { current: "v1", version: "v1", ackAt: NOW.toISOString(), needsAck: false };
@@ -110,6 +110,13 @@ describe("a entrevista por páginas", () => {
     expect(h.indexOf(PRIVACY_GUIDANCE)).toBeGreaterThan(-1);
     expect(h.indexOf(PRIVACY_GUIDANCE)).toBeLessThan(h.indexOf("<textarea"));
     expect(h).toContain("Sem dados pessoais de alunos, clientes ou colaboradores.");
+  });
+  it("pergunta que já está no Cérebro mostra o texto atual, para atualizar, com o botão de usar como ponto de partida", () => {
+    const h = html(session({ pages: navFor("a_academia"), page: pageQuestions([qv({ inBrain: true, brainText: "Academia de bairro desde 2010." })]) }));
+    expect(h).toContain("Ver o que já está no Cérebro");
+    expect(h).toContain("Academia de bairro desde 2010.");
+    expect(h).toContain(">Usar como ponto de partida<");
+    expect(html(session({ pages: navFor("a_academia"), page: pageQuestions([qv()]) }))).not.toContain("Ver o que já está no Cérebro");
   });
   it("não se aplica só aparece para pergunta que não é essencial e ainda sem resposta; essencial nunca", () => {
     const h = html(session({ pages: navFor("a_academia"), page: pageQuestions([qv(), qv({ id: "A05", required: "opcional", essential: false }), qv({ id: "A06", required: "opcional", essential: false, text: "Já escrito." })]) }));
