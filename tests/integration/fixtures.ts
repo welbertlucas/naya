@@ -106,6 +106,10 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   if ((await db.query("select to_regclass('public.onboarding_sessions') as t")).rows[0].t) {
     await db.query("insert into onboarding_sessions (client_id, template_key, created_by) values ($1, 'academia', $2)", [c, owner]);
   }
+  // Modalidades da empresa (20261214000016): uma linha por empresa, para a matriz de visibilidade.
+  if ((await db.query("select to_regclass('public.company_modalities') as t")).rows[0].t) {
+    await db.query("insert into company_modalities (client_id, bank_key, name, what_is, created_by) values ($1, 'musculacao', 'Musculação', 'Treino com pesos.', $2)", [c, owner]);
+  }
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
   await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);

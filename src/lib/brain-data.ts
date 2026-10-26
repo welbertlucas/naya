@@ -40,12 +40,21 @@ const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
 
 // Trechos que a Naya consulta para responder: questionário, perguntas aprovadas, serviços e documentos ativos.
 // `hours`: horário de funcionamento do quadro por dia (dado estruturado). Com ele, o texto livre "horarios" só entra se não trouxer outro horário, para a Naya não ver dois horários diferentes.
-export function knowledgeChunks(b: Brain, hours?: { text: string; updatedAt?: string | null }) {
+export function knowledgeChunks(b: Brain, hours?: { text: string; updatedAt?: string | null }, modalities?: { name: string; what_is: string | null; purpose: string | null; benefits: string | null; care_note: string | null; audience?: string | null }[]) {
   const chunks: { title: string; text: string }[] = [];
   const timesInText = (t: string) => /\b\d{1,2}\s?(h|:\d{2}|horas?)\b/i.test(t);
   if (hours?.text) {
     const when = hours.updatedAt ? `, atualizado em ${hours.updatedAt.slice(8, 10)}/${hours.updatedAt.slice(5, 7)}/${hours.updatedAt.slice(0, 4)}` : "";
     chunks.push({ title: `Horário de funcionamento (quadro oficial${when})`, text: `${hours.text}. Em caso de diferença com qualquer outro texto, vale este quadro.` });
+  }
+  if (modalities?.length) {
+    chunks.push({
+      title: "Modalidades oferecidas (cadastradas pela empresa)",
+      text: modalities.map((m) => {
+        const body = [m.what_is, m.purpose, m.benefits].filter((x): x is string => !!x?.trim()).map((x) => x.trim()).join(" ");
+        return `- ${m.name}${m.audience?.trim() ? ` (${m.audience.trim()})` : ""}: ${body || "sem descrição cadastrada"}${m.care_note?.trim() ? ` CUIDADO ao falar desta modalidade: ${m.care_note.trim()} Não indique esta atividade a quem relata problema de saúde: sugira falar com a equipe.` : ""}`;
+      }).join("\n"),
+    });
   }
   const skipFreeHours = (key: string, a: string) => !!hours?.text && key === "horarios" && timesInText(a);
   for (const s of SECTIONS) for (const q of s.questions) {

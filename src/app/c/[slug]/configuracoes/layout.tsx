@@ -12,6 +12,7 @@ export default async function SettingsLayout({ children, params }: LayoutProps<"
     { title: "Empresa", items: [
       { href: "", label: "Empresa" },
       { href: "/cadastros", label: "Serviços e profissionais" },
+      { href: "/modalidades", label: "Modalidades" },
       { href: "/atendimento", label: "Atendimento e agenda" },
       { href: "/marca", label: "Kit da marca" },
     ] },

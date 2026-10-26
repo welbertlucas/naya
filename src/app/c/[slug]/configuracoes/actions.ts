@@ -1,5 +1,6 @@
 "use server";
 
+import { MODALITY_BANK } from "@/lib/modalities";
 import { normalizeBookingDays } from "@/lib/agenda-ui";
 import { businessSummary, nationalHolidays, parseExceptionForm, parseWeeklyForm } from "@/lib/schedule-rules";
 import { parseBudgetCents } from "@/lib/ai-budget";
@@ -292,6 +293,57 @@ export async function saveOffering(form: FormData) {
   };
   const { error } = id ? await supabase.from("offerings").update(row).eq("id", id).eq("client_id", client.id) : await supabase.from("offerings").insert({ ...row, client_id: client.id });
   done(client.slug, "/cadastros", error ? "Não foi possível salvar o serviço." : `Serviço “${name}” salvo. A Naya já usa essas informações.`);
+}
+
+// ---------- Modalidades (Pacote B, fatia 2) ----------
+// Quem edita: o dono e quem tem a permissão catalogo (a RLS confere de novo, como em serviços). Nada aqui apaga o texto de uma modalidade sem a pessoa pedir.
+const modalityRow = (form: FormData) => ({
+  name: str(form, "name", 80), what_is: str(form, "what_is", 600) || null, purpose: str(form, "purpose", 600) || null, benefits: str(form, "benefits", 600) || null,
+  care_note: str(form, "care_note", 600) || null, audience: str(form, "audience", 200) || null,
+});
+const modalityError = (e: { code?: string } | null) => (!e ? null : e.code === "23505" ? "Já existe uma modalidade com esse nome." : e.code === "42P01" ? "As modalidades ainda não estão disponíveis neste ambiente." : "Não foi possível salvar a modalidade.");
+
+// Cria (sem id) ou edita (com id) uma modalidade: qualquer campo do texto pode ser mudado, e a empresa pode criar as suas próprias.
+export async function saveModality(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { data: auth } = await supabase.auth.getUser();
+  const id = str(form, "id");
+  const row = modalityRow(form);
+  if (row.name.length < 2) done(client.slug, "/modalidades", "Dê um nome à modalidade (pelo menos 2 letras).");
+  const stamp = { updated_by: auth.user?.id ?? null, updated_at: new Date().toISOString() };
+  const { error } = id
+    ? await supabase.from("company_modalities").update({ ...row, active: form.get("active") !== "off", ...stamp }).eq("id", id).eq("client_id", client.id)
+    : await supabase.from("company_modalities").insert({ ...row, client_id: client.id, bank_key: null, created_by: auth.user?.id ?? null, ...stamp });
+  done(client.slug, "/modalidades", modalityError(error) ?? (id ? `Modalidade “${row.name}” salva. A Naya já usa o texto novo.` : `Modalidade “${row.name}” criada. A Naya já a conhece.`));
+}
+
+// Adiciona as sugestões marcadas: o texto do banco é COPIADO para a empresa (e passa a ser dela, editável). Quem já tem a sugestão não é duplicado nem sobrescrito.
+export async function addBankModalities(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { data: auth } = await supabase.auth.getUser();
+  const chosen = new Set(form.getAll("bank").map(String));
+  const picked = MODALITY_BANK.filter((m) => chosen.has(m.key));
+  if (!picked.length) done(client.slug, "/modalidades", "Marque ao menos uma modalidade.");
+  const { data: have, error: readError } = await supabase.from("company_modalities").select("bank_key, name").eq("client_id", client.id);
+  if (readError) done(client.slug, "/modalidades", modalityError(readError)!);
+  const keys = new Set((have ?? []).map((r) => r.bank_key as string | null));
+  const names = new Set((have ?? []).map((r) => String(r.name).trim().toLowerCase()));
+  const fresh = picked.filter((m) => !keys.has(m.key) && !names.has(m.name.trim().toLowerCase()));
+  if (fresh.length) {
+    const now = new Date().toISOString();
+    const { error } = await supabase.from("company_modalities").insert(fresh.map((m, i) => ({
+      client_id: client.id, bank_key: m.key, name: m.name, what_is: m.what_is, purpose: m.purpose, benefits: m.benefits, care_note: m.care, sort: 100 + i,
+      created_by: auth.user?.id ?? null, updated_by: auth.user?.id ?? null, updated_at: now,
+    })));
+    if (error) done(client.slug, "/modalidades", modalityError(error)!);
+  }
+  done(client.slug, "/modalidades", `${fresh.length} modalidade${fresh.length === 1 ? "" : "s"} adicionada${fresh.length === 1 ? "" : "s"}${picked.length > fresh.length ? ` (${picked.length - fresh.length} já existia${picked.length - fresh.length === 1 ? "" : "m"})` : ""}. Edite o texto de cada uma como quiser.`);
+}
+
+export async function removeModality(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { error } = await supabase.from("company_modalities").delete().eq("id", str(form, "id")).eq("client_id", client.id);
+  done(client.slug, "/modalidades", error ? "Não foi possível remover a modalidade." : "Modalidade removida. Você pode adicioná-la de novo pelas sugestões.");
 }
 
 export async function saveProfessional(form: FormData) {
