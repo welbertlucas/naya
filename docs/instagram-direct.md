@@ -12,6 +12,11 @@ Produto: **Instagram API with Instagram Login** (login do Instagram, sem Página
 3. Em "Configure webhooks": URL de callback `<SITE>/api/webhooks/instagram`; token de verificação = o mostrado em Configurações → Canais → Instagram (aparece sempre no cartão do Instagram; é derivado de `NAYA_LINK_SECRET`/`NAYA_SECRET`). Assinar o campo `messages`.
 4. Modo desenvolvimento: adicionar a conta Instagram de teste em Funções do app → Instagram testers e aceitá-la no Instagram (Configurações → Apps e sites).
 
+## Validação real (26/10/2026)
+- App Naya.ia (1043814582022404) já tinha o webhook do Instagram certo (`https://app.naya.ia.br/api/webhooks/instagram`, campo `messages` assinado), mas estava **Não publicado**, e a Meta só envia webhooks a apps publicados. Por isso nenhuma DM chegava desde a conexão de 12/10. Publicado pelo assistente no painel da Meta, com autorização do dono (requisitos já completos; reverter em Publicar → "Tirar do ar").
+- Teste: DM "Oi" de outra conta para @wl.iacode (empresa interna Naya.ia Break Glass) às 22:08 UTC; webhook recebeu (assinatura aceita), a IA respondeu com o menu em 4 s e o envio voltou com `external_id` da Meta (`delivery_status` enviada).
+- Confirmado assim: login, webhook, assinatura e envio dentro da janela de 24 h. Ainda **não testado**: tag `human_agent` (24 h a 7 dias) e contas de clientes (App Review).
+
 ## Quadro de status (revisão de 12/10/2026)
 | Item | Situação |
 | --- | --- |
