@@ -8,6 +8,8 @@ import { formatDuration, formatInt } from "@/lib/format";
 import { afterHours, alerts, change, closeReasons, messageHeatmap, npsReport, panelCompare, replyLayers, type ServiceRow, serviceDashboard, waitingReply } from "@/lib/metrics";
 import { PERIODS, panelPeriod } from "@/lib/period";
 import { isModuleOff } from "@/lib/module-access-data";
+import { OnboardingNotice } from "@/components/onboarding-notice";
+import { onboardingNoticeFor } from "./onboarding/actions";
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 const DOW = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -34,6 +36,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
   const max = Math.max(1, ...heat.map((h) => h.inbound));
   const cell = (dow: number, hour: number) => heat.find((h) => h.dow === dow && h.hour === hour);
   const base = `/c/${slug}`;
+  const onboarding = await onboardingNoticeFor(slug); // só o dono; nunca derruba o painel
 
   return (
     <div className="flex flex-col gap-6">
@@ -51,6 +54,8 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
           </div>
         }
       />
+
+      <OnboardingNotice slug={slug} state={onboarding} where="painel" />
 
       {waiting.length > 0 && (
         <Link href={`${base}/conversas?status=espera`} className="flex items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-4 text-white hover:opacity-95">

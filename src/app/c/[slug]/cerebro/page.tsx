@@ -8,6 +8,8 @@ import { loadBrain } from "@/lib/brain-data";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { brainMaturity } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
+import { OnboardingNotice } from "@/components/onboarding-notice";
+import { onboardingNoticeFor } from "../onboarding/actions";
 
 const when = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
 
@@ -25,10 +27,12 @@ export default async function BrainOverview({ params, searchParams }: PageProps<
   const answered = new Set(m.answered ?? []);
   const base = `/c/${slug}/cerebro`;
   const hasAI = !!ai && ai.chat_provider !== "sistema";
+  const onboarding = await onboardingNoticeFor(slug); // só o dono; nunca derruba a página
 
   return (
     <div className="flex flex-col gap-4">
       <Notice message={aviso} />
+      <OnboardingNotice slug={slug} state={onboarding} where="cerebro" />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_1.3fr]">
         <Card>
           <BrainOrbit score={m.score} />
