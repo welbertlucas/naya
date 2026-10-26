@@ -5,11 +5,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { OnboardingView, type Actions } from "@/components/onboarding-view";
 import { PRIVACY_GUIDANCE, PRIVACY_NOTICE_PARAGRAPHS } from "@/lib/onboarding-copy";
-import type { ItemView, SessionView, View } from "@/lib/onboarding-service";
+import type { ItemView, PageNav, PageView, QuestionView, SessionView, View } from "@/lib/onboarding-service";
 
 const NOW = new Date("2026-10-24T12:00:00.000Z");
 const noop = () => undefined;
-const actions: Actions = { start: noop, acknowledge: noop, answer: noop, generate: noop, decide: noop, apply: noop, grant: noop, revoke: noop };
+const actions: Actions = { start: noop, acknowledge: noop, answer: noop, saveBlock: noop, generate: noop, decide: noop, decideBulk: noop, apply: noop, grant: noop, revoke: noop };
 // O React escreve os atributos em ordem própria: os testes olham a tag inteira, nunca a ordem.
 const botao = (h: string, texto: string) => (h.match(new RegExp(`<button[^>]*>${texto}</button>`)) ?? [])[0];
 const desabilitado = (h: string, texto: string) => { const b = botao(h, texto); if (!b) throw new Error(`sem botão "${texto}"`); return /\sdisabled=""/.test(b); };
@@ -17,18 +17,26 @@ const tag = (h: string, re: RegExp) => (h.match(re) ?? [])[0] ?? "";
 const html = (view: View, aviso?: string) => renderToStaticMarkup(createElement(OnboardingView, { slug: "academia-exemplo", clientName: "Academia Exemplo", view, aviso, actions, now: NOW }));
 
 const meta = { key: "academia", name: "Academia" };
-const progress = { total: 42, done: 3, essentialsTotal: 17, essentialsDone: 3, gaps: [] };
+const progress = { total: 41, done: 3, essentialsTotal: 17, essentialsDone: 3, gaps: [] as string[] };
 const triage = { kind: "triage", triage: { id: "S1", label: "A academia já está funcionando?", options: [{ value: "funcionando", label: "Já está funcionando" }, { value: "preparacao", label: "Ainda em preparação" }] } } as const;
-const question = (over: Record<string, unknown> = {}) => ({ kind: "question", question: { id: "A02", key: "sobre", layer: "identity", label: "O que a academia oferece?", hint: "Em poucas frases: o que é.", required: "essencial", confirmation: "padrao", kind: "adaptada", section: "a_academia", sectionTitle: "A academia", ...over } }) as never;
+const navFor = (current: string, over: Record<string, Partial<PageNav>> = {}): PageNav[] => [
+  { key: "triagem", title: "Primeiros passos", done: 0, total: 5, missing: 5, open: true, current: current === "triagem" },
+  { key: "a_academia", title: "A academia", done: 1, total: 9, missing: 3, open: false, current: current === "a_academia" },
+  { key: "gerar", title: "Gerar a proposta", done: 0, total: 0, missing: 0, open: false, current: current === "gerar" },
+].map((n) => ({ ...n, ...(over[n.key] ?? {}) }));
+const pageTriage: PageView = { key: "triagem", title: "Primeiros passos", intro: "Respostas curtas.", kind: "triage", prev: null, next: "a_academia", clamped: false, missing: [{ id: "S1", label: "A academia já está funcionando?" }],
+  triage: [{ id: "S1", label: "A academia já está funcionando?", options: [{ value: "funcionando", label: "Já está funcionando" }, { value: "preparacao", label: "Ainda em preparação" }], value: null }, { id: "S2", label: "Há outras unidades?", options: [{ value: "sim", label: "Sim" }, { value: "nao", label: "Não" }], value: "nao" }] };
+const qv = (over: Partial<QuestionView> = {}): QuestionView => ({ id: "A02", label: "Apresentação da academia", hint: "Em poucas frases: quem é.", required: "essencial", confirmation: "padrao", essential: true, text: "", na: false, base: "0", inBrain: false, ...over });
+const pageQuestions = (qs: QuestionView[], over: Partial<PageView> = {}): PageView => ({ key: "a_academia", title: "A academia", intro: "Quem é a academia.", kind: "questions", prev: "triagem", next: "gerar", clamped: false, missing: [], questions: qs, ...over });
 const dono = { isOwner: true, canFill: true, canConfirm: true, canApply: true };
 const ack = { current: "v1", version: "v1", ackAt: NOW.toISOString(), needsAck: false };
 const session = (over: Partial<SessionView> = {}): View => ({
   available: true, canStart: false, template: meta,
-  session: { id: "s1", status: "rascunho", privacy: ack, role: dono, step: triage as never, progress, answeredCount: 0, proposal: null, grants: null, applied: null, ...over },
+  session: { id: "s1", status: "rascunho", privacy: ack, role: dono, step: triage as never, progress, answeredCount: 0, pages: navFor("triagem"), page: pageTriage, proposal: null, grants: null, applied: null, ...over },
 });
 const item = (over: Partial<ItemView> = {}): ItemView => ({
   id: "A02", key: "sobre", layer: "identity", label: "O que a academia oferece?", text: "Academia de bairro desde 2010.", origin: "declarada_responsavel", by: "u", at: NOW.toISOString(),
-  confirmation: "padrao", needs_confirmation: false, change: "novo", previsto: false, alerts: [], from: ["A02"], verdict: { state: "bloqueado", reasons: ["Falta decidir: aprovar ou recusar."] }, ...over,
+  confirmation: "padrao", needs_confirmation: false, change: "novo", previsto: false, alerts: [], from: ["A02"], verdict: { state: "bloqueado", reasons: ["Falta decidir: aprovar ou recusar."] }, bulk: { ok: true, decided: false }, ...over,
 });
 const proposal = (items: ItemView[], summary: Partial<NonNullable<SessionView["proposal"]>["summary"]> = {}) => ({
   level: "basico" as const, notes: [], discarded: [], gaps: [], items, summary: { decided: 0, total: items.length, allDecided: false, blocked: items.length, canApply: false, ...summary },
@@ -71,35 +79,110 @@ describe("aviso de privacidade antes de qualquer pergunta", () => {
   });
 });
 
-describe("a entrevista", () => {
-  it("triagem: pergunta curta com opções e os campos escondidos certos", () => {
+describe("a entrevista por páginas", () => {
+  it("triagem: todas as perguntas curtas na mesma página, com opções e as respostas atuais marcadas", () => {
     const h = html(session());
     expect(h).toContain("A academia já está funcionando?");
-    expect(h).toContain('type="radio"');
-    expect(h).toContain('name="id" value="S1"');
-    expect(h).toContain('name="kind" value="triage"');
+    expect(h).toContain("Há outras unidades?");
+    expect(h).toContain('name="triage_S1"');
+    expect(tag(h, /<input[^>]*name="triage_S2"[^>]*value="nao"[^>]*>/)).toContain('checked=""');
+    expect(tag(h, /<input[^>]*name="triage_S1"[^>]*value="funcionando"[^>]*>/)).not.toContain("checked");
+    expect(h).toContain('name="page" value="triagem"');
     expect(h).toContain('name="slug" value="academia-exemplo"');
   });
-  it("pergunta: a orientação sobre dados de terceiros aparece ANTES do campo de texto, e há as saídas certas", () => {
-    const h = html(session({ step: question() }));
+  it("mostra o total real de perguntas e quantas já foram respondidas, não só as essenciais", () => {
+    const h = html(session());
+    expect(h).toContain("3 de 41 perguntas respondidas");
+    expect(h).toContain("3 de 17 essenciais");
+  });
+  it("a página mostra várias perguntas de uma vez, cada uma com a dica, a marca de obrigatória e o campo ligado ao rótulo", () => {
+    const h = html(session({ pages: navFor("a_academia"), page: pageQuestions([qv(), qv({ id: "A05", label: "Estrutura e diferenciais", required: "opcional", essential: false, hint: "Áreas e método." })]) }));
+    expect(h).toContain("1. Apresentação da academia");
+    expect(h).toContain("2. Estrutura e diferenciais");
+    expect(h).toContain("Obrigatória");
+    expect((h.match(/<textarea/g) ?? []).length).toBe(2);
+    expect(h).toContain('for="text_A02"');
+    expect(tag(h, /<textarea[^>]*id="text_A02"[^>]*>/)).toContain('name="text_A02"');
+    expect(tag(h, /<input[^>]*name="base_A02"[^>]*>/)).toContain('type="hidden"');
+  });
+  it("a orientação sobre dados de terceiros aparece ANTES dos campos de texto", () => {
+    const h = html(session({ pages: navFor("a_academia"), page: pageQuestions([qv()]) }));
     expect(h.indexOf(PRIVACY_GUIDANCE)).toBeGreaterThan(-1);
     expect(h.indexOf(PRIVACY_GUIDANCE)).toBeLessThan(h.indexOf("<textarea"));
-    expect(h).toContain("Em poucas frases: o que é.");
-    expect(h).toContain("Salvar e continuar");
-    expect(h).toContain("Pular por enquanto");
-    expect(h).not.toContain("Não se aplica"); // essencial não pode
-    expect(html(session({ step: question({ required: "opcional" }) }))).toContain("Não se aplica");
-    expect(html(session({ step: question({ confirmation: "reforcada" }) }))).toContain("Confirmação do dono");
+    expect(h).toContain("Sem dados pessoais de alunos, clientes ou colaboradores.");
   });
-  it("a orientação também aparece antes do campo da pergunta frequente", () => {
-    const h = html(session({ step: question() }));
+  it("não se aplica só aparece para pergunta que não é essencial e ainda sem resposta; essencial nunca", () => {
+    const h = html(session({ pages: navFor("a_academia"), page: pageQuestions([qv(), qv({ id: "A05", required: "opcional", essential: false }), qv({ id: "A06", required: "opcional", essential: false, text: "Já escrito." })]) }));
+    expect(h).not.toContain('name="na_A02"');
+    expect(h).toContain('name="na_A05"');
+    expect(h).not.toContain('name="na_A06"');
+  });
+  it("resposta existente vem preenchida, nunca vazia (editar não apaga)", () => {
+    const h = html(session({ pages: navFor("a_academia"), page: pageQuestions([qv({ text: "Academia de bairro desde 2010.", base: "abc" })]) }));
+    expect(h).toContain("Academia de bairro desde 2010.</textarea>");
+    expect(tag(h, /<input[^>]*name="base_A02"[^>]*>/)).toContain('value="abc"');
+    expect(h).toContain("Respondida");
+  });
+  it("botões: Salvar, Salvar e continuar e Voltar; o Voltar some na primeira página", () => {
+    const h = html(session({ pages: navFor("a_academia"), page: pageQuestions([qv()]) }));
+    expect(botao(h, "Salvar e continuar")).toContain('value="continuar"');
+    expect(botao(h, "Salvar")).toContain('value="salvar"');
+    expect(h).toContain('href="/c/academia-exemplo/onboarding?pagina=triagem"');
+    expect(h).toContain(">Voltar<");
+    expect(html(session())).not.toContain(">Voltar<");
+  });
+  it("lista o que falta responder na página e avisa quando tentou pular etapa", () => {
+    const h = html(session({ pages: navFor("a_academia"), page: pageQuestions([qv()], { missing: [{ id: "A02", label: "Apresentação da academia" }], clamped: true }) }));
+    expect(h).toContain("Falta responder: Apresentação da academia.");
+    expect(h).toContain("Termine as perguntas obrigatórias desta etapa");
+  });
+  it("as etapas à frente de uma obrigatória pendente ficam sem link; as liberadas e as anteriores têm link", () => {
+    const h = html(session());
+    expect(h).toContain('href="/c/academia-exemplo/onboarding?pagina=triagem"');
+    expect(h).not.toContain('href="/c/academia-exemplo/onboarding?pagina=a_academia"');
+    const livre = html(session({ pages: navFor("a_academia", { a_academia: { open: true }, gerar: { open: true } }), page: pageQuestions([qv()]) }));
+    expect(livre).toContain('href="/c/academia-exemplo/onboarding?pagina=gerar"');
+  });
+  it("a pergunta do tom da Naya traz exemplos para usar (descontraído, formal, com emojis)", () => {
+    const h = html(session({ pages: navFor("a_academia"), page: pageQuestions([qv({ id: "V01", label: "Como a Naya deve soar?" })]) }));
+    for (const t of ["Descontraído", "Formal", "Com emojis"]) expect(h).toContain(`>${t}<`);
+    expect(html(session({ pages: navFor("a_academia"), page: pageQuestions([qv()]) }))).not.toContain(">Descontraído<");
+  });
+  it("com proposta pronta, mudar resposta exige marcar que concorda em descartá-la, e o aviso aparece", () => {
+    const base = { pages: navFor("a_academia"), page: pageQuestions([qv()]) };
+    const com = html(session({ ...base, status: "proposto", proposal: proposal([item()]) }));
+    expect(com).toContain('name="discard_proposal"');
+    expect(com).toContain("descarta a proposta atual");
+    expect(html(session(base))).not.toContain('name="discard_proposal"');
+  });
+  it("página de gerar: habilita só com alguma resposta, avisa as obrigatórias pendentes e não tem campo de texto", () => {
+    const g = (answeredCount: number, gaps: string[]) => html(session({ pages: navFor("gerar", { gerar: { open: true } }), page: { key: "gerar", title: "Gerar a proposta", intro: "x", kind: "generate", prev: "a_academia", next: null, clamped: false, missing: [] }, answeredCount, progress: { ...progress, gaps } }));
+    expect(desabilitado(g(0, []), "Gerar a proposta")).toBe(true);
+    expect(desabilitado(g(2, []), "Gerar a proposta")).toBe(false);
+    expect(g(2, [])).toContain("Você respondeu tudo o que é obrigatório");
+    expect(g(2, ["A02"])).toContain("Ainda faltam perguntas obrigatórias: A02");
+    expect(g(2, [])).not.toContain("<textarea");
+  });
+  it("etapa de perguntas frequentes: sem campo de resposta no formulário, com Voltar e Continuar, e o bloco de adicionar já aberto", () => {
+    const h = html(session({ pages: navFor("a_academia"), page: pageQuestions([], { key: "perguntas_frequentes", prev: "triagem", next: "gerar", faqs: [] }) }));
+    expect(h).not.toContain('id="onb-page-form"');
+    expect(tag(h, /<a[^>]*>Continuar<\/a>/)).toContain("pagina=gerar");
+    expect(h).toContain(">Voltar<");
+    expect(tag(h, /<details[^>]*>/)).toContain("open");
+    expect(h).not.toContain("Salvar e continuar");
+  });
+  it("a página de perguntas tem o formulário com id fixo (usado para guardar o rascunho)", () => {
+    expect(html(session({ pages: navFor("a_academia"), page: pageQuestions([qv()]) }))).toContain('id="onb-page-form"');
+  });
+  it("Fazer depois leva para o início da empresa, sem bloquear nada, na entrevista e no começo", () => {
+    expect(tag(html(session()), /<a[^>]*>Fazer depois<\/a>/)).toContain('href="/c/academia-exemplo"');
+    expect(tag(html({ available: true, template: meta, session: null, canStart: true, lastApplied: null }), /<a[^>]*>Fazer depois<\/a>/)).toContain('href="/c/academia-exemplo"');
+  });
+  it("pergunta frequente: a orientação também vem antes do campo, e a lista das já existentes aparece", () => {
+    const h = html(session({ pages: navFor("a_academia"), page: pageQuestions([qv()], { faqs: [{ question: "Qual o horário?" }] }) }));
     const faq = h.slice(h.indexOf("Adicionar uma pergunta frequente"));
+    expect(faq).toContain("Qual o horário?");
     expect(faq.indexOf(PRIVACY_GUIDANCE)).toBeLessThan(faq.indexOf("<textarea"));
-  });
-  it("sem etapa pendente avisa que terminou; gerar proposta só habilita com alguma resposta", () => {
-    expect(html(session({ step: null, answeredCount: 5 }))).toContain("Você respondeu tudo o que era necessário");
-    expect(desabilitado(html(session({ answeredCount: 0 })), "Gerar a proposta")).toBe(true);
-    expect(desabilitado(html(session({ answeredCount: 2 })), "Gerar a proposta")).toBe(false);
   });
   it("quem só acompanha (sem autorização) vê o progresso e uma explicação, mas nenhum campo", () => {
     const h = html(session({ role: { isOwner: false, canFill: false, canConfirm: false, canApply: false } }));
@@ -109,7 +192,7 @@ describe("a entrevista", () => {
     expect(h).not.toContain("<form");
   });
   it("nunca exibe dados de outras empresas ou ids internos de pessoas", () => {
-    const h = html(session({ step: question() }));
+    const h = html(session({ pages: navFor("a_academia"), page: pageQuestions([qv()]) }));
     expect(h).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/); // nenhum uuid na página
   });
 });
@@ -157,6 +240,31 @@ describe("revisão da proposta", () => {
     const h = html(session({ status: "proposto", proposal: proposal([item({ text: "<img src=x onerror=alert(1)>" })]) }));
     expect(h).not.toContain("<img src=x");
     expect(h).toContain("&lt;img");
+  });
+  it("revisão em lote: todo item ainda sem decisão tem a mesma caixa de marcar; os que exigem decisão individual vêm sinalizados, e o botão de aprovar os livres conta só os livres", () => {
+    const livre = item({ id: "A02" });
+    const reforcado = item({ id: "P01", label: "Planos e preços", confirmation: "reforcada", bulk: { ok: false, decided: false, why: "Falta a confirmação do dono." } });
+    const decidido = item({ id: "H01", label: "Horário", bulk: { ok: false, decided: true } });
+    const h = html(session({ status: "proposto", proposal: proposal([livre, reforcado, decidido]) }));
+    expect((h.match(/<input[^>]*form="bulk-form"[^>]*name="ids"[^>]*>/g) ?? []).length + (h.match(/<input[^>]*name="ids"[^>]*form="bulk-form"[^>]*>/g) ?? []).length).toBe(2);
+    expect(tag(h, /<input[^>]*value="P01"[^>]*form="bulk-form"[^>]*>|<input[^>]*form="bulk-form"[^>]*value="P01"[^>]*>/)).not.toContain("disabled");
+    expect(h).toContain("Decisão individual");
+    expect(h).toContain("Decidido");
+    expect(botao(h, "Aprovar marcados")).toContain('value="aprovar"');
+    expect(botao(h, "Recusar marcados")).toContain('value="recusar"');
+    expect(h).toContain("Aprovar todos os que podem ser aprovados em lote (1)");
+    expect(h).toContain("Marcar todos");
+  });
+  it("sem item pendente de decisão, a barra de lote não aparece; os botões individuais continuam", () => {
+    const h = html(session({ status: "revisado", proposal: proposal([item({ bulk: { ok: false, decided: true } })], { decided: 1, allDecided: true }) }));
+    expect(h).not.toContain("bulk-form");
+    expect(botao(h, "Aprovar")).toContain('value="aprovar"');
+  });
+  it("a confirmação reforçada continua individual: o lote não traz caixa de confirmar", () => {
+    const h = html(session({ status: "proposto", proposal: proposal([item({ confirmation: "reforcada", bulk: { ok: false, decided: false, why: "x" } })]) }));
+    const barra = h.slice(h.indexOf('id="bulk-form"'), h.indexOf("</form>", h.indexOf('id="bulk-form"')));
+    expect(barra).not.toContain('name="confirm"');
+    expect(h).toContain('name="confirm"'); // continua no formulário do próprio item
   });
   it("aplicar: desabilitado e com o motivo enquanto falta decidir ou há bloqueio; habilitado só quando pode", () => {
     const pendente = html(session({ status: "proposto", proposal: proposal([item(), item({ id: "H01" })], { decided: 1 }) }));

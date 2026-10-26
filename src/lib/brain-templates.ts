@@ -36,8 +36,8 @@ export const ACADEMIA: Template = {
   name: "Academia",
   triage: [
     { id: "S1", label: "A academia já está funcionando?", options: [{ value: "funcionando", label: "Já está funcionando" }, { value: "preparacao", label: "Ainda em preparação para inaugurar" }],
-      previsto: { preparacao: ["P01", "P02", "P08", "H01", "H02", "H03"] } },
-    { id: "S2", label: "Há outras unidades?", options: [{ value: "sim", label: "Sim" }, { value: "nao", label: "Não" }], dispenses: { nao: ["A09", "H03"] } },
+      previsto: { preparacao: ["P01", "P02", "P08", "H01", "H02"] } },
+    { id: "S2", label: "Há outras unidades?", options: [{ value: "sim", label: "Sim" }, { value: "nao", label: "Não" }], dispenses: { nao: ["A09"] } },
     { id: "S3", label: "Oferecem aula experimental?", options: [{ value: "sim", label: "Sim" }, { value: "nao", label: "Não" }], dispenses: { nao: ["P04"] } },
     { id: "S4", label: "Têm aulas coletivas?", options: [{ value: "sim", label: "Sim" }, { value: "nao", label: "Não" }], dispenses: { nao: ["M02"] } },
     { id: "S5", label: "Aceitam menores de idade?", options: [{ value: "sim", label: "Sim" }, { value: "nao", label: "Não" }], dispenses: { nao: ["R04"] } },
@@ -47,14 +47,14 @@ export const ACADEMIA: Template = {
       key: "a_academia", title: "A academia", intro: "Quem é a academia e como falar com ela. Pode deixar em branco o que não souber.",
       questions: [
         q("A01", "nome_comercial", "identity", "nova", "essencial", "padrao", "Nome comercial e razão social", "O nome pelo qual a academia é conhecida e, se for diferente, a razão social. Não precisa de CPF nem de endereço residencial.", 2),
-        q("A02", "sobre", "identity", "adaptada", "essencial", "padrao", "O que a academia oferece?", "Em poucas frases: o que é, desde quando existe e para quem.", 2),
+        q("A02", "sobre", "identity", "adaptada", "essencial", "padrao", "Apresentação da academia", "Em poucas frases: quem é a academia, desde quando existe e para quem. Os serviços e as modalidades vêm mais adiante, em \"Modalidades, aulas e equipe\".", 2),
         q("A03", "situacao", "identity", "nova", "essencial", "padrao", "A academia já está funcionando? Quando inaugurou ou vai inaugurar?", "Diga se está em funcionamento ou em preparação, e a data de inauguração.", 2),
         q("A04", "endereco", "operations", "adaptada", "essencial", "padrao", "Onde fica e como chegar?", "Endereço, pontos de referência, estacionamento e acessibilidade.", 2),
         q("A05", "diferenciais", "identity", "adaptada", "opcional", "padrao", "Estrutura e diferenciais", "Áreas, equipamentos, método, ambiente e o que destaca a academia."),
         q("A06", "publico", "identity", "reutilizada", "opcional", "padrao", "Quem são os clientes?", "Faixa etária, objetivos mais comuns, de onde costumam chegar (Instagram, indicação, empresas)."),
         q("A07", "contatos", "operations", "adaptada", "essencial", "padrao", "Contatos oficiais", "Telefone, WhatsApp e e-mail da academia. Use canais profissionais, não pessoais.", 2),
         q("A08", "presenca_digital", "operations", "nova", "opcional", "padrao", "Links oficiais da academia", "Site, Instagram, Facebook, TikTok, YouTube, LinkedIn, Google Maps ou Perfil da Empresa, WhatsApp comercial, link de matrícula ou aula experimental e outros. Os links ficam registrados como referência: a Naya não lê o conteúdo deles."),
-        q("A09", "unidades", "identity", "nova", "condicional", "padrao", "Outras unidades e particularidades desta unidade", "Se há outras unidades e o que muda nesta."),
+        q("A09", "unidades", "identity", "nova", "condicional", "padrao", "Outras unidades e WhatsApp de cada uma", "Nome e WhatsApp de cada outra unidade, para a Naya indicar o contato certo, e o que muda nesta."),
       ],
     },
     {
@@ -74,7 +74,7 @@ export const ACADEMIA: Template = {
       key: "modalidades_equipe", title: "Modalidades, aulas e equipe", intro: "Informação para atender o cliente. Nada aqui cria agenda ou cadastro.",
       questions: [
         q("M01", "modalidades", "operations", "nova", "essencial", "padrao", "Modalidades e serviços oferecidos", "Cada modalidade com uma descrição curta, nível e público (crianças, idosos, gestantes).", 2),
-        q("M02", "grade_aulas", "operations", "nova", "condicional", "reforcada", "Grade de aulas e regras de participação", "Onde o aluno consulta a grade (ou um resumo), lotação, reserva e tolerância de atraso. Não cole a grade inteira."),
+        q("M02", "grade_aulas", "operations", "nova", "condicional", "reforcada", "Regras das aulas coletivas", "Onde o aluno consulta a grade, lotação, reserva e tolerância de atraso. Os dias e horários de cada aula não entram aqui."),
         q("M03", "equipe_institucional", "identity", "nova", "opcional", "padrao", "Instrutores e equipe", "Função e especialidade, como a academia apresenta a equipe. Sem dados pessoais, só o que pode ser divulgado."),
         q("M04", "quem_atende", "operations", "nova", "essencial", "reforcada", "Quem atende cada assunto e como encaminhar", "Área, função do responsável, horário e canal profissional. Os critérios de transferência ficam em \"Limites da IA\".", 2),
       ],
@@ -84,7 +84,6 @@ export const ACADEMIA: Template = {
       questions: [
         q("H01", "horarios", "operations", "adaptada", "essencial", "reforcada", "Horário de funcionamento", "Por dia da semana e feriados; diga se a recepção abre em outro horário. Não é a grade de aulas.", 2),
         q("H02", "picos", "operations", "nova", "opcional", "padrao", "Horários mais cheios e mais tranquilos", "Quando costuma lotar e quando é mais tranquilo."),
-        q("H03", "horarios_unidades", "operations", "nova", "condicional", "padrao", "Diferenças de horário entre unidades", "O que muda de uma unidade para outra."),
       ],
     },
     {

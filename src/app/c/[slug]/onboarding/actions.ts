@@ -32,13 +32,15 @@ async function run<T extends { ok: boolean }>(slug: string, f: (ctx: svc.Ctx) =>
   return r;
 }
 
-export async function onboardingView(slug: string): Promise<svc.View | Failure> {
+export async function onboardingView(slug: string, page?: string): Promise<svc.View | Failure> {
   const ctx = await ctxFor(slug);
-  return "ok" in ctx ? ctx : svc.getView(ctx);
+  return "ok" in ctx ? ctx : svc.getView(ctx, { page: page ? String(page).slice(0, 40) : undefined });
 }
 export async function startOnboarding(slug: string) { return run(slug, svc.start); }
 export async function acknowledgeOnboardingNotice(slug: string) { return run(slug, svc.acknowledge); }
 export async function answerOnboarding(slug: string, input: svc.AnswerInput) { return run(slug, (ctx) => svc.answer(ctx, input)); }
+export async function saveOnboardingBlock(slug: string, input: Parameters<typeof svc.saveBlock>[1]) { return run(slug, (ctx) => svc.saveBlock(ctx, input)); }
+export async function decideOnboardingBulk(slug: string, input: Parameters<typeof svc.decideBulk>[1]) { return run(slug, (ctx) => svc.decideBulk(ctx, input)); }
 export async function grantOnboardingAuthorization(slug: string, input: GrantInput) { return run(slug, (ctx) => svc.grant(ctx, input)); }
 export async function revokeOnboardingAuthorization(slug: string, grantId: string) { return run(slug, (ctx) => svc.revoke(ctx, String(grantId ?? "").slice(0, 80))); }
 export async function decideOnboardingItem(slug: string, itemId: string, input: DecisionInput) { return run(slug, (ctx) => svc.decide(ctx, String(itemId ?? "").slice(0, 20), input)); }
@@ -62,7 +64,7 @@ export async function grantOnboardingByEmail(slug: string, input: { email: strin
 
 // ---------- formulários da tela: leem o FormData, chamam as ações acima e voltam para a tela com um aviso ----------
 const field = (f: FormData, k: string, max = 3000) => String(f.get(k) ?? "").slice(0, max);
-const back = (slug: string, message: string): never => redirect(`/c/${encodeURIComponent(slug)}/onboarding?aviso=${encodeURIComponent(message)}`);
+const back = (slug: string, message: string, page?: string, extra = ""): never => redirect(`/c/${encodeURIComponent(slug)}/onboarding?${page ? `pagina=${encodeURIComponent(page)}&` : ""}aviso=${encodeURIComponent(message)}${extra}`);
 const alertsText = (alerts: { note: string }[]) => (alerts.length ? ` Atenção: ${alerts.map((a) => a.note).join(" ")}` : "");
 
 export async function formStart(form: FormData) { const slug = field(form, "slug", 80); const r = await startOnboarding(slug); back(slug, r.ok ? "Onboarding iniciado." : r.error); }
@@ -88,6 +90,36 @@ export async function formDecide(form: FormData) {
     ackAlerts: form.get("ack_alerts") === "1", confirm: form.get("confirm") === "1", ackCatalog: form.get("ack_catalog") === "1",
   });
   back(slug, r.ok ? (action === "aprovar" ? "Item aprovado." : "Item recusado.") : r.error);
+}
+// Salva o bloco de perguntas da página (Pacote A). Campos: `triage_<id>`, `text_<id>` com `base_<id>` (resumo do texto que a página abriu, para não sobrescrever o que mudou), `na_<id>`.
+export async function formSaveBlock(form: FormData) {
+  const slug = field(form, "slug", 80), page = field(form, "page", 40);
+  const triage: Record<string, string> = {}, answers: Record<string, { text: string; base?: string }> = {}, na: string[] = [];
+  for (const [k, v] of form.entries()) {
+    const val = String(v);
+    if (k.startsWith("triage_")) triage[k.slice(7, 27)] = val.slice(0, 40);
+    else if (k.startsWith("text_")) answers[k.slice(5, 25)] = { text: val.slice(0, 3000), base: String(form.get(`base_${k.slice(5, 25)}`) ?? "").slice(0, 20) };
+    else if (k.startsWith("na_") && val === "1") na.push(k.slice(3, 23));
+  }
+  const go = field(form, "go", 12) === "continuar" ? "continuar" : "salvar";
+  const r = await saveOnboardingBlock(slug, { page, go, discardProposal: form.get("discard_proposal") === "1", triage, answers, na });
+  if (!r.ok) return back(slug, r.error, page, "&rascunho=1"); // o navegador devolve o texto digitado aos campos
+  const parts: string[] = [];
+  parts.push(r.saved ? `${r.saved} resposta(s) salva(s).` : "Nada mudou.");
+  if (r.discardedProposal) parts.push("A proposta anterior foi descartada: gere de novo quando terminar.");
+  if (r.conflicts.length) parts.push(`Não sobrescrevi, porque mudaram desde que você abriu a página: ${r.conflicts.map((c) => c.label).join("; ")}. O campo mostra a versão atual; a sua está logo abaixo dele, com um botão para usá-la.`);
+  if (r.tooShort.length) parts.push(`Muito curta(s), escreva um pouco mais: ${r.tooShort.map((c) => c.label).join("; ")}.`);
+  if (r.alerts.length) parts.push(`Atenção: ${r.alerts.flatMap((a) => a.notes).join(" ")}`);
+  if (go === "continuar" && r.missing.length) parts.push(`Para continuar, responda: ${r.missing.map((m) => m.label).join("; ")}.`);
+  const lost = r.conflicts.length > 0 || r.tooShort.length > 0; // o que não foi salvo volta à tela: ao campo, ou ao lado da versão atual se houve conflito
+  back(slug, parts.join(" "), lost ? page : r.next, lost ? `&rascunho=1${r.conflicts.length ? `&conflitos=${r.conflicts.map((c) => c.id).join(",")}` : ""}` : "");
+}
+// Revisão em lote: "aprovar" e "recusar" valem para os marcados (`ids`); "aprovar_livres" aprova todos os que não exigem decisão individual.
+export async function formDecideBulk(form: FormData) {
+  const slug = field(form, "slug", 80), act = field(form, "action", 20);
+  const action = act === "recusar" ? "recusar" : "aprovar";
+  const r = await decideOnboardingBulk(slug, { action, ids: form.getAll("ids").map((v) => String(v).slice(0, 20)).slice(0, 200), allEligible: act === "aprovar_livres" });
+  back(slug, r.ok ? `${r.done} item(ns) ${action === "aprovar" ? "aprovado(s)" : "recusado(s)"}.${r.skipped ? ` ${r.skipped} ficou(aram) de fora: exige(m) a sua decisão individual.` : ""}` : r.error);
 }
 export async function formApply(form: FormData) {
   const slug = field(form, "slug", 80); const r = await applyOnboarding(slug);

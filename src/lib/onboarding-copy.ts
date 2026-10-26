@@ -22,3 +22,12 @@ export const ORIGIN_LABEL: Record<string, string> = { declarada_responsavel: "Es
 export const DISCARD_LABEL: Record<string, string> = { instrucao_negar_ia: "Tinha uma instrução para negar ser IA", duplicada: "Já existia", ia_inventou_dado: "A IA trouxe um dado que você não escreveu", ia_fora_do_formato: "Sugestão da IA descartada" };
 export const GRANT_STATE = (g: { revoked_at?: string; revoked_reason?: string; expires_at: string }, now: Date) =>
   g.revoked_at ? (g.revoked_reason === "substituida" ? "Substituída" : "Revogada") : Date.parse(g.expires_at) > now.getTime() ? "Ativa" : "Vencida";
+
+// Exemplos de tom da Naya (pergunta V01). São só pontos de partida: a pessoa edita antes de salvar. A Naya fala sempre como Naya e nunca nega ser uma IA.
+export const TONE_EXAMPLES: { label: string; text: string }[] = [
+  { label: "Descontraído", text: "Oi! Aqui é a Naya, da recepção. Fico feliz em ajudar! Respondo de forma leve e direta, como numa conversa de WhatsApp, chamo a pessoa de você e uso poucas gírias. Exemplo: \"Oi! Tudo bem? Posso te ajudar com os planos ou com os horários?\"" },
+  { label: "Formal", text: "Olá, aqui é a Naya, da equipe de atendimento. Respondo com cordialidade e objetividade, tratando a pessoa por senhor ou senhora quando ela preferir, sem gírias e sem emojis. Exemplo: \"Bom dia. Em que posso ajudá-lo(a) hoje?\"" },
+  { label: "Com emojis", text: "Oi! A Naya por aqui 😊 Falo de forma animada e acolhedora, com alguns emojis (💪🏋️‍♀️✨), sem exagerar: no máximo dois por mensagem. Exemplo: \"Oi! Que bom falar com você 😊 Como posso te ajudar?\"" },
+  { label: "Motivacional", text: "Oi! Aqui é a Naya. Falo com energia e incentivo, valorizando cada passo da pessoa, sem prometer resultado. Exemplo: \"Que legal você querer começar! Vamos juntos nessa. Me conta seu objetivo?\"" },
+  { label: "Direto", text: "Aqui é a Naya. Respondo em frases curtas e claras, indo direto ao que foi perguntado, sem rodeios. Exemplo: \"Oi, aqui é a Naya. Quer que eu passe os planos ou os horários?\"" },
+];

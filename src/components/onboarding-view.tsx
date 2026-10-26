@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
+import { CheckAll, DraftKeeper, ExampleButtons } from "@/components/onboarding-client";
 import { Card, buttonClass, ghostButtonClass, inputClass, Notice, PageHeader, Pill } from "@/components/ui";
-import type { Step } from "@/lib/onboarding-engine";
-import { DISCARD_LABEL, GRANT_STATE, ORIGIN_LABEL, PRIVACY_GUIDANCE, PRIVACY_NOTICE_LINK, PRIVACY_NOTICE_PARAGRAPHS, PRIVACY_NOTICE_TITLE, REQUIRED_LABEL, SCOPE_LABEL, STATUS_LABEL } from "@/lib/onboarding-copy";
+import { DISCARD_LABEL, GRANT_STATE, ORIGIN_LABEL, PRIVACY_GUIDANCE, PRIVACY_NOTICE_LINK, PRIVACY_NOTICE_PARAGRAPHS, PRIVACY_NOTICE_TITLE, REQUIRED_LABEL, SCOPE_LABEL, STATUS_LABEL, TONE_EXAMPLES } from "@/lib/onboarding-copy";
 import type { ItemView, SessionView, View } from "@/lib/onboarding-service";
 
 // Onboarding Inteligente (F1): a tela. Componente de apresentação: recebe a visão pronta e as ações por props (a página passa as server actions), então não busca dado nenhum e
 // dá para renderizá-lo em teste. Formulários comuns (sem JavaScript de cliente): cada ação devolve para esta mesma tela com um aviso. Nenhum menu leva aqui ainda.
 
 export type FormAction = (form: FormData) => void | Promise<void>;
-export type Actions = { start: FormAction; acknowledge: FormAction; answer: FormAction; generate: FormAction; decide: FormAction; apply: FormAction; grant: FormAction; revoke: FormAction };
+export type Actions = { start: FormAction; acknowledge: FormAction; answer: FormAction; saveBlock: FormAction; generate: FormAction; decide: FormAction; decideBulk: FormAction; apply: FormAction; grant: FormAction; revoke: FormAction };
 type Props = { slug: string; clientName: string; view: View; aviso?: string; actions: Actions; now?: Date };
 
 const hidden = (slug: string, extra: Record<string, string> = {}) => (
@@ -37,7 +37,7 @@ function Start({ slug, canStart, lastApplied, action }: { slug: string; canStart
       {lastApplied && <Notice tone="ok">O último onboarding foi aplicado ao Cérebro em {new Date(lastApplied.at).toLocaleDateString("pt-BR")}. Você pode iniciar outro para atualizar as informações.</Notice>}
       <p className="text-sm text-muted">A Naya faz algumas perguntas sobre a academia (planos, regras, horários, jeito de falar). Você revisa tudo antes de qualquer coisa ir para o Cérebro dela.</p>
       {canStart
-        ? <form action={action}>{hidden(slug)}<button className={buttonClass}>Iniciar o onboarding</button></form>
+        ? <form action={action} className="flex flex-wrap items-center gap-2">{hidden(slug)}<button className={buttonClass}>Iniciar o onboarding</button><a href={`/c/${slug}`} className={ghostButtonClass}>Fazer depois</a></form>
         : <p className="text-sm text-muted">Só o dono da empresa inicia o onboarding. Peça a ele para iniciar e, se quiser que alguém ajude a preencher, para autorizar essa pessoa.</p>}
     </Card>
   );
@@ -68,62 +68,111 @@ function Privacy({ slug, s, action }: { slug: string; s: SessionView; action: Fo
       <div className="flex flex-col gap-2 text-sm">{PRIVACY_NOTICE_PARAGRAPHS.map((p) => <p key={p}>{p}</p>)}</div>
       <a href={PRIVACY_NOTICE_LINK.href} target="_blank" rel="noreferrer" className="text-sm text-accent hover:underline">{PRIVACY_NOTICE_LINK.label}</a>
       {s.role.canFill
-        ? <form action={action}>{hidden(slug)}<button className={buttonClass}>Li o aviso e quero continuar</button></form>
+        ? <form action={action} className="flex flex-wrap items-center gap-2">{hidden(slug)}<button className={buttonClass}>Li o aviso e quero continuar</button><a href={`/c/${slug}`} className={ghostButtonClass}>Fazer depois</a></form>
         : <p className="text-sm text-muted">Quem vai preencher precisa ler este aviso antes de começar.</p>}
     </Card>
   );
 }
 
 function Interview({ slug, s, actions }: { slug: string; s: SessionView; actions: Actions }) {
-  const p = s.progress;
+  const p = s.progress, pg = s.page;
+  const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+  const href = (key: string) => `/c/${slug}/onboarding?pagina=${encodeURIComponent(key)}`;
   return (
-    <Card title="Entrevista" note={`${p.essentialsDone} de ${p.essentialsTotal} essenciais respondidas`}>
-      <div className="h-2 overflow-hidden rounded-full bg-ground" aria-hidden><div className="h-full bg-accent" style={{ width: `${p.essentialsTotal ? Math.round((p.essentialsDone / p.essentialsTotal) * 100) : 0}%` }} /></div>
-      {s.step ? <StepForm slug={slug} step={s.step} action={actions.answer} /> : <Notice tone="ok">Você respondeu tudo o que era necessário. Gere a proposta quando quiser.</Notice>}
-      <details className="rounded-lg border border-line p-3">
-        <summary className="cursor-pointer text-sm font-medium">Adicionar uma pergunta frequente</summary>
-        <form action={actions.answer} className="mt-3 flex flex-col gap-2">
-          {hidden(slug, { kind: "faq" })}
-          <p className={small}>{PRIVACY_GUIDANCE}</p>
-          <input name="question" required minLength={5} maxLength={300} placeholder="A pergunta que os clientes fazem" className={inputClass} />
-          <textarea name="answer" required minLength={3} maxLength={3000} rows={3} placeholder="A resposta oficial" className={inputClass} />
-          <div><button className={ghostButtonClass}>Adicionar</button></div>
-        </form>
-      </details>
-      <form action={actions.generate} className="flex flex-col gap-2 border-t border-line pt-4">
-        {hidden(slug)}
-        <p className={small}>A IA configurada para a sua empresa organiza o texto e sugere perguntas frequentes. Respostas com possível dado pessoal não são enviadas a ela, e nada vai para o Cérebro sem a sua revisão.</p>
-        <div><button className={buttonClass} disabled={s.answeredCount === 0}>{s.proposal ? "Gerar a proposta de novo" : "Gerar a proposta"}</button></div>
-      </form>
+    <Card title="Entrevista" note={`${p.done} de ${p.total} perguntas respondidas · ${p.essentialsDone} de ${p.essentialsTotal} essenciais`}>
+      <div className="h-2 overflow-hidden rounded-full bg-ground" aria-hidden><div className="h-full bg-accent" style={{ width: `${pct}%` }} /></div>
+      <nav aria-label="Etapas do questionário" className="flex flex-wrap gap-1.5 text-xs">
+        {s.pages.map((n, i) => {
+          const label = `${i + 1}. ${n.title}${n.total ? ` (${n.done}/${n.total})` : ""}`;
+          const tone = n.current ? "border-accent bg-accent/10 font-medium" : "border-line";
+          return n.open
+            ? <a key={n.key} href={href(n.key)} aria-current={n.current ? "page" : undefined} className={`rounded-full border px-2.5 py-1 ${tone}`}>{label}{n.missing > 0 && !n.current ? " •" : ""}</a>
+            : <span key={n.key} className="rounded-full border border-line px-2.5 py-1 text-muted opacity-60" title="Responda as perguntas obrigatórias da etapa anterior para liberar">{label}</span>;
+        })}
+      </nav>
+      {pg.clamped && <Notice tone="warn">Termine as perguntas obrigatórias desta etapa antes de seguir para as próximas.</Notice>}
+      {s.proposal && <Notice tone="warn">Já existe uma proposta. Se você mudar alguma resposta, a proposta e a revisão serão descartadas (nada é apagado do Cérebro); você confirma isso ao salvar.</Notice>}
+      <div className="flex flex-col gap-1"><h3 className="text-base font-semibold">{pg.title}</h3><p className="text-sm text-muted">{pg.intro}</p></div>
+      {pg.kind === "generate" ? <Generate slug={slug} s={s} actions={actions} href={href} /> : <PageForm slug={slug} s={s} action={actions.saveBlock} href={href} />}
+      {pg.kind !== "generate" && pg.key !== "triagem" && pg.faqs !== undefined && (
+        <details open={pg.questions?.length === 0} className="rounded-lg border border-line p-3">
+          <summary className="cursor-pointer text-sm font-medium">Adicionar uma pergunta frequente</summary>
+          {pg.faqs.length > 0 && <ul className="mt-2 list-disc pl-5 text-sm text-muted">{pg.faqs.map((f) => <li key={f.question}>{f.question}</li>)}</ul>}
+          <form action={actions.answer} className="mt-3 flex flex-col gap-2">
+            {hidden(slug, { kind: "faq" })}
+            <p className={small}>{PRIVACY_GUIDANCE}</p>
+            <input name="question" required minLength={5} maxLength={300} placeholder="A pergunta que os clientes fazem" className={inputClass} />
+            <textarea name="answer" required minLength={3} maxLength={3000} rows={3} placeholder="A resposta oficial" className={inputClass} />
+            <div><button className={ghostButtonClass}>Adicionar</button></div>
+          </form>
+        </details>
+      )}
+      <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+        <a href={`/c/${slug}`} className={ghostButtonClass}>Fazer depois</a>
+        <span className={small}>O que você já salvou fica guardado. Você volta aqui quando quiser; nada é aplicado sem a sua revisão.</span>
+      </div>
     </Card>
   );
 }
 
-function StepForm({ slug, step, action }: { slug: string; step: Step; action: FormAction }) {
-  if (step.kind === "triage") {
+function PageForm({ slug, s, action, href }: { slug: string; s: SessionView; action: FormAction; href: (key: string) => string }) {
+  const pg = s.page;
+  // Etapa sem campo de resposta (só perguntas frequentes): nada a salvar aqui, só navegar.
+  if (pg.questions && pg.questions.length === 0) {
     return (
-      <form action={action} className="flex flex-col gap-3">
-        {hidden(slug, { kind: "triage", id: step.triage.id })}
-        <b>{step.triage.label}</b>
-        <div className="flex flex-col gap-1.5">
-          {step.triage.options.map((o, i) => <label key={o.value} className="flex items-center gap-2 text-sm"><input type="radio" name="value" value={o.value} required={i === 0} />{o.label}</label>)}
-        </div>
-        <div><button className={buttonClass}>Continuar</button></div>
-      </form>
+      <div className="flex flex-wrap items-center gap-2">
+        {pg.prev && <a href={href(pg.prev)} className={ghostButtonClass}>Voltar</a>}
+        {pg.next && <a href={href(pg.next)} className={buttonClass}>Continuar</a>}
+        <span className={small}>Esta etapa é opcional: adicione perguntas frequentes abaixo, se quiser, e continue.</span>
+      </div>
     );
   }
-  const q = step.question;
   return (
-    <form action={action} className="flex flex-col gap-2">
-      {hidden(slug, { id: q.id })}
-      <div className="flex flex-wrap items-center gap-2"><b>{q.label}</b><Pill tone={q.required === "essencial" ? "brand" : "muted"}>{REQUIRED_LABEL[q.required]}</Pill>{q.confirmation === "reforcada" && <Pill tone="warn">Confirmação do dono</Pill>}</div>
-      <p className="text-sm text-muted">{q.hint}</p>
-      <p className={small}>{PRIVACY_GUIDANCE}</p>
-      <textarea name="text" required minLength={3} maxLength={3000} rows={4} className={inputClass} aria-label={q.label} />
-      <div className="flex flex-wrap gap-2">
-        <button name="kind" value="question" className={buttonClass}>Salvar e continuar</button>
-        <button name="kind" value="skip" formNoValidate className={ghostButtonClass}>Pular por enquanto</button>
-        {q.required !== "essencial" && <button name="kind" value="na" formNoValidate className={ghostButtonClass}>Não se aplica</button>}
+    <form id="onb-page-form" action={action} className="flex flex-col gap-4">
+      {pg.questions && pg.questions.length > 0 && <DraftKeeper formId="onb-page-form" storageKey={`onb-draft:${slug}:${pg.key}`} />}
+      {hidden(slug, { page: pg.key })}
+      {pg.questions && <p className={`${small} rounded-md bg-ground p-2`}>{PRIVACY_GUIDANCE}</p>}
+      {pg.triage?.map((t, i) => (
+        <fieldset key={t.id} className="flex flex-col gap-1.5 rounded-lg border border-line p-3">
+          <legend className="px-1 text-sm font-medium">{i + 1}. {t.label} <Pill tone="brand">Obrigatória</Pill></legend>
+          {t.options.map((o) => <label key={o.value} className="flex items-center gap-2 text-sm"><input type="radio" name={`triage_${t.id}`} value={o.value} defaultChecked={t.value === o.value} />{o.label}</label>)}
+        </fieldset>
+      ))}
+      {pg.questions?.map((q, i) => (
+        <div key={q.id} className="flex flex-col gap-1.5 rounded-lg border border-line p-3">
+          <label htmlFor={`text_${q.id}`} className="flex flex-wrap items-center gap-2"><b>{i + 1}. {q.label}</b>
+            <Pill tone={q.essential ? "brand" : "muted"}>{q.essential ? "Obrigatória" : REQUIRED_LABEL[q.required]}</Pill>
+            {q.confirmation === "reforcada" && <Pill tone="warn">Confirmação do dono</Pill>}
+            {q.text ? <Pill tone="ok">Respondida</Pill> : q.inBrain ? <Pill tone="muted">Já está no Cérebro</Pill> : q.na ? <Pill tone="muted">Não se aplica</Pill> : null}</label>
+          <p className="text-sm text-muted">{q.hint}</p>
+          <input type="hidden" name={`base_${q.id}`} value={q.base} />
+          <textarea id={`text_${q.id}`} name={`text_${q.id}`} rows={q.id === "V01" ? 5 : 3} maxLength={3000} defaultValue={q.text} className={inputClass} placeholder={q.na ? "Marcada como \"não se aplica\". Escreva aqui para responder." : q.inBrain ? "Já existe no Cérebro: só escreva se quiser propor uma mudança." : undefined} />
+          <p className={small}>Sem dados pessoais de alunos, clientes ou colaboradores.</p>
+          {q.id === "V01" && <ExampleButtons target="text_V01" examples={TONE_EXAMPLES} />}
+          {!q.essential && !q.text && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name={`na_${q.id}`} value="1" defaultChecked={q.na} />Não se aplica à minha academia</label>}
+        </div>
+      ))}
+      {s.proposal && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="discard_proposal" value="1" />Estou de acordo: mudar respostas descarta a proposta atual e a revisão</label>}
+      <div className="flex flex-wrap items-center gap-2">
+        {pg.prev ? <a href={href(pg.prev)} className={ghostButtonClass}>Voltar</a> : null}
+        <button name="go" value="salvar" formNoValidate className={ghostButtonClass}>Salvar</button>
+        <button name="go" value="continuar" className={buttonClass}>Salvar e continuar</button>
+        {pg.missing.length > 0 && <span className="text-sm text-muted">Falta responder: {pg.missing.map((m) => m.label).join("; ")}.</span>}
+      </div>
+    </form>
+  );
+}
+
+function Generate({ slug, s, actions, href }: { slug: string; s: SessionView; actions: Actions; href: (key: string) => string }) {
+  const missing = s.progress.gaps;
+  return (
+    <form action={actions.generate} className="flex flex-col gap-3">
+      {hidden(slug)}
+      {missing.length === 0 ? <Notice tone="ok">Você respondeu tudo o que é obrigatório. Gere a proposta quando quiser.</Notice> : <Notice tone="warn">Ainda faltam perguntas obrigatórias: {missing.join(", ")}. Volte às etapas marcadas com • para responder.</Notice>}
+      <p className={small}>A IA configurada para a sua empresa organiza o texto e sugere perguntas frequentes. Respostas com possível dado pessoal não são enviadas a ela, e nada vai para o Cérebro sem a sua revisão.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {s.page.prev && <a href={href(s.page.prev)} className={ghostButtonClass}>Voltar e revisar respostas</a>}
+        <button className={buttonClass} disabled={s.answeredCount === 0}>{s.proposal ? "Gerar a proposta de novo" : "Gerar a proposta"}</button>
       </div>
     </form>
   );
@@ -136,6 +185,18 @@ function Review({ slug, s, actions }: { slug: string; s: SessionView; actions: A
     <Card title="Revisão da proposta" note={p.level === "ia" ? "organizada pela IA da sua empresa" : "com as respostas como você escreveu"}>
       {p.notes.length > 0 && <ul className="flex flex-col gap-1 text-sm text-muted">{p.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
       {p.items.length === 0 && <p className="text-sm text-muted">Não há itens na proposta. Responda mais perguntas e gere de novo.</p>}
+      {p.items.some((i) => !i.bulk.decided) && (
+        <form id="bulk-form" action={actions.decideBulk} className="flex flex-col gap-2 rounded-lg bg-ground p-3">
+          {hidden(slug)}
+          <p className="text-sm">Marque os itens e decida de uma vez. Itens com confirmação do dono, alerta, divergência com o Cérebro ou valor fora do catálogo continuam exigindo a sua decisão individual e ficam de fora da aprovação em lote.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <CheckAll formId="bulk-form" />
+            <button name="action" value="aprovar" className={buttonClass}>Aprovar marcados</button>
+            <button name="action" value="recusar" className={ghostButtonClass}>Recusar marcados</button>
+            <button name="action" value="aprovar_livres" className={ghostButtonClass}>Aprovar todos os que podem ser aprovados em lote ({p.items.filter((i) => i.bulk.ok).length})</button>
+          </div>
+        </form>
+      )}
       <div className="flex flex-col gap-3">{p.items.map((i) => <ItemForm key={i.id} slug={slug} item={i} canConfirm={s.role.canConfirm} action={actions.decide} />)}</div>
       {p.discarded.length > 0 && (
         <details className="rounded-lg border border-line p-3 text-sm"><summary className="cursor-pointer font-medium">Descartados ({p.discarded.length})</summary>
@@ -161,7 +222,10 @@ function ItemForm({ slug, item: i, canConfirm, action }: { slug: string; item: I
   return (
     <form action={action} className="flex flex-col gap-2 rounded-lg border border-line p-3">
       {hidden(slug, { item: i.id })}
-      <div className="flex flex-wrap items-center gap-2"><b>{i.label}</b><Pill tone={st.tone}>{st.text}</Pill><Pill tone="muted">{ORIGIN_LABEL[i.origin] ?? i.origin}</Pill>
+      <div className="flex flex-wrap items-center gap-2">
+        {!i.bulk.decided ? <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" form="bulk-form" name="ids" value={i.id} aria-label={`Marcar ${i.label}`} />Marcar</label> : <Pill tone="muted">Decidido</Pill>}
+        {!i.bulk.decided && !i.bulk.ok && <Pill tone="warn" >Decisão individual</Pill>}
+        <b>{i.label}</b><Pill tone={st.tone}>{st.text}</Pill><Pill tone="muted">{ORIGIN_LABEL[i.origin] ?? i.origin}</Pill>
         {i.confirmation === "reforcada" && <Pill tone="warn">Confirmação do dono</Pill>}{i.previsto && <Pill tone="muted">Previsto</Pill>}{i.organized_by_ai && <Pill tone="brand">Reescrito pela IA</Pill>}</div>
       {i.question && <p className="text-sm"><b>Pergunta:</b> {i.question}</p>}
       <textarea name="text" rows={3} maxLength={3000} defaultValue={i.text} className={inputClass} aria-label={`Texto de ${i.label}`} />

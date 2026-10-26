@@ -49,7 +49,7 @@ describe("triagem e próxima pergunta", () => {
   });
   it("a triagem dispensa o que não se aplica: sem aula experimental, sem aulas coletivas, sem menores, sem outras unidades", () => {
     const s = triagemToda(emptyState(), { S2: "nao", S3: "nao", S4: "nao", S5: "nao" });
-    expect([...dispensedIds(T, s)].sort()).toEqual(["A09", "H03", "M02", "P04", "R04"]);
+    expect([...dispensedIds(T, s)].sort()).toEqual(["A09", "M02", "P04", "R04"]);
     const perguntadas = new Set<string>();
     let cur = s;
     for (let i = 0; i < 60; i++) {
@@ -57,12 +57,12 @@ describe("triagem e próxima pergunta", () => {
       perguntadas.add(st.question.id);
       cur = st.question.layer === "faq" ? ok(markNotApplicable(T, cur, st.question.id, DONO, NOW)).state : responde(cur, st.question.id);
     }
-    for (const id of ["A09", "H03", "M02", "P04", "R04"]) expect(perguntadas.has(id), id).toBe(false);
-    expect(perguntadas.size).toBe(42 - 5);
+    for (const id of ["A09", "M02", "P04", "R04"]) expect(perguntadas.has(id), id).toBe(false);
+    expect(perguntadas.size).toBe(41 - 4);
   });
   it("academia em preparação marca preços e horários como previstos", () => {
     const s = triagemToda(emptyState(), { S1: "preparacao" });
-    expect([...previstoIds(T, s)].sort()).toEqual(["H01", "H02", "H03", "P01", "P02", "P08"]);
+    expect([...previstoIds(T, s)].sort()).toEqual(["H01", "H02", "P01", "P02", "P08"]);
     expect(previstoIds(T, triagemToda(emptyState(), { S1: "funcionando" })).size).toBe(0);
   });
   it("não repete o que já está no Cérebro nem o que já foi respondido", () => {
@@ -100,7 +100,7 @@ describe("triagem e próxima pergunta", () => {
     const p = progress(T, s, vazio);
     expect(p.essentialsDone).toBe(2);
     expect(p.gaps).not.toContain("A01");
-    expect(p.total).toBe(42);
+    expect(p.total).toBe(41);
   });
 });
 

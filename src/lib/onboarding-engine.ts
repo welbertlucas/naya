@@ -227,3 +227,78 @@ export function buildBasicProposal(t: Template, s: State, existing: Existing): P
   if (prev.size) notes.push("A academia ainda está em preparação: preços e horários ficam marcados como previstos.");
   return { level: "basico", items, discarded, gaps: progress(t, s, existing).gaps, notes };
 }
+
+// ---------- Pacote A: entrevista por páginas (um bloco de perguntas por vez, com voltar e edição) ----------
+// A entrevista adaptativa acima (nextStep) continua valendo para quem a usa; a tela agora mostra um bloco inteiro por página. Regras: só as perguntas ESSENCIAIS travam o avanço;
+// voltar e editar é sempre permitido; nada é apagado nem sobrescrito sem a pessoa saber (resposta em branco não apaga, e uma resposta que mudou depois que a página foi aberta não é sobrescrita).
+export const TRIAGE_PAGE = "triagem";
+export const GENERATE_PAGE = "gerar";
+export type PageInfo = { key: string; title: string; intro: string; kind: "triage" | "questions" | "generate"; ids: string[] };
+
+export function pagesOf(t: Template, s: State): PageInfo[] {
+  const gone = dispensedIds(t, s);
+  const pages: PageInfo[] = [{ key: TRIAGE_PAGE, title: "Primeiros passos", intro: "Respostas curtas que dizem quais perguntas fazem sentido para a sua academia.", kind: "triage", ids: t.triage.map((x) => x.id) }];
+  for (const sec of t.sections) {
+    const ids = sec.questions.filter((q) => !gone.has(q.id)).map((q) => q.id);
+    if (ids.length) pages.push({ key: sec.key, title: sec.title, intro: sec.intro, kind: "questions", ids });
+  }
+  pages.push({ key: GENERATE_PAGE, title: "Gerar a proposta", intro: "Confira o que falta e peça a proposta. Nada vai para o Cérebro sem a sua revisão.", kind: "generate", ids: [] });
+  return pages;
+}
+
+// Ids obrigatórios ainda sem resposta na página: na triagem, toda pergunta; nas demais, as essenciais.
+export function pageMissing(t: Template, s: State, existing: Existing, page: PageInfo): string[] {
+  if (page.kind === "triage") return page.ids.filter((id) => !s.triage[id]);
+  if (page.kind === "generate") return [];
+  const qs = templateQuestions(t);
+  return page.ids.filter((id) => { const q = qs.find((x) => x.id === id); return !!q && q.required === "essencial" && !isCovered(q, s, existing); });
+}
+
+// Páginas que a pessoa pode abrir: voltar é sempre livre; avançar só até a primeira página com obrigatória pendente.
+export function reachable(t: Template, s: State, existing: Existing): { pages: PageInfo[]; limit: number } {
+  const pages = pagesOf(t, s);
+  const firstBlocked = pages.findIndex((p) => pageMissing(t, s, existing, p).length > 0);
+  return { pages, limit: firstBlocked < 0 ? pages.length - 1 : firstBlocked };
+}
+
+// Resumo curto e estável do texto de uma resposta: a página o leva escondido e o servidor compara, para não sobrescrever uma resposta que mudou depois que a página foi aberta.
+export function textHash(text: string): string {
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+export type BatchInput = { triage?: Record<string, string>; answers?: Record<string, { text: string; base?: string }>; na?: string[] };
+export type BatchResult = { state: State; saved: string[]; unchanged: string[]; conflicts: string[]; tooShort: string[]; refused: string[]; alerts: Record<string, Alert[]> };
+
+// Salva várias respostas de uma página de uma vez. Em branco não apaga; igual não regrava; mudou no meio do caminho vira conflito (não grava); "não se aplica" não vale para essencial
+// nem por cima de uma resposta escrita. Só mexe nos ids de `allowed` (a página aberta).
+export function saveBatch(t: Template, s: State, allowed: Set<string>, input: BatchInput, who: { by: string; by_kind: Actor; grant_id?: string }, now: Date): BatchResult {
+  const out: BatchResult = { state: s, saved: [], unchanged: [], conflicts: [], tooShort: [], refused: [], alerts: {} };
+  let cur = s;
+  for (const [id, value] of Object.entries(input.triage ?? {})) {
+    if (!allowed.has(id)) { out.refused.push(id); continue; }
+    if (cur.triage[id]?.value === value) { out.unchanged.push(id); continue; }
+    const r = setTriage(t, cur, id, value, who, now);
+    if (r.ok) { cur = r.state; out.saved.push(id); } else out.refused.push(id);
+  }
+  for (const [id, a] of Object.entries(input.answers ?? {})) {
+    if (!allowed.has(id)) { out.refused.push(id); continue; }
+    const text = (a.text ?? "").trim().slice(0, MAX_ANSWER);
+    const have = cur.answers[id]?.text ?? "";
+    if (!text) { out.unchanged.push(id); continue; }
+    if (text === have) { out.unchanged.push(id); continue; }
+    if (a.base === undefined || a.base !== textHash(have)) { out.conflicts.push(id); continue; }
+    const r = setAnswer(t, cur, id, text, who, now);
+    if (r.ok) { cur = r.state; out.saved.push(id); out.alerts[id] = r.value; } else out.tooShort.push(id);
+  }
+  for (const id of input.na ?? []) {
+    if (!allowed.has(id)) { out.refused.push(id); continue; }
+    if (cur.answers[id]?.na) { out.unchanged.push(id); continue; }
+    if (cur.answers[id]?.text) { out.refused.push(id); continue; }
+    const r = markNotApplicable(t, cur, id, who, now);
+    if (r.ok) { cur = r.state; out.saved.push(id); } else out.refused.push(id);
+  }
+  out.state = cur;
+  return out;
+}
