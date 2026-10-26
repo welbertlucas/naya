@@ -9,6 +9,8 @@ import { moduleAllowed } from "@/lib/module-access-data";
 import { todayIso } from "@/lib/booking";
 import { bankByKey } from "@/lib/modalities";
 import { loadModalities } from "@/lib/modalities-data";
+import { loadClassSchedule } from "@/lib/class-schedule-data";
+import { isStale, type Session } from "@/lib/class-schedule";
 import { describeOpening, type ExceptionRow, type WeeklyRow } from "@/lib/schedule-rules";
 
 // Dados de cada empresa para a ordem das respostas (sempre com as regras de acesso de quem pede).
@@ -42,7 +44,7 @@ async function loadOpeningHours(db: Db, clientId: string, today: string): Promis
 export async function loadReplyContext(client: { id: string; slug: string; name: string }, db?: Db) {
   const supabase = db ?? await createClient();
   const today = todayIso();
-  const [brain, { data: cs }, { data: ai }, { data: spend, error: spendError }, { data: items }, agendaOn, hours, mods] = await Promise.all([
+  const [brain, { data: cs }, { data: ai }, { data: spend, error: spendError }, { data: items }, agendaOn, hours, mods, grade] = await Promise.all([
     loadBrain(client.id, supabase),
     supabase.from("client_settings").select("assistant_name, booking_enabled").eq("client_id", client.id).maybeSingle(),
     supabase.from("ai_settings").select("chat_provider, fallback, provider_models, reply_mode, menu_enabled, menu_options, menu_greeting, languages").eq("client_id", client.id).maybeSingle(),
@@ -52,8 +54,11 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
     moduleAllowed(client.id, "agenda", "reply:booking-url"),
     loadOpeningHours(supabase, client.id, today),
     loadModalities(client.id, supabase), // tolerante: sem a tabela ou com erro, sem modalidades e a Naya responde como antes
+    loadClassSchedule(client.id, supabase), // idem para a grade de aulas
   ]);
-  const modalities = mods.rows.filter((m) => m.active);
+  const sessionsOf = (modalityId: string): Session[] => grade.sessions.filter((x) => x.modality_id === modalityId && x.active).map((x) => ({ weekday: x.weekday, start: x.start_time, end: x.end_time, instructor: x.instructor }));
+  const modalities = mods.rows.filter((m) => m.active).map((m) => ({ ...m, sessions: sessionsOf(m.id) }));
+  const classesStale = isStale(grade.confirmedAt);
   const { hoursText, hoursUpdatedAt } = hours;
   const topics: Knowledge["topics"] = {};
   for (const key of TOPICS) { const a = brain.answers.get(key)?.answer?.trim(); if (a) topics[key] = a; }
@@ -63,7 +68,8 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
     assistant: cs?.assistant_name ?? "Naya",
     topics,
     ...(hoursText ? { hoursText } : {}),
-    ...(modalities.length ? { modalities: modalities.map((m) => ({ name: m.name, aliases: MODALITY_ALIASES(m.bank_key), what_is: m.what_is, purpose: m.purpose, benefits: m.benefits, care_note: m.care_note })) } : {}),
+    ...(modalities.length ? { modalities: modalities.map((m) => ({ name: m.name, aliases: MODALITY_ALIASES(m.bank_key), what_is: m.what_is, purpose: m.purpose, benefits: m.benefits, care_note: m.care_note, sessions: m.sessions })) } : {}),
+    ...(modalities.some((m) => m.sessions.length) ? { classesStale } : {}),
     faqs: brain.faqs.filter((f) => f.approved && f.question && f.answer).map((f) => ({ question: f.question, answer: f.answer })),
     offerings: brain.offerings.map((o) => ({
       name: o.name,
@@ -83,7 +89,7 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
     languages: ((ai?.languages as string[] | null) ?? ["pt"]).filter((l): l is Lang => l === "pt" || l === "en" || l === "es" || l === "outros"),
   };
   return {
-    knowledge, settings, chunks: knowledgeChunks(brain, hoursText ? { text: hoursText, updatedAt: hoursUpdatedAt } : undefined, modalities), hasAI: (ai?.chat_provider ?? "sistema") !== "sistema",
+    knowledge, settings, chunks: knowledgeChunks(brain, hoursText ? { text: hoursText, updatedAt: hoursUpdatedAt } : undefined, modalities, { confirmedAt: grade.confirmedAt, stale: classesStale }), hasAI: (ai?.chat_provider ?? "sistema") !== "sistema",
     chain: aiChain(ai?.chat_provider, (ai?.fallback as string[] | null) ?? [], (ai?.provider_models as Record<string, string> | null) ?? {}, (await aiKeys(client.id)).map((k) => k.name)),
   };
 }

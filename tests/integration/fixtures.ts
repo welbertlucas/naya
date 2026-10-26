@@ -110,6 +110,12 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   if ((await db.query("select to_regclass('public.company_modalities') as t")).rows[0].t) {
     await db.query("insert into company_modalities (client_id, bank_key, name, what_is, created_by) values ($1, 'musculacao', 'Musculação', 'Treino com pesos.', $2)", [c, owner]);
   }
+  // Grade de aulas (20261214000017): uma aula e uma confirmação por empresa, ligadas à modalidade acima.
+  if ((await db.query("select to_regclass('public.class_sessions') as t")).rows[0].t) {
+    const mod = (await db.query("select id from company_modalities where client_id = $1 limit 1", [c])).rows[0]?.id;
+    if (mod) await db.query("insert into class_sessions (client_id, modality_id, weekday, start_time, end_time, instructor, created_by) values ($1, $2, 1, '18:00', '19:00', 'Instrutor de exemplo', $3)", [c, mod, owner]);
+    await db.query("insert into class_schedule_confirmations (client_id, confirmed_by) values ($1, $2)", [c, owner]);
+  }
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
   await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);

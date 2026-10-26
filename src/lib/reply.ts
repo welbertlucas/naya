@@ -3,6 +3,7 @@
 // 2) IA, quando não achou resposta pronta (ou sempre, no modo "IA conversa");
 // 3) menu com números, quando não há IA disponível (nenhuma conectada ou teto de gasto atingido).
 // Pedido para falar com uma pessoa passa na frente de tudo.
+import { describeSessions, describeWeek, type Session, STALE_NOTE } from "@/lib/class-schedule";
 
 export type ReplyLayer = "cerebro" | "dados" | "menu" | "ia" | "equipe";
 export type ReplyMode = "cerebro_primeiro" | "ia_primeiro";
@@ -27,7 +28,8 @@ export type Knowledge = {
   topics: Partial<Record<Topic, string>>; // respostas do questionário do Cérebro
   faqs: { question: string; answer: string }[]; // perguntas e respostas aprovadas
   offerings: { name: string; price: string }[]; // preço já escrito ("R$ 150,00", "de R$ 150 por R$ 129")
-  modalities?: { name: string; aliases: string[]; what_is: string | null; purpose: string | null; benefits: string | null; care_note: string | null }[]; // modalidades ATIVAS da empresa (tabela company_modalities)
+  modalities?: { name: string; aliases: string[]; what_is: string | null; purpose: string | null; benefits: string | null; care_note: string | null; sessions?: Session[] }[]; // modalidades ATIVAS da empresa (tabela company_modalities)
+  classesStale?: boolean; // a grade de aulas nunca foi confirmada ou a confirmação passou de 30 dias: a Naya acrescenta "confirme na recepção"
   hoursText?: string; // horário de funcionamento montado do quadro de horários por dia (só existe se a empresa o preencheu); vale mais que o texto livre do Cérebro
   bookingUrl: string | null;
   menuItems?: MenuItem[]; // opções próprias do menu com números
@@ -60,7 +62,7 @@ const RULES: { topic: Topic | "agendar" | "precos"; re: RegExp }[] = [
   { topic: "pagamento", re: /\b(pix|cartao|cartoes|credito|debito|parcel\w*|dinheiro|boleto|forma\w* de pagamento|pagar|pagamento|pay\w*|cards?|credit|debit|cash|installments?|pago\w*|tarjeta\w*|efectivo|cuotas)\b/ },
   { topic: "convenios", re: /\b(convenio\w*|plano de saude|planos|insurance|seguro medico|obra social)\b/ },
   { topic: "promocoes", re: /\b(promo\w*|desconto\w*|oferta\w*|cupom|discount\w*|deals?|offers?|coupons?|descuento\w*|cupon\w*)\b/ },
-  { topic: "modalidades", re: /\b(modalidades?|quais aulas|que aulas|tipos? de aulas?|quais atividades|que atividades|aulas (voces )?(tem|oferecem|fazem))\b/ },
+  { topic: "modalidades", re: /\b(modalidades?|grade( de aulas)?|programacao( das aulas)?|quais aulas|que aulas|tipos? de aulas?|quais atividades|que atividades|aulas (voces )?(tem|oferecem|fazem))\b/ },
   { topic: "horarios", re: /\b(horario de funcionamento|que horas (abre|fecha|abrem|fecham)|abre\w*|fecha\w*|funciona\w*|aberto\w*|atende\w* (no |de |aos? )?(sabado|domingo|feriado)\w*|sabado|domingo|feriado|opening hours|business hours|hours|open\w*|clos\w*|weekends?|saturdays?|sundays?|holidays?|horario de atencion|horarios?|cierra\w*|a que hora)\b/ },
   { topic: "endereco", re: /\b(onde fica\w*|onde (voces |vcs |eles |elas |o studio |a loja |a clinica )?(estao|esta|ficam|sao|e) ?(localizad\w*)?$|onde (voces |vcs |eles |elas )?(estao|ficam)|qual (e )?o endereco|endereco|localiza\w*|como chego|como chegar|estaciona\w*|fica onde|address|where are you|where is|located|location|directions|how do i get|parking|direccion|ubicac\w*|ubicad\w*|donde (estan|queda\w*|se encuentra\w*)|como llego|como llegar)\b/ },
   { topic: "atraso", re: /\b(atras\w*|tolerancia|running late|be late|delay\w*|retras\w*)\b/ },
@@ -224,10 +226,19 @@ const STRONG_HOURS = /\b(horarios?|horas?|abre\w*|fecha\w*|aberto\w*|sabado|domi
 const CARE_REPLY = "Se você tiver alguma condição de saúde, converse com a nossa equipe antes de começar. Posso chamar alguém para falar com você?";
 function modalityAnswer(m: NonNullable<Knowledge["modalities"]>[number]): string {
   const body = [m.what_is, m.purpose, m.benefits].filter((x): x is string => !!x?.trim()).map((x) => x.trim()).join(" ");
-  return `${m.name}: ${body || "Temos esta modalidade. Quer saber mais com a equipe?"}${m.care_note?.trim() ? `\n\n${CARE_REPLY}` : ""}`;
+  const when = m.sessions?.length ? `\n\nDias e horários: ${describeSessions(m.sessions)}.` : "";
+  return `${m.name}: ${body || "Temos esta modalidade. Quer saber mais com a equipe?"}${when}${m.care_note?.trim() ? `\n\n${CARE_REPLY}` : ""}`;
 }
-function modalitiesList(k: Knowledge) {
+// "Que dias e horas tem spinning?": só dias e horários (a grade que a empresa cadastrou), com o aviso de confirmação quando ela está velha.
+function scheduleAnswer(m: NonNullable<Knowledge["modalities"]>[number], k: Knowledge): string {
+  return `${m.name}: ${describeSessions(m.sessions ?? [])}.${k.classesStale ? `\n\n${STALE_NOTE}` : ""}`;
+}
+const ASKS_WHEN = /\b(dias|que dia|qual dia|horarios?|horas?|quando|grade|programacao)\b/; // pergunta de dia ou horário sobre uma modalidade citada
+const GRADE = /\b(grade|programacao|dias e horarios|quais horarios|horarios das aulas|que dia|quais dias|dias de aula)\b/;
+function modalitiesList(k: Knowledge, text = "") {
   const list = k.modalities ?? [];
+  const withSessions = list.filter((m) => m.sessions?.length);
+  if (withSessions.length && GRADE.test(clean(text))) return `Nossa grade de aulas:\n${describeWeek(withSessions.map((m) => ({ name: m.name, sessions: m.sessions ?? [] })))}${k.classesStale ? `\n\n${STALE_NOTE}` : ""}`;
   return list.length ? `Nossas modalidades:\n${list.map((m) => `• ${m.name}`).join("\n")}\n\nQuer saber mais sobre alguma? É só dizer o nome.` : null;
 }
 
@@ -238,14 +249,17 @@ function topicReply(text: string, k: Knowledge): Reply | null {
     if (!r.re.test(t)) continue;
     if (r.topic === "precos") { const p = prices(k, text); if (p) return { layer: "dados", text: p, source: "Catálogo de serviços" }; continue; }
     if (r.topic === "agendar") { const b = booking(k); if (b) return { layer: "dados", text: b, source: "Agenda" }; continue; }
-    if (r.topic === "modalidades") { const l = modalitiesList(k); if (l) return { layer: "dados", text: l, source: "Modalidades" }; continue; }
+    if (r.topic === "modalidades") { const l = modalitiesList(k, text); if (l) return { layer: "dados", text: l, source: "Modalidades" }; continue; }
     // "como funciona o HIIT?" casa com "funciona" (palavra fraca de horário): com uma modalidade citada e sem palavra clara de horário, quem responde é a modalidade.
+    // Citou uma modalidade que tem horários na grade e perguntou de dia ou horário: responde a grade dela (e não o horário de funcionamento).
+    if (r.topic === "horarios") { const mm = modalityMentioned(text, k); if (mm?.sessions?.length) return { layer: "dados", text: scheduleAnswer(mm, k), source: `Grade de aulas: ${mm.name}` }; }
     if (r.topic === "horarios" && !STRONG_HOURS.test(t) && modalityMentioned(text, k)) continue;
     if (r.topic === "horarios") { const h = hoursAnswer(k); if (h) return h.structured ? { layer: "dados", text: h.text, source: "Quadro de horários" } : { layer: "cerebro", text: h.text, source: `Cérebro: ${TOPIC_TITLE.horarios}` }; continue; }
     const a = k.topics[r.topic]?.trim();
     if (a) return { layer: "cerebro", text: a, source: `Cérebro: ${TOPIC_TITLE[r.topic]}` };
   }
   const mod = modalityMentioned(text, k); // citou uma modalidade e nenhum outro assunto (preço, horário...) respondeu
+  if (mod?.sessions?.length && ASKS_WHEN.test(clean(text))) return { layer: "dados", text: scheduleAnswer(mod, k), source: `Grade de aulas: ${mod.name}` };
   if (mod) return { layer: "dados", text: modalityAnswer(mod), source: `Modalidades: ${mod.name}` };
   return null;
 }

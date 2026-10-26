@@ -1,6 +1,7 @@
 "use server";
 
 import { MODALITY_BANK } from "@/lib/modalities";
+import { parseTimes } from "@/lib/class-schedule";
 import { normalizeBookingDays } from "@/lib/agenda-ui";
 import { businessSummary, nationalHolidays, parseExceptionForm, parseWeeklyForm } from "@/lib/schedule-rules";
 import { parseBudgetCents } from "@/lib/ai-budget";
@@ -338,6 +339,55 @@ export async function addBankModalities(form: FormData) {
     if (error) done(client.slug, "/modalidades", modalityError(error)!);
   }
   done(client.slug, "/modalidades", `${fresh.length} modalidade${fresh.length === 1 ? "" : "s"} adicionada${fresh.length === 1 ? "" : "s"}${picked.length > fresh.length ? ` (${picked.length - fresh.length} já existia${picked.length - fresh.length === 1 ? "" : "m"})` : ""}. Edite o texto de cada uma como quiser.`);
+}
+
+// ---------- Grade de aulas (Pacote B, fatia 3): dias e horários de cada modalidade ----------
+const sessionError = (e: { code?: string } | null) => (!e ? null : e.code === "23505" ? "Essa aula já está na grade nesse dia e horário." : e.code === "42P01" ? "A grade de aulas ainda não está disponível neste ambiente." : "Não foi possível salvar o horário.");
+
+// Adiciona o mesmo horário em vários dias de uma vez (marcar Seg a Sex e salvar cria cinco linhas). Dia e horário que já existem não são duplicados nem sobrescritos.
+export async function addClassSessions(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { data: auth } = await supabase.auth.getUser();
+  const modality = str(form, "modality_id");
+  const days = [...new Set(form.getAll("day").map((d) => Number(d)))].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+  if (!days.length) done(client.slug, "/modalidades", "Marque ao menos um dia da semana.");
+  const t = parseTimes(str(form, "start", 5), str(form, "end", 5));
+  if (!t.ok) done(client.slug, "/modalidades", t.error);
+  const times = t as { ok: true; start: string; end: string };
+  const now = new Date().toISOString();
+  const rows = days.map((weekday) => ({
+    client_id: client.id, modality_id: modality, weekday, start_time: times.start, end_time: times.end, instructor: str(form, "instructor", 80) || null, note: str(form, "note", 200) || null,
+    created_by: auth.user?.id ?? null, updated_by: auth.user?.id ?? null, updated_at: now,
+  }));
+  const { error } = await supabase.from("class_sessions").upsert(rows, { onConflict: "modality_id,weekday,start_time", ignoreDuplicates: true });
+  done(client.slug, "/modalidades", sessionError(error) ?? `${days.length} horário${days.length === 1 ? "" : "s"} na grade. Confira e clique em “Confirmar que a grade está atualizada”.`);
+}
+
+export async function saveClassSession(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { data: auth } = await supabase.auth.getUser();
+  const t = parseTimes(str(form, "start", 5), str(form, "end", 5));
+  if (!t.ok) done(client.slug, "/modalidades", t.error);
+  const times = t as { ok: true; start: string; end: string };
+  const { error } = await supabase.from("class_sessions").update({
+    start_time: times.start, end_time: times.end, instructor: str(form, "instructor", 80) || null, note: str(form, "note", 200) || null,
+    active: form.get("active") !== "off", updated_by: auth.user?.id ?? null, updated_at: new Date().toISOString(),
+  }).eq("id", str(form, "id")).eq("client_id", client.id);
+  done(client.slug, "/modalidades", sessionError(error) ?? "Horário salvo. Confira e confirme a grade.");
+}
+
+export async function removeClassSession(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { error } = await supabase.from("class_sessions").delete().eq("id", str(form, "id")).eq("client_id", client.id);
+  done(client.slug, "/modalidades", error ? "Não foi possível remover o horário." : "Horário removido. Confirme a grade para a Naya saber que está atualizada.");
+}
+
+// "Confirmar que a grade está atualizada": grava a data. Passados 30 dias sem confirmar, a Naya avisa o cliente para confirmar na recepção.
+export async function confirmClassSchedule(form: FormData) {
+  const { supabase, client } = await context(form);
+  const { data: auth } = await supabase.auth.getUser();
+  const { error } = await supabase.from("class_schedule_confirmations").upsert({ client_id: client.id, confirmed_at: new Date().toISOString(), confirmed_by: auth.user?.id ?? null }, { onConflict: "client_id" });
+  done(client.slug, "/modalidades", error ? "Não foi possível confirmar a grade." : "Grade confirmada hoje. A Naya passa a responder com ela, sem avisar de mudança de horário.");
 }
 
 export async function removeModality(form: FormData) {
