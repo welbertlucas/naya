@@ -1,6 +1,6 @@
 # Desenho do Pacote B: dados vivos que a Naya consulta (horários, modalidades, grade de aulas, planos e multas)
 
-**Status: rascunho para decisão do dono, 26/10/2026. Nada implementado, nenhuma migration escrita, nada em produção.** Este documento só desenha e pede as decisões da seção 9. Cada fatia da seção 8 vira um PR próprio, em rascunho, com plano de aplicação no molde de `docs/PLANO_APLICACAO_ONBOARDING_SESSOES.md`.
+**Status: decisões D1 a D9 aceitas pelo dono em 26/10/2026, com as recomendações da seção 9 (registro na seção 9).** Nada implementado ainda, nenhuma migration escrita, nada em produção. Este documento desenha; a implementação começa pela fatia 1. Cada fatia da seção 8 vira um PR próprio, em rascunho, com plano de aplicação no molde de `docs/PLANO_APLICACAO_ONBOARDING_SESSOES.md`.
 
 ## 1. O que o dono pediu (resumo fiel, após a fumaça do onboarding)
 1. **Aulas coletivas:** o dono ou o gerente atualiza a cada mudança (a aula muda de horário ou de dia) e a Naya responde com base nessa atualização. Preenchimento intuitivo; ler o PDF da grade foi levantado como alternativa.
@@ -104,6 +104,7 @@ Ordem recomendada (mudou em relação à primeira proposta porque a grade depend
 O onboarding passa a **apontar** para essas telas: as perguntas M01 (modalidades), M02 (grade), P01 e R01 (planos e multa) e H01 (horário) viram "preencher agora" e contam como respondidas quando o dado estruturado existe, para não repetir o que o dono já preencheu.
 
 ## 9. Decisões do dono (com recomendação)
+**Registro: em 26/10/2026 o dono mandou seguir todas as recomendações abaixo (D1 a D9).** A implementação segue a ordem da seção 8, uma fatia por PR, e a regra T5 (D8) e a multa (D6) só chegam à produção na fatia 4, com autorização expressa.
 | # | Decisão | Recomendação |
 |---|---|---|
 | D1 | **Horário com duas faixas no mesmo dia** (ex.: 6h às 12h e 16h às 22h)? Exige mudar a chave da tabela e as automações. | **Fatia 1 só com uma faixa por dia**, mais um campo de observação ("fecha para almoço 12h às 14h"). Duas faixas numa fatia própria, depois, se o piloto precisar. |
