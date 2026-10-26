@@ -116,6 +116,11 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
     if (mod) await db.query("insert into class_sessions (client_id, modality_id, weekday, start_time, end_time, instructor, created_by) values ($1, $2, 1, '18:00', '19:00', 'Instrutor de exemplo', $3)", [c, mod, owner]);
     await db.query("insert into class_schedule_confirmations (client_id, confirmed_by) values ($1, $2)", [c, owner]);
   }
+  // Integrações por webhook (20261214000018): uma integração e um aviso por empresa, para a matriz de visibilidade.
+  if ((await db.query("select to_regclass('public.integration_endpoints') as t")).rows[0].t) {
+    const ep = (await db.query("insert into integration_endpoints (client_id, name, created_by) values ($1, 'Sistema de gestão', $2) returning id", [c, owner])).rows[0].id;
+    await db.query("insert into integration_events (client_id, endpoint_id, external_id, event_type, payload, contact_id) values ($1, $2, 'aviso-exemplo', 'aviso.personalizado', '{}', $3)", [c, ep, ids.contact]);
+  }
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
   await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);

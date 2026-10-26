@@ -20,6 +20,7 @@ export default async function SettingsLayout({ children, params }: LayoutProps<"
       { href: "/conversas", label: "Conversas" },
       { href: "/canais", label: "Canais" },
       { href: "/ia", label: "Inteligência artificial" },
+      { href: "/integracoes", label: "Integrações" },
       { href: "/resumo", label: "Resumo diário" },
     ] },
     ...(hasPerm(perms, "equipe") ? [{ title: "Acesso", items: [{ href: "/usuarios", label: "Usuários e permissões" }] }] : []),
