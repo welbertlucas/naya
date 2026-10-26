@@ -1,6 +1,7 @@
 import "server-only";
 import { SECTIONS } from "@/lib/brain";
 import { TEMPLATES } from "@/lib/brain-templates";
+import { describeSessions, type Session, STALE_NOTE } from "@/lib/class-schedule";
 import { getPinned, resolvePublic } from "@/lib/safe-fetch";
 import { createClient } from "@/lib/supabase/server";
 
@@ -40,7 +41,7 @@ const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curren
 
 // Trechos que a Naya consulta para responder: questionário, perguntas aprovadas, serviços e documentos ativos.
 // `hours`: horário de funcionamento do quadro por dia (dado estruturado). Com ele, o texto livre "horarios" só entra se não trouxer outro horário, para a Naya não ver dois horários diferentes.
-export function knowledgeChunks(b: Brain, hours?: { text: string; updatedAt?: string | null }, modalities?: { name: string; what_is: string | null; purpose: string | null; benefits: string | null; care_note: string | null; audience?: string | null }[]) {
+export function knowledgeChunks(b: Brain, hours?: { text: string; updatedAt?: string | null }, modalities?: { name: string; what_is: string | null; purpose: string | null; benefits: string | null; care_note: string | null; audience?: string | null; sessions?: Session[] }[], grade?: { confirmedAt: string | null; stale: boolean }) {
   const chunks: { title: string; text: string }[] = [];
   const timesInText = (t: string) => /\b\d{1,2}\s?(h|:\d{2}|horas?)\b/i.test(t);
   if (hours?.text) {
@@ -54,6 +55,14 @@ export function knowledgeChunks(b: Brain, hours?: { text: string; updatedAt?: st
         const body = [m.what_is, m.purpose, m.benefits].filter((x): x is string => !!x?.trim()).map((x) => x.trim()).join(" ");
         return `- ${m.name}${m.audience?.trim() ? ` (${m.audience.trim()})` : ""}: ${body || "sem descrição cadastrada"}${m.care_note?.trim() ? ` CUIDADO ao falar desta modalidade: ${m.care_note.trim()} Não indique esta atividade a quem relata problema de saúde: sugira falar com a equipe.` : ""}`;
       }).join("\n"),
+    });
+  }
+  const withSessions = (modalities ?? []).filter((m) => m.sessions?.length);
+  if (withSessions.length) {
+    const when = grade?.confirmedAt ? `confirmada em ${grade.confirmedAt.slice(8, 10)}/${grade.confirmedAt.slice(5, 7)}/${grade.confirmedAt.slice(0, 4)}` : "sem confirmação";
+    chunks.push({
+      title: `Grade de aulas (${when})`,
+      text: `${withSessions.map((m) => `- ${m.name}: ${describeSessions(m.sessions ?? [])}`).join("\n")}\nUse só estes dias e horários para falar das aulas.${grade?.stale ? ` ${STALE_NOTE}` : " Se perguntarem de hoje ou de feriado, diga para confirmar na recepção."}`,
     });
   }
   const skipFreeHours = (key: string, a: string) => !!hours?.text && key === "horarios" && timesInText(a);

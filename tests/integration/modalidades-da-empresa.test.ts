@@ -14,6 +14,8 @@ const U: Record<string, string> = {};
 const raiz = process.cwd();
 const SUBIDA = readFileSync(join(raiz, "supabase", "migrations", "20261214000016_modalidades_da_empresa.sql"), "utf8");
 const DESCIDA = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000016_modalidades_da_empresa.down.sql"), "utf8");
+const GRADE_SUBIDA = readFileSync(join(raiz, "supabase", "migrations", "20261214000017_grade_de_aulas.sql"), "utf8");
+const GRADE_DESCIDA = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000017_grade_de_aulas.down.sql"), "utf8");
 const roda = (sql: string) => (db.exec ? db.exec(sql) : db.query(sql));
 
 const entrar = async (nome: string, perms: string[]) => {
@@ -126,6 +128,7 @@ describe("rollback", () => {
   it("a descida remove a tabela e subir de novo restaura as duas policies", async () => {
     await db.query("begin");
     try {
+      await roda(GRADE_DESCIDA); // a grade de aulas aponta para as modalidades: desfaz-se primeiro (ordem inversa das migrations)
       await roda(DESCIDA);
       expect((await db.query("select to_regclass('public.company_modalities') as t")).rows[0].t).toBeNull();
       await roda(SUBIDA);
