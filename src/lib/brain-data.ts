@@ -39,11 +39,18 @@ export type Brain = Awaited<ReturnType<typeof loadBrain>>;
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 // Trechos que a Naya consulta para responder: questionário, perguntas aprovadas, serviços e documentos ativos.
-export function knowledgeChunks(b: Brain) {
+// `hours`: horário de funcionamento do quadro por dia (dado estruturado). Com ele, o texto livre "horarios" só entra se não trouxer outro horário, para a Naya não ver dois horários diferentes.
+export function knowledgeChunks(b: Brain, hours?: { text: string; updatedAt?: string | null }) {
   const chunks: { title: string; text: string }[] = [];
+  const timesInText = (t: string) => /\b\d{1,2}\s?(h|:\d{2}|horas?)\b/i.test(t);
+  if (hours?.text) {
+    const when = hours.updatedAt ? `, atualizado em ${hours.updatedAt.slice(8, 10)}/${hours.updatedAt.slice(5, 7)}/${hours.updatedAt.slice(0, 4)}` : "";
+    chunks.push({ title: `Horário de funcionamento (quadro oficial${when})`, text: `${hours.text}. Em caso de diferença com qualquer outro texto, vale este quadro.` });
+  }
+  const skipFreeHours = (key: string, a: string) => !!hours?.text && key === "horarios" && timesInText(a);
   for (const s of SECTIONS) for (const q of s.questions) {
     const a = b.answers.get(q.key)?.answer?.trim();
-    if (a) chunks.push({ title: `${s.title} · ${q.label}`, text: a });
+    if (a && !skipFreeHours(q.key, a)) chunks.push({ title: `${s.title} · ${q.label}`, text: a });
   }
   // Onboarding Inteligente: respostas das chaves dos modelos por segmento que não estão no questionário atual. Sem isto a Naya ignoraria uma resposta aprovada.
   // Quem só tem as 20 chaves de SECTIONS não muda em nada (não há resposta para essas chaves).
@@ -52,7 +59,7 @@ export function knowledgeChunks(b: Brain) {
     if (!x.key || known.has(x.key)) continue;
     known.add(x.key);
     const a = b.answers.get(x.key)?.answer?.trim();
-    if (a) chunks.push({ title: `${s.title} · ${x.label}`, text: a });
+    if (a && !skipFreeHours(x.key, a)) chunks.push({ title: `${s.title} · ${x.label}`, text: a });
   }
   for (const f of b.faqs.filter((x) => x.approved)) chunks.push({ title: `Pergunta: ${f.question}`, text: f.answer });
   if (b.offerings.length) {

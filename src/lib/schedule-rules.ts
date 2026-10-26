@@ -82,6 +82,42 @@ export function describeWeek(s: Schedule): string {
   return groups.map((g) => `${g.to - g.from >= 2 ? `${WEEK[g.from]} a ${WEEK[g.to]}` : g.from === g.to ? WEEK[g.from] : `${WEEK[g.from]}, ${WEEK[g.to]}`}, ${g.text}`).join(" · ");
 }
 
+const WEEK_FULL = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+const hm = (t: string) => { const [h, m] = hhmm(t).split(":"); return `${Number(h)}h${m === "00" ? "" : m}`; };
+const dayName = (i: number) => (i >= 1 && i <= 5 ? `${WEEK_FULL[i]}-feira` : WEEK_FULL[i]);
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+
+/**
+ * Horário de FUNCIONAMENTO em português corrido, para a Naya responder ("Segunda a sexta, 6h às 22h · Sábado, 8h às 14h · Domingo, fechado") e para a tela mostrar o que ela vai dizer.
+ * Só descreve o que a empresa cadastrou nos horários por dia: sem eles devolve null, porque o horário único é um padrão que ninguém confirmou e a Naya não afirma o que não foi informado.
+ * Datas especiais dos próximos `horizon` dias entram no fim ("Em 12/11 (feriado): fechado").
+ */
+export function describeOpening(s: Schedule, opts: { today?: string; horizon?: number } = {}): string | null {
+  if (s.weekly.length === 0) return null;
+  const order = [1, 2, 3, 4, 5, 6, 0]; // a semana da empresa começa na segunda
+  const rules = weekRules(s);
+  const label = (r: DayRule) => (r.isOpen ? `${hm(r.open)} às ${hm(r.close)}` : "fechado");
+  const groups: { days: number[]; text: string }[] = [];
+  for (const d of order) {
+    const text = label(rules[d]);
+    const last = groups[groups.length - 1];
+    if (last && last.text === text) last.days.push(d);
+    else groups.push({ days: [d], text });
+  }
+  const names = (days: number[]) => (days.length === 1 ? cap(dayName(days[0])) : days.length === 2 ? `${cap(WEEK_FULL[days[0]])} e ${WEEK_FULL[days[1]]}` : `${cap(WEEK_FULL[days[0]])} a ${WEEK_FULL[days[days.length - 1]]}`);
+  const parts = groups.map((g) => `${names(g.days)}, ${g.text}`);
+  if (opts.today) {
+    const horizon = opts.horizon ?? 14;
+    const end = new Date(`${opts.today}T12:00:00Z`).getTime() + horizon * 86400000;
+    const upcoming = s.exceptions.filter((e) => e.day >= opts.today! && new Date(`${e.day}T12:00:00Z`).getTime() <= end).sort((a, b) => a.day.localeCompare(b.day));
+    for (const e of upcoming) {
+      const r = ruleFor(s, e.day);
+      parts.push(`Em ${e.day.slice(8)}/${e.day.slice(5, 7)}${e.label ? ` (${e.label.toLowerCase()})` : ""}: ${r.isOpen ? `${hm(r.open)} às ${hm(r.close)}` : "fechado"}`);
+    }
+  }
+  return parts.join(" · ");
+}
+
 /** Resumo do funcionamento para client_settings (que lembretes, confirmações e o relatório "fora do horário" continuam lendo). */
 export function businessSummary(weekly: WeeklyRow[]): { days: number[]; open: string; close: string } | null {
   const open = weekly.filter((r) => r.isOpen);

@@ -6,6 +6,8 @@ import { type Knowledge, type Lang, MENU_OPTIONS, type MenuOption, type ReplyMod
 import { budgetBlock, type Spend } from "@/lib/ai-budget";
 import { createClient } from "@/lib/supabase/server";
 import { moduleAllowed } from "@/lib/module-access-data";
+import { todayIso } from "@/lib/booking";
+import { describeOpening, type ExceptionRow, type WeeklyRow } from "@/lib/schedule-rules";
 
 // Dados de cada empresa para a ordem das respostas (sempre com as regras de acesso de quem pede).
 
@@ -17,9 +19,27 @@ const TOPICS = ["endereco", "horarios", "pagamento", "cancelamento", "convenios"
 export const bookingUrlFor = (enabled: boolean | null | undefined, agendaOn: boolean, site: string, slug: string) => (enabled && agendaOn && site ? `${site}/agendar/${slug}` : null);
 
 type Db = Awaited<ReturnType<typeof createClient>>;
+
+// Quadro de horários por dia (e as datas especiais dos próximos dias) montado como o horário de funcionamento que a Naya informa. É um dado opcional: qualquer falha de leitura
+// (tabela ainda sem migrar, banco indisponível) devolve "sem quadro" e a resposta segue como antes, pelo texto livre do Cérebro.
+async function loadOpeningHours(db: Db, clientId: string, today: string): Promise<{ hoursText?: string; hoursUpdatedAt: string | null }> {
+  try {
+    const [{ data: weeklyData }, { data: exData }] = await Promise.all([
+      db.from("business_hours").select("weekday, is_open, open_time, close_time, book_from, book_until, updated_at").eq("client_id", clientId),
+      db.from("business_exceptions").select("day, kind, label, open_time, close_time, book_from, book_until").eq("client_id", clientId).gte("day", today),
+    ]);
+    const weekly: WeeklyRow[] = (weeklyData ?? []).map((r) => ({ weekday: r.weekday, isOpen: r.is_open, open: r.open_time, close: r.close_time, bookFrom: r.book_from, bookUntil: r.book_until }));
+    const exceptions: ExceptionRow[] = (exData ?? []).map((e) => ({ day: e.day, kind: e.kind === "horario_especial" ? "horario_especial" : "fechado", label: e.label, open: e.open_time, close: e.close_time, bookFrom: e.book_from, bookUntil: e.book_until }));
+    const text = describeOpening({ uniform: { days: [], open: "00:00", close: "00:00" }, weekly, exceptions }, { today }); // só olha os próximos 14 dias das datas especiais
+    return { ...(text ? { hoursText: text } : {}), hoursUpdatedAt: (weeklyData ?? []).map((r) => String(r.updated_at ?? "")).filter(Boolean).sort().at(-1) ?? null };
+  } catch {
+    return { hoursUpdatedAt: null };
+  }
+}
 export async function loadReplyContext(client: { id: string; slug: string; name: string }, db?: Db) {
   const supabase = db ?? await createClient();
-  const [brain, { data: cs }, { data: ai }, { data: spend, error: spendError }, { data: items }, agendaOn] = await Promise.all([
+  const today = todayIso();
+  const [brain, { data: cs }, { data: ai }, { data: spend, error: spendError }, { data: items }, agendaOn, hours] = await Promise.all([
     loadBrain(client.id, supabase),
     supabase.from("client_settings").select("assistant_name, booking_enabled").eq("client_id", client.id).maybeSingle(),
     supabase.from("ai_settings").select("chat_provider, fallback, provider_models, reply_mode, menu_enabled, menu_options, menu_greeting, languages").eq("client_id", client.id).maybeSingle(),
@@ -27,7 +47,9 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
     supabase.from("menu_items").select("id, label, answer").eq("client_id", client.id).eq("active", true).order("sort").order("created_at"),
     // Agenda como módulo comercial: com o módulo desligado (enforcement = on) a IA não oferece o link de agendamento.
     moduleAllowed(client.id, "agenda", "reply:booking-url"),
+    loadOpeningHours(supabase, client.id, today),
   ]);
+  const { hoursText, hoursUpdatedAt } = hours;
   const topics: Knowledge["topics"] = {};
   for (const key of TOPICS) { const a = brain.answers.get(key)?.answer?.trim(); if (a) topics[key] = a; }
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
@@ -35,6 +57,7 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
     company: client.name,
     assistant: cs?.assistant_name ?? "Naya",
     topics,
+    ...(hoursText ? { hoursText } : {}),
     faqs: brain.faqs.filter((f) => f.approved && f.question && f.answer).map((f) => ({ question: f.question, answer: f.answer })),
     offerings: brain.offerings.map((o) => ({
       name: o.name,
@@ -54,7 +77,7 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
     languages: ((ai?.languages as string[] | null) ?? ["pt"]).filter((l): l is Lang => l === "pt" || l === "en" || l === "es" || l === "outros"),
   };
   return {
-    knowledge, settings, chunks: knowledgeChunks(brain), hasAI: (ai?.chat_provider ?? "sistema") !== "sistema",
+    knowledge, settings, chunks: knowledgeChunks(brain, hoursText ? { text: hoursText, updatedAt: hoursUpdatedAt } : undefined), hasAI: (ai?.chat_provider ?? "sistema") !== "sistema",
     chain: aiChain(ai?.chat_provider, (ai?.fallback as string[] | null) ?? [], (ai?.provider_models as Record<string, string> | null) ?? {}, (await aiKeys(client.id)).map((k) => k.name)),
   };
 }

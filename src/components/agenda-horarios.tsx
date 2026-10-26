@@ -1,6 +1,7 @@
 import { addNationalHolidays, clearWeeklyHours, deleteException, saveException, saveWeeklyHours } from "@/app/c/[slug]/configuracoes/actions";
+import { HoursCopy } from "@/components/horarios-client";
 import { Card, Field, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
-import { describeWeek, nationalHolidays, type ExceptionRow, type WeeklyRow } from "@/lib/schedule-rules";
+import { describeOpening, describeWeek, nationalHolidays, type ExceptionRow, type WeeklyRow } from "@/lib/schedule-rules";
 
 const DAYS = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
 const ORDER = [1, 2, 3, 4, 5, 6, 0]; // a semana da empresa começa na segunda
@@ -11,7 +12,7 @@ const weekdayName = (day: string) => DAYS[new Date(`${day}T12:00:00Z`).getUTCDay
 type Props = { slug: string; weekly: WeeklyRow[]; uniform: { days: number[]; open: string; close: string }; exceptions: (ExceptionRow & { id: string })[]; today: string };
 
 // Horários por dia da semana: funcionamento (quando a empresa está aberta) e janela de agendamento (quando aceita marcar).
-export function WeeklyHoursCard({ slug, weekly, uniform }: Pick<Props, "slug" | "weekly" | "uniform">) {
+export function WeeklyHoursCard({ slug, weekly, uniform, exceptions = [], today }: Pick<Props, "slug" | "weekly" | "uniform"> & { exceptions?: ExceptionRow[]; today?: string }) {
   const active = weekly.length > 0;
   const rowFor = (i: number) => {
     const r = weekly.find((x) => x.weekday === i);
@@ -23,31 +24,39 @@ export function WeeklyHoursCard({ slug, weekly, uniform }: Pick<Props, "slug" | 
       <p className="text-sm text-muted">
         {active
           ? `Em uso: ${describeWeek({ uniform, weekly, exceptions: [] })}.`
-          : "Hoje todos os dias usam o mesmo horário. Use esta tabela se o sábado, o domingo ou outro dia tiver horário diferente."}
+          : "Hoje todos os dias usam o mesmo horário. Preencha o quadro abaixo: é ele que a Naya passa a informar aos clientes."}
       </p>
-      <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-muted">
-        <li><strong className="font-medium text-ink">Funcionamento:</strong> quando a empresa está aberta.</li>
-        <li><strong className="font-medium text-ink">Agendar de / até:</strong> quando aceita marcar horário. Deixe vazio para ser igual ao funcionamento. Ex.: aberta das 05:00 às 23:00, mas só agenda das 08:00 às 20:00.</li>
-      </ul>
-      <form action={saveWeeklyHours} className="flex flex-col gap-3">
+      {active
+        ? <p className="rounded-lg bg-ground px-3 py-2 text-sm"><strong className="font-medium">A Naya responde:</strong> {describeOpening({ uniform, weekly, exceptions }, { today })}</p>
+        : <p className="rounded-lg bg-ground px-3 py-2 text-sm text-muted">Enquanto o quadro não for salvo, a Naya usa só o texto de horário que está no Cérebro (ela não inventa horário).</p>}
+      <form id="quadro-horarios" action={saveWeeklyHours} className="flex flex-col gap-3">
         <input type="hidden" name="slug" value={slug} />
+        <HoursCopy formId="quadro-horarios" />
         <ul className="flex flex-col gap-2">
           {ORDER.map((i) => {
             const r = rowFor(i);
             return (
-              <li key={i} className="grid grid-cols-2 items-end gap-2 rounded-lg border border-line p-3 xl:grid-cols-[150px_repeat(4,minmax(0,1fr))]">
-                <label className="col-span-2 flex items-center gap-2 text-sm font-medium xl:col-span-1 xl:pb-2">
-                  <input type="checkbox" name={`open_${i}`} defaultChecked={r.isOpen} /> {DAYS[i]}
-                </label>
-                <Field label="Abre às"><input type="time" name={`from_${i}`} defaultValue={t(r.open)} className={inputClass} /></Field>
-                <Field label="Fecha às"><input type="time" name={`to_${i}`} defaultValue={t(r.close)} className={inputClass} /></Field>
-                <Field label="Agendar de"><input type="time" name={`bfrom_${i}`} defaultValue={t(r.bookFrom)} className={inputClass} /></Field>
-                <Field label="Agendar até"><input type="time" name={`buntil_${i}`} defaultValue={t(r.bookUntil)} className={inputClass} /></Field>
+              <li key={i} className="flex flex-col gap-2 rounded-lg border border-line p-3">
+                <div className="grid grid-cols-2 items-end gap-2 xl:grid-cols-[170px_repeat(2,minmax(0,160px))]">
+                  <label className="col-span-2 flex items-center gap-2 text-sm font-medium xl:col-span-1 xl:pb-2">
+                    <input type="checkbox" name={`open_${i}`} defaultChecked={r.isOpen} /> {DAYS[i]}
+                  </label>
+                  <Field label="Abre às"><input type="time" name={`from_${i}`} defaultValue={t(r.open)} className={inputClass} /></Field>
+                  <Field label="Fecha às"><input type="time" name={`to_${i}`} defaultValue={t(r.close)} className={inputClass} /></Field>
+                </div>
+                <details className="text-xs text-muted">
+                  <summary className="cursor-pointer">Janela de agendamento (opcional)</summary>
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:max-w-md">
+                    <Field label="Agendar de"><input type="time" name={`bfrom_${i}`} defaultValue={t(r.bookFrom)} className={inputClass} /></Field>
+                    <Field label="Agendar até"><input type="time" name={`buntil_${i}`} defaultValue={t(r.bookUntil)} className={inputClass} /></Field>
+                  </div>
+                  <p className="mt-1">Vazio = igual ao funcionamento. Só vale para quem usa a Agenda.</p>
+                </details>
               </li>
             );
           })}
         </ul>
-        <p className="text-xs text-muted">Dia sem a caixa marcada fica fechado. Feriados e datas especiais ficam no cartão abaixo.</p>
+        <p className="text-xs text-muted">Dia sem a caixa marcada fica fechado. Uma faixa por dia: se a academia fecha para o almoço, escreva isso no texto de horário do Cérebro (a Naya o anexa à resposta). Feriados e datas especiais ficam no cartão abaixo. <strong className="font-medium">Atenção:</strong> este horário também define quando a Naya envia lembretes e pesquisas automáticas.</p>
         <div className="flex flex-wrap gap-2"><button className={buttonClass}>Salvar horários por dia</button></div>
       </form>
       {active && (
