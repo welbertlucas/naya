@@ -157,7 +157,7 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
       <div><button className={buttonClass}>Salvar atendimento e agenda</button></div>
     </form>
 
-    <WeeklyHoursCard slug={slug} weekly={weekly} uniform={{ days: s.booking_days as number[], open: t(s.booking_open), close: t(s.booking_close) }} />
+    <WeeklyHoursCard slug={slug} weekly={weekly} exceptions={exceptions} today={today} uniform={{ days: s.booking_days as number[], open: t(s.booking_open), close: t(s.booking_close) }} />
     <SpecialDatesCard slug={slug} exceptions={exceptions} today={today} />
 
     <Card title="Pontos de contato da pesquisa de satisfação" note="cada um recebe uma nota na pesquisa">

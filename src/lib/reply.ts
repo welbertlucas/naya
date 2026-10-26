@@ -27,6 +27,7 @@ export type Knowledge = {
   topics: Partial<Record<Topic, string>>; // respostas do questionário do Cérebro
   faqs: { question: string; answer: string }[]; // perguntas e respostas aprovadas
   offerings: { name: string; price: string }[]; // preço já escrito ("R$ 150,00", "de R$ 150 por R$ 129")
+  hoursText?: string; // horário de funcionamento montado do quadro de horários por dia (só existe se a empresa o preencheu); vale mais que o texto livre do Cérebro
   bookingUrl: string | null;
   menuItems?: MenuItem[]; // opções próprias do menu com números
   // Busca por significado da mensagem atual: parecença (0 a 1) de cada pergunta aprovada achada.
@@ -178,10 +179,21 @@ function option(o: MenuKey, k: Knowledge): Reply | null {
   if (o === "agendar") { const t = booking(k); return t ? { layer: "dados", text: t, source: "Agenda" } : null; }
   if (o === "precos") { const t = prices(k, ""); return t ? { layer: "dados", text: t, source: "Catálogo de serviços" } : null; }
   if (o === "endereco") {
-    const t = [k.topics.endereco && `📍 ${k.topics.endereco}`, k.topics.horarios && `🕘 ${k.topics.horarios}`].filter(Boolean).join("\n\n");
-    return t ? { layer: "cerebro", text: t, source: "Cérebro: endereço e horário" } : null;
+    const h = hoursAnswer(k);
+    const t = [k.topics.endereco && `📍 ${k.topics.endereco}`, h && `🕘 ${h.text}`].filter(Boolean).join("\n\n");
+    return t ? { layer: h?.structured ? "dados" : "cerebro", text: t, source: h?.structured ? "Quadro de horários e Cérebro" : "Cérebro: endereço e horário" } : null;
   }
   return k.topics.pagamento ? { layer: "cerebro", text: k.topics.pagamento, source: "Cérebro: formas de pagamento" } : null;
+}
+
+// Horário de funcionamento: o quadro de horários por dia (dados estruturados) vale mais que o texto livre do Cérebro. O texto livre só complementa e só entra se não trouxer outro horário
+// (um texto com horas poderia contradizer o quadro). Sem quadro, tudo segue como antes.
+const TIMES = /\b\d{1,2}\s?(h|:\d{2}|horas?)\b/i;
+export const hasTimes = (text: string) => TIMES.test(text);
+function hoursAnswer(k: Knowledge): { text: string; structured: boolean } | null {
+  const free = k.topics.horarios?.trim();
+  if (k.hoursText) return { text: free && !hasTimes(free) ? `${k.hoursText}\n\n${free}` : k.hoursText, structured: true };
+  return free ? { text: free, structured: false } : null;
 }
 
 // Assunto reconhecido → resposta do Cérebro ou dos dados da empresa (sem IA).
@@ -191,6 +203,7 @@ function topicReply(text: string, k: Knowledge): Reply | null {
     if (!r.re.test(t)) continue;
     if (r.topic === "precos") { const p = prices(k, text); if (p) return { layer: "dados", text: p, source: "Catálogo de serviços" }; continue; }
     if (r.topic === "agendar") { const b = booking(k); if (b) return { layer: "dados", text: b, source: "Agenda" }; continue; }
+    if (r.topic === "horarios") { const h = hoursAnswer(k); if (h) return h.structured ? { layer: "dados", text: h.text, source: "Quadro de horários" } : { layer: "cerebro", text: h.text, source: `Cérebro: ${TOPIC_TITLE.horarios}` }; continue; }
     const a = k.topics[r.topic]?.trim();
     if (a) return { layer: "cerebro", text: a, source: `Cérebro: ${TOPIC_TITLE[r.topic]}` };
   }
