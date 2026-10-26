@@ -14,7 +14,6 @@ const U: Record<string, string> = {};
 const raiz = process.cwd();
 const SUBIDA = readFileSync(join(raiz, "supabase", "migrations", "20261214000016_modalidades_da_empresa.sql"), "utf8");
 const DESCIDA = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000016_modalidades_da_empresa.down.sql"), "utf8");
-const GRADE_SUBIDA = readFileSync(join(raiz, "supabase", "migrations", "20261214000017_grade_de_aulas.sql"), "utf8");
 const GRADE_DESCIDA = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000017_grade_de_aulas.down.sql"), "utf8");
 const roda = (sql: string) => (db.exec ? db.exec(sql) : db.query(sql));
 
