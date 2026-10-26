@@ -27,6 +27,7 @@ export type Knowledge = {
   topics: Partial<Record<Topic, string>>; // respostas do questionário do Cérebro
   faqs: { question: string; answer: string }[]; // perguntas e respostas aprovadas
   offerings: { name: string; price: string }[]; // preço já escrito ("R$ 150,00", "de R$ 150 por R$ 129")
+  modalities?: { name: string; aliases: string[]; what_is: string | null; purpose: string | null; benefits: string | null; care_note: string | null }[]; // modalidades ATIVAS da empresa (tabela company_modalities)
   hoursText?: string; // horário de funcionamento montado do quadro de horários por dia (só existe se a empresa o preencheu); vale mais que o texto livre do Cérebro
   bookingUrl: string | null;
   menuItems?: MenuItem[]; // opções próprias do menu com números
@@ -41,8 +42,9 @@ export type ReplySettings = { mode: ReplyMode; menu: boolean; options: MenuOptio
 export type Turn = { from: "cliente" | "naya"; text: string; layer?: ReplyLayer; menu?: MenuKey[]; language?: "pt" | "en" | "es" };
 export type Reply = { layer: ReplyLayer; text: string; source?: string; menu?: MenuKey[]; handoff?: boolean; unanswered?: boolean; language?: Lang };
 
-type Topic = "endereco" | "horarios" | "pagamento" | "cancelamento" | "convenios" | "promocoes" | "atraso" | "preparo" | "contatos" | "como_agendar" | "garantia";
+type Topic = "modalidades" | "endereco" | "horarios" | "pagamento" | "cancelamento" | "convenios" | "promocoes" | "atraso" | "preparo" | "contatos" | "como_agendar" | "garantia";
 const TOPIC_TITLE: Record<Topic, string> = {
+  modalidades: "Modalidades",
   endereco: "Onde fica", horarios: "Horário de funcionamento", pagamento: "Formas de pagamento", cancelamento: "Cancelamento e remarcação",
   convenios: "Planos e convênios", promocoes: "Promoções", atraso: "Atrasos e faltas", preparo: "Antes e depois do serviço", contatos: "Contatos",
   como_agendar: "Como agendar", garantia: "Trocas e garantia",
@@ -58,6 +60,7 @@ const RULES: { topic: Topic | "agendar" | "precos"; re: RegExp }[] = [
   { topic: "pagamento", re: /\b(pix|cartao|cartoes|credito|debito|parcel\w*|dinheiro|boleto|forma\w* de pagamento|pagar|pagamento|pay\w*|cards?|credit|debit|cash|installments?|pago\w*|tarjeta\w*|efectivo|cuotas)\b/ },
   { topic: "convenios", re: /\b(convenio\w*|plano de saude|planos|insurance|seguro medico|obra social)\b/ },
   { topic: "promocoes", re: /\b(promo\w*|desconto\w*|oferta\w*|cupom|discount\w*|deals?|offers?|coupons?|descuento\w*|cupon\w*)\b/ },
+  { topic: "modalidades", re: /\b(modalidades?|quais aulas|que aulas|tipos? de aulas?|quais atividades|que atividades|aulas (voces )?(tem|oferecem|fazem))\b/ },
   { topic: "horarios", re: /\b(horario de funcionamento|que horas (abre|fecha|abrem|fecham)|abre\w*|fecha\w*|funciona\w*|aberto\w*|atende\w* (no |de |aos? )?(sabado|domingo|feriado)\w*|sabado|domingo|feriado|opening hours|business hours|hours|open\w*|clos\w*|weekends?|saturdays?|sundays?|holidays?|horario de atencion|horarios?|cierra\w*|a que hora)\b/ },
   { topic: "endereco", re: /\b(onde fica\w*|onde (voces |vcs |eles |elas |o studio |a loja |a clinica )?(estao|esta|ficam|sao|e) ?(localizad\w*)?$|onde (voces |vcs |eles |elas )?(estao|ficam)|qual (e )?o endereco|endereco|localiza\w*|como chego|como chegar|estaciona\w*|fica onde|address|where are you|where is|located|location|directions|how do i get|parking|direccion|ubicac\w*|ubicad\w*|donde (estan|queda\w*|se encuentra\w*)|como llego|como llegar)\b/ },
   { topic: "atraso", re: /\b(atras\w*|tolerancia|running late|be late|delay\w*|retras\w*)\b/ },
@@ -196,6 +199,38 @@ function hoursAnswer(k: Knowledge): { text: string; structured: boolean } | null
   return free ? { text: free, structured: false } : null;
 }
 
+// Modalidades: a empresa cadastra (e edita) o texto de cada uma. Citada pelo nome ou apelido ("o que é HIIT?", "como é a Zumba"), responde a descrição dela; "quais modalidades vocês têm?" lista as ativas.
+// Modalidade com cuidado cadastrado ganha o aviso de saúde: a Naya não indica treino a quem relata problema de saúde e passa para a equipe.
+const modalityWords = (t: string) => ` ${clean(t)} `;
+function modalityMentioned(text: string, k: Knowledge) {
+  const t = modalityWords(text);
+  let best: { m: NonNullable<Knowledge["modalities"]>[number]; len: number } | null = null;
+  for (const m of k.modalities ?? []) for (const a of [m.name, ...m.name.split("/"), ...m.aliases]) { // "Cross training / CrossFit": cada parte do nome também vale
+    const c = clean(a);
+    if (c.length >= 3 && t.includes(` ${c} `) && (!best || c.length > best.len)) best = { m, len: c.length };
+  }
+  if (best) return best.m;
+  // Sem o nome inteiro: vale quando TODAS as palavras que distinguem a modalidade aparecem na mensagem ("aula de frevo" para "Aula própria de Frevo", "treino funcional" para "Treinamento funcional").
+  // Só se for UMA só: "ginástica" sozinha serve a várias, e então a Naya não adivinha (segue o fluxo normal).
+  const words = new Set(t.trim().split(" "));
+  const hits = (k.modalities ?? []).filter((m) => {
+    const key = clean(m.name.split("/")[0]).split(" ").filter((w) => w.length >= 4 && !GENERIC.has(w));
+    return key.length > 0 && key.every((w) => words.has(w));
+  });
+  return hits.length === 1 ? hits[0] : null;
+}
+const GENERIC = new Set(["aula", "aulas", "treino", "treinamento", "propria", "proprio", "para"]);
+const STRONG_HOURS = /\b(horarios?|horas?|abre\w*|fecha\w*|aberto\w*|sabado|domingo|feriado\w*|opening|hours|open|closes?|horario de atencion)\b/;
+const CARE_REPLY = "Se você tiver alguma condição de saúde, converse com a nossa equipe antes de começar. Posso chamar alguém para falar com você?";
+function modalityAnswer(m: NonNullable<Knowledge["modalities"]>[number]): string {
+  const body = [m.what_is, m.purpose, m.benefits].filter((x): x is string => !!x?.trim()).map((x) => x.trim()).join(" ");
+  return `${m.name}: ${body || "Temos esta modalidade. Quer saber mais com a equipe?"}${m.care_note?.trim() ? `\n\n${CARE_REPLY}` : ""}`;
+}
+function modalitiesList(k: Knowledge) {
+  const list = k.modalities ?? [];
+  return list.length ? `Nossas modalidades:\n${list.map((m) => `• ${m.name}`).join("\n")}\n\nQuer saber mais sobre alguma? É só dizer o nome.` : null;
+}
+
 // Assunto reconhecido → resposta do Cérebro ou dos dados da empresa (sem IA).
 function topicReply(text: string, k: Knowledge): Reply | null {
   const t = clean(text);
@@ -203,10 +238,15 @@ function topicReply(text: string, k: Knowledge): Reply | null {
     if (!r.re.test(t)) continue;
     if (r.topic === "precos") { const p = prices(k, text); if (p) return { layer: "dados", text: p, source: "Catálogo de serviços" }; continue; }
     if (r.topic === "agendar") { const b = booking(k); if (b) return { layer: "dados", text: b, source: "Agenda" }; continue; }
+    if (r.topic === "modalidades") { const l = modalitiesList(k); if (l) return { layer: "dados", text: l, source: "Modalidades" }; continue; }
+    // "como funciona o HIIT?" casa com "funciona" (palavra fraca de horário): com uma modalidade citada e sem palavra clara de horário, quem responde é a modalidade.
+    if (r.topic === "horarios" && !STRONG_HOURS.test(t) && modalityMentioned(text, k)) continue;
     if (r.topic === "horarios") { const h = hoursAnswer(k); if (h) return h.structured ? { layer: "dados", text: h.text, source: "Quadro de horários" } : { layer: "cerebro", text: h.text, source: `Cérebro: ${TOPIC_TITLE.horarios}` }; continue; }
     const a = k.topics[r.topic]?.trim();
     if (a) return { layer: "cerebro", text: a, source: `Cérebro: ${TOPIC_TITLE[r.topic]}` };
   }
+  const mod = modalityMentioned(text, k); // citou uma modalidade e nenhum outro assunto (preço, horário...) respondeu
+  if (mod) return { layer: "dados", text: modalityAnswer(mod), source: `Modalidades: ${mod.name}` };
   return null;
 }
 
