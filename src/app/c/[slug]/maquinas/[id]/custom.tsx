@@ -2,7 +2,8 @@ import { archiveMachine, restoreMachine, toggleAutomation } from "../actions";
 import { MachineForm } from "@/components/machine-form";
 import { Card, ChannelBadge, Notice, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
 import { emailServiceProblem } from "@/lib/email-marketing";
-import { MACHINE_TRIGGERS, delayLabel, isMachineTrigger, type MachineStep } from "@/lib/maquinas-rules";
+import { AGENDA_OFF_MESSAGE, MACHINE_TRIGGERS, delayLabel, isAgendaTrigger, isMachineTrigger, type MachineStep } from "@/lib/maquinas-rules";
+import { isModuleOff } from "@/lib/module-access-data";
 import { machineChannelStates } from "@/lib/maquinas-ui";
 import { summarizeRuns } from "@/lib/automacoes-board";
 import { daysAgoIso } from "@/lib/period";
@@ -27,6 +28,8 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
     supabase.from("automation_runs").select("id, status, due_at, sent_at, reason, channel, step, contacts:contacts!automation_runs_contact_id_fkey(name)").eq("automation_id", id).eq("client_id", clientId).order("created_at", { ascending: false }).limit(40),
   ]);
   if (!a) return null;
+  const agendaOff = await isModuleOff(clientId, "agenda", "ui:maquinas");
+  const blocked = agendaOff && isAgendaTrigger(a.trigger_event); // M6: sem botão de ligar
   const s = summarizeRuns(((stats ?? []) as { automation_id: string; status: string; n: number }[]).filter((x) => x.automation_id === id));
   const steps = (a.steps as MachineStep[] | null) ?? [];
   const tplOff = new Set((templates ?? []).filter((t) => !t.active || t.archived_at).map((t) => t.id as string));
@@ -44,12 +47,13 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
         ) : (
           <div className="flex gap-2">
             <a href="#editar" className={ghostButtonClass}>Editar</a>
-            <form action={toggleAutomation}>{hidden}<input type="hidden" name="active" value={String(!a.active)} />
-              <button className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">{a.active ? "Desligar" : "Ligar"}</button></form>
+            {!blocked && <form action={toggleAutomation}>{hidden}<input type="hidden" name="active" value={String(!a.active)} />
+              <button className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm hover:bg-ground">{a.active ? "Desligar" : "Ligar"}</button></form>}
             <form action={archiveMachine}>{hidden}<button className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm text-bad hover:bg-ground">Arquivar</button></form>
           </div>
         )} />
       <Notice message={aviso} />
+      {blocked && <Notice tone="warn">{AGENDA_OFF_MESSAGE} Ela não envia nada enquanto a Agenda estiver desligada. Para usar, troque o “Quando começa” por um gatilho que não dependa de agendamento.</Notice>}
 
       <Card title="Como funciona">
         <div className="flex items-center gap-2 text-sm">
@@ -88,7 +92,7 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
 
       {!archived && (
         <Card id="editar" title="Editar máquina" note="Quando começa, por onde sai e quando manda: as mudanças valem para os próximos eventos; o que já aconteceu e o histórico ficam como estão (só o texto vale também para a fila)">
-          <MachineForm slug={slug} channelStates={machineChannelStates(channels ?? [], !emailServiceProblem())}
+          <MachineForm slug={slug} agendaOff={agendaOff} channelStates={machineChannelStates(channels ?? [], !emailServiceProblem())}
             emailTemplates={(templates ?? []).filter((t) => !t.archived_at).map((t) => ({ id: t.id as string, name: t.name as string, active: !!t.active }))} value={{
             id: a.id, name: a.name, description: a.description ?? "", layer: a.layer ?? "depois", trigger: a.trigger_event ?? "compareceu",
             channels: (a.channels as string[] | null) ?? [], steps, stop_when: (a.stop_when as string[] | null) ?? [], cooldown_days: (a.cooldown_days as number | null) ?? null,

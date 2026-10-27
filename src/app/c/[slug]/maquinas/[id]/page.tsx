@@ -12,6 +12,8 @@ import { followUpStepsFromDb } from "@/lib/follow-up-rules";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { daysAgoIso } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
+import { AGENDA_OFF_MESSAGE, machineNeedsAgenda } from "@/lib/maquinas-rules";
+import { isModuleOff } from "@/lib/module-access-data";
 
 const RUN_LABEL: Record<string, { label: string; tone: "ok" | "muted" | "warn" | "brand" }> = {
   enviado: { label: "Enviada", tone: "ok" }, concluido: { label: "Concluída", tone: "ok" }, agendado: { label: "Na fila", tone: "brand" }, processando: { label: "Processando", tone: "brand" },
@@ -43,13 +45,14 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
   const storedText = (a.steps as { text?: string }[] | null)?.[0]?.text ?? "";
   const text = a.kind === "confirmacao" ? resolveConfirmacaoText(storedText) : storedText; // o que o cliente recebe: sem personalização, o texto padrão (igual a Configurações → Conversas)
   const always = a.kind === "falta_deteccao";
+  const blocked = machineNeedsAgenda(a) && (await isModuleOff(client.id, "agenda", "ui:maquinas")); // M6: a página abre (link antigo), mas sem ligar
   const back = `/${id}`;
   const chosen = (surveys ?? []).find((x) => x.id === a.survey_id);
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: info.name }]} title={info.name}
-        actions={always ? undefined : (
+        actions={always || blocked ? undefined : (
           <div className="flex gap-2">
             {(info.editable || a.kind === "lead_sem_agendamento") && <a href="#mensagem" className={ghostButtonClass}>Editar</a>}
             <form action={toggleAutomation}>
@@ -60,6 +63,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
           </div>
         )} />
       <Notice message={aviso} />
+      {blocked && <Notice tone="warn">{AGENDA_OFF_MESSAGE} Ela não envia nada enquanto a Agenda estiver desligada e não aparece no quadro.</Notice>}
 
       <Card title="Como funciona">
         <div className="flex items-center gap-2 text-sm">

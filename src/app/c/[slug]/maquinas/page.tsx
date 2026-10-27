@@ -2,7 +2,9 @@ import Link from "next/link";
 import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_ORDER, summarizeRuns } from "@/lib/automacoes-board";
 import { Card, ChannelBadge, NoAccess, Notice, PageHeader, ghostButtonClass } from "@/components/ui";
 import { EMAIL_MACHINE_MODELS, describeFilters, isMarketingFilters, isSchedule, scheduleLabel } from "@/lib/email-marketing-rules";
-import { MACHINE_MODELS, MACHINE_TRIGGERS, isMachineTrigger } from "@/lib/maquinas-rules";
+import { MACHINE_TRIGGERS, isMachineTrigger, machineNeedsAgenda, modelsFor } from "@/lib/maquinas-rules";
+import { conditionsNeedAgenda } from "@/lib/radar";
+import { isModuleOff } from "@/lib/module-access-data";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { daysAgoIso } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
@@ -32,6 +34,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" />;
   const supabase = await createClient();
+  const agendaOff = await isModuleOff(client.id, "agenda", "ui:maquinas"); // M6: sem a Agenda, o que depende dela some ou fica sem botão de ligar
   const since = daysAgoIso(30);
   const [{ data: rows }, { data: stats }, { data: customRows }, { data: emailRows }] = await Promise.all([
     supabase.from("automations").select("id, kind, active, steps, survey_id").eq("client_id", client.id).eq("managed", true),
@@ -47,7 +50,12 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   const liveCustoms = customs.filter((c) => !c.archived_at), liveEmails = emails.filter((m) => !m.archived_at);
   const archived = { customs: customs.filter((c) => c.archived_at), emails: emails.filter((m) => m.archived_at) };
   const archivedCount = archived.customs.length + archived.emails.length;
-  const on = BOARD_ORDER.filter((k) => byKind.get(k)?.active).length + liveCustoms.filter((c) => c.active).length + liveEmails.filter((m) => m.active).length;
+  const visibleKind = (k: string) => !(agendaOff && machineNeedsAgenda({ kind: k }));
+  const blocked = (c: Custom) => agendaOff && machineNeedsAgenda({ kind: "personalizada", trigger_event: c.trigger_event });
+  const on = BOARD_ORDER.filter((k) => visibleKind(k) && byKind.get(k)?.active).length + liveCustoms.filter((c) => c.active && !blocked(c)).length + liveEmails.filter((m) => m.active).length;
+  const systemCount = BOARD_ORDER.filter(visibleKind).length;
+  const machineModels = modelsFor(agendaOff);
+  const emailModels = agendaOff ? EMAIL_MACHINE_MODELS.filter((m) => !conditionsNeedAgenda(m.filters)) : EMAIL_MACHINE_MODELS;
   const base = `/c/${slug}/maquinas`;
   const layers = BOARD_LAYERS.filter((l) => (filter === "jornada" ? l.key !== "email_marketing" : filter === "email" ? l.key === "email_marketing" : true));
 
@@ -96,7 +104,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   const customCard = (c: Custom) => {
     const steps = c.steps?.length ?? 0;
     return card({
-      key: c.id, id: c.id, toggle: c.archived_at ? undefined : "system", href: `${base}/${c.id}`, edit: c.archived_at ? undefined : `${base}/${c.id}#editar`, active: c.active, status: c.archived_at ? "arquivada" : undefined, name: c.name,
+      key: c.id, id: c.id, toggle: c.archived_at || blocked(c) ? undefined : "system", href: `${base}/${c.id}`, edit: c.archived_at ? undefined : `${base}/${c.id}#editar`, active: c.active && !blocked(c), status: c.archived_at ? "arquivada" : blocked(c) ? "precisa da Agenda" : undefined, name: c.name,
       desc: `Quando: ${isMachineTrigger(c.trigger_event) ? MACHINE_TRIGGERS[c.trigger_event].label : c.trigger_event} · ${steps} passo(s)`,
       meta: <span className="flex flex-wrap items-center gap-1.5">{c.channels.map((k) => <ChannelBadge key={k} kind={k} />)}</span>,
       stats: statsLine(c.id),
@@ -117,7 +125,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          ["Ligadas", `${on}`, `de ${BOARD_ORDER.length + liveCustoms.length + liveEmails.length} máquinas`],
+          ["Ligadas", `${on}`, `de ${systemCount + liveCustoms.length + liveEmails.length} máquinas`],
           ["Enviadas (30 dias)", `${all.sent}`, "mensagens"],
           ["Puladas (30 dias)", `${all.skipped}`, "regras como descadastro e limite de frequência"],
           ["Com falha (30 dias)", `${all.failed}`, [all.failed ? "veja o motivo em cada máquina" : "nenhuma", all.outsideWindow ? `${all.outsideWindow} fora da janela de 24h (não é falha)` : "", all.uncertain ? `${all.uncertain} com envio incerto: confira na conversa` : ""].filter(Boolean).join(" · ")],
@@ -153,6 +161,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                 {BOARD_ORDER.filter((k) => AUTOMATION_INFO[k].layer === layer.key).map((kind) => {
                   const info = AUTOMATION_INFO[kind];
                   const a = byKind.get(kind);
+                  if (!visibleKind(kind)) return null;
                   if (!a) return (
                     <div key={kind} className="rounded-xl border border-dashed border-line px-3 py-2.5 text-sm">
                       <div className="font-medium">{info.name}</div>
@@ -176,14 +185,14 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
       {filter !== "arquivadas" && (
         <Card id="modelos" title="Começar de um modelo" note="um clique abre a máquina já preenchida; você confere, escolhe os canais e salva (ela nasce desligada)">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {MACHINE_MODELS.map((m) => (
+            {machineModels.map((m) => (
               <Link key={m.key} href={`${base}/nova/evento?modelo=${m.key}`} className="flex flex-col gap-1 rounded-xl border border-line p-3 hover:border-accent">
                 <span className="font-medium">{m.name}</span>
                 <span className="text-xs text-muted">{m.description}</span>
                 <span className="text-[11px] text-muted">Por evento · {MACHINE_TRIGGERS[m.trigger].label.toLowerCase()}</span>
               </Link>
             ))}
-            {EMAIL_MACHINE_MODELS.map((m) => (
+            {emailModels.map((m) => (
               <Link key={m.key} href={`${base}/email-marketing/nova?modelo=${m.key}`} className="flex flex-col gap-1 rounded-xl border border-line p-3 hover:border-accent">
                 <span className="font-medium">{m.name}</span>
                 <span className="text-xs text-muted">{m.text}</span>
@@ -200,12 +209,12 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
             <Link href={`${base}/nova/evento`} className="flex flex-col gap-1 rounded-xl border border-line p-4 hover:border-accent">
               <span className="font-medium">Por evento</span>
               <span className="text-sm text-muted">Algo acontece e a sequência de mensagens é disparada.</span>
-              <span className="mt-1 text-xs text-muted">Ex.: o cliente compareceu, faltou ou cancelou; a conversa foi encerrada.</span>
+              <span className="mt-1 text-xs text-muted">{agendaOff ? "Ex.: a conversa foi encerrada; o aniversário do contato." : "Ex.: o cliente compareceu, faltou ou cancelou; a conversa foi encerrada."}</span>
             </Link>
             <Link href={`${base}/email-marketing/nova`} className="flex flex-col gap-1 rounded-xl border border-line p-4 hover:border-accent">
               <span className="font-medium">Para um público</span>
               <span className="text-sm text-muted">Comunicação direcionada para um público selecionado.</span>
-              <span className="mt-1 text-xs text-muted">Ex.: quem não vem há 60 dias, aniversariantes, clientes novos.</span>
+              <span className="mt-1 text-xs text-muted">{agendaOff ? "Ex.: aniversariantes, clientes novos." : "Ex.: quem não vem há 60 dias, aniversariantes, clientes novos."}</span>
             </Link>
           </div>
         </Card>

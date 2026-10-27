@@ -8,6 +8,7 @@ import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { getSender, previewAudience, senderPolicy, senderProblem } from "@/lib/email-marketing";
 import { EMAIL_LIMITS, isMarketingFilters, isSchedule, scheduleLabel, type Schedule } from "@/lib/email-marketing-rules";
 import { createClient } from "@/lib/supabase/server";
+import { isModuleOff } from "@/lib/module-access-data";
 
 const RUN: Record<string, { label: string; tone: "ok" | "muted" | "bad" | "brand" }> = {
   enviado: { label: "Enviado", tone: "ok" }, pulado: { label: "Pulado", tone: "muted" }, falhou: { label: "Falhou", tone: "bad" },
@@ -89,7 +90,7 @@ export default async function EmailMachinePage({ params, searchParams }: PagePro
       </Card>
 
       <Card id="editar" title="Editar máquina" note={m.active ? "desligue a máquina para editar" : "público, quando manda e template: valem para as próximas rodadas; o histórico fica como está"}>
-        <EmailMachineForm slug={slug} templates={templates ?? []} tags={tags} disabled={m.active || !!m.archived_at}
+        <EmailMachineForm slug={slug} agendaOff={await isModuleOff(client.id, "agenda", "ui:maquinas")} templates={templates ?? []} tags={tags} disabled={m.active || !!m.archived_at}
           value={{ id, name: m.name, template_id: m.email_template_id ?? "", filters, schedule, min_interval_days: m.min_interval_days, date: at.date, time: at.time }} />
       </Card>
 
