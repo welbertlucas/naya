@@ -81,7 +81,7 @@ Do EVO a Naya guarda **só** isso. A permissão "Cliente - Consulta" devolve tam
 A parte 2a continua igual: a lista, quem fica de fora e por quê, o dono tira e devolve contatos, o texto é fixo. As decisões C1 a C10 do envio (parte 2b) também. O conector só **produz** os avisos `cobranca.falhou` e `cobranca.paga`, os mesmos que um sistema qualquer poderia mandar.
 
 ## 8. Entrega em partes (cada uma com PR em rascunho, testes, plano de aplicação e rollback)
-- **E-a. Ensaio, sem código e sem mensagem:** o dono cria o token com as permissões da E3. Pelo terminal dele, com o token fora do chat, fazemos **3 chamadas**: atrasadas (só a primeira página), os membros de 2 ou 3 delas e quem pagou ontem. O objetivo é confirmar os campos reais, o formato do telefone, se a recorrência recusada aparece como "atrasado" e o link fixo da E11.
+- **E-a. Ensaio, sem código e sem mensagem:** o dono cria o token com as permissões da E3. Pelo terminal dele, com o token fora do chat, fazemos **3 chamadas**: atrasadas (só a primeira página), os membros de 2 ou 3 delas e quem pagou ontem. O objetivo é confirmar os campos reais, o formato do telefone, se a recorrência recusada aparece como "atrasado" e o link fixo da E11. Entra também **uma 4ª chamada**, ao `/receivables/debtors` (primeira página): a tela de permissões não lista esse endpoint, mas a chamada mostra se ele responde ou se é recusado. Se responder, o `{link}` passa a ser o **link de cada cobrança** (`checkoutLinkFullDebt`), e o link fixo da E11 fica só como reserva.
 - **E-b. Conector:** tela de cadastro (DNS, token, filial, data de início e link de pagamento), rodada diária no worker, **espelho diário mínimo dos alunos** (E12, seção 9b), criação de contatos, avisos no formato da Naya, contador e teto de requisições, e trava no 423. A migration acrescenta o tipo de integração, o link fixo, o estado da rodada e a tabela do espelho. Só a cobrança fica ligada.
 - **E-c. Teste real** na academia, com a parte 2b ainda **desligada**: os avisos entram na lista e o dono confere se os nomes, valores e vencimentos batem com o EVO.
 
@@ -130,7 +130,7 @@ O que a documentação mostra nos endpoints das permissões da E3, mais as de co
 | E12 | Escopo do conector | Construir na E-b **o espelho diário dos alunos** (campos acima, mínimos), com **só a cobrança ligada**. Aniversário, vencimento de contrato, contrato não assinado e sem presença entram depois, um por vez, cada um com a sua aprovação. A E3 continua valendo: as duas permissões cobrem o espelho. Contrato por id, entradas e oportunidades só entram com a permissão certa quando o gatilho que precisa delas for aprovado. |
 
 ## 10. Riscos e o que só o ensaio confirma
-- **Link genérico:** a pessoa recebe um link para a área de pagamento da academia, não o checkout da cobrança dela. É um passo a mais para ela. Se a W12 liberar o `/receivables/debtors` nesta conta no futuro, o conector passa a usar o link de cada cobrança, sem mudar o resto.
+- **Link genérico:** a pessoa recebe um link para a área de pagamento da academia, não o checkout da cobrança dela. Na API desta conta, o link de cada cobrança só existe no `/receivables/debtors` (`checkoutLink` e `checkoutLinkFullDebt`). Nenhum outro endpoint liberado devolve ou gera esse link: carrinho e Pix exigem permissão de edição e criariam uma venda nova, o que a Naya não faz. O link também não pode ser montado pela Naya, porque o código no fim dele (`/site/checkout/<código>`) é gerado e cifrado pelo EVO. Caminhos para ter o link de cada cobrança: a 4ª chamada do ensaio, pedir ao suporte da W12 que libere o `debtors` para o token, ou o Webhook PRO, que o dono descartou. É um passo a mais para ela. Se a W12 liberar o `/receivables/debtors` nesta conta no futuro, o conector passa a usar o link de cada cobrança, sem mudar o resto.
 - **"Atrasado" e recorrência recusada:** é preciso confirmar no ensaio que a mensalidade recusada no cartão vira "atrasado" e quando isso acontece.
 - **Dados sensíveis no caminho:** a permissão "Cliente - Consulta" devolve mais do que o necessário. O código lê só o telefone e o plano, e um teste garante que nada além disso é gravado.
 - **Limite dividido:** hoje o consumo das outras integrações é zero. O contador da Naya (E2) protege o resto.
@@ -164,7 +164,7 @@ Os IDs e os nomes são os da tela do EVO. A Naya usa os **mesmos nomes** quando 
 | 22 | Após rematrícula | contratos do aluno | liberado |
 | 23 | Antes agendamento | agenda de atividades | outra permissão (Atividade - Consulta); a confirmar |
 | 24 | Antes da data de cancelamento agendado | `cancelDate` do contrato | outra permissão (Contratos de Clientes - Consulta) |
-| 25 | Após o vencimento de um saldo devedor | contas a receber atrasadas | liberado (mesma leitura do 21) |
+| 25 | Após o vencimento de um saldo devedor | contas a receber atrasadas; os dias de atraso saem do vencimento, então dá para fazer "N dias após" como no EVO | liberado (mesma leitura do 21). O link de cada cobrança depende do `debtors` (seção 10) |
 | 26 | Após o cancelamento do contrato | situação do contrato | liberado |
 | 28 | Antes do próximo nível | não aparece | não disponível |
 | 29 | Após mudança de nível | não aparece | não disponível |
