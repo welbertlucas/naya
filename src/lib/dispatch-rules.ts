@@ -27,8 +27,10 @@ export function checkChargeText(raw: string): TextCheck {
   const body = raw.trim();
   if (body.length < TEXT_MIN) return { ok: false, error: `O texto precisa ter pelo menos ${TEXT_MIN} caracteres.` };
   if (body.length > TEXT_MAX) return { ok: false, error: `O texto pode ter até ${TEXT_MAX} caracteres.` };
-  const unknown = [...new Set([...body.matchAll(/\{([^{}\s]{1,40})\}/g)].map((m) => m[1]).filter((k) => !KNOWN.has(k)))];
-  if (unknown.length) return { ok: false, error: `Variável desconhecida: ${unknown.map((k) => `{${k}}`).join(", ")}. Use só ${CHARGE_VARS.map((v) => `{${v.key}}`).join(", ")}.` };
+  // Link escrito direto no texto iria igual para todos (cada cobrança tem o seu) e escaparia da conferência dos domínios: o link só entra por {link}.
+  if (/https?:\/\/|www\./i.test(body)) return { ok: false, error: "Não escreva o link no texto: use {link}. O link vem do sistema do seu negócio, um para cada cobrança, e é conferido com os domínios cadastrados." };
+  const unknown = [...new Set([...body.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]).filter((k) => !KNOWN.has(k)))];
+  if (unknown.length) return { ok: false, error: `Variável desconhecida: ${unknown.map((k) => `{${k.length > 40 ? `${k.slice(0, 40)}…` : k}}`).join(", ")}. Use só ${CHARGE_VARS.map((v) => `{${v.key}}`).join(", ")}.` };
   const lower = body.toLowerCase();
   const warnings = HARSH.filter((w) => lower.includes(w)).map((w) => `“${w}” pode soar como ameaça ou exposição numa cobrança. Revise o tom.`);
   return { ok: true, warnings };
@@ -62,6 +64,7 @@ export function renderCharge(body: string, vars: Record<string, string>): { text
 export type ItemState = {
   status: "incluido" | "removido_pelo_dono" | "cancelado";
   reason: string | null;
+  textOk: boolean; // o texto salvo passa na conferência (checkChargeText)
   optedOut: boolean; // o contato pediu para não receber mensagens
   inService: boolean; // há conversa com a equipe (C10)
   lastSentAt: string | null; // última cobrança enviada a este contato (qualquer lista)
@@ -75,6 +78,7 @@ export type Eligibility = { ok: true } | { ok: false; reason: string };
 export function eligibility(s: ItemState): Eligibility {
   if (s.status === "cancelado") return { ok: false, reason: s.reason ?? "cancelado" };
   if (s.status === "removido_pelo_dono") return { ok: false, reason: "você tirou da lista" };
+  if (!s.textOk) return { ok: false, reason: "a mensagem da cobrança precisa de correção" };
   if (s.optedOut) return { ok: false, reason: "pediu para não receber mensagens" };
   if (s.inService) return { ok: false, reason: "em atendimento com a equipe" };
   if (s.lastSentAt && s.now.getTime() - new Date(s.lastSentAt).getTime() < COOLDOWN_DAYS * 86_400_000) return { ok: false, reason: `recebeu cobrança há menos de ${COOLDOWN_DAYS} dias` };
@@ -106,11 +110,12 @@ export type ListContext = { body: string; empresa: string; domains: string[]; in
 
 // Junta o item, o contato e o texto: a mensagem final de cada um e, se não receberia, por quê. Quem receberia vem primeiro; depois os de fora, mais recentes antes.
 export function buildListView(items: ItemRow[], ctx: ListContext): { entries: ListEntry[]; ready: number; out: number } {
+  const textOk = checkChargeText(ctx.body).ok;
   const entries = items.map((it): ListEntry => {
     const vars = chargeVars(it.vars, ctx.empresa);
     const { text, missing } = renderCharge(ctx.body, vars);
     const el = eligibility({
-      status: it.status, reason: it.reason, optedOut: !!it.contact?.opted_out_at, inService: ctx.inService.has(it.contact_id),
+      status: it.status, reason: it.reason, textOk, optedOut: !!it.contact?.opted_out_at, inService: ctx.inService.has(it.contact_id),
       lastSentAt: ctx.lastSent.get(it.contact_id) ?? null, link: linkStateOf(it.vars.link, ctx.domains), missing, now: ctx.now,
     });
     const phone = it.contact?.phone ?? null;

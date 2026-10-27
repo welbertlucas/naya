@@ -16,6 +16,16 @@ describe("texto da cobrança", () => {
     expect(checkChargeText("x".repeat(1001))).toMatchObject({ ok: false, error: expect.stringMatching(/até 1000/) });
     expect(checkChargeText("Oi {nome}, seu CPF {cpf} está pendente de pagamento.")).toMatchObject({ ok: false, error: expect.stringMatching(/\{cpf\}/) });
   });
+  it("link escrito no texto é recusado (iria igual para todos e escaparia dos domínios), inclusive entre chaves no lugar de {link}", () => {
+    const fixo = DEFAULT_CHARGE_TEXT.replace("{link}", "{https://evo-totem.w12app.com.br/worldgym/16/site/checkout/WbppjB3c8aynmNHNjZMOzw%3D%3D}");
+    expect(checkChargeText(fixo)).toMatchObject({ ok: false, error: expect.stringMatching(/use \{link\}/) });
+    expect(checkChargeText(DEFAULT_CHARGE_TEXT.replace("{link}", "https://pagar.exemplo.com/x"))).toMatchObject({ ok: false });
+    expect(checkChargeText(DEFAULT_CHARGE_TEXT.replace("{link}", "www.exemplo.com"))).toMatchObject({ ok: false });
+  });
+  it("qualquer coisa entre chaves que não é variável é recusada, mesmo longa ou com espaço", () => {
+    expect(checkChargeText(`Oi {nome}, o valor é {${"x".repeat(60)}} hoje.`)).toMatchObject({ ok: false, error: expect.stringMatching(/desconhecida/) });
+    expect(checkChargeText("Oi {nome}, o valor é { valor } hoje, combinado?")).toMatchObject({ ok: false, error: expect.stringMatching(/desconhecida/) });
+  });
   it("palavras de ameaça ou exposição não bloqueiam, mas viram aviso para o dono revisar", () => {
     const r = checkChargeText("Oi {nome}, último aviso antes do protesto da dívida de {valor}.");
     expect(r.ok).toBe(true);
@@ -37,11 +47,12 @@ describe("variáveis e mensagem final", () => {
 });
 
 describe("quem fica de fora", () => {
-  const base: ItemState = { status: "incluido", reason: null, optedOut: false, inService: false, lastSentAt: null, link: "ok", missing: [], now: NOW };
+  const base: ItemState = { status: "incluido", reason: null, textOk: true, optedOut: false, inService: false, lastSentAt: null, link: "ok", missing: [], now: NOW };
   it("incluído, sem impedimento: receberia", () => expect(eligibility(base)).toEqual({ ok: true }));
   it("cada razão, na ordem: pago, tirado pelo dono, pediu para sair, em atendimento (C10), cobrança recente (C6), link e variável faltando", () => {
     expect(eligibility({ ...base, status: "cancelado", reason: "pago, segundo o sistema do negócio", optedOut: true })).toEqual({ ok: false, reason: "pago, segundo o sistema do negócio" });
     expect(eligibility({ ...base, status: "removido_pelo_dono", optedOut: true })).toEqual({ ok: false, reason: "você tirou da lista" });
+    expect(eligibility({ ...base, textOk: false, optedOut: true })).toEqual({ ok: false, reason: "a mensagem da cobrança precisa de correção" });
     expect(eligibility({ ...base, optedOut: true, inService: true })).toEqual({ ok: false, reason: "pediu para não receber mensagens" });
     expect(eligibility({ ...base, inService: true })).toEqual({ ok: false, reason: "em atendimento com a equipe" });
     expect(eligibility({ ...base, lastSentAt: "2026-10-20T15:00:01Z" }).ok).toBe(false);
@@ -81,6 +92,7 @@ describe("a lista como o dono vê", () => {
     expect(JSON.stringify(v)).not.toContain("5527999991234");
   });
   it("em atendimento e cobrança recente vêm do contexto calculado na hora", () => {
+    expect(buildListView([item({})], { ...ctx, body: DEFAULT_CHARGE_TEXT.replace("{link}", "https://fixo.com/a") }).entries[0].eligibility).toEqual({ ok: false, reason: "a mensagem da cobrança precisa de correção" });
     expect(buildListView([item({})], { ...ctx, inService: new Set(["c1"]) }).entries[0].eligibility).toEqual({ ok: false, reason: "em atendimento com a equipe" });
     expect(buildListView([item({})], { ...ctx, lastSent: new Map([["c1", "2026-10-25T00:00:00Z"]]) }).entries[0].eligibility.ok).toBe(false);
   });
