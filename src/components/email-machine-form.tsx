@@ -8,10 +8,12 @@ const STAGES: [string, string][] = [["novo", "Novos"], ["follow_up", "Em follow-
 
 // Criar/editar uma máquina de e-mail marketing: nome, template, público (filtros) e quando enviar. Formulário simples,
 // sem JavaScript: a validação de verdade é no servidor (e o banco confere de novo).
-export function EmailMachineForm({ slug, value, templates, tags, disabled = false }: {
-  slug: string; value: EmailMachineValue; templates: { id: string; name: string; active: boolean }[]; tags: { tag: string; n: number }[]; disabled?: boolean;
+// agendaOff (M7): os campos de comparecimento e a etapa "Agendados" somem. Se a máquina já usa um deles, ele continua na tela para salvar não apagar o filtro sem querer.
+export function EmailMachineForm({ slug, value, templates, tags, disabled = false, agendaOff = false }: {
+  slug: string; value: EmailMachineValue; templates: { id: string; name: string; active: boolean }[]; tags: { tag: string; n: number }[]; disabled?: boolean; agendaOff?: boolean;
 }) {
   const f = value.filters, s = value.schedule;
+  const show = (v: unknown) => !agendaOff || v !== undefined;
   const num = (v: number | undefined) => (v === undefined ? "" : String(v));
   return (
     <form action={value.id ? saveEmailMachine : createEmailMachine} className="flex flex-col gap-5">
@@ -33,15 +35,15 @@ export function EmailMachineForm({ slug, value, templates, tags, disabled = fals
           <h3 className="font-display text-base font-semibold">Quem recebe</h3>
           <p className="text-xs text-muted">Deixe tudo em branco para enviar a todos os contatos com e-mail. Os filtros marcados valem juntos. Quem se descadastrou ou digitou “sair” nunca recebe.</p>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <label className="flex flex-col gap-1 text-xs text-muted">Não vem há (dias ou mais)
+            {show(f.days_since_attendance_gte) && <label className="flex flex-col gap-1 text-xs text-muted">Não vem há (dias ou mais)
               <input name="days_since_attendance_gte" type="number" min={0} max={3650} defaultValue={num(f.days_since_attendance_gte)} className={inputClass} placeholder="Ex.: 60" />
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-muted">Última visita há (até X dias)
+            </label>}
+            {show(f.days_since_attendance_lte) && <label className="flex flex-col gap-1 text-xs text-muted">Última visita há (até X dias)
               <input name="days_since_attendance_lte" type="number" min={0} max={3650} defaultValue={num(f.days_since_attendance_lte)} className={inputClass} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-muted">Visitou pelo menos (vezes) — “visitou e não voltou”: 1 + “não vem há”
+            </label>}
+            {show(f.visits_gte) && <label className="flex flex-col gap-1 text-xs text-muted">Visitou pelo menos (vezes) — “visitou e não voltou”: 1 + “não vem há”
               <input name="visits_gte" type="number" min={0} max={10000} defaultValue={num(f.visits_gte)} className={inputClass} />
-            </label>
+            </label>}
             <label className="flex flex-col gap-1 text-xs text-muted">Sem nenhum contato há (dias ou mais)
               <input name="days_since_activity_gte" type="number" min={0} max={3650} defaultValue={num(f.days_since_activity_gte)} className={inputClass} />
             </label>
@@ -59,7 +61,7 @@ export function EmailMachineForm({ slug, value, templates, tags, disabled = fals
           <div className="flex flex-col gap-1.5 text-sm">
             <span className="text-xs text-muted">Situação do cliente</span>
             <div className="flex flex-wrap gap-3">
-              {STAGES.map(([k, label]) => <label key={k} className="flex items-center gap-1.5"><input type="checkbox" name="pipeline_stage_in" value={k} defaultChecked={f.pipeline_stage_in?.includes(k)} /> {label}</label>)}
+              {STAGES.filter(([k]) => k !== "agendado" || show(f.pipeline_stage_in?.includes(k) ? k : undefined)).map(([k, label]) => <label key={k} className="flex items-center gap-1.5"><input type="checkbox" name="pipeline_stage_in" value={k} defaultChecked={f.pipeline_stage_in?.includes(k)} /> {label}</label>)}
             </div>
           </div>
           {tags.length > 0 && (

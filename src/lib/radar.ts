@@ -246,3 +246,7 @@ export async function listRows(clientId: string, apply: (q: Query) => Query, ord
   const { data } = await apply(q).order(order[0], { ascending: order[1], nullsFirst: false }).order("id").range(offset, offset + limit - 1);
   return ((data ?? []) as CrmRow[]).map((r) => ({ ...r, visits: Number(r.visits) }));
 }
+
+// Agenda desligada (M7): filtro salvo que usa comparecimento, visitas ou a etapa "Agendados" não acha ninguém; a tela avisa em vez de esconder.
+export const conditionsNeedAgenda = (c: Conditions) =>
+  c.days_since_attendance_gte != null || c.days_since_attendance_lte != null || c.visits_gte != null || !!c.pipeline_stage_in?.includes("agendado");

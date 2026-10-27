@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { automationTextError, automationToggleError, ensureNpsLink } from "@/lib/automacoes-rules";
 import { emailServiceProblem, getSender, senderPolicy, senderProblem } from "@/lib/email-marketing";
 import { FOLLOW_UP_KIND, validateFollowUp } from "@/lib/follow-up-rules";
-import { channelReady, isChatChannel, unknownVariables, validateMachine, type MachineTrigger } from "@/lib/maquinas-rules";
+import { AGENDA_OFF_MESSAGE, channelReady, isAgendaTrigger, isChatChannel, machineNeedsAgenda, unknownVariables, validateMachine, type MachineTrigger } from "@/lib/maquinas-rules";
+import { isModuleOff } from "@/lib/module-access-data";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { canDistribute } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
@@ -48,10 +49,12 @@ export async function toggleAutomation(form: FormData) {
   const { supabase, client, back } = await context(form);
   const id = str(form, "id", 40);
   const active = str(form, "active") === "true";
-  const { data: automation } = await supabase.from("automations").select("kind, channels, archived_at").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data: automation } = await supabase.from("automations").select("kind, channels, archived_at, trigger_event").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!automation) done(client.slug, "Máquina não encontrada.", back);
   const toggleError = automationToggleError(automation.kind);
   if (toggleError) done(client.slug, toggleError, back);
+  // M6: sem a Agenda, não liga o que depende dela (o banco já cancelaria cada envio; aqui a pessoa fica sabendo). Desligar continua valendo.
+  if (active && machineNeedsAgenda(automation) && (await isModuleOff(client.id, "agenda", "action:maquinas"))) done(client.slug, AGENDA_OFF_MESSAGE, back);
   const patch: Record<string, unknown> = { active };
   if (automation.kind === "personalizada") {
     if (active) {
@@ -153,6 +156,7 @@ export async function createMachine(_prev: MachineFormState, form: FormData): Pr
   const parsed = readMachine(form);
   if (!parsed.ok) return { error: parsed.error };
   const v = parsed.value;
+  if (isAgendaTrigger(v.trigger) && (await isModuleOff(client.id, "agenda", "action:maquinas"))) return { error: `${AGENDA_OFF_MESSAGE} Escolha outro “Quando começa”.` };
   const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id);
   const notReady = v.channels.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
   if (notReady.length) return { error: `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações → Canais ou desmarque.` };
@@ -172,12 +176,14 @@ export async function createMachine(_prev: MachineFormState, form: FormData): Pr
 export async function saveMachine(_prev: MachineFormState, form: FormData): Promise<MachineFormState> {
   const { supabase, client, back } = await context(form);
   const id = str(form, "id", 40);
-  const { data: current } = await supabase.from("automations").select("kind, channels, archived_at").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data: current } = await supabase.from("automations").select("kind, channels, archived_at, trigger_event").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!current || current.kind !== "personalizada") done(client.slug, "Máquina não encontrada.", back);
   if (current.archived_at) done(client.slug, "Restaure a máquina para editar.", back);
   const parsed = readMachine(form);
   if (!parsed.ok) return { error: parsed.error };
   const v = parsed.value;
+  // M6: trocar para um gatilho de agendamento sem a Agenda é recusado; manter o gatilho que já era dela continua valendo.
+  if (v.trigger !== current.trigger_event && isAgendaTrigger(v.trigger) && (await isModuleOff(client.id, "agenda", "action:maquinas"))) return { error: `${AGENDA_OFF_MESSAGE} Escolha outro “Quando começa”.` };
   // Canal novo precisa estar conectado (os que já estavam marcados ficam como estão).
   const added = v.channels.filter((k) => !((current.channels as string[] | null) ?? []).includes(k));
   const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id);

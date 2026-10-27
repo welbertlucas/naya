@@ -7,7 +7,8 @@ import { isAudience } from "@/lib/campaign-audience";
 import { audienceRows, CAMPAIGN_STATUS, tagsInUse } from "@/lib/campaigns";
 import { generateCopies, OBJECTIVES, type Objective, TONES, type Tone } from "@/lib/copies";
 import { getClientBySlug } from "@/lib/data";
-import { countList, describeConditions, type Conditions, PIPELINE, SMART_LISTS } from "@/lib/radar";
+import { countList, describeConditions, type Conditions, pipelineFor, smartListsFor } from "@/lib/radar";
+import { isModuleOff } from "@/lib/module-access-data";
 import { createClient } from "@/lib/supabase/server";
 import { exampleVars, renderTemplate } from "@/lib/templates";
 
@@ -192,6 +193,9 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
 
   // Passo 3 ---------------------------------------------------------------------------------------
   async function StepAudience() {
+    // M7: sem a Agenda, as listas, a etapa "Agendados" e os campos de comparecimento somem, como no Radar.
+    const agendaOff = await isModuleOff(client.id, "agenda", "ui:campanha");
+    const SMART_LISTS = smartListsFor(agendaOff);
     const [counts, { data: filters }, tags, preview] = await Promise.all([
       Promise.all(SMART_LISTS.map((l) => countList(client.id, l.apply))),
       supabase.from("crm_filters").select("id, name, conditions").eq("client_id", client.id).order("name"),
@@ -258,13 +262,13 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
             <form action={saveAudience} className="flex flex-col gap-3">
               {hidden}<input type="hidden" name="type" value="novo" /><input type="hidden" name="stay" value="1" />
               <Field label="Temperatura"><div className="flex flex-wrap gap-2">{Object.entries(TEMPS).map(([k, v]) => check("temperature_in", k, v, !!cond.temperature_in?.includes(k)))}</div></Field>
-              <Field label="Etapa do Pipeline"><div className="flex flex-wrap gap-2">{Object.entries(PIPELINE).map(([k, v]) => check("pipeline_stage_in", k, v.label, !!cond.pipeline_stage_in?.includes(k)))}</div></Field>
+              <Field label="Etapa do Pipeline"><div className="flex flex-wrap gap-2">{pipelineFor(agendaOff).map(([k, v]) => check("pipeline_stage_in", k, v.label, !!cond.pipeline_stage_in?.includes(k)))}</div></Field>
               <Field label="Canal"><div className="flex flex-wrap gap-2">{Object.entries(CHANNEL_LABEL).map(([k, v]) => checkChannel(k, v, !!cond.channel_in?.includes(k)))}</div></Field>
               {tags.length > 0 && <Field label="Com alguma destas etiquetas"><div className="flex flex-wrap gap-2">{tags.map((t) => check("tags_any", t.tag, t.tag, !!cond.tags_any?.includes(t.tag)))}</div></Field>}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Field label="Sem conversar há (dias)"><input name="days_since_activity_gte" type="number" min={0} defaultValue={cond.days_since_activity_gte ?? ""} className={inputClass} /></Field>
-                <Field label="Sem vir há (dias)"><input name="days_since_attendance_gte" type="number" min={0} defaultValue={cond.days_since_attendance_gte ?? ""} className={inputClass} /></Field>
-                <Field label="Visitas (mínimo)"><input name="visits_gte" type="number" min={0} defaultValue={cond.visits_gte ?? ""} className={inputClass} /></Field>
+                {!agendaOff && <Field label="Sem vir há (dias)"><input name="days_since_attendance_gte" type="number" min={0} defaultValue={cond.days_since_attendance_gte ?? ""} className={inputClass} /></Field>}
+                {!agendaOff && <Field label="Visitas (mínimo)"><input name="visits_gte" type="number" min={0} defaultValue={cond.visits_gte ?? ""} className={inputClass} /></Field>}
                 <Field label="Aniversário em até (dias)"><input name="days_to_birthday_lte" type="number" min={0} max={366} defaultValue={cond.days_to_birthday_lte ?? ""} className={inputClass} /></Field>
               </div>
               <button className={`${ghostButtonClass} self-start`}>Usar este público</button>

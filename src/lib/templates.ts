@@ -103,3 +103,10 @@ async function referralVars(clientId: string, map: Map<string, Vars>) {
     Object.assign(v, { link_indicacao: code ? referralLink(code) : "", painel_indicacao: token ? portalLink(token) : "", recompensa: reward, presente_amigo: gift });
   }
 }
+
+// Agenda desligada (M7): variáveis e finalidades de modelo que só fazem sentido com um atendimento marcado.
+export const AGENDA_VARIABLES = ["servico", "profissional", "data", "hora", "preco"];
+export const AGENDA_PURPOSES = ["confirmacao", "lembrete", "pos_atendimento"];
+export const variablesFor = (agendaOff: boolean) => (agendaOff ? VARIABLES.filter((v) => !AGENDA_VARIABLES.includes(v.key)) : VARIABLES);
+export const templateNeedsAgenda = (t: { purpose?: string | null; body: string }) =>
+  AGENDA_PURPOSES.includes(t.purpose ?? "") || AGENDA_VARIABLES.some((k) => t.body.includes(`{${k}}`));

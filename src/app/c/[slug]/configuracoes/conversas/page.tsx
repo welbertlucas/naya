@@ -10,6 +10,7 @@ import { getClientBySlug } from "@/lib/data";
 import { resolveEmailRequestText } from "@/lib/lead-rules";
 import { MENU_OPTIONS } from "@/lib/reply";
 import { createClient } from "@/lib/supabase/server";
+import { isModuleOff } from "@/lib/module-access-data";
 
 // Respostas rápidas (a equipe digita "/atalho" na conversa), menu com números e motivos de encerramento.
 export default async function ConversationSettings({ params, searchParams }: PageProps<"/c/[slug]/configuracoes/conversas">) {
@@ -28,6 +29,7 @@ export default async function ConversationSettings({ params, searchParams }: Pag
   ]);
   const emailRequestText = resolveEmailRequestText((leadMsg as { lead_email_message?: string | null } | null)?.lead_email_message);
   // O que o cliente recebe: o texto salvo da máquina "Confirmação 24h antes" (ou o padrão, se nunca foi personalizado). A mesma mensagem que a tela de Máquinas edita.
+  const agendaOff = await isModuleOff(client.id, "agenda", "ui:conversas"); // M6: sem a Agenda, a confirmação de agendamento não aparece
   const confirmacaoText = resolveConfirmacaoText((confirmacao?.steps as { text?: string }[] | null)?.[0]?.text);
   const editing = (quick ?? []).find((q) => q.id === editar) ?? null;
   const hidden = <input type="hidden" name="slug" value={slug} />;
@@ -44,7 +46,7 @@ export default async function ConversationSettings({ params, searchParams }: Pag
           </p>
           <EmailRequestMessageField slug={slug} text={emailRequestText} />
         </div>
-        {confirmacao && (
+        {confirmacao && !agendaOff && (
           <div data-auto-reply="confirmacao" className="flex flex-col gap-3">
             <h3 className="font-display text-base font-semibold">Confirmação de agendamento</h3>
             <p className="text-sm text-muted">

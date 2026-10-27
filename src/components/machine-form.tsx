@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition, type FormEvent } from "reac
 import { createMachine, saveMachine, type MachineFormState } from "@/app/c/[slug]/maquinas/actions";
 import { buttonClass, ChannelBadge, inputClass } from "@/components/ui";
 import {
-  DELAY_UNITS, MACHINE_LAYERS, MACHINE_LIMITS, MACHINE_TRIGGERS, MACHINE_VARS, STOP_WHEN, machineWarnings, splitDelay, type MachineTrigger, type StopWhen,
+  DELAY_UNITS, MACHINE_LAYERS, MACHINE_LIMITS, MACHINE_TRIGGERS, MACHINE_VARS, STOP_WHEN, isAgendaTrigger, machineWarnings, splitDelay, triggersFor, type MachineTrigger, type StopWhen,
 } from "@/lib/maquinas-rules";
 
 const LAYER_LABEL: Record<string, string> = {
@@ -24,7 +24,8 @@ export type TemplateOption = { id: string; name: string; active: boolean };
 
 // Criar/editar uma máquina: nome, camada, gatilho, canais (com o estado real de cada um) e até 3 passos, cada um com
 // atraso, texto, botões "Inserir" e prévia. Os valores sempre vão por <input name=...>; a validação de verdade é no servidor.
-export function MachineForm({ slug, value, channelStates, emailTemplates }: { slug: string; value: MachineFormValue; channelStates: ChannelState[]; emailTemplates: TemplateOption[] }) {
+// agendaOff (M6): os gatilhos de agendamento somem; o da própria máquina continua na lista, para a edição não trocar o gatilho sem querer.
+export function MachineForm({ slug, value, channelStates, emailTemplates, agendaOff = false }: { slug: string; value: MachineFormValue; channelStates: ChannelState[]; emailTemplates: TemplateOption[]; agendaOff?: boolean }) {
   const [trigger, setTrigger] = useState<string>(value.trigger);
   // O envio é feito aqui (e não por <form action>): o React 19 limpa o formulário depois de uma action e deixaria selects e
   // caixas de seleção fora de sincronia com o estado. Assim, se a validação falhar, tudo o que foi digitado continua na tela.
@@ -81,7 +82,7 @@ export function MachineForm({ slug, value, channelStates, emailTemplates }: { sl
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted">Quando começa
           <select name="trigger" value={trigger} onChange={(e) => setTrigger(e.target.value)} className={inputClass}>
-            {(Object.keys(MACHINE_TRIGGERS) as MachineTrigger[]).map((k) => <option key={k} value={k}>{MACHINE_TRIGGERS[k].label}</option>)}
+            {triggersFor(agendaOff, value.id ? value.trigger : null).map((k) => <option key={k} value={k}>{MACHINE_TRIGGERS[k].label}{agendaOff && isAgendaTrigger(k) ? " (precisa da Agenda)" : ""}</option>)}
           </select>
           {trigger === "aniversario" && (
             <span className="text-xs">Uma vez por ano, no dia do aniversário (fuso da empresa), para quem tem a data de nascimento cadastrada. Só alcança quem já conversou pelo canal; no WhatsApp, até 24h depois da última mensagem do cliente. Só as informações do contato podem ser usadas na mensagem.</span>
