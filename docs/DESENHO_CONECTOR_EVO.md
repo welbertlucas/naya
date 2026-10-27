@@ -1,6 +1,6 @@
 # Desenho do conector EVO (W12): avisos de cobrança vindos do sistema da academia
 
-**Status: revisado em 27/10/2026, em duas etapas. Primeiro, o dono decidiu não usar o Webhook PRO (a academia teria de pagar a API Pro): o conector usa só a API Plus, que já vem no EVO Black. Depois, a leitura das permissões de token na conta da World Gym (unidade 7) mostrou que o endpoint de débitos (`/receivables/debtors`) não é liberado nesta conta. O conector passa a usar as **contas a receber** (`/receivables`), que não trazem link de pagamento. **Todas as decisões, de E1 a E11, foram aprovadas pelo dono em 27/10/2026**, conforme a recomendação (a E3 revista e a E11 nova também). Próximo passo: o ensaio E-a. Só documento: nenhum código, nenhuma migration, nada em produção.** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`. Este conector produz esses avisos lendo o EVO.
+**Status: revisado em 27/10/2026, em duas etapas. Primeiro, o dono decidiu não usar o Webhook PRO (a academia teria de pagar a API Pro): o conector usa só a API Plus, que já vem no EVO Black. Depois, a leitura das permissões de token na conta da World Gym (unidade 7) mostrou que o endpoint de débitos (`/receivables/debtors`) não é liberado nesta conta. O conector passa a usar as **contas a receber** (`/receivables`), que não trazem link de pagamento. **Todas as decisões, de E1 a E12, foram aprovadas pelo dono em 27/10/2026**, conforme a recomendação (a E3 revista, a E11 e a E12 também). A E12 acrescenta o espelho diário mínimo dos alunos, com só a cobrança ligada (seção 9b). Próximo passo: o ensaio E-a. Só documento: nenhum código, nenhuma migration, nada em produção.** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`. Este conector produz esses avisos lendo o EVO.
 
 ## 1. Em palavras simples
 - Uma vez por dia, de manhã, a Naya **consulta o EVO** e pega as contas a receber **atrasadas** que ainda não viu, com valor e vencimento.
@@ -82,7 +82,7 @@ A parte 2a continua igual: a lista, quem fica de fora e por quê, o dono tira e 
 
 ## 8. Entrega em partes (cada uma com PR em rascunho, testes, plano de aplicação e rollback)
 - **E-a. Ensaio, sem código e sem mensagem:** o dono cria o token com as permissões da E3. Pelo terminal dele, com o token fora do chat, fazemos **3 chamadas**: atrasadas (só a primeira página), os membros de 2 ou 3 delas e quem pagou ontem. O objetivo é confirmar os campos reais, o formato do telefone, se a recorrência recusada aparece como "atrasado" e o link fixo da E11.
-- **E-b. Conector:** tela de cadastro (DNS, token, filial, data de início e link de pagamento), rodada diária no worker, criação de contatos, avisos no formato da Naya, contador e teto de requisições, e trava no 423. A migration acrescenta o tipo de integração, o link fixo e o estado da rodada.
+- **E-b. Conector:** tela de cadastro (DNS, token, filial, data de início e link de pagamento), rodada diária no worker, **espelho diário mínimo dos alunos** (E12, seção 9b), criação de contatos, avisos no formato da Naya, contador e teto de requisições, e trava no 423. A migration acrescenta o tipo de integração, o link fixo, o estado da rodada e a tabela do espelho. Só a cobrança fica ligada.
 - **E-c. Teste real** na academia, com a parte 2b ainda **desligada**: os avisos entram na lista e o dono confere se os nomes, valores e vencimentos batem com o EVO.
 
 ## 9. Decisões do dono
@@ -102,7 +102,7 @@ Todas aprovadas pelo dono em 27/10/2026, conforme a recomendação. A E3 revista
 | E10 | Comportamento no 423 ou com o limite esgotado | Aprovado: **desligar o conector e avisar o dono**. Religar só pelo botão do dono. |
 | E11 | De onde vem o `{link}`, já que a API liberada não dá o link de cada cobrança | Aprovado: um **link fixo de pagamento da academia**, cadastrado pelo dono na integração (por exemplo, a página do aluno no site ou totem do EVO, onde ele entra e paga). O link passa pela lista de domínios e é o mesmo para todos. Se a academia não tiver essa página, o texto fica **sem link** e diz para responder a mensagem ou procurar a recepção. |
 
-## 9b. Além da cobrança: os outros gatilhos do EVO (proposta de 27/10/2026, decisão E12)
+## 9b. Além da cobrança: os outros gatilhos do EVO (decisão E12, aprovada em 27/10/2026)
 O dono mostrou a lista de gatilhos da Automação do CRM do EVO (43 regras: sem presença, vencimento de contrato, aniversário, PAR-Q, avaliação física, boleto, cobrança recusada do débito recorrente, saldo devedor, rematrícula, cancelamento etc.). No EVO, essas regras só chamam um sistema de fora pelo **Webhook PRO**, que é pago. Sem ele, a Naya pode **montar os mesmos gatilhos lendo a API** uma vez por dia, desde que o dado exista nos endpoints liberados nesta conta.
 
 O que a documentação mostra nos endpoints das permissões da E3, mais as de consulta que a conta libera:
@@ -125,7 +125,7 @@ O que a documentação mostra nos endpoints das permissões da E3, mais as de co
 
 **Cada gatilho novo continua sendo uma fatia própria**, com o texto aprovado pelo dono e as mesmas regras de envio: o espelho só **disponibiliza** o dado. A Naya já tem as máquinas de aniversário e de follow-up, e elas podem passar a usar o EVO como fonte.
 
-| # | Decisão | Recomendação |
+| # | Decisão | Aprovado (27/10/2026, conforme a recomendação) |
 |---|---|---|
 | E12 | Escopo do conector | Construir na E-b **o espelho diário dos alunos** (campos acima, mínimos), com **só a cobrança ligada**. Aniversário, vencimento de contrato, contrato não assinado e sem presença entram depois, um por vez, cada um com a sua aprovação. A E3 continua valendo: as duas permissões cobrem o espelho. Contrato por id, entradas e oportunidades só entram com a permissão certa quando o gatilho que precisa delas for aprovado. |
 
