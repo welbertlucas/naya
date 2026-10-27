@@ -1,6 +1,6 @@
 # Desenho do conector EVO (W12): avisos de cobrança vindos do sistema da academia
 
-**Status: revisado em 27/10/2026, depois da decisão do dono de não usar o Webhook PRO (a academia teria de pagar a API Pro). Agora o conector usa só a API Plus, que já vem no EVO Black. As decisões E1 a E10 foram refeitas para esse caminho (seção 9) e esperam nova aprovação. Só documento: nenhum código, nenhuma migration, nada em produção.** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`. Este conector produz esses avisos lendo o EVO.
+**Status: revisado em 27/10/2026, depois da decisão do dono de não usar o Webhook PRO (a academia teria de pagar a API Pro). Agora o conector usa só a API Plus, que já vem no EVO Black. As decisões E1 a E10 foram refeitas para esse caminho e **aprovadas pelo dono em 27/10/2026, todas conforme a recomendação** (seção 9). Próximo passo: o ensaio E-a. Só documento: nenhum código, nenhuma migration, nada em produção.** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`. Este conector produz esses avisos lendo o EVO.
 
 ## 1. Em palavras simples
 - Uma vez por dia, de manhã, a Naya **consulta o EVO** e pega as dívidas em aberto que apareceram desde a última consulta, cada uma com valor, vencimento e link de pagamento.
@@ -79,8 +79,8 @@ A parte 2a continua igual: a lista, quem fica de fora e por quê, o dono tira e 
 - **E-b. Conector:** tela de cadastro (DNS, token, filial e data de início), rodada diária no worker, criação de contatos, avisos no formato da Naya, contador e teto de requisições, e trava no 423. A migration acrescenta o tipo de integração e o estado da rodada (última data e requisições do dia e do mês).
 - **E-c. Teste real** na academia, com a parte 2b ainda **desligada**: os avisos entram na lista e o dono confere se os nomes, valores e links batem com o relatório de Inadimplência do EVO.
 
-## 9. Decisões do dono (refeitas em 27/10/2026 para o caminho só pela API Plus; aguardam aprovação)
-| # | Decisão | Recomendação |
+## 9. Decisões do dono (refeitas para o caminho só pela API Plus e aprovadas em 27/10/2026, todas conforme a recomendação)
+| # | Decisão | Aprovado |
 |---|---|---|
 | E1 | Plano do EVO | **API Plus**, já incluída. **Sem** API Pro e **sem** Webhook PRO (decisão do dono em 27/10/2026). |
 | E2 | Teto de requisições da Naya | **10 por dia e 300 por mês**, menos de um terço do limite. Ao chegar no teto, a rodada para e avisa o dono. A estimativa é de 3 a 5 por dia. |
