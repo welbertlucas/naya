@@ -135,3 +135,52 @@ O que a documentação mostra nos endpoints das permissões da E3, mais as de co
 - **Dados sensíveis no caminho:** a permissão "Cliente - Consulta" devolve mais do que o necessário. O código lê só o telefone e o plano, e um teste garante que nada além disso é gravado.
 - **Limite dividido:** hoje o consumo das outras integrações é zero. O contador da Naya (E2) protege o resto.
 - **Multiunidade:** a versão 1 trata **uma filial por integração**, com um token de filial. Atenção: o link de checkout do teste era da unidade 16 (`worldgym/16`), e a tela lida foi a da unidade 7. O token precisa ser criado na unidade certa.
+
+## Anexo: os gatilhos da Automação do EVO, um por um (capturas do dono, 27/10/2026)
+Os IDs e os nomes são os da tela do EVO. A Naya usa os **mesmos nomes** quando montar cada gatilho, para a academia reconhecer. "Liberado" quer dizer que o dado está nas permissões da E3 (Contas Receber - Consulta e Cliente - Consulta). "Outra permissão" quer dizer que o dado existe na API, mas o gatilho só entra com mais uma permissão de consulta, aprovada junto com ele (E12). As IDs 20 e 27 não apareceram nas capturas.
+
+| ID | Gatilho no EVO | Dado na API | Situação |
+|---|---|---|---|
+| 1 | Sem presença | última passagem (`lastAccessDate`) | liberado |
+| 2 | Antes do vencimento do contrato | fim do contrato (`memberships[].endDate`) | liberado |
+| 3 | Após o vencimento do contrato | idem | liberado |
+| 4 | Antes do vencimento da avaliação física | `assessmentEndDate` do contrato | outra permissão (Contratos de Clientes - Consulta); a confirmar |
+| 5 | Após o vencimento da avaliação física | idem | outra permissão; a confirmar |
+| 6 | Antes do vencimento do treino | treinos do aluno | outra permissão (Treinos - Consultar); a confirmar |
+| 7 | Após a matrícula | início do contrato (`startDate`) | liberado |
+| 8 | Após a renovação do contrato | contrato renovado (`idMemberMembershipRenewed`) | liberado |
+| 9 | Aniversário do cliente ativo | `birthDate` e situação do aluno | liberado |
+| 10 | Aniversário do cliente inativo | idem | liberado |
+| 11 | Aniversário da oportunidade | dados da oportunidade | outra permissão (Oportunidade - Consulta); a confirmar |
+| 12 | Após cadastro da oportunidade | cadastro da oportunidade | outra permissão (Oportunidade - Consulta) |
+| 13 | Antes do vencimento do exame dermatológico | não aparece na API | não disponível |
+| 14 | Após o vencimento do exame dermatológico | não aparece | não disponível |
+| 15 | Antes do vencimento da avaliação nutricional | não aparece | não disponível |
+| 16 | Após o vencimento da avaliação nutricional | não aparece | não disponível |
+| 17 | Após o vencimento do exame médico | não aparece | não disponível |
+| 18 | Antes do vencimento do exame médico | não aparece | não disponível |
+| 19 | Após a realização da avaliação física | avaliações físicas do aluno | outra permissão (Avaliação Física - Consulta); a confirmar, porque a tela não listou endpoint nessa permissão |
+| 21 | Após cobrança recusada do débito recorrente | conta a receber atrasada (situação 4) | liberado, **ligado na versão 1** (aproximação: "atrasado", sem o motivo da recusa) |
+| 22 | Após rematrícula | contratos do aluno | liberado |
+| 23 | Antes agendamento | agenda de atividades | outra permissão (Atividade - Consulta); a confirmar |
+| 24 | Antes da data de cancelamento agendado | `cancelDate` do contrato | outra permissão (Contratos de Clientes - Consulta) |
+| 25 | Após o vencimento de um saldo devedor | contas a receber atrasadas | liberado (mesma leitura do 21) |
+| 26 | Após o cancelamento do contrato | situação do contrato | liberado |
+| 28 | Antes do próximo nível | não aparece | não disponível |
+| 29 | Após mudança de nível | não aparece | não disponível |
+| 30 | Antes do cancelamento por não pagamento do boleto na venda online | contas a receber de boleto | parcial: dá para ver o boleto em aberto, não a data em que o EVO vai cancelar |
+| 31 | Após cancelamento por não pagamento do boleto na venda online | conta a receber cancelada (situação 3) de boleto | liberado; a confirmar |
+| 32 | Antes do vencimento do boleto | contas a receber por tipo de pagamento e vencimento | liberado |
+| 33 | Após vencimento do boleto | idem | liberado |
+| 34 | Antes do vencimento do boleto | idem (o EVO tem dois tipos de boleto; o ensaio mostra a diferença) | liberado |
+| 35 | Após vencimento do boleto | idem | liberado |
+| 36 | Após cadastro na página de campanha | oportunidades | outra permissão (Oportunidade - Consulta); a confirmar |
+| 37 | Após contrato não renovado por limite de idade | não aparece | não disponível |
+| 38 | Após aulas finalizadas | sessões de atividade do aluno | outra permissão (Atividade - Consulta); a confirmar |
+| 39 | Antes do vencimento do Par-Q | não aparece | não disponível |
+| 40 | Após visita da oportunidade | oportunidades | outra permissão; a confirmar |
+| 41 | Antes do vencimento de crédito ilimitado de personal | não aparece | não disponível |
+| 42 | Antes do vencimento de cartão do aluno ativo | cartões do aluno (existe na documentação, mas não está em nenhuma permissão desta conta) | não liberado |
+| 43 | Após aula experimental realizada | atividades | outra permissão (Atividade - Consulta); a confirmar |
+
+Resumo: dos 41 gatilhos que apareceram, **16 já têm dado nas permissões da E3** e 1 tem dado parcial (o 30). **12 precisam de mais uma permissão de consulta**. **12 não têm dado na API desta conta**: exames, níveis, PAR-Q, crédito de personal, limite de idade e cartão.
