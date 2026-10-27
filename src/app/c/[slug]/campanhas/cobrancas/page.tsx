@@ -36,6 +36,7 @@ export default async function Charges({ params, searchParams }: PageProps<"/c/[s
           </form>
         ) : <p className="whitespace-pre-wrap rounded-lg bg-ground p-3 text-sm">{data.body}</p>}
         <p className="text-xs text-muted">Variáveis: {CHARGE_VARS.map((v) => <span key={v.key} className="mr-2"><code>{`{${v.key}}`}</code> {v.label.toLowerCase()}</span>)}</p>
+        {!check.ok && <Notice tone="bad">{data.saved ? "A mensagem salva precisa de correção" : "A mensagem precisa de correção"}: {check.error} Enquanto isso, ninguém da lista receberia.</Notice>}
         {warnings.map((w) => <p key={w} className="text-xs text-warn">{w}</p>)}
         <div className="flex flex-col gap-1"><span className="text-xs text-muted">Como fica (com dados de exemplo)</span><p className="whitespace-pre-wrap rounded-lg border border-line p-3 text-sm">{preview}</p></div>
         {!owner && <p className="text-xs text-muted">Só o dono da conta pode mudar a mensagem e a lista.</p>}
