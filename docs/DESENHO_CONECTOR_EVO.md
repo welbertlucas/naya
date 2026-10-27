@@ -1,6 +1,6 @@
 # Desenho do conector EVO (W12): avisos de cobrança vindos do sistema da academia
 
-**Status: rascunho para o dono decidir (27/10/2026). Só documento: nenhum código, nenhuma migration, nada em produção.** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir de avisos `cobranca.falhou` e `cobranca.paga` assinados no formato da Naya. O EVO não manda nesse formato, e por isso este conector existe. As decisões estão na seção 9.
+**Status: decisões E1 a E10 aprovadas pelo dono em 27/10/2026, todas conforme a recomendação. Próximo passo: o ensaio E-a. Só documento: nenhum código, nenhuma migration, nada em produção.** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir de avisos `cobranca.falhou` e `cobranca.paga` assinados no formato da Naya. O EVO não manda nesse formato, e por isso este conector existe. As decisões estão na seção 9.
 
 ## 1. Em palavras simples
 - Quando uma cobrança falha no EVO, o próprio EVO avisa a Naya pelo **Webhook PRO**. O aviso traz quem é a pessoa, o telefone, o plano e o link de pagamento.
@@ -82,8 +82,8 @@ A parte 2a continua igual: a lista, quem fica de fora e por quê, o dono tira e 
 - **E-b. Conector:** tela de cadastro (token, DNS, filial, segredo), recebimento do webhook, confirmação pela API, aviso no formato da Naya, conferência de madrugada, contador de requisições e trava no 423. A migration acrescenta o tipo de integração e o estado da conferência.
 - **E-c. Teste real** na academia, com a parte 2b ainda **desligada**: os avisos entram na lista e o dono confere se os nomes, valores e links batem com o EVO.
 
-## 9. Decisões do dono
-| # | Decisão | Recomendação |
+## 9. Decisões do dono (aprovadas em 27/10/2026, todas conforme a recomendação)
+| # | Decisão | Aprovado |
 |---|---|---|
 | E1 | Contratar a **API Pro** (mínimo de R$ 39,90 por mês, cobrado pela W12) e quem paga | **Sim, a academia contrata**, com teto de gasto de **R$ 60**. Sem o Pro não há webhook, e a alternativa B é lenta e disputa o limite de 100 por dia. |
 | E2 | Quais eventos do EVO viram `cobranca.falhou` | **Cobrança recorrente recusada**, **débito em conta recusado** e **boleto de venda online não pago**. O vencimento de boleto (antes de vencer) e o link de cobrança manual ficam fora da versão 1. |
