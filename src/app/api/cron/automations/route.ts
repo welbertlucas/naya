@@ -4,6 +4,7 @@ import { checkGatewayConnections } from "@/lib/gateway/health";
 import { observeGatewayBackup } from "@/lib/gateway-backup-observer";
 import { retryParkedInbound } from "@/lib/inbound-retry";
 import { processEmailMarketing, startDueExecutions } from "@/lib/email-marketing";
+import { processEvoConnectors } from "@/lib/evo/data";
 import { heartbeatErrorText, heartbeatFinish, heartbeatStart } from "@/lib/worker-heartbeat";
 
 // Gatilho do agendador de tarefas: o pg_cron/pg_net do Supabase chama esta rota a cada 5 minutos (migration
@@ -39,6 +40,8 @@ export async function POST(request: Request) {
   // F47: confere se existe um backup VÁLIDO e recente do Postgres do gateway no release do GitHub (token só de leitura) e guarda a data dele; o
   // /api/health/gateway-backup alerta quando ela envelhece. Nunca lança e nunca vira last_error: backup atrasado não é worker quebrado.
   const gatewayBackup = await observeGatewayBackup().catch(() => ({ status: "erro_github" as const, reason: "excecao" }));
-  await heartbeatFinish({ ...result, email, inbound, gateway, gatewayBackup: { status: gatewayBackup.status, reason: gatewayBackup.reason ?? null } }, emailError ? `e-mail marketing: ${emailError}` : null);
+  // Conector EVO (docs/DESENHO_CONECTOR_EVO.md): a rodada diária de leitura do EVO de quem tem a rodada vencida (só consulta; nenhuma mensagem sai daqui). Nunca vira last_error.
+  const evo = await processEvoConnectors().catch(() => ({ checked: 0, ran: 0, failed: 0, disabled: 0, error: "excecao" }));
+  await heartbeatFinish({ ...result, email, inbound, gateway, gatewayBackup: { status: gatewayBackup.status, reason: gatewayBackup.reason ?? null }, evo }, emailError ? `e-mail marketing: ${emailError}` : null);
   return Response.json({ ...result, email }); // a resposta da rota segue igual; o reprocesso de entradas aparece só no batimento (last_result)
 }

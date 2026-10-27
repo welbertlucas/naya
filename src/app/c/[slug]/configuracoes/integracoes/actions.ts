@@ -28,6 +28,9 @@ async function context(slug: string): Promise<Ctx | { error: string }> {
   return { admin: createAdminClient(), clientId: client.id, slug: client.slug, userId: auth.user.id };
 }
 const back = (slug: string, message: string): never => { revalidatePath(`/c/${slug}/configuracoes/integracoes`); redirect(`/c/${slug}/configuracoes/integracoes?aviso=${encodeURIComponent(message)}`); };
+// Integração do tipo EVO não tem chave de assinatura: a Naya busca no EVO e não aceita aviso pelo endereço. Sem chave, o endereço recusa tudo (401).
+// Por isso nada aqui cria chave nem manda aviso de teste para ela. A tabela ausente (migration não aplicada) vale como "não é EVO".
+const isEvo = async (admin: Ctx["admin"], id: string) => !!(await admin.from("evo_connectors").select("id").eq("endpoint_id", id).maybeSingle()).data;
 const urlFor = (id: string) => `${(process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "")}/api/integracoes/${id}/avisos`;
 
 // Cria a integração e devolve a chave UMA vez.
@@ -51,7 +54,7 @@ export async function rotateKey(_prev: KeyState, form: FormData): Promise<KeySta
   const c = await context(slug);
   if ("error" in c) return { ok: false, message: c.error };
   const { data: e } = await c.admin.from("integration_endpoints").select("id, name").eq("id", id).eq("client_id", c.clientId).maybeSingle();
-  if (!e) return { ok: false, message: "Integração não encontrada." };
+  if (!e || (await isEvo(c.admin, e.id))) return { ok: false, message: "Integração não encontrada." };
   const key = newKeyText(randomBytes(32));
   const { error } = await c.admin.from("secrets").upsert({ client_id: c.clientId, owner_kind: "integration", owner_id: e.id, name: "signing_key", value_enc: encrypt(key), updated_at: new Date().toISOString() }, { onConflict: "client_id,owner_kind,owner_id,name" });
   if (error) return { ok: false, message: "Não foi possível trocar a chave." };
@@ -94,7 +97,7 @@ export async function sendTestEvent(form: FormData) {
   const id = str(form, "id", 40);
   const store = supabaseStore(c.admin);
   const endpoint = await store.endpoint(id);
-  if (!endpoint || endpoint.client_id !== c.clientId) return back(slug, "Integração não encontrada.");
+  if (!endpoint || endpoint.client_id !== c.clientId || (await isEvo(c.admin, id))) return back(slug, "Integração não encontrada.");
   let key: string | null = null;
   try {
     const { data } = await c.admin.from("secrets").select("value_enc").eq("client_id", c.clientId).eq("owner_kind", "integration").eq("owner_id", id).eq("name", "signing_key").maybeSingle();

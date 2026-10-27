@@ -17,7 +17,7 @@ export async function loadChargeList(client: { id: string; name: string }, now =
 
   let items: ItemRow[] = [];
   if (list) {
-    const { data } = await db.from("dispatch_items").select("id, contact_id, status, reason, events_count, vars, updated_at, contact:contacts!dispatch_items_contact_id_fkey(name, phone, opted_out_at)")
+    const { data } = await db.from("dispatch_items").select("id, contact_id, status, reason, events_count, vars, updated_at, contact:contacts!dispatch_items_contact_id_fkey(name, phone, opted_out_at), event:integration_events!dispatch_items_event_id_fkey(payload)")
       .eq("client_id", client.id).eq("list_id", list.id).order("updated_at", { ascending: false }).limit(1000);
     items = (data ?? []) as unknown as ItemRow[];
   }

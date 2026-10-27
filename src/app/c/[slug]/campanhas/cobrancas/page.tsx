@@ -53,6 +53,9 @@ export default async function Charges({ params, searchParams }: PageProps<"/c/[s
                   {e.phoneTail && <span className="text-xs text-muted">telefone final {e.phoneTail}</span>}
                   {e.eligibility.ok ? <Pill tone="ok">Receberia</Pill> : <Pill tone="warn">Fora: {e.eligibility.reason}</Pill>}
                   {e.eventsCount > 1 && <Pill tone="muted">{e.eventsCount} avisos</Pill>}
+                  {e.evo?.openDebts && e.evo.openDebts > 1 ? <Pill tone="muted">{e.evo.openDebts} débitos em aberto no EVO</Pill> : null}
+                  {owner && e.evo && (e.evo.attempts !== null || e.evo.reason) && <span className="text-xs text-muted">EVO: {e.evo.attempts !== null ? `${e.evo.attempts} tentativa(s) de cobrança` : ""}{e.evo.attempts !== null && e.evo.reason ? ", " : ""}{e.evo.reason ?? ""}</span>}
+                  {e.evo?.fallbackLink && <span className="text-xs text-warn">link de reserva (o EVO não mandou o link desta cobrança)</span>}
                   <span className="text-xs text-muted">último aviso em {when(e.updatedAt)}</span>
                   {owner && (e.status === "incluido" || e.status === "removido_pelo_dono") && (
                     <form action={setItemIncluded} className="ml-auto">{hidden}<input type="hidden" name="id" value={e.id} /><input type="hidden" name="include" value={e.status === "incluido" ? "nao" : "sim"} />

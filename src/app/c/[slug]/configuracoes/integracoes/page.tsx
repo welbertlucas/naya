@@ -1,7 +1,9 @@
 import { deleteIntegration, sendTestEvent, setIntegrationStatus, setLinkDomains } from "./actions";
+import { createEvoConnector, reenableEvo, saveEvoToken, testEvoConnection } from "./evo-actions";
 import { CreateIntegration, RotateKey } from "@/components/integracoes-client";
 import { Card, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { getClientBySlug } from "@/lib/data";
+import { DAY_CAP, MONTH_CAP, localNow } from "@/lib/evo/rules";
 import { createClient } from "@/lib/supabase/server";
 
 const STATUS: Record<string, { tone: "ok" | "warn" | "muted" | "bad"; text: string }> = {
@@ -16,14 +18,18 @@ export default async function Integrations({ params, searchParams }: PageProps<"
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const [{ data: endpoints, error }, { data: events }] = await Promise.all([
+  const [{ data: endpoints, error }, { data: events }, { data: evoRows }] = await Promise.all([
     supabase.from("integration_endpoints").select("id, name, status, per_minute, link_domains, created_at, rotated_at, last_event_at").eq("client_id", client.id).order("created_at"),
     supabase.from("integration_events").select("id, endpoint_id, event_type, is_test, status, reason, contact_phone_tail, received_at").eq("client_id", client.id).order("received_at", { ascending: false }).limit(30),
+    supabase.from("evo_connectors").select("id, endpoint_id, start_date, fallback_link, status, off_reason, run_hour, last_run_date, last_ok_at, last_error, last_result, req_day_date, req_day, req_month, req_month_count").eq("client_id", client.id).order("created_at"),
   ]);
   const hidden = <input type="hidden" name="slug" value={slug} />;
   if (error) return <div className="flex flex-col gap-5"><Notice message={aviso} /><Card title="Integrações"><p className="text-sm text-muted">As integrações ainda não estão disponíveis neste ambiente. Elas aparecem aqui assim que forem liberadas.</p></Card></div>;
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
-  const list = endpoints ?? [];
+  const evo = evoRows ?? []; // tabela ausente (migration não aplicada): sem conector, e a tela segue igual
+  const evoEndpoints = new Set(evo.map((x) => x.endpoint_id as string));
+  const list = (endpoints ?? []).filter((e) => !evoEndpoints.has(e.id));
+  const t = localNow(new Date(), client.timezone ?? "America/Sao_Paulo");
 
   return (
     <div className="flex flex-col gap-5">
@@ -56,6 +62,56 @@ export default async function Integrations({ params, searchParams }: PageProps<"
           ))}
         </ul>
         <div className="border-t border-line pt-4"><CreateIntegration slug={slug} /></div>
+      </Card>
+
+      <Card title="EVO (W12)" note="a Naya lê, uma vez por dia, as dívidas em aberto do EVO da academia e coloca quem deve na lista de Cobranças">
+        <p className="text-sm text-muted">Só consulta: a Naya não muda nada no EVO e não envia mensagem nenhuma daqui. Use um token criado no EVO só para a Naya, com as permissões <strong>Contas Receber - Consulta</strong> e <strong>Cliente - Consulta</strong>. O teto da Naya é de {DAY_CAP} requisições por dia e {MONTH_CAP} por mês.</p>
+        {evo.length === 0 ? (
+          <form action={createEvoConnector} className="flex flex-col gap-3 border-t border-line pt-3" autoComplete="off">
+            {hidden}
+            <label className="flex flex-col gap-1 text-xs text-muted">DNS do EVO (aparece junto com o token)<input name="dns" required maxLength={80} className={inputClass} autoComplete="off" /></label>
+            <label className="flex flex-col gap-1 text-xs text-muted">Token do EVO<input name="token" type="password" required maxLength={200} className={inputClass} autoComplete="new-password" /></label>
+            <label className="flex flex-col gap-1 text-xs text-muted">Cobrar dívidas com vencimento a partir de<input name="start_date" type="date" defaultValue={t.day} className={inputClass} /></label>
+            <label className="flex flex-col gap-1 text-xs text-muted">Link de pagamento de reserva (opcional: usado só se o EVO não mandar o link da cobrança)<input name="fallback_link" type="url" maxLength={500} placeholder="https://" className={inputClass} /></label>
+            <div><button className={buttonClass}>Ligar o conector do EVO</button></div>
+          </form>
+        ) : evo.map((x) => {
+          const res = (x.last_result ?? {}) as { novos?: number; sem_celular?: number; pagos?: number; espelho?: number; requisicoes?: number };
+          const ep = (endpoints ?? []).find((e) => e.id === x.endpoint_id);
+          const day = x.req_day_date === t.day ? x.req_day : 0, month = x.req_month === t.month ? x.req_month_count : 0;
+          return (
+            <div key={x.id} className="flex flex-col gap-3 border-t border-line pt-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Pill tone={x.status === "ativo" ? "ok" : "bad"}>{x.status === "ativo" ? "Ligado" : "Desligado"}</Pill>
+                <span className="text-xs text-muted">dívidas com vencimento a partir de {x.start_date.split("-").reverse().join("/")} · leitura diária às {x.run_hour}h · requisições: {day}/{DAY_CAP} hoje, {month}/{MONTH_CAP} no mês</span>
+              </div>
+              {x.status !== "ativo" && x.off_reason && <Notice tone="bad">{x.off_reason}</Notice>}
+              {x.status === "ativo" && x.last_error && <p className="text-xs text-warn">Última tentativa: {x.last_error}</p>}
+              <p className="text-sm">{x.last_ok_at ? <>Última leitura em {when(x.last_ok_at)}: {res.novos ?? 0} dívida(s) nova(s) na lista, {res.sem_celular ?? 0} sem celular, {res.pagos ?? 0} paga(s), {res.espelho ?? 0} aluno(s) atualizados.</> : "Nenhuma leitura completa ainda."}</p>
+              <div className="flex flex-wrap gap-2">
+                <form action={testEvoConnection}>{hidden}<input type="hidden" name="id" value={x.id} /><button className={ghostButtonClass}>Testar conexão (1 requisição)</button></form>
+                {x.status !== "ativo" && <form action={reenableEvo}>{hidden}<input type="hidden" name="id" value={x.id} /><button className={buttonClass}>Religar</button></form>}
+              </div>
+              <details className="text-sm"><summary className="cursor-pointer text-xs text-muted">Trocar o DNS e o token</summary>
+                <form action={saveEvoToken} className="mt-2 flex flex-col gap-2" autoComplete="off">{hidden}<input type="hidden" name="id" value={x.id} />
+                  <input name="dns" required maxLength={80} placeholder="DNS" className={inputClass} autoComplete="off" />
+                  <input name="token" type="password" required maxLength={200} placeholder="Token" className={inputClass} autoComplete="new-password" />
+                  <div><button className={ghostButtonClass}>Salvar DNS e token</button></div>
+                </form>
+              </details>
+              {ep && (
+                <form action={setLinkDomains} className="flex flex-col gap-2">
+                  {hidden}<input type="hidden" name="id" value={ep.id} />
+                  <label className="flex flex-col gap-1 text-xs text-muted">Domínios permitidos nos links de pagamento (um por linha)
+                    <textarea name="domains" rows={2} defaultValue={(ep.link_domains ?? []).join("\n")} className={inputClass} />
+                  </label>
+                  <div><button className={ghostButtonClass}>Salvar domínios</button></div>
+                </form>
+              )}
+              {ep && <form action={deleteIntegration} className="border-t border-line pt-3">{hidden}<input type="hidden" name="id" value={ep.id} /><button className="text-xs text-muted hover:text-bad">Desligar e remover o conector, o DNS, o token e os avisos que vieram do EVO</button></form>}
+            </div>
+          );
+        })}
       </Card>
 
       <Card title="Avisos recebidos" note="os 30 mais recentes">

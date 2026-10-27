@@ -101,11 +101,19 @@ export function linkStateOf(url: unknown, domains: string[]): LinkCheck {
 export type ItemRow = {
   id: string; contact_id: string; status: ItemState["status"]; reason: string | null; events_count: number; vars: Record<string, unknown>; updated_at: string;
   contact: { name: string | null; phone: string | null; opted_out_at: string | null } | null;
+  event?: { payload: { evo?: Record<string, unknown> } | null } | null; // aviso mais recente do item (o do EVO traz tentativas e motivo)
 };
+// E14 (conector EVO): tentativas de cobrança, motivo da recusa e dívidas abertas, só para o dono ver na lista. Nunca entram no texto da mensagem.
+export type EvoNote = { attempts: number | null; reason: string | null; openDebts: number | null; fallbackLink: boolean };
 export type ListEntry = {
   id: string; contactId: string; name: string; phoneTail: string | null; eventsCount: number; updatedAt: string;
-  status: ItemState["status"]; message: string; eligibility: Eligibility;
+  status: ItemState["status"]; message: string; eligibility: Eligibility; evo: EvoNote | null;
 };
+export function evoNote(evo: Record<string, unknown> | undefined): EvoNote | null {
+  if (!evo) return null;
+  const n = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+  return { attempts: n(evo.tentativas), reason: typeof evo.motivo === "string" && evo.motivo.trim() ? evo.motivo.trim().slice(0, 120) : null, openDebts: n(evo.debitos_abertos), fallbackLink: evo.link_reserva === true };
+}
 export type ListContext = { body: string; empresa: string; domains: string[]; inService: Set<string>; lastSent: Map<string, string>; now: Date };
 
 // Junta o item, o contato e o texto: a mensagem final de cada um e, se não receberia, por quê. Quem receberia vem primeiro; depois os de fora, mais recentes antes.
@@ -119,7 +127,7 @@ export function buildListView(items: ItemRow[], ctx: ListContext): { entries: Li
       lastSentAt: ctx.lastSent.get(it.contact_id) ?? null, link: linkStateOf(it.vars.link, ctx.domains), missing, now: ctx.now,
     });
     const phone = it.contact?.phone ?? null;
-    return { id: it.id, contactId: it.contact_id, name: it.contact?.name || vars.nome || "Contato sem nome", phoneTail: phone ? phone.slice(-4) : null, eventsCount: it.events_count, updatedAt: it.updated_at, status: it.status, message: text, eligibility: el };
+    return { id: it.id, contactId: it.contact_id, name: it.contact?.name || vars.nome || "Contato sem nome", phoneTail: phone ? phone.slice(-4) : null, eventsCount: it.events_count, updatedAt: it.updated_at, status: it.status, message: text, eligibility: el, evo: evoNote(it.event?.payload?.evo) };
   });
   entries.sort((a, b) => Number(b.eligibility.ok) - Number(a.eligibility.ok) || b.updatedAt.localeCompare(a.updatedAt));
   const ready = entries.filter((e) => e.eligibility.ok).length;
