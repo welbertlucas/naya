@@ -1,6 +1,6 @@
 # Desenho: Radar, Campanhas e Máquinas sem repetição
 
-**Status (27/10/2026):** só documento, sem código. As decisões R1 a R6 (Radar e Campanhas) foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. As decisões M1 a M6 (Máquinas, seções 6 e 7) também foram aprovadas em 27/10/2026, conforme a recomendação. **Todas as decisões deste desenho estão aprovadas.** O código vem em fatias, cada uma com PR em rascunho e testes.
+**Status (27/10/2026):** só documento, sem código. As decisões R1 a R6 (Radar e Campanhas) foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. As decisões M1 a M6 (Máquinas, seções 6 e 7) também foram aprovadas em 27/10/2026, conforme a recomendação. A M7 (seção 8) foi pedida pelo dono em 27/10/2026. **Todas as decisões deste desenho estão aprovadas.** O código vem em fatias, cada uma com PR em rascunho e testes.
 
 Este desenho conversa com as decisões H1 e H4 do `docs/DESENHO_CONECTOR_EVO.md` (seção 9c): as listas do EVO entram no Radar como condições, e o público delas é usado pelas Campanhas.
 
@@ -119,3 +119,21 @@ O dono perguntou se as máquinas "Confirmação 24h antes" e "Lembrete 1h antes"
 
 **Fatia:** entra antes das outras de Máquinas. É só de tela e de ação, sem migration, e é a que mais confunde hoje.
 
+
+## 8. O que é da Agenda no Radar e nos formulários de público (decisão M7, pedida pelo dono em 27/10/2026)
+O dono pediu as mesmas inativações da M6 para o que aparece no Radar. Conferido no código em 27/10/2026:
+
+**Já escondem com a Agenda desligada:**
+- Radar › Visão geral: as listas "Clientes que sumiram", "Faltaram e não remarcaram", "Pedir avaliação e indicação" e "Clientes mais frequentes" somem, e "Interessados para agendar" e "Qualificados sem agendar" mudam de texto (`smartListsFor`). A coluna "Visitas" e os campos "Sem vir há" e "Veio pelo menos" do filtro somem.
+- Radar › Funil: a etapa "Agendados" some (`pipelineFor`).
+- Ficha do contato: visitas, faltas e próximo horário somem.
+
+**Ainda aparecem (M7: passam a esconder, com a mesma regra `isModuleOff(…, "agenda")`):**
+| Onde | O que é da Agenda | Com a Agenda desligada |
+|---|---|---|
+| Radar › Modelos de mensagem | As finalidades "Confirmação", "Lembrete" e "Pós-atendimento" e as variáveis `{servico}`, `{profissional}`, `{data}`, `{hora}` e `{preco}` | Somem da lista de finalidades e das variáveis. Um modelo que já existe com essas finalidades ou variáveis (por exemplo, "Lembrete do horário") fica na tela com o aviso "precisa da Agenda", sem ser apagado, e não é oferecido para enviar nas listas do Radar. |
+| Radar › Filtros salvos | Filtro com "sem vir há", "visitas" ou a etapa "Agendados" | O cartão avisa "usa condições da Agenda, que está desligada". Nada é apagado. Em produção não há filtro salvo hoje. |
+| Campanha, passo 3, "Criar um público agora" | A etapa "Agendados" e os campos "Sem vir há" e "Visitas" | Somem, como no filtro do Radar. O formulário inteiro sai com a R1. |
+| Máquina de e-mail, público | A etapa "Agendados", "Sem vir há" (mínimo e máximo), "Visitas" e o modelo "Quem sumiu" | Somem. O formulário próprio sai com a M2. |
+
+Como na M6, nada é apagado nem mudado no banco, e tudo volta se a Agenda for ligada. M6 e M7 entram juntas, numa fatia só de tela e de ação, sem migration.
