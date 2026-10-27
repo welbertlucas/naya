@@ -1,6 +1,32 @@
 # Desenho do conector EVO (W12): avisos de cobrança vindos do sistema da academia
 
-**Status: revisado em 27/10/2026, em duas etapas. Primeiro, o dono decidiu não usar o Webhook PRO (a academia teria de pagar a API Pro): o conector usa só a API Plus, que já vem no EVO Black. Depois, a leitura das permissões de token na conta da World Gym (unidade 7) mostrou que o endpoint de débitos (`/receivables/debtors`) não é liberado nesta conta. O conector passa a usar as **contas a receber** (`/receivables`), que não trazem link de pagamento. **Ensaio E-a feito em 27/10/2026 (seção 0): o `/receivables/debtors` responde, então volta o link de cada cobrança. As decisões E13, E5b e E14 aguardam aprovação. As decisões E1 a E12 foram aprovadas pelo dono em 27/10/2026**, conforme a recomendação (a E3 revista, a E11 e a E12 também). A E12 acrescenta o espelho diário mínimo dos alunos, com só a cobrança ligada (seção 9b). Próximo passo: o ensaio E-a. Só documento: nenhum código, nenhuma migration, nada em produção.** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`. Este conector produz esses avisos lendo o EVO.
+**Status (27/10/2026): só documento, sem código, migration ou produção.** O dono decidiu não usar o Webhook PRO (pago), então o conector usa só a API Plus, que já vem no EVO Black. A tela de permissões do EVO não listava o endpoint de débitos (`/receivables/debtors`), mas o **ensaio E-a mostrou que ele responde** com o token da Naya (seção 0), e com isso volta o link de cada cobrança. As decisões E1 a E12 foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. **As decisões novas E13, E5b e E14 (seção 0) aguardam aprovação.** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`, e este conector produz esses avisos lendo o EVO.
+
+## 0. Resultado do ensaio E-a (27/10/2026, World Gym Itapoã, unidade 7)
+Feito com o token "Naya" (só "Contas Receber - Consulta" e "Cliente - Consulta"), lido do Keychain do dono. Foram **5 requisições**, todas de consulta. Nenhuma credencial e nenhum dado de aluno saíram da máquina do dono: o script mostrou só status, contagens, nomes de campos e formatos.
+
+| Chamada | Resultado |
+|---|---|
+| `GET /receivables?accountStatus=4` (vencimento nos últimos 30 dias) | 200. **162 contas atrasadas.** O aluno vem em `idMemberPayer`, não em `idMember` como diz a documentação. `status` e `paymentType` vêm como objeto `{id, name}`. Não há link. |
+| `GET /receivables?accountStatus=2,3&receivingDateStart=<ontem>` | 200. Total de 2.202, alto demais para um dia. O filtro de data de recebimento pode não estar sendo aplicado: **a confirmar** antes de usar essa consulta. |
+| `GET /receivables/debtors?debtStatus=1` | **200: responde com este token**, mesmo sem aparecer na tela de permissões. Traz `memberId`, `debtAmount`, `dueDate`, `daysLate`, `debtStatus` (texto, como `open`), `memberStatus`, `idMemberMembership`, **`checkoutLink`** e **`checkoutLinkFullDebt`** (diferentes entre si), **`chargeAttemptsCount`** (4 a 6 nos exemplos) e **`lastAcquirerDeclineReason`**. Os links são todos de `evo-totem.w12app.com.br`. Os primeiros devedores eram alunos **inativos**, com dívidas antigas, o que confirma a necessidade da E4. |
+| `GET /v2/members?idsMembers=...&showMemberships=true` | 200, os 3 membros numa chamada só. O telefone vem em `contacts[]` com `contactType: "Cellphone"`, **11 dígitos, sem DDI e sem máscara** (DDD + número): a Naya só acrescenta o 55. **Não existe `nickName`**: há `firstName`, `registerName` e `usePreferredName` (nome social). Vêm também `birthDate` (preenchido), `lastAccessDate` e `memberships[]` com `startDate`, `endDate`, `membershipStatus`, `valueNextMonth`, `loyaltyEndDate`, `signedTerms` e `contractSigningUrl`. Dados sensíveis (documento, endereço) também vêm e serão descartados. |
+
+**O que muda no desenho por causa do ensaio:**
+- **A fonte principal volta a ser o `/receivables/debtors`.** Ele traz numa chamada tudo o que a cobrança precisa: valor, vencimento, situação, tentativas, motivo da recusa e o **link de cada cobrança**.
+  - As contas a receber (`/receivables`) ficam como reserva, caso o `debtors` deixe de responder.
+  - Nas seções 3 e 4, onde está "`/receivables` com situação 4", vale o `debtors` com `debtStatus=1`.
+  - Para saber quem pagou, vale o `debtors` com `debtStatus=2,3` e `paymentDateStart`.
+- **A E11 vira reserva:** o `{link}` é o link de cada cobrança (decisão E13). O link fixo da academia só é usado se o `debtors` parar de responder.
+- **Domínio a cadastrar** na integração da Naya: `evo-totem.w12app.com.br`.
+- **E5 ajustada:** como não existe apelido, o `{nome}` é o nome social (`registerName`) quando `usePreferredName` for verdadeiro, senão o `firstName` (E5b).
+- **Consumo:** a rodada diária fica em cerca de 3 requisições: devedores novos, telefones em lote e quem pagou.
+
+| # | Decisão nova | Recomendação |
+|---|---|---|
+| E13 | Qual link vai no `{link}` | O **`checkoutLink`** da própria cobrança, porque ele bate com o `{valor}` da mensagem. Se a pessoa tiver mais de uma dívida aberta (E7), a lista mostra "N débitos em aberto", e o dono pode preferir o link da dívida total. Só valem links de `evo-totem.w12app.com.br`. |
+| E5b | `{nome}` sem apelido no EVO | Nome social (`registerName`) quando `usePreferredName` for verdadeiro, senão o primeiro nome (`firstName`). |
+| E14 | Usar o número de tentativas e o motivo da recusa | **Só na tela da lista**, para o dono ver, por exemplo, "6 tentativas, cartão recusado". **Nunca no texto da mensagem**, porque o motivo da recusa do cartão é dado financeiro da pessoa. |
 
 ## 1. Em palavras simples
 - Uma vez por dia, de manhã, a Naya **consulta o EVO** e pega as contas a receber **atrasadas** que ainda não viu, com valor e vencimento.
