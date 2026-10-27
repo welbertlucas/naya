@@ -1,6 +1,6 @@
-# Desenho: Radar e Campanhas sem repetição
+# Desenho: Radar, Campanhas e Máquinas sem repetição
 
-**Status (27/10/2026):** só documento, sem código. As decisões R1 a R6 foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. O código vem em fatias, cada uma com PR em rascunho e testes.
+**Status (27/10/2026):** só documento, sem código. As decisões R1 a R6 (Radar e Campanhas) foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. **As decisões M1 a M5 (Máquinas, seção 6) aguardam aprovação.** O código vem em fatias, cada uma com PR em rascunho e testes.
 
 Este desenho conversa com as decisões H1 e H4 do `docs/DESENHO_CONECTOR_EVO.md` (seção 9c): as listas do EVO entram no Radar como condições, e o público delas é usado pelas Campanhas.
 
@@ -43,3 +43,52 @@ O menu (`src/lib/nav-areas.ts`) e a busca do menu (`src/components/client-nav.ts
 ## 5. Riscos
 - **Hábito da equipe:** quem usava "Colocar na fila da IA" passa a criar uma campanha, que tem um passo a mais. O botão novo já leva o público pronto.
 - **Permissão:** hoje "Colocar na fila da IA" exige `radar`, e a campanha exige a permissão de Marketing Digital. Um perfil só com `radar` deixa de enviar em massa. Isso é intencional (R2), mas o dono confere os perfis antes da fatia 1.
+
+## 6. Máquinas (decisões M1 a M5, aguardando aprovação)
+O dono pediu a mesma conferência para as **Máquinas**. A leitura do código, em 27/10/2026, comparou o quadro de Máquinas com Campanhas, E-mail Marketing, Configurações › Conversas, Satisfação › Pesquisas e o Radar.
+
+**A regra proposta:** cada menu responde uma pergunta.
+
+| Menu | Pergunta |
+|---|---|
+| **Radar** | Quem? |
+| **Campanhas** | O que mando **uma vez**, agora ou numa data? |
+| **Máquinas** | O que a Naya faz **sozinha, sempre**, quando algo acontece ou de tempo em tempo? |
+| **Configurações** | Como a Naya conversa? |
+
+### O que se repete
+| # | O que se repete | Onde está hoje |
+|---|---|---|
+| 1 | Mandar uma mensagem **uma vez** para um público | Campanhas, pelo WhatsApp. A máquina de e-mail "para um público", com as opções "assim que eu ligar" e "em uma data", em Máquinas. |
+| 2 | Montar um público com condições: um **terceiro** formulário, além dos dois da seção 1 | O formulário da máquina de e-mail (as condições do Radar, mais "cadastrados nos últimos N dias") |
+| 3 | O texto da "Confirmação 24h antes" se edita em **dois lugares** | Máquinas › Confirmação 24h antes e Configurações › Conversas › Respostas automáticas |
+| 4 | Dois modelos de máquina para o **mesmo motivo**, um por canal | "Feliz aniversário" (por evento, WhatsApp) e "Aniversariantes da semana" (e-mail para um público). Os passos de uma máquina por evento já podem ter e-mail. |
+| 5 | Enviar um e-mail para **um** contato | Marketing Digital › E-mail Marketing › Envio individual e a ficha do contato |
+
+Não são repetição:
+- **Pesquisa de satisfação:** Satisfação › Pesquisas só leva para a máquina, sem mudar nada nela.
+- **Atalho "Templates e remetente":** é um link do quadro de Máquinas para o E-mail Marketing.
+- **"Cobrança recusada (EVO)":** a máquina só liga e desliga a entrada na lista, e a lista é trabalhada em Cobranças (G1).
+- **"Ativos sem passagem" (H5):** a máquina manda sozinha; a lista do Radar (H1) serve para uma campanha pontual.
+
+### Decisões propostas
+| # | Decisão | Proposta |
+|---|---|---|
+| M1 | Envio de uma vez, por e-mail | **Vai para Campanhas, que ganha o canal e-mail.** As máquinas de e-mail "assim que eu ligar" e "em uma data" deixam de ser criadas em Máquinas. As que já existem continuam funcionando até terminar e aparecem como estão. A máquina de e-mail **recorrente** ("a cada N dias") continua em Máquinas, porque é automática. |
+| M2 | Público da máquina de e-mail recorrente | **Escolhe uma lista, um filtro ou etiquetas do Radar**, como a campanha (R1), em vez de ter um formulário próprio. A condição "cadastrados nos últimos N dias" passa a ser uma condição do Radar, para não se perder. As máquinas que já existem continuam com os filtros que têm. |
+| M3 | Texto da "Confirmação 24h antes" | **Edita só em Máquinas.** Configurações › Conversas mostra o texto sem editar, com o link "Editar em Máquinas". O "Pedido de e-mail", que não é máquina, continua sendo editado em Conversas. |
+| M4 | Modelos repetidos por canal | **Um modelo por motivo.** "Aniversariantes da semana" sai da lista de modelos de e-mail, e "Feliz aniversário" passa a sugerir um passo de e-mail opcional. As máquinas já criadas a partir do modelo antigo não mudam. O mesmo vale para "Quem sumiu" quando a máquina "Ativos sem passagem" (H5) existir: o e-mail vira um passo dela. |
+| M5 | Envio de e-mail para um contato | **Só pela ficha do contato.** O cartão "Envio individual" sai do E-mail Marketing. Assim, o E-mail Marketing fica com o remetente, a logo e os templates de e-mail, ao lado dos Modelos do WhatsApp (R4). |
+
+### O que muda no menu, se M1 a M5 forem aprovadas
+- **Máquinas:** por evento (de sistema e criadas por você) e recorrentes, incluindo a recorrente de e-mail. A coluna "E-mail Marketing" do quadro passa a se chamar "Recorrentes por e-mail".
+- **Marketing Digital › Campanhas:** todo envio de uma vez, pelo WhatsApp ou por e-mail.
+- **Marketing Digital › E-mail Marketing:** remetente, logo e templates de e-mail.
+- **Configurações › Conversas:** só o que é da conversa: pedido de e-mail, menu com números, respostas rápidas e motivos de encerramento. A confirmação aparece só para leitura.
+
+### Fatias, depois das da seção 4
+5. M3 e M5, que são só de tela.
+6. M4, que muda os modelos.
+7. M2, com a condição nova no Radar.
+8. M1: o canal e-mail em Campanhas. É a maior, porque a campanha passa a escolher o canal e o template de e-mail e respeita o remetente e o descadastro do e-mail.
+
