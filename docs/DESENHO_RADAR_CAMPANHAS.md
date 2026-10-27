@@ -1,6 +1,6 @@
 # Desenho: Radar, Campanhas e Máquinas sem repetição
 
-**Status (27/10/2026):** só documento, sem código. As decisões R1 a R6 (Radar e Campanhas) foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. **As decisões M1 a M6 (Máquinas, seções 6 e 7) aguardam aprovação.** O código vem em fatias, cada uma com PR em rascunho e testes.
+**Status (27/10/2026):** só documento, sem código. As decisões R1 a R6 (Radar e Campanhas) foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. As decisões M1 a M6 (Máquinas, seções 6 e 7) também foram aprovadas em 27/10/2026, conforme a recomendação. **Todas as decisões deste desenho estão aprovadas.** O código vem em fatias, cada uma com PR em rascunho e testes.
 
 Este desenho conversa com as decisões H1 e H4 do `docs/DESENHO_CONECTOR_EVO.md` (seção 9c): as listas do EVO entram no Radar como condições, e o público delas é usado pelas Campanhas.
 
@@ -44,7 +44,7 @@ O menu (`src/lib/nav-areas.ts`) e a busca do menu (`src/components/client-nav.ts
 - **Hábito da equipe:** quem usava "Colocar na fila da IA" passa a criar uma campanha, que tem um passo a mais. O botão novo já leva o público pronto.
 - **Permissão:** hoje "Colocar na fila da IA" exige `radar`, e a campanha exige a permissão de Marketing Digital. Um perfil só com `radar` deixa de enviar em massa. Isso é intencional (R2), mas o dono confere os perfis antes da fatia 1.
 
-## 6. Máquinas (decisões M1 a M5, aguardando aprovação)
+## 6. Máquinas (decisões M1 a M5, aprovadas em 27/10/2026)
 O dono pediu a mesma conferência para as **Máquinas**. A leitura do código, em 27/10/2026, comparou o quadro de Máquinas com Campanhas, E-mail Marketing, Configurações › Conversas, Satisfação › Pesquisas e o Radar.
 
 **A regra proposta:** cada menu responde uma pergunta.
@@ -71,8 +71,8 @@ Não são repetição:
 - **"Cobrança recusada (EVO)":** a máquina só liga e desliga a entrada na lista, e a lista é trabalhada em Cobranças (G1).
 - **"Ativos sem passagem" (H5):** a máquina manda sozinha; a lista do Radar (H1) serve para uma campanha pontual.
 
-### Decisões propostas
-| # | Decisão | Proposta |
+### Decisões (aprovadas em 27/10/2026, conforme a recomendação)
+| # | Decisão | Aprovado |
 |---|---|---|
 | M1 | Envio de uma vez, por e-mail | **Vai para Campanhas, que ganha o canal e-mail.** As máquinas de e-mail "assim que eu ligar" e "em uma data" deixam de ser criadas em Máquinas. As que já existem continuam funcionando até terminar e aparecem como estão. A máquina de e-mail **recorrente** ("a cada N dias") continua em Máquinas, porque é automática. |
 | M2 | Público da máquina de e-mail recorrente | **Escolhe uma lista, um filtro ou etiquetas do Radar**, como a campanha (R1), em vez de ter um formulário próprio. A condição "cadastrados nos últimos N dias" passa a ser uma condição do Radar, para não se perder. As máquinas que já existem continuam com os filtros que têm. |
@@ -80,7 +80,7 @@ Não são repetição:
 | M4 | Modelos repetidos por canal | **Um modelo por motivo.** "Aniversariantes da semana" sai da lista de modelos de e-mail, e "Feliz aniversário" passa a sugerir um passo de e-mail opcional. As máquinas já criadas a partir do modelo antigo não mudam. O mesmo vale para "Quem sumiu" quando a máquina "Ativos sem passagem" (H5) existir: o e-mail vira um passo dela. |
 | M5 | Envio de e-mail para um contato | **Só pela ficha do contato.** O cartão "Envio individual" sai do E-mail Marketing. Assim, o E-mail Marketing fica com o remetente, a logo e os templates de e-mail, ao lado dos Modelos do WhatsApp (R4). |
 
-### O que muda no menu, se M1 a M5 forem aprovadas
+### O que muda no menu
 - **Máquinas:** por evento (de sistema e criadas por você) e recorrentes, incluindo a recorrente de e-mail. A coluna "E-mail Marketing" do quadro passa a se chamar "Recorrentes por e-mail".
 - **Marketing Digital › Campanhas:** todo envio de uma vez, pelo WhatsApp ou por e-mail.
 - **Marketing Digital › E-mail Marketing:** remetente, logo e templates de e-mail.
@@ -92,7 +92,7 @@ Não são repetição:
 7. M2, com a condição nova no Radar.
 8. M1: o canal e-mail em Campanhas. É a maior, porque a campanha passa a escolher o canal e o template de e-mail e respeita o remetente e o descadastro do e-mail.
 
-## 7. Máquinas que dependem da Agenda (decisão M6, aguardando aprovação)
+## 7. Máquinas que dependem da Agenda (decisão M6, aprovada em 27/10/2026)
 O dono perguntou se as máquinas "Confirmação 24h antes" e "Lembrete 1h antes" precisam aparecer para a empresa que **não tem o módulo de Agenda**.
 
 **Hoje, conferido em 27/10/2026:**
@@ -111,7 +111,7 @@ O dono perguntou se as máquinas "Confirmação 24h antes" e "Lembrete 1h antes"
 
 **Resposta:** não precisa, e mostrar engana: a pessoa liga a máquina e nada acontece.
 
-| # | Decisão | Proposta |
+| # | Decisão | Aprovado (27/10/2026, conforme a recomendação) |
 |---|---|---|
 | M6 | Máquinas da Agenda na empresa sem Agenda | Com a Agenda desligada (mesma regra do Radar, `isModuleOff(…, "agenda")`), **somem**: <br>• do quadro, a "Confirmação 24h antes", o "Lembrete 1h antes" e o "Follow-up de contatos sem agendamento" (a detecção de falta já não tem cartão); <br>• da lista de modelos, "Cuidado pós-atendimento", "Recuperação de falta" e "Cancelou: oferecer remarcar"; <br>• do formulário de máquina nova, os gatilhos de agendamento; <br>• de Configurações › Conversas, o bloco da confirmação. <br>A ação de ligar **recusa**, no servidor, uma máquina que depende da Agenda, com a mensagem "Esta máquina precisa do módulo de Agenda". Uma máquina criada por você com gatilho de agendamento continua no quadro com o aviso "precisa da Agenda", sem o botão de ligar, para não sumir sem explicação. Nada é apagado nem desligado no banco: se a Agenda for ligada, tudo volta como estava. A conta "Ligadas: X de N máquinas" passa a contar só as que aparecem. |
 
