@@ -254,3 +254,11 @@ export function machineWarnings(steps: { delay_minutes: number; channels: string
 export function channelReady(channels: { kind: string; status: string }[], kind: string): boolean {
   return channels.some((c) => c.kind === kind && c.status === "conectado");
 }
+
+// Agenda desligada na tela (M6): os gatilhos e os modelos de agendamento somem; o que já existe aparece com o aviso, sem botão de ligar.
+export const isAgendaTrigger = (t: string | null | undefined) => !!t && isMachineTrigger(t) && MACHINE_TRIGGERS[t].source === "agendamento";
+export const triggersFor = (agendaOff: boolean, keep?: string | null): MachineTrigger[] =>
+  (Object.keys(MACHINE_TRIGGERS) as MachineTrigger[]).filter((k) => !agendaOff || !isAgendaTrigger(k) || k === keep);
+export const modelsFor = (agendaOff: boolean) => (agendaOff ? MACHINE_MODELS.filter((m) => !isAgendaTrigger(m.trigger)) : MACHINE_MODELS);
+export const machineNeedsAgenda = (a: { kind: string; trigger_event?: string | null }) => automationNeedsAgenda(a, { appointment_id: null });
+export const AGENDA_OFF_MESSAGE = "Esta máquina precisa do módulo de Agenda, que está desligado para a empresa.";

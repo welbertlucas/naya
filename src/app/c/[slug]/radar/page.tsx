@@ -6,14 +6,14 @@ import { loadReplyOptions } from "@/lib/nps-reply-data";
 import { suggestedReply } from "@/lib/nps";
 import { ImageField } from "@/components/image-field";
 import { TemplateEditor, TemplatePicker } from "@/components/template-editor";
-import { exampleVars, VARIABLES } from "@/lib/templates";
+import { exampleVars, templateNeedsAgenda, variablesFor, AGENDA_PURPOSES } from "@/lib/templates";
 import { BrainIcon, buttonClass, Card, ChannelBadge, CheckIcon, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { isModuleOff } from "@/lib/module-access-data";
 import { formatDay, formatInt } from "@/lib/format";
 import {
-  applyConditions, type Conditions, countList, type CrmRow, describeConditions, listRows, pipelineFor, smartListsFor,
+  applyConditions, type Conditions, conditionsNeedAgenda, countList, type CrmRow, describeConditions, listRows, pipelineFor, smartListsFor,
   PIPELINE_FIRST,
 } from "@/lib/radar";
 const CHANNELS = Object.fromEntries(["whatsapp", "instagram", "telegram"].map((k) => [k, { label: CHANNEL_LABEL[k] }]));
@@ -40,7 +40,10 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
     supabase.from("crm_filters").select("id, name, conditions, message_template").eq("client_id", client.id).order("created_at"),
     supabase.from("message_templates").select("id, name, purpose, category, status, body, image_url, updated_by, updated_at").eq("client_id", client.id).eq("active", true).order("name"),
   ]);
-  const vars = VARIABLES.map(({ key, label }) => ({ key, label }));
+  // M7: sem a Agenda, as variáveis de atendimento ({hora}, {servico}...) somem e o modelo que depende delas não é oferecido para enviar.
+  const agendaOff = await isModuleOff(client.id, "agenda", "ui:radar");
+  const vars = variablesFor(agendaOff).map(({ key, label }) => ({ key, label }));
+  const sendable = (templates.data ?? []).filter((t) => !(agendaOff && templateNeedsAgenda(t)));
   const example = { ...exampleVars, empresa: client.name };
 
   return (
@@ -51,13 +54,13 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
       {tab === "listas" && (
         <Lists
           slug={slug} clientId={client.id} manager={manager} filters={filters.data ?? []} listKey={get("lista")} filterId={get("filtro")}
-          templates={templates.data ?? []} vars={vars} example={example}
+          templates={sendable} vars={vars} example={example}
           replyTo={get("responder")} company={client.name}
         />
       )}
       {tab === "funil" && <Pipeline slug={slug} clientId={client.id} perms={perms} />}
       {tab === "fila" && <Queue slug={slug} clientId={client.id} />}
-      {tab === "modelos" && <Templates slug={slug} clientId={client.id} templates={templates.data ?? []} vars={vars} example={example} />}
+      {tab === "modelos" && <Templates slug={slug} clientId={client.id} templates={templates.data ?? []} vars={vars} example={example} agendaOff={agendaOff} />}
     </div>
   );
 }
@@ -102,7 +105,8 @@ async function Lists({
             <ListCard key={l.key} href={withQuick({ lista: l.key })} title={l.title} why={l.why} count={counts[i]} active={smart?.key === l.key} />
           ))}
           {filters.map((f, i) => (
-            <ListCard key={f.id} href={withQuick({ filtro: f.id })} title={f.name} why="Filtro criado pelo negócio" count={counts[SMART_LISTS.length + i]} active={custom?.id === f.id} custom />
+            <ListCard key={f.id} href={withQuick({ filtro: f.id })} title={f.name} why="Filtro criado pelo negócio" count={counts[SMART_LISTS.length + i]} active={custom?.id === f.id} custom
+              note={agendaOff && conditionsNeedAgenda(f.conditions) ? "Usa condições da Agenda, que está desligada" : undefined} />
           ))}
         </div>
       </div>
@@ -216,7 +220,7 @@ function reasonForFilter(r: CrmRow) {
 }
 
 // Mesmo layout dos grupos de "Sugestões do Cérebro da IA" nos relatórios: selo redondo + título, item com barra à esquerda.
-function ListCard({ href, title, why, count, active, custom = false }: { href: string; title: string; why: string; count: number; active: boolean; custom?: boolean }) {
+function ListCard({ href, title, why, count, active, custom = false, note }: { href: string; title: string; why: string; count: number; active: boolean; custom?: boolean; note?: string }) {
   return (
     <Link
       href={href}
@@ -229,6 +233,7 @@ function ListCard({ href, title, why, count, active, custom = false }: { href: s
         <span className="shrink-0 font-display text-lg font-bold tabular-nums">{formatInt(count)}</span>
       </span>
       <span className="border-l-2 border-accent pl-3 text-xs leading-snug text-muted">{custom ? "Filtro personalizado" : why}</span>
+      {note && <span className="text-xs text-warn">{note}</span>}
     </Link>
   );
 }
@@ -357,10 +362,11 @@ const META: Record<string, string> = { utilidade: "Utilidade (mais barato)", mar
 const STATUS_META: Record<string, string> = { rascunho: "Rascunho", em_analise: "Em análise na Meta", aprovado: "Aprovado pela Meta", recusado: "Recusado pela Meta" };
 
 function Templates({
-  slug, clientId, templates, vars, example,
+  slug, clientId, templates, vars, example, agendaOff,
 }: {
   slug: string;
   clientId: string;
+  agendaOff: boolean;
   templates: { id: string; name: string; purpose: string; category: string; status: string; body: string; image_url: string | null; updated_by: string | null; updated_at: string }[];
   vars: { key: string; label: string }[];
   example: Record<string, string>;
@@ -372,7 +378,7 @@ function Templates({
       <Field label="Nome do modelo"><input name="name" required defaultValue={t?.name} className={inputClass} /></Field>
       <Field label="Para que serve">
         <select name="purpose" defaultValue={t?.purpose ?? "geral"} className={inputClass}>
-          {Object.entries(CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          {Object.entries(CATEGORIES).filter(([k]) => !agendaOff || !AGENDA_PURPOSES.includes(k) || k === t?.purpose).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </Field>
       <Field label="Tipo na Meta (WhatsApp)">
@@ -404,6 +410,7 @@ function Templates({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {t.image_url && <img src={t.image_url} alt="" className="max-h-40 w-fit rounded-lg border border-line object-cover" />}
             <p className="whitespace-pre-wrap text-sm text-muted">{t.body}</p>
+            {agendaOff && templateNeedsAgenda(t) && <span className="text-xs text-warn">Precisa da Agenda, que está desligada: não aparece para enviar nas listas do Radar.</span>}
             <span className="text-xs text-muted">{t.updated_by ? `Editado por ${t.updated_by}` : "Modelo padrão"}</span>
             <details>
               <summary className="cursor-pointer text-sm text-accent">Editar</summary>
