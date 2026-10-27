@@ -1,6 +1,6 @@
 # Desenho da fatia 2: disparo para inadimplentes, com aprovação do dono
 
-**Status: rascunho para decisão do dono, 26/10/2026. Nada implementado, nenhuma migration escrita, nada em produção.** Continua o `docs/DESENHO_GATILHO_WEBHOOK.md` (PR #217): a fatia 1 já recebe e registra o aviso `cobranca.falhou` em produção, sem enviar nada. Este documento propõe como esses avisos viram uma **lista de disparo** que o dono revisa e aprova antes de qualquer mensagem sair. As decisões C1 a C10 estão na seção 10.
+**Status: decisões C1 a C10 aprovadas pelo dono em 26/10/2026, todas conforme a recomendação. Parte 2a em preparo (PR próprio); nada em produção.** Continua o `docs/DESENHO_GATILHO_WEBHOOK.md` (PR #217): a fatia 1 já recebe e registra o aviso `cobranca.falhou` em produção, sem enviar nada. Este documento propõe como esses avisos viram uma **lista de disparo** que o dono revisa e aprova antes de qualquer mensagem sair. As decisões C1 a C10 estão na seção 10.
 
 ## 1. Em palavras simples
 - O sistema do cliente (o ERP) avisa a Naya: "a cobrança de Carla falhou". A Naya **não calcula quem deve**; só repassa o que o sistema dele disse.
@@ -71,8 +71,8 @@ Mandar cobrança é sensível. O CDC, art. 42, proíbe expor ao ridículo, const
 | 2c | Modelos de mensagem da Meta (WhatsApp oficial, categoria utilidade), quando o canal oficial for validado | Sim | Sim |
 A parte 2a sozinha já mostra ao dono, com dados reais do ERP, **quem receberia e o quê**, sem risco de mandar nada errado. A primeira lista real deve ser enviada para **um só contato de teste** (o dono) antes de qualquer cliente.
 
-## 10. Decisões do dono (com recomendação)
-| # | Decisão | Recomendação |
+## 10. Decisões do dono (aprovadas em 26/10/2026, todas conforme a recomendação)
+| # | Decisão | Decidido |
 |---|---|---|
 | C1 | Canal da versão 1 | **WhatsApp por QR**, com **e-mail** para quem não tem WhatsApp. Oficial e Instagram ficam de fora (seção 4). |
 | C2 | O dono aprova **cada lista** antes de sair? | **Sim, sempre** na versão 1. Envio automático, só numa fatia futura e a pedido dele. |
