@@ -1,6 +1,6 @@
 # Desenho do conector EVO (W12): avisos de cobrança vindos do sistema da academia
 
-**Status (27/10/2026): só documento, sem código, migration ou produção.** O dono decidiu não usar o Webhook PRO (pago), então o conector usa só a API Plus, que já vem no EVO Black. A tela de permissões do EVO não listava o endpoint de débitos (`/receivables/debtors`), mas o **ensaio E-a mostrou que ele responde** com o token da Naya (seção 0), e com isso volta o link de cada cobrança. As decisões E1 a E12 foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. **As decisões novas E13, E5b e E14 (seção 0) aguardam aprovação.** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`, e este conector produz esses avisos lendo o EVO.
+**Status (27/10/2026): só documento, sem código, migration ou produção.** O dono decidiu não usar o Webhook PRO (pago), então o conector usa só a API Plus, que já vem no EVO Black. A tela de permissões do EVO não listava o endpoint de débitos (`/receivables/debtors`), mas o **ensaio E-a mostrou que ele responde** com o token da Naya (seção 0), e com isso volta o link de cada cobrança. As decisões E1 a E12 foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. As decisões novas E13, E5b e E14 (seção 0) também foram aprovadas em 27/10/2026, conforme a recomendação. **Todas as decisões estão aprovadas: o próximo passo é a parte E-b (o conector).** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`, e este conector produz esses avisos lendo o EVO.
 
 ## 0. Resultado do ensaio E-a (27/10/2026, World Gym Itapoã, unidade 7)
 Feito com o token "Naya" (só "Contas Receber - Consulta" e "Cliente - Consulta"), lido do Keychain do dono. Foram **5 requisições**, todas de consulta. Nenhuma credencial e nenhum dado de aluno saíram da máquina do dono: o script mostrou só status, contagens, nomes de campos e formatos.
@@ -22,7 +22,7 @@ Feito com o token "Naya" (só "Contas Receber - Consulta" e "Cliente - Consulta"
 - **E5 ajustada:** como não existe apelido, o `{nome}` é o nome social (`registerName`) quando `usePreferredName` for verdadeiro, senão o `firstName` (E5b).
 - **Consumo:** a rodada diária fica em cerca de 3 requisições: devedores novos, telefones em lote e quem pagou.
 
-| # | Decisão nova | Recomendação |
+| # | Decisão nova | Aprovado (27/10/2026, conforme a recomendação) |
 |---|---|---|
 | E13 | Qual link vai no `{link}` | O **`checkoutLink`** da própria cobrança, porque ele bate com o `{valor}` da mensagem. Se a pessoa tiver mais de uma dívida aberta (E7), a lista mostra "N débitos em aberto", e o dono pode preferir o link da dívida total. Só valem links de `evo-totem.w12app.com.br`. |
 | E5b | `{nome}` sem apelido no EVO | Nome social (`registerName`) quando `usePreferredName` for verdadeiro, senão o primeiro nome (`firstName`). |
