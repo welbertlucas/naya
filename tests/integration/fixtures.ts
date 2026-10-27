@@ -127,6 +127,11 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
       const list = (await db.query("insert into dispatch_lists (client_id, kind) values ($1, 'cobranca') returning id", [c])).rows[0].id;
       await db.query("insert into dispatch_items (client_id, list_id, contact_id, event_id, vars) values ($1, $2, $3, $4, '{\"valor\":\"129,90\"}')", [c, list, ids.contact, ev]);
     }
+    // Conector EVO (20261214000020): um conector e um aluno no espelho por empresa. Usa a integração acima para não mudar as contagens da fatia 1.
+    if ((await db.query("select to_regclass('public.evo_connectors') as t")).rows[0].t) {
+      const conn = (await db.query("insert into evo_connectors (client_id, endpoint_id, start_date, created_by) values ($1, $2, '2026-11-01', $3) returning id", [c, ep, owner])).rows[0].id;
+      await db.query("insert into evo_members (client_id, connector_id, member_id, contact_id, birth_md, membership_name) values ($1, $2, 101, $3, '04-12', 'Mensal')", [c, conn, ids.contact]);
+    }
   }
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);

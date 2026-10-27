@@ -2913,6 +2913,130 @@
    "d": "ERR"
   }
  },
+ "evo_connectors": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "visitante → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  }
+ },
+ "evo_members": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "visitante → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "visitante → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  }
+ },
  "export_log": {
   "dono A → empresa A": {
    "s": 1,
