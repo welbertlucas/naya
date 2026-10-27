@@ -94,7 +94,7 @@ A parte 2a continua igual: a lista, quem fica de fora e por quê, o dono tira e 
 | E10 | Comportamento no 423 ou com o limite esgotado | **Desligar o conector e avisar o dono** na Central de avisos e por e-mail. Religar só pelo botão do dono. |
 
 ## 10. Riscos e o que só o ensaio confirma
-- **Limite dividido:** é o maior risco. O ensaio mede o consumo das 3 integrações que já existem. Se elas gastarem demais, as saídas são reduzir a rodada ou rever o plano com a academia.
+- **Limite dividido:** era o maior risco. Na tela do EVO da World Gym (unidade 7), em 27/10/2026, a aba Consumo mostrou **0 requisições em outubro de 2026** somadas nos 3 tokens existentes, e a conta está na **versão legada** da API (sem Pro). O ensaio confere de novo. Se elas gastarem demais, as saídas são reduzir a rodada ou rever o plano com a academia.
 - **Campos reais:** os nomes exatos, o tipo de contato do celular e se `registrationDateStart` pega mesmo as recusas do dia só se confirmam com chamadas de verdade.
 - **Domínio do link:** o `checkoutLinkFullDebt` precisa estar num domínio cadastrado, senão a pessoa fica "fora: link fora dos domínios".
 - **Atraso de até um dia:** quem paga entre a rodada e o envio ainda pode estar na lista. A conferência antes do envio (E8) cobre esse caso.
