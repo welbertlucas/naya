@@ -76,10 +76,10 @@ describe("demais áreas", () => {
     expect(active(`${base}/nps/pesquisas/abc/resultados`, null, k)).toEqual(["Pesquisas"]);
     expect(active(`${base}/nps/respostas/abc`, null, k)).toEqual(["Respostas"]);
   });
-  it("Marketing Digital: Campanhas, E-mail Marketing, Criador de artes, Textos e copys, Indicações", () => {
+  it("Marketing Digital: Campanhas, Cobranças, E-mail Marketing, Criador de artes, Textos e copys, Indicações", () => {
     const k = areaSections("marketing");
-    expect(k.map((c) => c.label)).toEqual(["Campanhas", "E-mail Marketing", "Criador de artes", "Textos e copys", "Indicações"]);
-    expect(k.map((c) => c.href)).toEqual(["/campanhas/criador", "/campanhas/email-marketing", "/campanhas/artes", "/campanhas/legendas", "/campanhas/indicacoes"]);
+    expect(k.map((c) => c.label)).toEqual(["Campanhas", "Cobranças", "E-mail Marketing", "Criador de artes", "Textos e copys", "Indicações"]);
+    expect(k.map((c) => c.href)).toEqual(["/campanhas/criador", "/campanhas/cobrancas", "/campanhas/email-marketing", "/campanhas/artes", "/campanhas/legendas", "/campanhas/indicacoes"]);
   });
   it("Cérebro: Visão geral, Aprendizado, Perguntas e respostas, Treinar a Naya (Testar a Naya dentro; Documentos fora) — sem a palavra Questionário", () => {
     const k = areaSections("cerebro");

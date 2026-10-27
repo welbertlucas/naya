@@ -88,7 +88,7 @@ describe("validação do aviso", () => {
 // ---------- recebimento (Store em memória) ----------
 function loja(over: { endpoint?: Partial<Endpoint> | null; key?: string | null; contact?: { id: string; opted_out_at: string | null } | null; recent?: number } = {}) {
   const events: EventRow[] = [];
-  const calls = { touch: 0, findContact: 0 };
+  const calls = { touch: 0, findContact: 0, applied: [] as string[] };
   const endpoint: Endpoint | null = over.endpoint === null ? null : { id: EP, client_id: CLIENTE, status: "ativa", per_minute: 30, link_domains: ["pagamentos.empresa.com.br"], ...over.endpoint };
   const store: Store = {
     endpoint: async (id) => (endpoint && id === endpoint.id ? endpoint : null),
@@ -97,6 +97,7 @@ function loja(over: { endpoint?: Partial<Endpoint> | null; key?: string | null; 
     findContact: async () => { calls.findContact++; return over.contact === undefined ? { id: "c1", opted_out_at: null } : over.contact; },
     insertEvent: async (row) => { if (events.some((e) => e.endpoint_id === row.endpoint_id && e.external_id === row.external_id)) return { ok: false, duplicate: true }; events.push(row); return { ok: true, id: `ev${events.length}` }; },
     touch: async () => { calls.touch++; },
+    applyToList: async (id) => { calls.applied.push(id); },
   };
   return { store, events, calls };
 }

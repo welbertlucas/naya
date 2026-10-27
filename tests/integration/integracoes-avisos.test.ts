@@ -15,6 +15,9 @@ const U: Record<string, string> = {};
 const raiz = process.cwd();
 const SUBIDA = readFileSync(join(raiz, "supabase", "migrations", "20261214000018_integracoes_avisos.sql"), "utf8");
 const DESCIDA = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000018_integracoes_avisos.down.sql"), "utf8");
+// A parte 2a da cobrança (20261214000019) depende destas tabelas: desce antes e sobe depois, na ordem das migrations.
+const DESCIDA_2A = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000019_cobranca_lista.down.sql"), "utf8");
+const SUBIDA_2A = readFileSync(join(raiz, "supabase", "migrations", "20261214000019_cobranca_lista.sql"), "utf8");
 const roda = (sql: string) => (db.exec ? db.exec(sql) : db.query(sql));
 
 const entrar = async (nome: string, perms: string[]) => {
@@ -160,10 +163,12 @@ describe("rollback", () => {
     await db.query("begin");
     try {
       await db.query("insert into secrets (client_id, owner_kind, owner_id, name, value_enc) values ($1, 'integration', $2, 'signing_key', 'v2.x.y.z.w')", [A.id, EP_A]);
+      await roda(DESCIDA_2A);
       await roda(DESCIDA);
       expect((await db.query("select to_regclass('public.integration_events') as a, to_regclass('public.integration_endpoints') as b")).rows[0]).toEqual({ a: null, b: null });
       expect(Number((await db.query("select count(*)::int as n from secrets where owner_kind = 'integration'")).rows[0].n)).toBe(0);
       await roda(SUBIDA);
+      await roda(SUBIDA_2A);
       expect(Number((await db.query("select count(*)::int as n from pg_policies where tablename in ('integration_endpoints', 'integration_events')")).rows[0].n)).toBe(2);
     } finally { await db.query("rollback"); }
   });

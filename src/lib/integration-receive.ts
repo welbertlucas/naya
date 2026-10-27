@@ -1,4 +1,4 @@
-import { linkCheck, MAX_BODY, overLimit, parseEvent, phoneTail, verifySignature, type EventType, type LinkCheck } from "@/lib/integration-events";
+import { CHARGE_EVENT_TYPES, linkCheck, MAX_BODY, overLimit, parseEvent, phoneTail, verifySignature, type EventType, type LinkCheck } from "@/lib/integration-events";
 
 // Gatilho por webhook, fatia 1: recebe um aviso, confere a assinatura, valida, aplica o limite e REGISTRA. Não envia mensagem nenhuma. O acesso ao banco entra por uma interface pequena
 // (`Store`), então tudo aqui roda em teste sem banco. Falha de autenticação, integração desconhecida, pausada e chave ilegível dão a MESMA resposta (401): não revela o que existe.
@@ -14,6 +14,7 @@ export type Store = {
   findContact(clientId: string, by: { phone: string | null; email: string | null }): Promise<{ id: string; opted_out_at: string | null } | null>;
   insertEvent(row: EventRow): Promise<{ ok: true; id: string } | { ok: false; duplicate: true } | { ok: false; duplicate?: false; error: string }>;
   touch(endpointId: string, iso: string): Promise<void>;
+  applyToList(eventId: string): Promise<void>; // coloca o aviso de cobrança na lista em aberto (parte 2a); não envia nada
 };
 export type Input = { endpointId: string; rawBody: string; signature: string | null; timestamp: string | null; now: Date };
 export type Result = { status: number; body: Record<string, unknown>; headers?: Record<string, string> };
@@ -62,8 +63,14 @@ export async function receiveEvent(store: Store, input: Input): Promise<Result> 
   const saved = await store.insertEvent(row);
   if (!saved.ok) {
     if (saved.duplicate) return { status: 200, body: { ok: true, duplicado: true } }; // o mesmo aviso de novo: já tratado, sem registrar outra vez
+    // Banco ainda sem a migration da parte 2a: o tipo novo é recusado pela restrição (23514). Resposta clara, sem 500.
+    if (saved.error === "23514" && ev.type === "cobranca.paga") return { status: 400, body: { ok: false, error: "O tipo cobranca.paga ainda não está disponível." } };
     return { status: 500, body: { ok: false, error: "não foi possível registrar o aviso" } };
   }
   await store.touch(endpoint.id, input.now.toISOString());
+  // Lista de cobrança: só aviso de verdade, de contato conhecido. Se falhar, o aviso já está registrado; o erro fica no log e o sistema do cliente não precisa reenviar.
+  if (!ev.test && contactId && CHARGE_EVENT_TYPES.includes(ev.type)) {
+    try { await store.applyToList(saved.id); } catch (e) { console.error("[integracoes] aviso registrado, mas não entrou na lista de cobrança", saved.id, (e as Error).message); }
+  }
   return { status: 202, body: { ok: true, id: saved.id, situacao: status } };
 }
