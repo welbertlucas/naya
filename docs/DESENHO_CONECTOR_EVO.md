@@ -102,6 +102,33 @@ Todas aprovadas pelo dono em 27/10/2026, conforme a recomendação. A E3 revista
 | E10 | Comportamento no 423 ou com o limite esgotado | Aprovado: **desligar o conector e avisar o dono**. Religar só pelo botão do dono. |
 | E11 | De onde vem o `{link}`, já que a API liberada não dá o link de cada cobrança | Aprovado: um **link fixo de pagamento da academia**, cadastrado pelo dono na integração (por exemplo, a página do aluno no site ou totem do EVO, onde ele entra e paga). O link passa pela lista de domínios e é o mesmo para todos. Se a academia não tiver essa página, o texto fica **sem link** e diz para responder a mensagem ou procurar a recepção. |
 
+## 9b. Além da cobrança: os outros gatilhos do EVO (proposta de 27/10/2026, decisão E12)
+O dono mostrou a lista de gatilhos da Automação do CRM do EVO (43 regras: sem presença, vencimento de contrato, aniversário, PAR-Q, avaliação física, boleto, cobrança recusada do débito recorrente, saldo devedor, rematrícula, cancelamento etc.). No EVO, essas regras só chamam um sistema de fora pelo **Webhook PRO**, que é pago. Sem ele, a Naya pode **montar os mesmos gatilhos lendo a API** uma vez por dia, desde que o dado exista nos endpoints liberados nesta conta.
+
+O que a documentação mostra nos endpoints das permissões da E3, mais as de consulta que a conta libera:
+| Gatilho do EVO | Dado na API | Onde | Situação |
+|---|---|---|---|
+| Aniversário do cliente (ativo e inativo) | `birthDate` | `GET /members` (Cliente - Consulta) | **disponível** |
+| Sem presença | `lastAccessDate` (última passagem) | `GET /members`. Também há `Get Entries` (Entradas - Consulta) | **disponível** |
+| Antes e depois do vencimento do contrato, renovação, não renovados | `memberships[].startDate`, `endDate`, `membershipStatus`, `idMemberMembershipRenewed`. A busca filtra por fim de contrato (`membershipEndDateStart/End`) | `GET /members?showMemberships=true`. Também há `Get non-renewed Clients` (Contratos - Consulta) | **disponível** |
+| Contrato assinado ou não | `signedTerms`, e o link para assinar (`contractSigningUrl`) | `GET /members` e contrato por id (Contratos de Clientes - Consulta) | **disponível** (o link, no contrato por id) |
+| Fidelidade (base da multa) | `loyaltyEndDate`, `originalValue`, `valueNextMonth` | contrato por id | **parcial**: não há campo com o **valor da multa**. Calcular a multa seria inventar regra da academia, e a Naya não faz isso |
+| Cancelamento agendado e cancelamento | `cancelDate`, `cancelDateOn` | contrato por id | **disponível** |
+| Vencimento da avaliação física | `assessmentEndDate` | contrato por id | **a confirmar** no ensaio |
+| Atraso no pagamento e saldo devedor | contas a receber com situação 4 | `GET /receivables` | **disponível** (é a cobrança da versão 1) |
+| Tentativas de cobrança sem recebimento, motivo da recusa | `chargeAttemptsCount`, `lastAcquirerDeclineReason` | só no `/receivables/debtors` | **não liberado** nesta conta |
+| PAR-Q preenchido ou vencido | não aparece em nenhum endpoint liberado | | **não disponível** |
+| Vencimento e não pagamento de boleto | contas a receber por tipo de pagamento e vencimento. Também há `Boletos PjBank - Consultar` | `GET /receivables` | **disponível** |
+| Oportunidade (cadastro, visita, aniversário) | `Get prospects` | Oportunidade - Consulta | **disponível**, com outra permissão |
+
+**Proposta:** o conector guarda um **espelho diário e mínimo dos alunos**, com só os campos acima que algum gatilho usa: nascimento (dia e mês), última passagem, início, fim e situação do contrato e se está assinado. O telefone já vem na mesma chamada da cobrança, então isso **quase não custa requisição a mais**. A busca de membros devolve até 10.000 por chamada e aceita "atualizados desde" (`updateDate`). A carga inicial é feita uma vez, de madrugada.
+
+**Cada gatilho novo continua sendo uma fatia própria**, com o texto aprovado pelo dono e as mesmas regras de envio: o espelho só **disponibiliza** o dado. A Naya já tem as máquinas de aniversário e de follow-up, e elas podem passar a usar o EVO como fonte.
+
+| # | Decisão | Recomendação |
+|---|---|---|
+| E12 | Escopo do conector | Construir na E-b **o espelho diário dos alunos** (campos acima, mínimos), com **só a cobrança ligada**. Aniversário, vencimento de contrato, contrato não assinado e sem presença entram depois, um por vez, cada um com a sua aprovação. A E3 continua valendo: as duas permissões cobrem o espelho. Contrato por id, entradas e oportunidades só entram com a permissão certa quando o gatilho que precisa delas for aprovado. |
+
 ## 10. Riscos e o que só o ensaio confirma
 - **Link genérico:** a pessoa recebe um link para a área de pagamento da academia, não o checkout da cobrança dela. É um passo a mais para ela. Se a W12 liberar o `/receivables/debtors` nesta conta no futuro, o conector passa a usar o link de cada cobrança, sem mudar o resto.
 - **"Atrasado" e recorrência recusada:** é preciso confirmar no ensaio que a mensalidade recusada no cartão vira "atrasado" e quando isso acontece.
