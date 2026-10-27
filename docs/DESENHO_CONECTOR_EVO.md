@@ -1,6 +1,6 @@
 # Desenho do conector EVO (W12): avisos de cobrança vindos do sistema da academia
 
-**Status (27/10/2026): só documento, sem código, migration ou produção.** O dono decidiu não usar o Webhook PRO (pago), então o conector usa só a API Plus, que já vem no EVO Black. A tela de permissões do EVO não listava o endpoint de débitos (`/receivables/debtors`), mas o **ensaio E-a mostrou que ele responde** com o token da Naya (seção 0), e com isso volta o link de cada cobrança. As decisões E1 a E12 foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. As decisões novas E13, E5b e E14 (seção 0) também foram aprovadas em 27/10/2026, conforme a recomendação. **Todas as decisões estão aprovadas: o próximo passo é a parte E-b (o conector).** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`, e este conector produz esses avisos lendo o EVO.
+**Status (27/10/2026): só documento, sem código, migration ou produção.** O dono decidiu não usar o Webhook PRO (pago), então o conector usa só a API Plus, que já vem no EVO Black. A tela de permissões do EVO não listava o endpoint de débitos (`/receivables/debtors`), mas o **ensaio E-a mostrou que ele responde** com o token da Naya (seção 0), e com isso volta o link de cada cobrança. As decisões E1 a E12 foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. As decisões novas E13, E5b e E14 (seção 0) também foram aprovadas em 27/10/2026, conforme a recomendação, assim como G1 a G4 (seção 9c; a G3 foi revista para "sem etiqueta") e H1 a H7 (aprovadas em 27/10/2026, conforme a recomendação). **Todas as decisões estão aprovadas.** A parte E-b (o conector) já está em produção; as próximas fatias estão no fim da seção 9c. Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`, e este conector produz esses avisos lendo o EVO.
 
 ## 0. Resultado do ensaio E-a (27/10/2026, academia piloto)
 Feito com o token "Naya" (só "Contas Receber - Consulta" e "Cliente - Consulta"), lido do Keychain do dono. Foram **5 requisições**, todas de consulta. Nenhuma credencial e nenhum dado de aluno saíram da máquina do dono: o script mostrou só status, contagens, nomes de campos e formatos.
@@ -154,6 +154,43 @@ O que a documentação mostra nos endpoints das permissões da E3, mais as de co
 | # | Decisão | Aprovado (27/10/2026, conforme a recomendação) |
 |---|---|---|
 | E12 | Escopo do conector | Construir na E-b **o espelho diário dos alunos** (campos acima, mínimos), com **só a cobrança ligada**. Aniversário, vencimento de contrato, contrato não assinado e sem presença entram depois, um por vez, cada um com a sua aprovação. A E3 continua valendo: as duas permissões cobrem o espelho. Contrato por id, entradas e oportunidades só entram com a permissão certa quando o gatilho que precisa delas for aprovado. |
+
+## 9c. Ligar e desligar os gatilhos: máquinas, etiqueta e lista (decisões G1 a G4, aprovadas em 27/10/2026)
+O dono perguntou como cada gatilho do EVO é ligado e desligado dentro da Naya, se usa máquinas ou etiquetas, e onde fica a etiqueta. A regra é **separar a fonte da ação**:
+- o **conector** (Configurações > Integrações) só traz os dados do EVO;
+- **o que a Naya faz** com esses dados fica nas **Máquinas**, cada uma com o seu botão de ligar e desligar.
+
+| # | Decisão | Aprovado (27/10/2026, conforme a recomendação) |
+|---|---|---|
+| G1 | Onde se liga e desliga cada gatilho | Cada gatilho do EVO vira **uma máquina própria** no quadro de Automações, com Ligar e Desligar. A primeira é **"Cobrança recusada (EVO)"** (gatilhos 21 e 25 do EVO). **Nasce desligada.** Desligada, o conector continua lendo o EVO (espelho e etiqueta), mas **ninguém entra na lista de Cobranças**. Desligar o conector inteiro continua em Integrações. |
+| G2 | A máquina de cobrança envia sozinha? | **Não.** Ligada, ela só **monta a lista**. O envio sai sempre com a aprovação do dono, lista por lista (C2). Envio automático, sem aprovação, só numa fatia futura e se o dono pedir. |
+| G3 | Etiqueta: na Naya ou no EVO? | **Revista em 27/10/2026: sem etiqueta.** Ela repetiria a lista de Cobranças e exporia quem deve a todos que veem os contatos. As listas do EVO ficam no Radar (H1). Nada é escrito no EVO (E3). |
+| G4 | Lista de transmissão para quem está devendo | A **mensagem de cobrança sai só pela tela de Cobranças**, com texto fixo, aprovação, intervalo de 7 dias, teto diário e respeito a quem pediu para sair. Outras mensagens para listas do EVO (ativos, inativos, contrato vencendo) saem por Campanhas, com o público vindo do Radar (H1). |
+
+### Listas do EVO no Radar, máquinas configuráveis e imagem (decisões H1 a H7)
+O dono sugeriu levar as listas do EVO para o **Radar** e para as **Campanhas** em vez de usar etiqueta, e pediu duas coisas: a máquina **"Ativos sem passagem"** com o número de dias definido por ele, e **imagem nas máquinas** (por exemplo, para quem faltou: primeiro a imagem, depois o texto).
+
+| # | Decisão | Situação |
+|---|---|---|
+| H1 | Onde ficam as listas do EVO | **Aprovado (27/10/2026):** no **Radar, como condições novas**: devendo no EVO, situação no EVO (ativo ou inativo), contrato vence em até N dias e sem passagem há N dias. O aniversário passa a usar também a data do EVO. A lista pode ser salva como filtro e usada como público das **Campanhas** (Marketing Digital). Sem etiqueta. |
+| H2 | Quem vê "Devendo no EVO" | **Aprovado:** só o dono e quem tem a permissão `campanhas`. Quem só tem `radar` vê as outras condições, mas não a de dívida, porque é informação financeira. |
+| H3 | Trazer todos os alunos do EVO como contatos | **Aprovado:** sim, com nome e celular, origem `importado`, pelo caminho único de criação de contatos (`resolveContact`). Os dados vêm na mesma leitura do espelho, sem requisição a mais. Quem pedir para sair sai de tudo. Sem isso, campanha para ativos e inativos não alcança ninguém. |
+| H4 | Recomendações do Cérebro | **Aprovado:** as listas do EVO viram **sugestões de ação no Radar** (por exemplo, "23 alunos com contrato vencendo esta semana: quer criar uma campanha?"), mas **nunca disparam sozinhas**. |
+| H5 | "Ativos sem passagem" | **Aprovado (27/10/2026):** uma **máquina** (G1), desligada ao nascer, só para alunos **ativos** no EVO. Na configuração, o dono define **quantos dias sem passagem** disparam a mensagem (de 3 a 90; sugestão: 14). A lista "sem passagem há N dias" continua no Radar (H1), para campanhas pontuais. |
+| H6 | A máquina "Ativos sem passagem" envia sozinha? | **Aprovado:** sim, como as outras máquinas de relacionamento da Naya (aniversário, por exemplo), depois que o dono a liga. As regras: **uma mensagem por ausência** (só volta a valer depois que o aluno passar na catraca de novo); dentro do horário de funcionamento e fora do silêncio; respeita quem pediu para sair, o teto diário do WhatsApp por QR (C8) e o modo de teste. Diferente da cobrança, não precisa de lista aprovada, porque não fala de dinheiro. |
+| H7 | Imagem nas máquinas | **Aprovado:** toda máquina pode ter **uma imagem** (JPG ou PNG, até 5 MB), enviada **antes do texto**. A imagem fica no armazenamento da Naya, com prévia na tela da máquina. Por canal: no **WhatsApp por QR**, entra uma rota nova de envio de imagem no gateway, liberada no proxy; no **WhatsApp oficial**, fora da janela de 24 h só vai por modelo aprovado com imagem (dentro da janela, vai direto); o **Instagram** já envia. É uma fatia própria, para todas as máquinas, não só as do EVO. |
+
+**O que isso muda no código (antes de ligar o conector numa empresa real):**
+- Máquina **"Cobrança recusada (EVO)"** no quadro de Automações, desligada ao nascer (G1 e G2).
+- Contatos para os alunos do EVO a partir do espelho (H3).
+- **Pendência conhecida, de antes:** o processamento da fila de campanhas de WhatsApp precisa ser conferido antes da primeira campanha com listas do EVO.
+
+**Ordem sugerida das próximas fatias**, cada uma com PR em rascunho, testes e plano:
+1. Máquina "Cobrança recusada (EVO)" e contatos dos alunos (H3).
+2. Condições do EVO no Radar (H1 e H2) e público das Campanhas.
+3. Máquina "Ativos sem passagem" (H5 e H6).
+4. Imagem nas máquinas (H7), começando pelo WhatsApp por QR.
+5. Sugestões do Cérebro no Radar (H4).
 
 ## 10. Riscos e o que só o ensaio confirma
 - **Link genérico:** a pessoa recebe um link para a área de pagamento da academia, não o checkout da cobrança dela. Na API desta conta, o link de cada cobrança só existe no `/receivables/debtors` (`checkoutLink` e `checkoutLinkFullDebt`). Nenhum outro endpoint liberado devolve ou gera esse link: carrinho e Pix exigem permissão de edição e criariam uma venda nova, o que a Naya não faz. O link também não pode ser montado pela Naya, porque o código no fim dele (`/site/checkout/<código>`) é gerado e cifrado pelo EVO. Caminhos para ter o link de cada cobrança: a 4ª chamada do ensaio, pedir ao suporte da W12 que libere o `debtors` para o token, ou o Webhook PRO, que o dono descartou. É um passo a mais para ela. Se a W12 liberar o `/receivables/debtors` nesta conta no futuro, o conector passa a usar o link de cada cobrança, sem mudar o resto.
