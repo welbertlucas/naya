@@ -2,7 +2,7 @@
 
 **Status (27/10/2026): só documento, sem código, migration ou produção.** O dono decidiu não usar o Webhook PRO (pago), então o conector usa só a API Plus, que já vem no EVO Black. A tela de permissões do EVO não listava o endpoint de débitos (`/receivables/debtors`), mas o **ensaio E-a mostrou que ele responde** com o token da Naya (seção 0), e com isso volta o link de cada cobrança. As decisões E1 a E12 foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. As decisões novas E13, E5b e E14 (seção 0) também foram aprovadas em 27/10/2026, conforme a recomendação. **Todas as decisões estão aprovadas: o próximo passo é a parte E-b (o conector).** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`, e este conector produz esses avisos lendo o EVO.
 
-## 0. Resultado do ensaio E-a (27/10/2026, World Gym Itapoã, unidade 7)
+## 0. Resultado do ensaio E-a (27/10/2026, academia piloto)
 Feito com o token "Naya" (só "Contas Receber - Consulta" e "Cliente - Consulta"), lido do Keychain do dono. Foram **5 requisições**, todas de consulta. Nenhuma credencial e nenhum dado de aluno saíram da máquina do dono: o script mostrou só status, contagens, nomes de campos e formatos.
 
 | Chamada | Resultado |
@@ -36,7 +36,7 @@ Feito com o token "Naya" (só "Contas Receber - Consulta" e "Cliente - Consulta"
 - **O que muda:** a API liberada nesta conta **não dá o link de pagamento de cada cobrança**. O `{link}` passa a ser um link **fixo da academia**, cadastrado pelo dono (decisão E11).
 
 ## 2. O que o EVO oferece (conferido em 27/10/2026)
-Fontes: [Integração EVO API](https://evohelp.w12app.com.br/pt-BR/articles/11830973-integracao-evo-api), [Planos](https://evohelp.w12app.com.br/pt-BR/articles/13620371-planos-api-evo) e a referência técnica em [api.abcevo.com](https://api.abcevo.com/) ([contas a receber](https://api.abcevo.com/get-receivables-32242770e0.md), [membros](https://api.abcevo.com/get-members-32242676e0.md), [limites](https://api.abcevo.com/limites-de-requisi%C3%A7%C3%B5es-1797981m0.md)). As permissões foram lidas na tela "Novo token" do EVO da World Gym, sem criar token nenhum.
+Fontes: [Integração EVO API](https://evohelp.w12app.com.br/pt-BR/articles/11830973-integracao-evo-api), [Planos](https://evohelp.w12app.com.br/pt-BR/articles/13620371-planos-api-evo) e a referência técnica em [api.abcevo.com](https://api.abcevo.com/) ([contas a receber](https://api.abcevo.com/get-receivables-32242770e0.md), [membros](https://api.abcevo.com/get-members-32242676e0.md), [limites](https://api.abcevo.com/limites-de-requisi%C3%A7%C3%B5es-1797981m0.md)). As permissões foram lidas na tela "Novo token" do EVO da academia piloto, sem criar token nenhum.
 
 **Permissões que esta conta libera** (leitura, das que importam aqui):
 | Permissão no EVO | Endpoints | Uso aqui |
@@ -50,7 +50,7 @@ O endpoint de débitos (`/receivables/debtors`, com link de pagamento e motivo d
 **`GET /api/v1/receivables`:** filtra por vencimento, data de recebimento, data de cobrança, data de atualização, membro, tipo de pagamento e situação (`accountStatus`: **1 em aberto, 2 recebido, 3 cancelado, 4 atrasado**). Devolve `idReceivable`, `idMember`, valor (`ammount`), valor pago, vencimento, data de recebimento, tipo de pagamento, parcela e descrição. **Não traz link de pagamento.**
 
 Limites:
-- **API Plus:** **1.000 requisições por mês e 100 por dia**, divididas com as integrações que a academia já usa. Na World Gym (unidade 7), a aba Consumo mostrou **0 requisições em outubro de 2026** somadas nos 3 tokens existentes.
+- **API Plus:** **1.000 requisições por mês e 100 por dia**, divididas com as integrações que a academia já usa. Na academia piloto, a aba Consumo mostrou **0 requisições em outubro de 2026** somadas nos 3 tokens existentes.
 - **Para todos:** 5 requisições por segundo e 40 por minuto por IP. O código 423 bloqueia a chave por "consumo excessivo", e aí é preciso **parar** e falar com o suporte.
 - A autenticação é **Basic**: o usuário é o DNS da academia e a senha é o token. O token tem data de expiração e as suas próprias permissões. Criar token exige o login e a senha do EVO (só o dono faz).
 
@@ -160,7 +160,7 @@ O que a documentação mostra nos endpoints das permissões da E3, mais as de co
 - **"Atrasado" e recorrência recusada:** é preciso confirmar no ensaio que a mensalidade recusada no cartão vira "atrasado" e quando isso acontece.
 - **Dados sensíveis no caminho:** a permissão "Cliente - Consulta" devolve mais do que o necessário. O código lê só o telefone e o plano, e um teste garante que nada além disso é gravado.
 - **Limite dividido:** hoje o consumo das outras integrações é zero. O contador da Naya (E2) protege o resto.
-- **Multiunidade:** a versão 1 trata **uma filial por integração**, com um token de filial. Atenção: o link de checkout do teste era da unidade 16 (`worldgym/16`), e a tela lida foi a da unidade 7. O token precisa ser criado na unidade certa.
+- **Multiunidade:** a versão 1 trata **uma filial por integração**, com um token de filial. Atenção: o link de checkout do teste era da unidade 16 (unidade diferente), e a tela lida foi a da unidade 7. O token precisa ser criado na unidade certa.
 
 ## Anexo: os gatilhos da Automação do EVO, um por um (capturas do dono, 27/10/2026)
 Os IDs e os nomes são os da tela do EVO. A Naya usa os **mesmos nomes** quando montar cada gatilho, para a academia reconhecer. "Liberado" quer dizer que o dado está nas permissões da E3 (Contas Receber - Consulta e Cliente - Consulta). "Outra permissão" quer dizer que o dado existe na API, mas o gatilho só entra com mais uma permissão de consulta, aprovada junto com ele (E12). As IDs 20 e 27 não apareceram nas capturas.

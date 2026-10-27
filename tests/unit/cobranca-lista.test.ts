@@ -17,7 +17,7 @@ describe("texto da cobrança", () => {
     expect(checkChargeText("Oi {nome}, seu CPF {cpf} está pendente de pagamento.")).toMatchObject({ ok: false, error: expect.stringMatching(/\{cpf\}/) });
   });
   it("link escrito no texto é recusado (iria igual para todos e escaparia dos domínios), inclusive entre chaves no lugar de {link}", () => {
-    const fixo = DEFAULT_CHARGE_TEXT.replace("{link}", "{https://evo-totem.w12app.com.br/worldgym/16/site/checkout/WbppjB3c8aynmNHNjZMOzw%3D%3D}");
+    const fixo = DEFAULT_CHARGE_TEXT.replace("{link}", "{https://evo-totem.w12app.com.br/academia/1/site/checkout/CODIGOFICTICIO%3D%3D}");
     expect(checkChargeText(fixo)).toMatchObject({ ok: false, error: expect.stringMatching(/use \{link\}/) });
     expect(checkChargeText(DEFAULT_CHARGE_TEXT.replace("{link}", "https://pagar.exemplo.com/x"))).toMatchObject({ ok: false });
     expect(checkChargeText(DEFAULT_CHARGE_TEXT.replace("{link}", "www.exemplo.com"))).toMatchObject({ ok: false });
