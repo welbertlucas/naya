@@ -1,6 +1,6 @@
 # Desenho: Radar, Campanhas e Máquinas sem repetição
 
-**Status (27/10/2026):** só documento, sem código. As decisões R1 a R6 (Radar e Campanhas) foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. **As decisões M1 a M5 (Máquinas, seção 6) aguardam aprovação.** O código vem em fatias, cada uma com PR em rascunho e testes.
+**Status (27/10/2026):** só documento, sem código. As decisões R1 a R6 (Radar e Campanhas) foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. **As decisões M1 a M6 (Máquinas, seções 6 e 7) aguardam aprovação.** O código vem em fatias, cada uma com PR em rascunho e testes.
 
 Este desenho conversa com as decisões H1 e H4 do `docs/DESENHO_CONECTOR_EVO.md` (seção 9c): as listas do EVO entram no Radar como condições, e o público delas é usado pelas Campanhas.
 
@@ -91,4 +91,31 @@ Não são repetição:
 6. M4, que muda os modelos.
 7. M2, com a condição nova no Radar.
 8. M1: o canal e-mail em Campanhas. É a maior, porque a campanha passa a escolher o canal e o template de e-mail e respeita o remetente e o descadastro do e-mail.
+
+## 7. Máquinas que dependem da Agenda (decisão M6, aguardando aprovação)
+O dono perguntou se as máquinas "Confirmação 24h antes" e "Lembrete 1h antes" precisam aparecer para a empresa que **não tem o módulo de Agenda**.
+
+**Hoje, conferido em 27/10/2026:**
+- **O banco já bloqueia.** O gatilho `automation_runs_module_guard` (migration `20261214000005`) cancela, com o motivo `modulo_desligado`, toda tarefa que depende da Agenda:
+  - as máquinas de sistema de confirmação, lembrete, detecção de falta e follow-up "sem agendamento";
+  - as máquinas criadas com gatilho de agendamento (agendamento criado, compareceu, faltou ou cancelou).
+
+  Isso vale quando a empresa está com os módulos em vigor (`module_enforcement = on`).
+- **A tela não esconde.** O quadro de Máquinas não consulta o módulo:
+  - mostra a confirmação, o lembrete e o follow-up e deixa ligar, mas a máquina ligada não envia nada;
+  - os modelos "Cuidado pós-atendimento", "Recuperação de falta" e "Cancelou: oferecer remarcar" e os gatilhos de agendamento também aparecem;
+  - Configurações › Conversas mostra o texto da confirmação.
+
+  O Radar já esconde as listas da Agenda (`smartListsFor`), e as Máquinas ficaram para trás.
+- **Produção:** as duas empresas estão com a Agenda desligada. Uma delas está com os módulos em vigor; a outra, com `module_enforcement = off`, mostra tudo, como na captura do dono. A academia piloto também não terá Agenda.
+
+**Resposta:** não precisa, e mostrar engana: a pessoa liga a máquina e nada acontece.
+
+| # | Decisão | Proposta |
+|---|---|---|
+| M6 | Máquinas da Agenda na empresa sem Agenda | Com a Agenda desligada (mesma regra do Radar, `isModuleOff(…, "agenda")`), **somem**: <br>• do quadro, a "Confirmação 24h antes", o "Lembrete 1h antes" e o "Follow-up de contatos sem agendamento" (a detecção de falta já não tem cartão); <br>• da lista de modelos, "Cuidado pós-atendimento", "Recuperação de falta" e "Cancelou: oferecer remarcar"; <br>• do formulário de máquina nova, os gatilhos de agendamento; <br>• de Configurações › Conversas, o bloco da confirmação. <br>A ação de ligar **recusa**, no servidor, uma máquina que depende da Agenda, com a mensagem "Esta máquina precisa do módulo de Agenda". Uma máquina criada por você com gatilho de agendamento continua no quadro com o aviso "precisa da Agenda", sem o botão de ligar, para não sumir sem explicação. Nada é apagado nem desligado no banco: se a Agenda for ligada, tudo volta como estava. A conta "Ligadas: X de N máquinas" passa a contar só as que aparecem. |
+
+**Ponto para depois, sem decisão agora:** sem Agenda, o follow-up "sem agendamento" não faz sentido, porque o objetivo do texto é agendar. Para a academia, o equivalente seria um **follow-up de quem ainda não virou aluno**, que para quando o EVO mostra o contrato ativo. Isso fica como ideia para depois das máquinas do EVO.
+
+**Fatia:** entra antes das outras de Máquinas. É só de tela e de ação, sem migration, e é a que mais confunde hoje.
 
