@@ -10,7 +10,7 @@ const TZ = "America/Sao_Paulo";
 const at = (iso: string) => new Date(iso);
 const debt = (o: Record<string, unknown> = {}) => ({
   memberId: 101, name: "ALUNO TESTE", memberStatus: "Active", receivableId: 9001, branchId: 7, dueDate: "2026-11-05T00:00:00", debtAmount: 129.9, debtStatus: "open",
-  checkoutLink: "https://evo-totem.w12app.com.br/worldgym/7/site/checkout/abc", checkoutLinkFullDebt: "https://evo-totem.w12app.com.br/worldgym/7/site/checkout/full",
+  checkoutLink: "https://evo-totem.w12app.com.br/academia/1/site/checkout/abc", checkoutLinkFullDebt: "https://evo-totem.w12app.com.br/academia/1/site/checkout/full",
   chargeAttemptsCount: 6, lastAcquirerDeclineReason: "Saldo insuficiente", idMemberMembership: 55, ...o,
 });
 const member = (o: Record<string, unknown> = {}) => ({
@@ -44,7 +44,7 @@ describe("dia, hora e teto (E2, E8)", () => {
 
 describe("dívidas do EVO", () => {
   it("lê o formato do ensaio e recusa o que não tem id, valor ou vencimento", () => {
-    expect(parseDebt(debt())).toEqual({ receivableId: 9001, memberId: 101, amount: 129.9, dueDate: "2026-11-05", open: true, link: "https://evo-totem.w12app.com.br/worldgym/7/site/checkout/abc", linkFull: "https://evo-totem.w12app.com.br/worldgym/7/site/checkout/full", attempts: 6, reason: "Saldo insuficiente", membershipId: 55 });
+    expect(parseDebt(debt())).toEqual({ receivableId: 9001, memberId: 101, amount: 129.9, dueDate: "2026-11-05", open: true, link: "https://evo-totem.w12app.com.br/academia/1/site/checkout/abc", linkFull: "https://evo-totem.w12app.com.br/academia/1/site/checkout/full", attempts: 6, reason: "Saldo insuficiente", membershipId: 55 });
     expect(parseDebt(debt({ receivableId: null }))).toBeNull();
     expect(parseDebt(debt({ debtAmount: 0 }))).toBeNull();
     expect(parseDebt(debt({ dueDate: "ontem" }))).toBeNull();
@@ -85,7 +85,7 @@ describe("o aviso no formato da fatia 1", () => {
   it("E13: o link da própria cobrança; E14: tentativas e motivo ficam fora das variáveis do texto", () => {
     const e = failedEvent(parseDebt(debt())!, m, { id: "c1", optedOut: false }, 2, "https://reserva.com.br/pagar");
     expect(e).toMatchObject({ external_id: "evo:9001", event_type: "cobranca.falhou", status: "registrado", contact_id: "c1", contact_phone_tail: "1026" });
-    expect(e.payload.dados).toEqual({ valor: 129.9, vencimento: "2026-11-05", nome: "Carla", plano: "Mensal", link: "https://evo-totem.w12app.com.br/worldgym/7/site/checkout/abc" });
+    expect(e.payload.dados).toEqual({ valor: 129.9, vencimento: "2026-11-05", nome: "Carla", plano: "Mensal", link: "https://evo-totem.w12app.com.br/academia/1/site/checkout/abc" });
     expect(e.payload.evo).toEqual({ membro: 101, recebivel: 9001, tentativas: 6, motivo: "Saldo insuficiente", debitos_abertos: 2, link_reserva: false });
     expect(e.payload.link_host).toBe("evo-totem.w12app.com.br");
   });
@@ -113,13 +113,13 @@ describe("cliente HTTP do EVO", () => {
   it("autenticação Basic com DNS e token; só GET; respeita o teto antes de chamar", async () => {
     const f = vi.fn(async () => ok([]));
     let left = 1;
-    const get = evoClient({ dns: "worldgym", token: "t".repeat(32) }, { take: () => left-- > 0, fetchFn: f as unknown as typeof fetch, sleep: async () => undefined });
+    const get = evoClient({ dns: "academia1", token: "t".repeat(32) }, { take: () => left-- > 0, fetchFn: f as unknown as typeof fetch, sleep: async () => undefined });
     expect(await get("/api/v1/receivables/debtors", { take: 1 })).toEqual({ ok: true, data: [] });
     expect(await get("/api/v1/receivables/debtors", { take: 1 })).toEqual({ ok: false, kind: "teto", status: null });
     expect(f).toHaveBeenCalledTimes(1);
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://evo-integracao-api.w12app.com.br/api/v1/receivables/debtors?take=1");
-    expect((init.headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from(`worldgym:${"t".repeat(32)}`).toString("base64")}`);
+    expect((init.headers as Record<string, string>).Authorization).toBe(`Basic ${Buffer.from(`academia1:${"t".repeat(32)}`).toString("base64")}`);
     expect(init.method ?? "GET").toBe("GET");
   });
   it("429 é limite, 423 é bloqueio, 401/403 é credencial, sem resposta é fora do ar; o erro nunca traz URL nem corpo", async () => {
