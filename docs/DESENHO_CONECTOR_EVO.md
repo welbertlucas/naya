@@ -1,6 +1,6 @@
 # Desenho do conector EVO (W12): avisos de cobrança vindos do sistema da academia
 
-**Status: revisado em 27/10/2026, em duas etapas. Primeiro, o dono decidiu não usar o Webhook PRO (a academia teria de pagar a API Pro): o conector usa só a API Plus, que já vem no EVO Black. Depois, a leitura das permissões de token na conta da World Gym (unidade 7) mostrou que o endpoint de débitos (`/receivables/debtors`) não é liberado nesta conta. O conector passa a usar as **contas a receber** (`/receivables`), que não trazem link de pagamento. As decisões E1, E2 e E4 a E10 continuam aprovadas (27/10/2026). A E3 mudou e a E11 é nova (seção 9): as duas aguardam aprovação. Só documento: nenhum código, nenhuma migration, nada em produção.** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`. Este conector produz esses avisos lendo o EVO.
+**Status: revisado em 27/10/2026, em duas etapas. Primeiro, o dono decidiu não usar o Webhook PRO (a academia teria de pagar a API Pro): o conector usa só a API Plus, que já vem no EVO Black. Depois, a leitura das permissões de token na conta da World Gym (unidade 7) mostrou que o endpoint de débitos (`/receivables/debtors`) não é liberado nesta conta. O conector passa a usar as **contas a receber** (`/receivables`), que não trazem link de pagamento. **Todas as decisões, de E1 a E11, foram aprovadas pelo dono em 27/10/2026**, conforme a recomendação (a E3 revista e a E11 nova também). Próximo passo: o ensaio E-a. Só documento: nenhum código, nenhuma migration, nada em produção.** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`. Este conector produz esses avisos lendo o EVO.
 
 ## 1. Em palavras simples
 - Uma vez por dia, de manhã, a Naya **consulta o EVO** e pega as contas a receber **atrasadas** que ainda não viu, com valor e vencimento.
@@ -86,13 +86,13 @@ A parte 2a continua igual: a lista, quem fica de fora e por quê, o dono tira e 
 - **E-c. Teste real** na academia, com a parte 2b ainda **desligada**: os avisos entram na lista e o dono confere se os nomes, valores e vencimentos batem com o EVO.
 
 ## 9. Decisões do dono
-E1, E2 e E4 a E10 foram aprovadas em 27/10/2026. **A E3 mudou e a E11 é nova: as duas aguardam aprovação.**
+Todas aprovadas pelo dono em 27/10/2026, conforme a recomendação. A E3 revista e a E11 foram aprovadas depois da leitura das permissões.
 
 | # | Decisão | Situação |
 |---|---|---|
 | E1 | Plano do EVO | Aprovado: **API Plus**, já incluída. **Sem** API Pro e **sem** Webhook PRO. |
 | E2 | Teto de requisições da Naya | Aprovado: **10 por dia e 300 por mês**. Ao chegar no teto, a rodada para e avisa o dono. |
-| E3 | Permissões do token | **Nova proposta:** um token **novo e exclusivo da Naya**, com **"Contas Receber - Consulta"** e **"Cliente - Consulta"**, e mais nenhuma. A segunda devolve dados sensíveis, que a Naya descarta (seção 4). A versão sem dados sensíveis não busca pelo id do membro. |
+| E3 | Permissões do token | Aprovado: um token **novo e exclusivo da Naya**, com **"Contas Receber - Consulta"** e **"Cliente - Consulta"**, e mais nenhuma. A segunda devolve dados sensíveis, que a Naya descarta (seção 4). A versão sem dados sensíveis não busca pelo id do membro. |
 | E4 | De quando para frente as contas entram | Aprovado: só as **com vencimento a partir do dia em que o conector for ligado**. |
 | E5 | Qual nome usar em `{nome}` | Aprovado: o **apelido**, se houver, senão o **primeiro nome**. |
 | E6 | Criar o contato na Naya quando o aluno ainda não é contato | Aprovado: **sim**, com nome e telefone, origem `importado` e a marca "EVO". |
@@ -100,7 +100,7 @@ E1, E2 e E4 a E10 foram aprovadas em 27/10/2026. **A E3 mudou e a E11 é nova: a
 | E8 | Horário da rodada | Aprovado: **7h**. Antes de cada envio da 2b, a Naya confere quem pagou hoje. |
 | E9 | Usar o `ClearedDebt` (aviso imediato de pagamento) | Aprovado: **não na versão 1**. |
 | E10 | Comportamento no 423 ou com o limite esgotado | Aprovado: **desligar o conector e avisar o dono**. Religar só pelo botão do dono. |
-| E11 | De onde vem o `{link}`, já que a API liberada não dá o link de cada cobrança | **Nova proposta:** um **link fixo de pagamento da academia**, cadastrado pelo dono na integração (por exemplo, a página do aluno no site ou totem do EVO, onde ele entra e paga). O link passa pela lista de domínios e é o mesmo para todos. Se a academia não tiver essa página, o texto fica **sem link** e diz para responder a mensagem ou procurar a recepção. |
+| E11 | De onde vem o `{link}`, já que a API liberada não dá o link de cada cobrança | Aprovado: um **link fixo de pagamento da academia**, cadastrado pelo dono na integração (por exemplo, a página do aluno no site ou totem do EVO, onde ele entra e paga). O link passa pela lista de domínios e é o mesmo para todos. Se a academia não tiver essa página, o texto fica **sem link** e diz para responder a mensagem ou procurar a recepção. |
 
 ## 10. Riscos e o que só o ensaio confirma
 - **Link genérico:** a pessoa recebe um link para a área de pagamento da academia, não o checkout da cobrança dela. É um passo a mais para ela. Se a W12 liberar o `/receivables/debtors` nesta conta no futuro, o conector passa a usar o link de cada cobrança, sem mudar o resto.
