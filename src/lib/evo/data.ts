@@ -1,7 +1,7 @@
 import "server-only";
 import { resolveContact } from "@/lib/contact-resolve";
 import { DISABLES, evoClient, FAILURE_TEXT } from "@/lib/evo/api";
-import { budgetLeft, chunks, isDue, localNow, type ConnectorState } from "@/lib/evo/rules";
+import { budgetLeft, chargeCutoff, chunks, isDue, localNow, toLink, type ConnectorState, type MemberInfo } from "@/lib/evo/rules";
 import { runEvo, type EvoStore } from "@/lib/evo/sync";
 import { decrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -9,7 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // Conector EVO no servidor: escolhe os conectores com rodada vencida, reserva cada um (troca condicional, para duas rodadas do worker não rodarem juntas), lê o DNS e o
 // token cifrados, roda a rodada e grava o estado e os contadores de requisições. Nunca lança: falha de um conector não derruba o worker nem os outros conectores.
 type Db = ReturnType<typeof createAdminClient>;
-type Row = ConnectorState & { id: string; client_id: string; endpoint_id: string; start_date: string; fallback_link: string | null; mirror_skip: number; clients: { timezone: string | null } | null };
+type Row = ConnectorState & { id: string; client_id: string; endpoint_id: string; start_date: string; fallback_link: string | null; mirror_skip: number; charge_since: string | null; clients: { timezone: string | null } | null };
 const PER_ROUND = 1; // conectores por rodada do worker (a rota tem 60 s; uma rodada do EVO leva até ~20 s)
 export type EvoRoundResult = { checked: number; ran: number; failed: number; disabled: number };
 
@@ -22,7 +22,12 @@ export async function readEvoCreds(db: Db, clientId: string, endpointId: string)
   } catch { return null; } // ilegível = ausente
 }
 
+const LINK_PARALLEL = 4;
+const LINK_BUDGET_MS = 20_000; // a rota do worker tem 60 s: o que não couber fica para a próxima volta do espelho
+
 export function supabaseEvoStore(db: Db, c: { client_id: string; endpoint_id: string; id: string }): EvoStore {
+  const resolve = (m: MemberInfo) => resolveContact(db, c.client_id, { name: m.name, phone: m.phone, birthday: m.birthday, source: "importado", tags: ["EVO"], external: { source: "evo", id: String(m.memberId) } },
+    { origin: "importacao", onStrong: "reutilizar", onPossible: "criar", actorName: "Conector EVO" }).catch(() => null);
   return {
     async knownExternalIds(ids) {
       const known = new Set<string>();
@@ -33,8 +38,7 @@ export function supabaseEvoStore(db: Db, c: { client_id: string; endpoint_id: st
       return known;
     },
     async resolveMember(m) {
-      const r = await resolveContact(db, c.client_id, { name: m.name, phone: m.phone, birthday: m.birthday, source: "importado", tags: ["EVO"], external: { source: "evo", id: String(m.memberId) } },
-        { origin: "importacao", onStrong: "reutilizar", onPossible: "criar", actorName: "Conector EVO" }).catch(() => null);
+      const r = await resolve(m);
       if (!r?.contact) return null;
       const { data } = await db.from("contacts").select("opted_out_at").eq("id", r.contact.id).eq("client_id", c.client_id).maybeSingle();
       return { id: r.contact.id, optedOut: !!data?.opted_out_at };
@@ -62,6 +66,26 @@ export function supabaseEvoStore(db: Db, c: { client_id: string; endpoint_id: st
       for (const group of chunks(rows, 500)) await db.from("evo_members").upsert(group.map((m) => ({ ...m, client_id: c.client_id, connector_id: c.id, updated_at: now })), { onConflict: "connector_id,member_id" });
       for (const [memberId, contactId] of contacts) await db.from("evo_members").update({ contact_id: contactId }).eq("connector_id", c.id).eq("member_id", memberId);
     },
+    // H3: pelo caminho único de contatos (resolveContact), com o mesmo nome, celular, origem e identidade externa dos devedores. Quem pediu para sair continua fora (o contato é reaproveitado, não refeito).
+    async linkMembers(page) {
+      const linked = new Set<number>();
+      for (const group of chunks(page.map((m) => m.memberId), 200)) {
+        const { data } = await db.from("evo_members").select("member_id").eq("connector_id", c.id).in("member_id", group).not("contact_id", "is", null);
+        for (const r of data ?? []) linked.add(r.member_id as number);
+      }
+      const started = Date.now();
+      let n = 0;
+      for (const group of chunks(toLink(page, linked), LINK_PARALLEL)) {
+        if (Date.now() - started > LINK_BUDGET_MS) break;
+        await Promise.all(group.map(async (m) => {
+          const r = await resolve(m);
+          if (!r?.contact) return;
+          const { error } = await db.from("evo_members").update({ contact_id: r.contact.id }).eq("connector_id", c.id).eq("member_id", m.memberId);
+          if (!error) n++;
+        }));
+      }
+      return n;
+    },
   };
 }
 
@@ -69,7 +93,7 @@ export function supabaseEvoStore(db: Db, c: { client_id: string; endpoint_id: st
 export async function processEvoConnectors(now = new Date()): Promise<EvoRoundResult> {
   const db = createAdminClient();
   const out: EvoRoundResult = { checked: 0, ran: 0, failed: 0, disabled: 0 };
-  const { data, error } = await db.from("evo_connectors").select("id, client_id, endpoint_id, start_date, fallback_link, run_hour, status, last_run_date, attempts_date, attempts, last_attempt_at, req_day_date, req_day, req_month, req_month_count, mirror_skip, clients!evo_connectors_client_id_fkey(timezone)").eq("status", "ativo").limit(200);
+  const { data, error } = await db.from("evo_connectors").select("id, client_id, endpoint_id, start_date, fallback_link, run_hour, status, last_run_date, attempts_date, attempts, last_attempt_at, req_day_date, req_day, req_month, req_month_count, mirror_skip, charge_since, clients!evo_connectors_client_id_fkey(timezone)").eq("status", "ativo").limit(200);
   if (error) return out; // tabela ausente (migration não aplicada) ou banco fora: nada a fazer nesta rodada
   const due = ((data ?? []) as unknown as Row[]).filter((c) => isDue(c, now, c.clients?.timezone ?? "America/Sao_Paulo"));
   out.checked = due.length;
@@ -97,12 +121,14 @@ async function runOne(db: Db, c: Row, now: Date): Promise<"rodou" | "falhou" | "
   let left = budgetLeft(c, now, tz);
   let used = 0;
   const api = evoClient(creds, { take: () => (left > 0 ? (left--, used++, true) : false) });
-  const r = await runEvo(api, supabaseEvoStore(db, c), { startDate: c.start_date, fallbackLink: c.fallback_link, today: t.day, mirrorSkip: c.mirror_skip });
+  const { data: machine } = await db.from("automations").select("active").eq("client_id", c.client_id).eq("kind", "cobranca_evo").eq("managed", true).maybeSingle();
+  const chargeFrom = chargeCutoff(c.start_date, c.charge_since, !!machine?.active);
+  const r = await runEvo(api, supabaseEvoStore(db, c), { startDate: c.start_date, chargeFrom, fallbackLink: c.fallback_link, today: t.day, mirrorSkip: c.mirror_skip });
 
   const sameDay = c.req_day_date === t.day, sameMonth = c.req_month === t.month;
   const patch: Record<string, unknown> = {
     req_day_date: t.day, req_day: (sameDay ? c.req_day : 0) + used, req_month: t.month, req_month_count: (sameMonth ? c.req_month_count : 0) + used,
-    mirror_skip: r.mirrorSkip, last_result: { novos: r.novos, sem_celular: r.sem_celular, pagos: r.pagos, espelho: r.espelho, requisicoes: used, completa: r.complete },
+    mirror_skip: r.mirrorSkip, last_result: { novos: r.novos, sem_celular: r.sem_celular, pagos: r.pagos, espelho: r.espelho, contatos: r.contatos, maquina: chargeFrom ? "ligada" : "desligada", requisicoes: used, completa: r.complete },
     last_error: r.failure ? FAILURE_TEXT[r.failure] : null,
   };
   if (r.complete) Object.assign(patch, { last_run_date: t.day, last_ok_at: now.toISOString() });

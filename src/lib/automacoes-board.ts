@@ -54,12 +54,21 @@ export const AUTOMATION_INFO: Record<string, AutomationInfo> = {
     trigger: "Quando a conversa é encerrada ou o agendamento pendente é resolvido", timing: "15 min depois", variables: ["primeiro_nome", "link"], editable: true,
     channel: "Canal da conversa que foi encerrada",
   },
+  // Só existe na empresa que tem conector EVO (nasce com ele, desligada). Não envia: monta a lista de Cobranças, que sai com a aprovação do dono (G1 e G2).
+  cobranca_evo: {
+    layer: "depois", name: "Cobrança recusada (EVO)",
+    description: "Quando a cobrança de um aluno é recusada no EVO, coloca o aluno na lista de Cobranças. Não envia nada sozinha: a mensagem sai pela tela de Cobranças, depois que você aprova a lista. Desligada, ninguém entra na lista; quem pagou sai da lista do mesmo jeito.",
+    trigger: "Quando o EVO tem uma dívida aberta nova (leitura diária)", timing: "Uma vez por dia; só dívidas que vencem a partir do dia em que a máquina foi ligada", variables: [], editable: false,
+    channel: "Não envia sozinha: a lista de Cobranças sai com a sua aprovação",
+  },
 };
 
 // Ordem em que aparecem dentro de cada camada.
 // "falta_deteccao" (Detecção de falta) NÃO tem card: é uma regra de sistema sempre ligada, que não envia mensagem e não tem o que configurar. Ela continua rodando para toda empresa
 // (AUTOMATION_INFO guarda a descrição dela, e a página /maquinas/<id> segue existindo, só que sem link no quadro).
-export const BOARD_ORDER = ["confirmacao", "lembrete", "encerramento", "lead_sem_agendamento", "nps"] as const;
+export const BOARD_ORDER = ["confirmacao", "lembrete", "encerramento", "lead_sem_agendamento", "nps", "cobranca_evo"] as const;
+// Só aparecem no quadro quando existem na empresa (dependem de uma integração): sem ela, nem o cartão "ainda não criada".
+export const BOARD_OPTIONAL = new Set<string>(["cobranca_evo"]);
 
 // Ainda não existem: aparecem como "em breve" para a pessoa saber o que vem (sem botão de ligar).
 // Situações de automation_runs agrupadas para o resumo dos últimos 30 dias.

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_ORDER, summarizeRuns } from "@/lib/automacoes-board";
+import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_OPTIONAL, BOARD_ORDER, summarizeRuns } from "@/lib/automacoes-board";
 import { Card, ChannelBadge, NoAccess, Notice, PageHeader, ghostButtonClass } from "@/components/ui";
 import { EMAIL_MACHINE_MODELS, describeFilters, isMarketingFilters, isSchedule, scheduleLabel } from "@/lib/email-marketing-rules";
 import { MACHINE_MODELS, MACHINE_TRIGGERS, isMachineTrigger } from "@/lib/maquinas-rules";
@@ -48,6 +48,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   const archived = { customs: customs.filter((c) => c.archived_at), emails: emails.filter((m) => m.archived_at) };
   const archivedCount = archived.customs.length + archived.emails.length;
   const on = BOARD_ORDER.filter((k) => byKind.get(k)?.active).length + liveCustoms.filter((c) => c.active).length + liveEmails.filter((m) => m.active).length;
+  const systemCount = BOARD_ORDER.filter((k) => !BOARD_OPTIONAL.has(k) || byKind.has(k)).length;
   const base = `/c/${slug}/maquinas`;
   const layers = BOARD_LAYERS.filter((l) => (filter === "jornada" ? l.key !== "email_marketing" : filter === "email" ? l.key === "email_marketing" : true));
 
@@ -117,7 +118,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          ["Ligadas", `${on}`, `de ${BOARD_ORDER.length + liveCustoms.length + liveEmails.length} máquinas`],
+          ["Ligadas", `${on}`, `de ${systemCount + liveCustoms.length + liveEmails.length} máquinas`],
           ["Enviadas (30 dias)", `${all.sent}`, "mensagens"],
           ["Puladas (30 dias)", `${all.skipped}`, "regras como descadastro e limite de frequência"],
           ["Com falha (30 dias)", `${all.failed}`, [all.failed ? "veja o motivo em cada máquina" : "nenhuma", all.outsideWindow ? `${all.outsideWindow} fora da janela de 24h (não é falha)` : "", all.uncertain ? `${all.uncertain} com envio incerto: confira na conversa` : ""].filter(Boolean).join(" · ")],
@@ -153,6 +154,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                 {BOARD_ORDER.filter((k) => AUTOMATION_INFO[k].layer === layer.key).map((kind) => {
                   const info = AUTOMATION_INFO[kind];
                   const a = byKind.get(kind);
+                  if (!a && BOARD_OPTIONAL.has(kind)) return null;
                   if (!a) return (
                     <div key={kind} className="rounded-xl border border-dashed border-line px-3 py-2.5 text-sm">
                       <div className="font-medium">{info.name}</div>
@@ -162,7 +164,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                   return card({
                     key: kind, id: a.id, toggle: "system", href: `${base}/${a.id}`, edit: EDITABLE_SYSTEM.has(kind) ? `${base}/${a.id}#mensagem` : undefined, active: a.active, name: info.name,
                     desc: `${info.trigger} · ${info.timing}${kind === "nps" ? ` · envia ${a.survey_id ? "pesquisa escolhida" : "NPS Padrão"}` : ""}`,
-                    stats: statsLine(a.id),
+                    stats: kind === "cobranca_evo" ? <span className="text-[11px] text-muted">monta a lista de Cobranças; o envio sai com a sua aprovação</span> : statsLine(a.id),
                 });
                 })}
                 {liveCustoms.filter((c) => (LEGACY_LAYERS.has(c.layer) ? "depois" : c.layer) === layer.key).map(customCard)}

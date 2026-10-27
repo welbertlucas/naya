@@ -43,6 +43,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
   const storedText = (a.steps as { text?: string }[] | null)?.[0]?.text ?? "";
   const text = a.kind === "confirmacao" ? resolveConfirmacaoText(storedText) : storedText; // o que o cliente recebe: sem personalização, o texto padrão (igual a Configurações → Conversas)
   const always = a.kind === "falta_deteccao";
+  const listOnly = a.kind === "cobranca_evo"; // não envia: monta a lista de Cobranças
   const back = `/${id}`;
   const chosen = (surveys ?? []).find((x) => x.id === a.survey_id);
 
@@ -74,7 +75,9 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
         </dl>
         <p className="text-xs text-muted">Quando começa, por onde sai e quando manda são regras fixas das máquinas de sistema (a Naya as cumpre no banco, do mesmo jeito para toda empresa).{info.editable ? " O que você edita aqui é a mensagem." : ""}</p>
         <p className="text-xs text-muted">
+          {listOnly ? <>A lista fica em <Link href={`/c/${slug}/campanhas/cobrancas`} className="text-accent hover:underline">Marketing Digital → Cobranças</Link>. O conector do EVO fica em Configurações → Integrações: desligar o conector para a leitura inteira; desligar esta máquina só para a lista.</> : <>
           Últimos 30 dias: {always ? `${s.done} falta(s) corrigida(s)` : `${s.sent} enviada(s), ${s.skipped} pulada(s), ${s.failed} com falha, ${s.queued} na fila${s.outsideWindow ? `, ${s.outsideWindow} fora da janela de 24h` : ""}${s.uncertain ? `, ${s.uncertain} com envio incerto` : ""}`}.
+          </>}
         </p>
       </Card>
 
@@ -111,7 +114,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
         </Card>
       )}
 
-      <Card title="Últimos envios">
+      {!listOnly && <Card title="Últimos envios">
         {(runs ?? []).length === 0 ? <p className="text-sm text-muted">Nenhum envio ainda.</p> : (
           <ul className="divide-y divide-line text-sm">
             {(runs ?? []).map((r) => {
@@ -130,7 +133,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
             })}
           </ul>
         )}
-      </Card>
+      </Card>}
     </div>
   );
 }
