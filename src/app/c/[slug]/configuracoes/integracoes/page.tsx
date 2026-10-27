@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 const STATUS: Record<string, { tone: "ok" | "warn" | "muted" | "bad"; text: string }> = {
   registrado: { tone: "ok", text: "Registrado" }, contato_desconhecido: { tone: "warn", text: "Contato desconhecido" }, contato_descadastrado: { tone: "warn", text: "Contato descadastrado" }, recusado: { tone: "bad", text: "Recusado" },
 };
-const TYPE: Record<string, string> = { "cobranca.falhou": "Cobrança falhou", "checkout.abandonado": "Checkout não concluído", "aviso.personalizado": "Aviso personalizado" };
+const TYPE: Record<string, string> = { "cobranca.falhou": "Cobrança falhou", "cobranca.paga": "Cobrança paga", "checkout.abandonado": "Checkout não concluído", "aviso.personalizado": "Aviso personalizado" };
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
 // Integrações: o sistema do cliente avisa a Naya (cobrança que falhou, checkout não concluído). Nesta fase a Naya só RECEBE e REGISTRA o aviso: nenhuma mensagem é enviada.
@@ -86,7 +86,7 @@ export default async function Integrations({ params, searchParams }: PageProps<"
   "contato": { "telefone": "+5527999999999", "nome": "Carla" },
   "dados": { "valor": "129,90", "vencimento": "2026-10-30", "plano": "Mensal", "link": "https://pagamentos.suaempresa.com.br/abc" }
 }`}</pre>
-        <p className="text-xs text-muted">Tipos: <code>cobranca.falhou</code>, <code>checkout.abandonado</code>, <code>aviso.personalizado</code>. Se o telefone não for de um contato da empresa, o aviso é registrado como “Contato desconhecido” e nada é enviado.</p>
+        <p className="text-xs text-muted">Tipos: <code>cobranca.falhou</code> (o contato entra na lista de Marketing Digital &gt; Cobranças), <code>cobranca.paga</code> (o contato sai da lista), <code>checkout.abandonado</code>, <code>aviso.personalizado</code>. Se o telefone não for de um contato da empresa, o aviso é registrado como “Contato desconhecido” e nada é enviado.</p>
       </Card>
     </div>
   );

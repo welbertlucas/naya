@@ -2,8 +2,10 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { normalizeBrPhone } from "@/lib/phone";
 
 // Gatilho por webhook (docs/DESENHO_GATILHO_WEBHOOK.md), fatia 1: regras PURAS (sem banco, sem relógio global, sem rede) de assinatura e validação do aviso. Nada daqui envia mensagem.
-export const EVENT_TYPES = ["cobranca.falhou", "checkout.abandonado", "aviso.personalizado"] as const;
+export const EVENT_TYPES = ["cobranca.falhou", "cobranca.paga", "checkout.abandonado", "aviso.personalizado"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+// Avisos que alimentam a lista de cobrança (docs/DESENHO_DISPARO_COBRANCA.md, parte 2a): a falha inclui o contato, o pagamento o tira.
+export const CHARGE_EVENT_TYPES: readonly EventType[] = ["cobranca.falhou", "cobranca.paga"];
 export const MAX_BODY = 64 * 1024; // bytes
 export const MAX_SKEW_SECONDS = 300; // diferença máxima entre a hora do aviso e a do servidor (impede repetir um aviso antigo)
 export const MAX_DATA_KEYS = 20;

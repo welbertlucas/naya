@@ -120,6 +120,13 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   if ((await db.query("select to_regclass('public.integration_endpoints') as t")).rows[0].t) {
     const ep = (await db.query("insert into integration_endpoints (client_id, name, created_by) values ($1, 'Sistema de gestão', $2) returning id", [c, owner])).rows[0].id;
     await db.query("insert into integration_events (client_id, endpoint_id, external_id, event_type, payload, contact_id) values ($1, $2, 'aviso-exemplo', 'aviso.personalizado', '{}', $3)", [c, ep, ids.contact]);
+    // Lista de cobrança (20261214000019): o texto, a lista em aberto e um contato nela, ligado ao aviso de exemplo.
+    if ((await db.query("select to_regclass('public.dispatch_items') as t")).rows[0].t) {
+      const ev = (await db.query("select id from integration_events where client_id = $1 and external_id = 'aviso-exemplo'", [c])).rows[0].id;
+      await db.query("insert into integration_message_texts (client_id, event_type, body, updated_by) values ($1, 'cobranca.falhou', 'Oi {nome}, a cobrança de {valor} não passou.', $2)", [c, owner]);
+      const list = (await db.query("insert into dispatch_lists (client_id, kind) values ($1, 'cobranca') returning id", [c])).rows[0].id;
+      await db.query("insert into dispatch_items (client_id, list_id, contact_id, event_id, vars) values ($1, $2, $3, $4, '{\"valor\":\"129,90\"}')", [c, list, ids.contact, ev]);
+    }
   }
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);

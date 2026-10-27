@@ -37,5 +37,10 @@ export function supabaseStore(db: Db): Store {
       return { ok: true as const, id: (data as { id: string }).id };
     },
     async touch(endpointId, iso) { await db.from("integration_endpoints").update({ last_event_at: iso }).eq("id", endpointId); },
+    async applyToList(eventId) {
+      const { error } = await db.rpc("cobranca_aplicar_aviso", { p_event: eventId });
+      // Função ainda não existe neste ambiente (migration da parte 2a não aplicada): nada a fazer. PGRST202 é como o PostgREST diz isso; 42883, o Postgres.
+      if (error && error.code !== "PGRST202" && error.code !== "42883") throw new Error(error.message);
+    },
   };
 }
