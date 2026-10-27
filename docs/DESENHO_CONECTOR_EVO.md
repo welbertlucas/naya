@@ -1,6 +1,6 @@
 # Desenho do conector EVO (W12): avisos de cobrança vindos do sistema da academia
 
-**Status (27/10/2026): só documento, sem código, migration ou produção.** O dono decidiu não usar o Webhook PRO (pago), então o conector usa só a API Plus, que já vem no EVO Black. A tela de permissões do EVO não listava o endpoint de débitos (`/receivables/debtors`), mas o **ensaio E-a mostrou que ele responde** com o token da Naya (seção 0), e com isso volta o link de cada cobrança. As decisões E1 a E12 foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. As decisões novas E13, E5b e E14 (seção 0) também foram aprovadas em 27/10/2026, conforme a recomendação. **Todas as decisões estão aprovadas: o próximo passo é a parte E-b (o conector).** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`, e este conector produz esses avisos lendo o EVO.
+**Status (27/10/2026): só documento, sem código, migration ou produção.** O dono decidiu não usar o Webhook PRO (pago), então o conector usa só a API Plus, que já vem no EVO Black. A tela de permissões do EVO não listava o endpoint de débitos (`/receivables/debtors`), mas o **ensaio E-a mostrou que ele responde** com o token da Naya (seção 0), e com isso volta o link de cada cobrança. As decisões E1 a E12 foram aprovadas pelo dono em 27/10/2026, conforme a recomendação. As decisões novas E13, E5b e E14 (seção 0) também foram aprovadas em 27/10/2026, conforme a recomendação, assim como G1 a G4 (seção 9c: máquinas, etiqueta e lista). **Todas as decisões estão aprovadas: o próximo passo é a parte E-b (o conector).** Continua o `docs/DESENHO_DISPARO_COBRANCA.md`, PR #221. A parte 2a já monta a lista de cobrança a partir dos avisos `cobranca.falhou` e `cobranca.paga`, e este conector produz esses avisos lendo o EVO.
 
 ## 0. Resultado do ensaio E-a (27/10/2026, academia piloto)
 Feito com o token "Naya" (só "Contas Receber - Consulta" e "Cliente - Consulta"), lido do Keychain do dono. Foram **5 requisições**, todas de consulta. Nenhuma credencial e nenhum dado de aluno saíram da máquina do dono: o script mostrou só status, contagens, nomes de campos e formatos.
@@ -154,6 +154,24 @@ O que a documentação mostra nos endpoints das permissões da E3, mais as de co
 | # | Decisão | Aprovado (27/10/2026, conforme a recomendação) |
 |---|---|---|
 | E12 | Escopo do conector | Construir na E-b **o espelho diário dos alunos** (campos acima, mínimos), com **só a cobrança ligada**. Aniversário, vencimento de contrato, contrato não assinado e sem presença entram depois, um por vez, cada um com a sua aprovação. A E3 continua valendo: as duas permissões cobrem o espelho. Contrato por id, entradas e oportunidades só entram com a permissão certa quando o gatilho que precisa delas for aprovado. |
+
+## 9c. Ligar e desligar os gatilhos: máquinas, etiqueta e lista (decisões G1 a G4, aprovadas em 27/10/2026)
+O dono perguntou como cada gatilho do EVO é ligado e desligado dentro da Naya, se usa máquinas ou etiquetas, e onde fica a etiqueta. A regra é **separar a fonte da ação**:
+- o **conector** (Configurações > Integrações) só traz os dados do EVO;
+- **o que a Naya faz** com esses dados fica nas **Máquinas**, cada uma com o seu botão de ligar e desligar.
+
+| # | Decisão | Aprovado (27/10/2026, conforme a recomendação) |
+|---|---|---|
+| G1 | Onde se liga e desliga cada gatilho | Cada gatilho do EVO vira **uma máquina própria** no quadro de Automações, com Ligar e Desligar. A primeira é **"Cobrança recusada (EVO)"** (gatilhos 21 e 25 do EVO). **Nasce desligada.** Desligada, o conector continua lendo o EVO (espelho e etiqueta), mas **ninguém entra na lista de Cobranças**. Desligar o conector inteiro continua em Integrações. |
+| G2 | A máquina de cobrança envia sozinha? | **Não.** Ligada, ela só **monta a lista**. O envio sai sempre com a aprovação do dono, lista por lista (C2). Envio automático, sem aprovação, só numa fatia futura e se o dono pedir. |
+| G3 | Etiqueta: na Naya ou no EVO? | **Na Naya.** O conector só lê o EVO (E3) e nunca escreve nele. O conector mantém sozinho a etiqueta **"Devendo (EVO)"**: põe quando a pessoa tem dívida aberta e tira quando ela paga. Ninguém da equipe precisa cuidar dela. A etiqueta serve para filtrar contatos e montar públicos. |
+| G4 | Lista de transmissão para quem está devendo | A **mensagem de cobrança sai só pela tela de Cobranças**, que já é a lista de transmissão dos devedores, com texto fixo, aprovação, intervalo de 7 dias, teto diário e respeito a quem pediu para sair. **Campanhas** comuns podem usar a etiqueta "Devendo (EVO)" para mensagens que **não são de cobrança**, como uma oferta de renovação, e seguem as regras das campanhas. Assim não existe um segundo caminho de cobrança sem as travas. |
+
+**O que isso muda no código (antes de ligar o conector numa empresa real):**
+- **Máquina "Cobrança recusada (EVO)"** no quadro de Automações, desligada ao nascer. Com ela desligada, o conector registra o aviso, mas não chama a função que coloca a pessoa na lista de Cobranças.
+- **Etiqueta "Devendo (EVO)"**: o conector põe a etiqueta ao registrar uma dívida e tira ao registrar o pagamento.
+- **Pendência conhecida, de antes:** o processamento da fila de campanhas de WhatsApp precisa ser conferido antes de alguém usar a etiqueta numa campanha.
+- **Os outros gatilhos** (aniversário, sem presença, vencimento de contrato…) seguem a mesma regra: cada um vira uma máquina própria, desligada ao nascer, aprovada uma por vez (E12).
 
 ## 10. Riscos e o que só o ensaio confirma
 - **Link genérico:** a pessoa recebe um link para a área de pagamento da academia, não o checkout da cobrança dela. Na API desta conta, o link de cada cobrança só existe no `/receivables/debtors` (`checkoutLink` e `checkoutLinkFullDebt`). Nenhum outro endpoint liberado devolve ou gera esse link: carrinho e Pix exigem permissão de edição e criariam uma venda nova, o que a Naya não faz. O link também não pode ser montado pela Naya, porque o código no fim dele (`/site/checkout/<código>`) é gerado e cifrado pelo EVO. Caminhos para ter o link de cada cobrança: a 4ª chamada do ensaio, pedir ao suporte da W12 que libere o `debtors` para o token, ou o Webhook PRO, que o dono descartou. É um passo a mais para ela. Se a W12 liberar o `/receivables/debtors` nesta conta no futuro, o conector passa a usar o link de cada cobrança, sem mudar o resto.
