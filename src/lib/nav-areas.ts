@@ -15,8 +15,8 @@ export const AREAS: Record<AreaKey, { label: string; groups: AreaGroup[] }> = {
         { href: "/contatos/etiquetas", label: "Etiquetas", perm: "clientes" },
         { href: "/radar?aba=funil", label: "Funil", perm: "radar" },
       ] },
-      { title: "Mensagens", items: [
-        { href: "/radar?aba=fila", label: "Fila de mensagens", perm: "radar" },
+      { title: "Equipe", items: [
+        { href: "/radar?aba=fila", label: "Lembretes da equipe", perm: "radar" },
         { href: "/radar?aba=modelos", label: "Modelos de mensagem", perm: "radar" },
       ] },
     ],
@@ -35,6 +35,7 @@ export const AREAS: Record<AreaKey, { label: string; groups: AreaGroup[] }> = {
     label: "Marketing Digital",
     groups: [{ items: [
       { href: "/campanhas/criador", label: "Campanhas" },
+      { href: "/campanhas/fila", label: "Fila de envios" },
       { href: "/campanhas/cobrancas", label: "Cobranças" },
       { href: "/campanhas/email-marketing", label: "E-mail Marketing" },
       { href: "/campanhas/artes", label: "Criador de artes" },

@@ -42,15 +42,15 @@ describe("menu lateral", () => {
 });
 
 describe("Radar", () => {
-  it("6 seções em 2 grupos (Clientes e Mensagens), sem Pendências", () => {
-    expect(AREAS.radar.groups.map((g) => g.title)).toEqual(["Clientes", "Mensagens"]);
-    expect(kids.map((c) => c.label)).toEqual(["Visão geral", "Contatos", "Etiquetas", "Funil", "Fila de mensagens", "Modelos de mensagem"]);
+  it("6 seções em 2 grupos (Clientes e Equipe), sem Pendências", () => {
+    expect(AREAS.radar.groups.map((g) => g.title)).toEqual(["Clientes", "Equipe"]);
+    expect(kids.map((c) => c.label)).toEqual(["Visão geral", "Contatos", "Etiquetas", "Funil", "Lembretes da equipe", "Modelos de mensagem"]);
   });
   it("acende só a seção da tela atual", () => {
     expect(active(`${base}/radar`)).toEqual(["Visão geral"]);
     expect(active(`${base}/radar`, "listas")).toEqual(["Visão geral"]);
     expect(active(`${base}/radar`, "funil")).toEqual(["Funil"]);
-    expect(active(`${base}/radar`, "fila")).toEqual(["Fila de mensagens"]);
+    expect(active(`${base}/radar`, "fila")).toEqual(["Lembretes da equipe"]);
     expect(active(`${base}/radar`, "modelos")).toEqual(["Modelos de mensagem"]);
     expect(active(`${base}/contatos`)).toEqual(["Contatos"]);
     expect(active(`${base}/contatos/abc-123`)).toEqual(["Contatos"]); // ficha do contato
@@ -62,7 +62,7 @@ describe("Radar", () => {
     const see = (perms: string[]) => kids.filter((c) => hasAny(perms, c.perm)).map((c) => c.label);
     expect(see(["*"])).toHaveLength(6);
     expect(see(["clientes"])).toEqual(["Contatos", "Etiquetas"]);
-    expect(see(["radar"])).toEqual(["Visão geral", "Funil", "Fila de mensagens", "Modelos de mensagem"]);
+    expect(see(["radar"])).toEqual(["Visão geral", "Funil", "Lembretes da equipe", "Modelos de mensagem"]);
     const radar = LINKS.find((l) => l.label === "Radar")!;
     expect(hasAny(["clientes"], radar.perm)).toBe(true); expect(hasAny(["radar"], radar.perm)).toBe(true); expect(hasAny(["agenda"], radar.perm)).toBe(false);
   });
@@ -76,10 +76,10 @@ describe("demais áreas", () => {
     expect(active(`${base}/nps/pesquisas/abc/resultados`, null, k)).toEqual(["Pesquisas"]);
     expect(active(`${base}/nps/respostas/abc`, null, k)).toEqual(["Respostas"]);
   });
-  it("Marketing Digital: Campanhas, Cobranças, E-mail Marketing, Criador de artes, Textos e copys, Indicações", () => {
+  it("Marketing Digital: Campanhas, Fila de envios, Cobranças, E-mail Marketing, Criador de artes, Textos e copys, Indicações", () => {
     const k = areaSections("marketing");
-    expect(k.map((c) => c.label)).toEqual(["Campanhas", "Cobranças", "E-mail Marketing", "Criador de artes", "Textos e copys", "Indicações"]);
-    expect(k.map((c) => c.href)).toEqual(["/campanhas/criador", "/campanhas/cobrancas", "/campanhas/email-marketing", "/campanhas/artes", "/campanhas/legendas", "/campanhas/indicacoes"]);
+    expect(k.map((c) => c.label)).toEqual(["Campanhas", "Fila de envios", "Cobranças", "E-mail Marketing", "Criador de artes", "Textos e copys", "Indicações"]);
+    expect(k.map((c) => c.href)).toEqual(["/campanhas/criador", "/campanhas/fila", "/campanhas/cobrancas", "/campanhas/email-marketing", "/campanhas/artes", "/campanhas/legendas", "/campanhas/indicacoes"]);
   });
   it("Cérebro: Visão geral, Aprendizado, Perguntas e respostas, Treinar a Naya (Testar a Naya dentro; Documentos fora) — sem a palavra Questionário", () => {
     const k = areaSections("cerebro");

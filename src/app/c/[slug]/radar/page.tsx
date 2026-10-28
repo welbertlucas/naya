@@ -17,6 +17,7 @@ import {
   PIPELINE_FIRST,
 } from "@/lib/radar";
 const CHANNELS = Object.fromEntries(["whatsapp", "instagram", "telegram"].map((k) => [k, { label: CHANNEL_LABEL[k] }]));
+import { SEND_STATUS } from "@/lib/fila-envios";
 import { createClient } from "@/lib/supabase/server";
 import { deleteFilter, deleteTemplate, queueTasks, saveFilter, saveTemplate, updateTask } from "../actions";
 
@@ -59,7 +60,7 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
         />
       )}
       {tab === "funil" && <Pipeline slug={slug} clientId={client.id} perms={perms} />}
-      {tab === "fila" && <Queue slug={slug} clientId={client.id} />}
+      {tab === "fila" && <Queue slug={slug} clientId={client.id} canSends={hasPerm(perms, "campanhas")} />}
       {tab === "modelos" && <Templates slug={slug} clientId={client.id} templates={templates.data ?? []} vars={vars} example={example} agendaOff={agendaOff} />}
     </div>
   );
@@ -293,19 +294,18 @@ async function Pipeline({ slug, clientId, perms }: { slug: string; clientId: str
   return <PipelineBoard slug={slug} columns={columns} canEdit={hasPerm(perms, "clientes")} />;
 }
 
-async function Queue({ slug, clientId }: { slug: string; clientId: string }) {
+async function Queue({ slug, clientId, canSends }: { slug: string; clientId: string; canSends: boolean }) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("crm_tasks")
-    .select("id, kind, reason, message, media_url, status, created_by_name, created_at, done_by_name, last_error, contacts:contacts!crm_tasks_contact_id_fkey(name)")
+    .select("id, kind, reason, message, status, created_by_name, created_at, done_by_name, last_error, contacts:contacts!crm_tasks_contact_id_fkey(name)")
     .eq("client_id", clientId)
+    .eq("kind", "contato_equipe")
     .order("created_at", { ascending: false })
     .limit(100);
-  const STATUS: Record<string, string> = {
-    fila: "Na fila", processando: "Enviando…", enviada: "Enviada pela IA", feita: "Feita", cancelada: "Cancelada", falhou: "Não enviada",
-  };
   return (
-    <Card title="Fila de mensagens e lembretes" note="a Naya envia as mensagens pelo canal de cada cliente quando os canais estiverem conectados">
+    <Card title="Lembretes da equipe" note="ligar ou chamar um cliente: a equipe faz e marca como feito">
+      {canSends && <p className="mb-3 text-sm text-muted">As mensagens que a Naya envia (campanhas e outras) ficam na <Link href={`/c/${slug}/campanhas/fila`} className="text-accent hover:underline">Fila de envios</Link>, em Marketing Digital.</p>}
       <ul className="flex flex-col divide-y divide-line">
         {(data ?? []).map((t) => {
           const contact = t.contacts as unknown as { name: string | null } | null;
@@ -313,11 +313,9 @@ async function Queue({ slug, clientId }: { slug: string; clientId: string }) {
             <li key={t.id} className="flex flex-col gap-1.5 py-3 md:flex-row md:items-start md:justify-between">
               <div className="flex flex-col gap-1">
                 <span className="text-sm">
-                  <strong>{contact?.name ?? "Contato"}</strong> · {t.kind === "mensagem_ia" ? "Mensagem da IA" : "Lembrete para a equipe"} · <span className="text-muted">{t.reason}</span>
+                  <strong>{contact?.name ?? "Contato"}</strong> · <span className="text-muted">{t.reason}</span>
                 </span>
                 {t.message && <p className="text-sm text-muted">“{t.message}”</p>}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {t.media_url && <img src={t.media_url} alt="Imagem que vai junto" className="size-16 rounded-lg border border-line object-cover" />}
                 <span className="text-xs text-muted">
                   Criado por {t.created_by_name ?? "—"} em {formatDay(t.created_at)}
                   {t.done_by_name && ` · concluído por ${t.done_by_name}`}
@@ -325,7 +323,7 @@ async function Queue({ slug, clientId }: { slug: string; clientId: string }) {
                 {t.status === "falhou" && t.last_error && <span className="text-xs text-bad">Motivo: {t.last_error}</span>}
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <span className={`rounded-full px-2.5 py-0.5 text-xs ${t.status === "falhou" ? "bg-bad-soft text-bad" : "bg-ground"}`}>{STATUS[t.status]}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs ${t.status === "falhou" ? "bg-bad-soft text-bad" : "bg-ground"}`}>{SEND_STATUS[t.status] ?? t.status}</span>
                 {t.status === "fila" && (
                   <>
                     <TaskButton slug={slug} id={t.id} status="feita" label="Marcar como feita" />
@@ -336,7 +334,7 @@ async function Queue({ slug, clientId }: { slug: string; clientId: string }) {
             </li>
           );
         })}
-        {(data ?? []).length === 0 && <li className="py-4 text-sm text-muted">A fila está vazia. Escolha uma lista em “Recomendações da IA” e coloque contatos na fila.</li>}
+        {(data ?? []).length === 0 && <li className="py-4 text-sm text-muted">Nenhum lembrete. Numa lista do Radar, marque os contatos e use “Lembrete para a equipe”.</li>}
       </ul>
     </Card>
   );

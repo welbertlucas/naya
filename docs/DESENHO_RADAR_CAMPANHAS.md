@@ -36,7 +36,7 @@ Não são repetição, porque é a mesma informação usada em outro lugar:
 1. **R2 e R3:** "Criar campanha com esta lista" no Radar; tirar "Colocar na fila da IA".
 2. **R1:** o passo 3 da campanha só escolhe, com o link para criar o filtro no Radar e voltar.
 3. **R4:** Modelos do WhatsApp em Marketing Digital, com o redirecionamento.
-4. **R5:** Lembretes da equipe no Radar e Fila de envios em Marketing Digital, com o redirecionamento.
+4. **R5:** Lembretes da equipe no Radar e Fila de envios em Marketing Digital, com o redirecionamento. (feita no PR rascunho `feat/fila-lembretes-envios`; o endereço `/radar?aba=fila` continua e agora mostra só os lembretes)
 
 O menu (`src/lib/nav-areas.ts`) e a busca do menu (`src/components/client-nav.tsx`) mudam junto com cada fatia, para nenhum item apontar para um lugar que deixou de existir.
 
