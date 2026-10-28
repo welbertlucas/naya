@@ -16,6 +16,7 @@ const raiz = process.cwd();
 const SUBIDA = readFileSync(join(raiz, "supabase", "migrations", "20261214000012_d2_visao_porteiro_agenda.sql"), "utf8");
 const DESCIDA = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000012_d2_visao_porteiro_agenda.down.sql"), "utf8");
 const DESCIDA_M3 = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000013_m3_leitura_agenda.down.sql"), "utf8"); // o M3 usa o schema private: sai antes do D2
+const DESCIDA_M2_VISTA = readFileSync(join(process.cwd(), "supabase", "rollbacks", "20261214000022_contact_crm_created_at.down.sql"), "utf8"); // a view ganhou created_at depois do D2: desfaz-se na ordem inversa
 const roda = (sql: string) => (db.exec ? db.exec(sql) : db.query(sql));
 
 const entrar = async (nome: string, perms: string[]) => {
@@ -139,6 +140,7 @@ describe("rollback", () => {
     await estado("S1");
     await db.query("begin");
     try {
+      await roda(DESCIDA_M2_VISTA);
       await roda(DESCIDA_M3);
       await roda(DESCIDA);
       const defs = (await db.query(`select p.proname, pg_get_functiondef(p.oid) as def from pg_proc p where p.pronamespace = 'public'::regnamespace

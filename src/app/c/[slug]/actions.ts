@@ -436,6 +436,8 @@ export async function saveFilter(form: FormData) {
       days_since_attendance_gte: numVal(form, "days_since_attendance_gte"),
       visits_gte: numVal(form, "visits_gte"),
       days_to_birthday_lte: numVal(form, "days_to_birthday_lte"),
+      created_within_days: numVal(form, "created_within_days"),
+      created_before_days: numVal(form, "created_before_days"),
     }).filter(([, v]) => (Array.isArray(v) ? v.length : v !== undefined)),
   );
   const name = val(form, "name", 80);

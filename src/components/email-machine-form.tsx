@@ -1,20 +1,19 @@
 import { createEmailMachine, saveEmailMachine } from "@/app/c/[slug]/maquinas/email-marketing/actions";
+import Link from "next/link";
 import { buttonClass, inputClass } from "@/components/ui";
-import { EMAIL_LIMITS, type MarketingFilters, type Schedule } from "@/lib/email-marketing-rules";
+import type { Audience } from "@/lib/campaign-audience";
+import { EMAIL_LIMITS, type Schedule } from "@/lib/email-marketing-rules";
 
-export type EmailMachineValue = { id?: string; name: string; template_id: string; filters: MarketingFilters; schedule: Schedule; min_interval_days: number | null; date: string; time: string };
+export type EmailMachineValue = { id?: string; name: string; template_id: string; audience: Audience; schedule: Schedule; min_interval_days: number | null; date: string; time: string };
 
-const STAGES: [string, string][] = [["novo", "Novos"], ["follow_up", "Em follow-up"], ["qualificado", "Qualificados"], ["agendado", "Agendados"], ["cliente", "Clientes"], ["perdido", "Perdidos"]];
-
-// Criar/editar uma máquina de e-mail marketing: nome, template, público (filtros) e quando enviar. Formulário simples,
-// sem JavaScript: a validação de verdade é no servidor (e o banco confere de novo).
-// agendaOff (M7): os campos de comparecimento e a etapa "Agendados" somem. Se a máquina já usa um deles, ele continua na tela para salvar não apagar o filtro sem querer.
-export function EmailMachineForm({ slug, value, templates, tags, disabled = false, agendaOff = false }: {
-  slug: string; value: EmailMachineValue; templates: { id: string; name: string; active: boolean }[]; tags: { tag: string; n: number }[]; disabled?: boolean; agendaOff?: boolean;
+// Criar/editar uma máquina de e-mail marketing: nome, template, público e quando enviar. Formulário simples, sem JavaScript: a validação de verdade é no servidor (e o banco confere de novo).
+// M2: o público é escolhido entre os do Radar (lista pronta, filtro salvo, etiquetas, todos); quem monta filtro é o Radar. Máquina antiga com condições soltas as mantém ("keep") até a pessoa trocar.
+// Com a Agenda desligada (M7) a página já manda só as listas que não dependem dela.
+export function EmailMachineForm({ slug, value, templates, tags, lists, savedFilters, keep, modelo, disabled = false }: {
+  slug: string; value: EmailMachineValue; templates: { id: string; name: string; active: boolean }[]; tags: { tag: string; n: number }[];
+  lists: { key: string; title: string }[]; savedFilters: { id: string; name: string }[]; keep?: string; modelo?: string; disabled?: boolean;
 }) {
-  const f = value.filters, s = value.schedule;
-  const show = (v: unknown) => !agendaOff || v !== undefined;
-  const num = (v: number | undefined) => (v === undefined ? "" : String(v));
+  const a = value.audience, s = value.schedule;
   return (
     <form action={value.id ? saveEmailMachine : createEmailMachine} className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={slug} />
@@ -33,44 +32,36 @@ export function EmailMachineForm({ slug, value, templates, tags, disabled = fals
 
         <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
           <h3 className="font-display text-base font-semibold">Quem recebe</h3>
-          <p className="text-xs text-muted">Deixe tudo em branco para enviar a todos os contatos com e-mail. Os filtros marcados valem juntos. Quem se descadastrou ou digitou “sair” nunca recebe.</p>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            {show(f.days_since_attendance_gte) && <label className="flex flex-col gap-1 text-xs text-muted">Não vem há (dias ou mais)
-              <input name="days_since_attendance_gte" type="number" min={0} max={3650} defaultValue={num(f.days_since_attendance_gte)} className={inputClass} placeholder="Ex.: 60" />
-            </label>}
-            {show(f.days_since_attendance_lte) && <label className="flex flex-col gap-1 text-xs text-muted">Última visita há (até X dias)
-              <input name="days_since_attendance_lte" type="number" min={0} max={3650} defaultValue={num(f.days_since_attendance_lte)} className={inputClass} />
-            </label>}
-            {show(f.visits_gte) && <label className="flex flex-col gap-1 text-xs text-muted">Visitou pelo menos (vezes) — “visitou e não voltou”: 1 + “não vem há”
-              <input name="visits_gte" type="number" min={0} max={10000} defaultValue={num(f.visits_gte)} className={inputClass} />
-            </label>}
-            <label className="flex flex-col gap-1 text-xs text-muted">Sem nenhum contato há (dias ou mais)
-              <input name="days_since_activity_gte" type="number" min={0} max={3650} defaultValue={num(f.days_since_activity_gte)} className={inputClass} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-muted">Aniversário em até (dias)
-              <input name="days_to_birthday_lte" type="number" min={0} max={366} defaultValue={num(f.days_to_birthday_lte)} className={inputClass} placeholder="Ex.: 7" />
-            </label>
-            <div />
-            <label className="flex flex-col gap-1 text-xs text-muted">Cadastrados nos últimos (dias)
-              <input name="created_within_days" type="number" min={0} max={3650} defaultValue={num(f.created_within_days)} className={inputClass} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-muted">Cadastrados há mais de (dias)
-              <input name="created_before_days" type="number" min={0} max={3650} defaultValue={num(f.created_before_days)} className={inputClass} />
-            </label>
+          <p className="text-xs text-muted">O público vem do Radar. Quem se descadastrou ou digitou “sair” nunca recebe.</p>
+          {modelo && <input type="hidden" name="modelo" value={modelo} />}
+          <label className="flex items-center gap-2 text-sm"><input type="radio" name="type" value="todos" defaultChecked={a.type === "todos"} /> Todos os contatos com e-mail</label>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <label className="flex items-center gap-2"><input type="radio" name="type" value="lista" defaultChecked={a.type === "lista"} /> Uma lista pronta do Radar:</label>
+            <select name="list" defaultValue={a.type === "lista" ? a.list : ""} className={inputClass} aria-label="Lista pronta do Radar">
+              <option value="">Escolha…</option>
+              {lists.map((l) => <option key={l.key} value={l.key}>{l.title}</option>)}
+            </select>
           </div>
-          <div className="flex flex-col gap-1.5 text-sm">
-            <span className="text-xs text-muted">Situação do cliente</span>
-            <div className="flex flex-wrap gap-3">
-              {STAGES.filter(([k]) => k !== "agendado" || show(f.pipeline_stage_in?.includes(k) ? k : undefined)).map(([k, label]) => <label key={k} className="flex items-center gap-1.5"><input type="checkbox" name="pipeline_stage_in" value={k} defaultChecked={f.pipeline_stage_in?.includes(k)} /> {label}</label>)}
-            </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <label className="flex items-center gap-2"><input type="radio" name="type" value="filtro" defaultChecked={a.type === "filtro"} /> Um filtro salvo no Radar:</label>
+            <select name="filter_id" defaultValue={a.type === "filtro" ? a.filter_id : ""} className={inputClass} aria-label="Filtro salvo no Radar">
+              <option value="">Escolha…</option>
+              {savedFilters.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+            <Link href={`/c/${slug}/radar#novo-filtro`} className="text-xs text-accent hover:underline">Criar um filtro no Radar</Link>
           </div>
           {tags.length > 0 && (
             <div className="flex flex-col gap-1.5 text-sm">
-              <span className="text-xs text-muted">Etiquetas (quem tiver qualquer uma)</span>
-              <div className="flex flex-wrap gap-3">
-                {tags.slice(0, 30).map(({ tag, n }) => <label key={tag} className="flex items-center gap-1.5"><input type="checkbox" name="tags_any" value={tag} defaultChecked={f.tags_any?.includes(tag)} /> {tag} <span className="text-xs text-muted">({n})</span></label>)}
+              <label className="flex items-center gap-2"><input type="radio" name="type" value="etiquetas" defaultChecked={a.type === "etiquetas"} /> Quem tiver alguma destas etiquetas:</label>
+              <div className="flex flex-wrap gap-3 pl-6">
+                {tags.slice(0, 30).map(({ tag, n }) => <label key={tag} className="flex items-center gap-1.5"><input type="checkbox" name="tags" value={tag} defaultChecked={a.type === "etiquetas" && a.tags.includes(tag)} /> {tag} <span className="text-xs text-muted">({n})</span></label>)}
               </div>
             </div>
+          )}
+          {keep && (
+            <label className="flex items-start gap-2 text-sm"><input type="radio" name="type" value="manter" defaultChecked={a.type === "novo"} className="mt-1" />
+              <span>Manter os filtros desta máquina: {keep}<span className="block text-xs text-muted">Criados antes de o público passar a vir do Radar. Para mudar, escolha uma das opções acima.</span></span>
+            </label>
           )}
         </div>
 

@@ -1,8 +1,8 @@
 // Regras puras do E-mail Marketing (C.2): templates, variáveis, filtros, elegibilidade, frequência, agenda, remetente e layout.
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_TEMPLATE, EMAIL_LIMITS, buildMarketingEmail, dailyCapReached, emailIneligibleReason, estimateAudience, filtersFromForm, firstRunAt, formatFrom,
-  frequencyBlock, hasUnfilledVariable, isSchedule, marketingVarsProblem, localToUtc, matchesCreated, nextRunAfter, parseAllowedDomains, renderEmailText, scheduleFromForm,
+  DEFAULT_TEMPLATE, EMAIL_LIMITS, buildMarketingEmail, dailyCapReached, emailIneligibleReason, estimateAudience, firstRunAt, formatFrom,
+  audienceSummary, frequencyBlock, machineAudience, hasUnfilledVariable, isSchedule, marketingVarsProblem, localToUtc, nextRunAfter, parseAllowedDomains, renderEmailText, scheduleFromForm,
   senderAddressProblem, senderDomainAllowed, sharedDomains, unknownEmailVariables, validateSender, validateTemplate,
 } from "@/lib/email-marketing-rules";
 
@@ -46,20 +46,21 @@ describe("Template", () => {
   });
 });
 
-describe("Filtros do público", () => {
-  it("lê só valores conhecidos; vazio = todos", () => {
-    expect(filtersFromForm(form({}))).toEqual({});
-    const f = filtersFromForm(form({ days_since_attendance_gte: "60", visits_gte: "1", pipeline_stage_in: ["cliente", "hacker"], tags_any: ["vip", " vip ", ""], created_within_days: "x" }));
-    expect(f).toEqual({ days_since_attendance_gte: 60, visits_gte: 1, pipeline_stage_in: ["cliente"], tags_any: ["vip"] });
+describe("Público da máquina (M2)", () => {
+  it("público do Radar passa como está; máquina antiga (condições soltas) vira 'novo' e segue valendo; vazio = todos os contatos", () => {
+    expect(machineAudience({ type: "lista", list: "sumiram" })).toEqual({ type: "lista", list: "sumiram" });
+    expect(machineAudience({ type: "etiquetas", tags: ["vip"] })).toEqual({ type: "etiquetas", tags: ["vip"] });
+    expect(machineAudience({ days_since_attendance_gte: 60, created_within_days: 7 })).toEqual({ type: "novo", conditions: { days_since_attendance_gte: 60, created_within_days: 7 } });
+    expect(machineAudience({})).toEqual({ type: "novo", conditions: {} });
+    expect(machineAudience(null)).toEqual({ type: "novo", conditions: {} });
   });
-  it("filtra por data de cadastro em código", () => {
-    const now = new Date("2026-10-10T12:00:00Z");
-    expect(matchesCreated({}, null, now)).toBe(true);
-    expect(matchesCreated({ created_within_days: 30 }, "2026-10-01T00:00:00Z", now)).toBe(true);
-    expect(matchesCreated({ created_within_days: 5 }, "2026-10-01T00:00:00Z", now)).toBe(false);
-    expect(matchesCreated({ created_before_days: 30 }, "2026-10-01T00:00:00Z", now)).toBe(false);
-    expect(matchesCreated({ created_before_days: 3 }, "2026-10-01T00:00:00Z", now)).toBe(true);
-    expect(matchesCreated({ created_within_days: 5 }, null, now)).toBe(false);
+  it("o resumo do quadro descreve cada tipo de público, inclusive o antigo com cadastro recente", () => {
+    expect(audienceSummary({ type: "todos" })).toBe("Todos os contatos");
+    expect(audienceSummary({ type: "lista", list: "sumiram" })).toBe("lista pronta do Radar");
+    expect(audienceSummary({ type: "filtro", filter_id: "x" })).toBe("filtro salvo no Radar");
+    expect(audienceSummary({ type: "etiquetas", tags: ["vip", "novo"] })).toBe("etiqueta: vip, novo");
+    expect(audienceSummary({ created_within_days: 7 })).toBe("cadastrados nos últimos 7 dias");
+    expect(audienceSummary({})).toBe("Todos os contatos");
   });
 });
 

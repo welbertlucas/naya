@@ -6,9 +6,10 @@ import { Card, NoAccess, Notice, PageHeader, Pill, buttonClass, ghostButtonClass
 import { tagsInUse } from "@/lib/campaigns";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { getSender, previewAudience, senderPolicy, senderProblem } from "@/lib/email-marketing";
-import { EMAIL_LIMITS, isMarketingFilters, isSchedule, scheduleLabel, type Schedule } from "@/lib/email-marketing-rules";
+import { EMAIL_LIMITS, isSchedule, machineAudience, scheduleLabel, type Schedule } from "@/lib/email-marketing-rules";
 import { createClient } from "@/lib/supabase/server";
 import { isModuleOff } from "@/lib/module-access-data";
+import { type Conditions, describeConditions, smartListsFor } from "@/lib/radar";
 
 const RUN: Record<string, { label: string; tone: "ok" | "muted" | "bad" | "brand" }> = {
   enviado: { label: "Enviado", tone: "ok" }, pulado: { label: "Pulado", tone: "muted" }, falhou: { label: "Falhou", tone: "bad" },
@@ -27,13 +28,15 @@ export default async function EmailMachinePage({ params, searchParams }: PagePro
   const supabase = await createClient();
   const { data: m } = await supabase.from("automations").select("id, name, active, archived_at, audience, schedule, email_template_id, min_interval_days, next_run_at, last_run_at").eq("id", id).eq("client_id", client.id).eq("kind", "email_marketing").maybeSingle();
   if (!m) notFound();
-  const filters = isMarketingFilters(m.audience) ? m.audience : {};
+  const audience = machineAudience(m.audience);
   const schedule: Schedule = isSchedule(m.schedule) ? m.schedule : { mode: "agora" };
-  const [{ data: templates }, tags, sender, preview, { data: execs }, { data: runs }, { data: counts }] = await Promise.all([
+  const agendaOff = await isModuleOff(client.id, "agenda", "ui:maquinas");
+  const [{ data: templates }, tags, { data: savedFilters }, sender, preview, { data: execs }, { data: runs }, { data: counts }] = await Promise.all([
     supabase.from("email_templates").select("id, name, active").eq("client_id", client.id).is("archived_at", null).order("is_default", { ascending: false }).order("name"),
     tagsInUse(client.id),
+    supabase.from("crm_filters").select("id, name").eq("client_id", client.id).order("name"),
     getSender(supabase, client.id),
-    previewAudience(supabase, client.id, filters),
+    previewAudience(supabase, client.id, audience),
     supabase.from("email_marketing_executions").select("id, started_at, status, found, with_email, ineligible, queued, error").eq("automation_id", id).order("started_at", { ascending: false }).limit(10),
     supabase.from("automation_runs").select("id, status, reason, sent_at, due_at, contacts:contacts!automation_runs_contact_id_fkey(name, email)").eq("automation_id", id).order("created_at", { ascending: false }).limit(100),
     supabase.from("automation_runs").select("event_key, status").eq("automation_id", id).order("created_at", { ascending: false }).limit(5000),
@@ -90,8 +93,8 @@ export default async function EmailMachinePage({ params, searchParams }: PagePro
       </Card>
 
       <Card id="editar" title="Editar máquina" note={m.active ? "desligue a máquina para editar" : "público, quando manda e template: valem para as próximas rodadas; o histórico fica como está"}>
-        <EmailMachineForm slug={slug} agendaOff={await isModuleOff(client.id, "agenda", "ui:maquinas")} templates={templates ?? []} tags={tags} disabled={m.active || !!m.archived_at}
-          value={{ id, name: m.name, template_id: m.email_template_id ?? "", filters, schedule, min_interval_days: m.min_interval_days, date: at.date, time: at.time }} />
+        <EmailMachineForm slug={slug} templates={templates ?? []} tags={tags} lists={smartListsFor(agendaOff)} savedFilters={savedFilters ?? []} keep={audience.type === "novo" ? describeConditions(audience.conditions as Conditions) : undefined} disabled={m.active || !!m.archived_at}
+          value={{ id, name: m.name, template_id: m.email_template_id ?? "", audience, schedule, min_interval_days: m.min_interval_days, date: at.date, time: at.time }} />
       </Card>
 
       <Card title="Rodadas" note={m.active && m.next_run_at ? `próxima: ${when(m.next_run_at)}` : undefined}>

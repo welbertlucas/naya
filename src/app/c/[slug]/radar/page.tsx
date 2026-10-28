@@ -280,6 +280,8 @@ async function FilterBuilder({ slug, clientId, campaignId }: { slug: string; cli
         {!agendaOff && <Field label="Sem vir há pelo menos (dias)"><input name="days_since_attendance_gte" inputMode="numeric" className={inputClass} /></Field>}
         {!agendaOff && <Field label="Veio pelo menos (vezes)"><input name="visits_gte" inputMode="numeric" className={inputClass} /></Field>}
         <Field label="Aniversário nos próximos (dias)"><input name="days_to_birthday_lte" inputMode="numeric" className={inputClass} /></Field>
+        <Field label="Cadastrados nos últimos (dias)"><input name="created_within_days" inputMode="numeric" className={inputClass} /></Field>
+        <Field label="Cadastrados há mais de (dias)"><input name="created_before_days" inputMode="numeric" className={inputClass} /></Field>
         <Field label="Mensagem padrão (opcional)" className="md:col-span-2">
           <textarea name="message_template" rows={2} placeholder="Oi {primeiro_nome}! ..." className={inputClass} />
         </Field>
