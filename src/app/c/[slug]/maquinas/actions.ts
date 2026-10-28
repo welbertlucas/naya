@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { saveConfirmacaoMessage } from "@/lib/confirmacao-config";
+import { CONFIRMACAO_MAX_CHARS } from "@/lib/confirmacao-chat-rules";
 import { automationTextError, automationToggleError, ensureNpsLink } from "@/lib/automacoes-rules";
 import { emailServiceProblem, getSender, senderPolicy, senderProblem } from "@/lib/email-marketing";
 import { FOLLOW_UP_KIND, validateFollowUp } from "@/lib/follow-up-rules";
@@ -90,6 +92,17 @@ export async function saveAutomationText(form: FormData) {
   const prevStep = (automation.steps as Record<string, unknown>[] | null)?.[0] ?? {};
   const { error } = await supabase.from("automations").update({ steps: [{ ...prevStep, text }] }).eq("id", id).eq("client_id", client.id);
   done(client.slug, error ? "Não foi possível salvar a mensagem." : added ? "Mensagem salva. Acrescentei o link da pesquisa no final, porque sem ele o cliente não consegue responder." : "Mensagem salva.", back);
+}
+
+// Mensagem da confirmação de agendamento (M3): só a máquina "Confirmação 24h antes" a edita, com a regra própria dela (opções, variáveis, tamanho) e "restaurar o padrão".
+export async function saveConfirmacaoText(form: FormData) {
+  const { supabase, client, back } = await context(form);
+  const id = str(form, "id", 40);
+  const { data: automation } = await supabase.from("automations").select("kind").eq("id", id).eq("client_id", client.id).maybeSingle();
+  if (!automation) done(client.slug, "Máquina não encontrada.", back);
+  if (automation.kind !== "confirmacao") done(client.slug, "Só a máquina de confirmação tem esta mensagem.", back);
+  const r = await saveConfirmacaoMessage(supabase, client.id, { text: str(form, "text", CONFIRMACAO_MAX_CHARS + 200), restore: form.get("restore") === "1" });
+  done(client.slug, r.message, back);
 }
 
 // Qual pesquisa a automação de NPS envia: vazio = NPS Padrão (o NPS tradicional); senão, uma pesquisa personalizada

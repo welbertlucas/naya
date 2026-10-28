@@ -1,13 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { saveConfirmacaoMessage } from "@/app/c/[slug]/configuracoes/actions";
+import { saveConfirmacaoText } from "@/app/c/[slug]/maquinas/actions";
 import { buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { CONFIRMACAO_MAX_CHARS, CONFIRMACAO_VARS, confirmacaoPreview, hasNumberedOptions } from "@/lib/confirmacao-chat-rules";
 
-// Mensagem de confirmação de agendamento: botões para inserir os dados do cliente e do agendamento sem digitar chaves, prévia com dados de exemplo, aviso quando o texto não mostra as opções
-// 1, 2 e 3 e "Restaurar texto padrão". A empresa não vai no formulário: a ação a decide pela sessão.
-export function ConfirmacaoMessageField({ slug, text }: { slug: string; text: string }) {
+// Mensagem de confirmação de agendamento, editada só na página da máquina "Confirmação 24h antes" (M3): botões para inserir os dados do cliente e do agendamento sem digitar chaves, prévia com dados de exemplo, aviso quando o texto não mostra as opções
+// 1, 2 e 3 e "Restaurar texto padrão". A empresa não vai no formulário: a ação a decide pela sessão; o id da máquina é conferido contra ela.
+export function ConfirmacaoMessageField({ slug, id, text, back }: { slug: string; id: string; text: string; back?: string }) {
   const [value, setValue] = useState(text);
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -21,8 +21,10 @@ export function ConfirmacaoMessageField({ slug, text }: { slug: string; text: st
   const numbered = hasNumberedOptions(value);
 
   return (
-    <form action={saveConfirmacaoMessage} className="flex flex-col gap-3" data-confirmacao-field>
+    <form action={saveConfirmacaoText} className="flex flex-col gap-3" data-confirmacao-field>
       <input type="hidden" name="slug" value={slug} />
+      <input type="hidden" name="id" value={id} />
+      {back && <input type="hidden" name="back" value={back} />}
       <label className="flex flex-col gap-1 text-xs text-muted">Mensagem
         <textarea ref={ref} name="text" rows={9} required maxLength={CONFIRMACAO_MAX_CHARS} value={value} onChange={(e) => setValue(e.target.value)} className={inputClass} />
       </label>
