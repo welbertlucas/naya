@@ -2,7 +2,7 @@
 // (27/10/2026): telefone com 11 dígitos sem DDI, debtStatus em texto, link de cobrança em evo-totem.w12app.com.br. Nenhuma rede, nenhum banco.
 import { describe, expect, it, vi } from "vitest";
 import { evoClient, type EvoGet, type EvoResult } from "@/lib/evo/api";
-import { budgetLeft, failedEvent, isDue, localNow, memberName, memberPhone, newDebts, paidEvent, parseDebt, parseMember, type ConnectorState, type MemberInfo } from "@/lib/evo/rules";
+import { budgetLeft, chargeCutoff, failedEvent, LINK_PER_RUN, toLink, isDue, localNow, memberName, memberPhone, newDebts, paidEvent, parseDebt, parseMember, type ConnectorState, type MemberInfo } from "@/lib/evo/rules";
 import { runEvo, type EvoStore } from "@/lib/evo/sync";
 import { evoNote } from "@/lib/dispatch-rules";
 
@@ -149,6 +149,7 @@ function fakeStore(o: { known?: string[]; listed?: { memberId: number; contactId
   const events: { id: string; external_id: string; event_type: string; status: string; contact_id: string | null; payload: Record<string, unknown> }[] = [];
   const applied: string[] = [];
   const mirror: { rows: unknown[]; contacts: Map<number, string> }[] = [];
+  const linkedPages: number[][] = [];
   const store: EvoStore = {
     async knownExternalIds(ids) { return new Set(ids.filter((i) => (o.known ?? []).includes(i) || events.some((e) => e.external_id === i))); },
     async resolveMember(m: MemberInfo) { return { id: `c-${m.memberId}`, optedOut: (o.optedOut ?? []).includes(m.memberId) }; },
@@ -156,10 +157,11 @@ function fakeStore(o: { known?: string[]; listed?: { memberId: number; contactId
     async applyToList(id) { applied.push(id); },
     async openListMembers() { return o.listed ?? []; },
     async upsertMirror(rows, contacts) { mirror.push({ rows, contacts }); },
+    async linkMembers(page) { linkedPages.push(page.map((m) => m.memberId)); return page.filter((m) => m.phone).length; },
   };
-  return { store, events, applied, mirror };
+  return { store, events, applied, mirror, linkedPages };
 }
-const INPUT = { startDate: "2026-11-01", fallbackLink: null, today: "2026-11-10", mirrorSkip: 0 };
+const INPUT = { startDate: "2026-11-01", chargeFrom: "2026-11-01" as string | null, fallbackLink: null, today: "2026-11-10", mirrorSkip: 0 };
 
 describe("a rodada diária", () => {
   it("dívidas novas viram avisos na lista; quem não tem celular fica registrado sem entrar; o espelho anda", async () => {
@@ -219,5 +221,46 @@ describe("a rodada diária", () => {
     const s = fakeStore();
     s.store.applyToList = async () => { throw new Error("rpc"); };
     expect((await runEvo(api, s.store, INPUT)).novos).toBe(1);
+  });
+});
+
+describe("máquina Cobrança recusada (EVO) e contatos dos alunos (G1, H3)", () => {
+  it("corte: desligada não lista nada; ligada usa o maior entre o início do conector e o dia em que foi ligada", () => {
+    expect(chargeCutoff("2026-11-01", "2026-11-20", false)).toBeNull();
+    expect(chargeCutoff("2026-11-01", null, true)).toBeNull(); // nunca foi ligada
+    expect(chargeCutoff("2026-11-01", "2026-11-20", true)).toBe("2026-11-20");
+    expect(chargeCutoff("2026-11-01", "2026-10-15", true)).toBe("2026-11-01");
+  });
+  it("máquina desligada: não lê dívidas nem cria aviso, mas confere quem pagou e o espelho anda", async () => {
+    const { api, calls } = fakeApi((path, p) => {
+      if (path.endsWith("/debtors") && p.membersIds) return { ok: true, data: [] };
+      if (path.endsWith("/debtors")) return { ok: true, data: [debt()] };
+      if (path.endsWith("/members")) return { ok: true, data: [member({ idMember: 500 })] };
+      return { ok: true, data: [] };
+    });
+    const s = fakeStore({ listed: [{ memberId: 101, contactId: "c-101" }] });
+    const r = await runEvo(api, s.store, { ...INPUT, chargeFrom: null });
+    expect(r).toMatchObject({ ok: true, complete: true, novos: 0, pagos: 1, espelho: 1, contatos: 1 });
+    expect(calls.some((c) => c.path.endsWith("/debtors") && !c.params.membersIds)).toBe(false);
+    expect(s.events.map((e) => e.event_type)).toEqual(["cobranca.paga"]);
+  });
+  it("máquina ligada depois do início: a leitura de dívidas começa no dia em que foi ligada", async () => {
+    const { api, calls } = fakeApi(() => ({ ok: true, data: [] }));
+    await runEvo(api, fakeStore().store, { ...INPUT, chargeFrom: "2026-11-20" });
+    expect(calls.find((c) => c.path.endsWith("/debtors"))!.params.dueDateStart).toBe("2026-11-20");
+  });
+  it("H3: a página do espelho vai para os contatos; falha nos contatos não derruba a rodada", async () => {
+    const { api } = fakeApi((path, p) => (path.endsWith("/members") && !p.idsMembers ? { ok: true, data: [member({ idMember: 700 }), member({ idMember: 701, contacts: [] })] } : { ok: true, data: [] }));
+    const s = fakeStore();
+    expect((await runEvo(api, s.store, INPUT)).contatos).toBe(1);
+    expect(s.linkedPages).toEqual([[700, 701]]);
+    s.store.linkMembers = async () => { throw new Error("banco"); };
+    expect(await runEvo(api, s.store, INPUT)).toMatchObject({ ok: true, complete: true, contatos: 0 });
+  });
+  it("H3: só quem tem celular e ainda não é contato, até o limite da rodada", () => {
+    const page = [parseMember(member({ idMember: 1 }))!, parseMember(member({ idMember: 2, contacts: [] }))!, parseMember(member({ idMember: 3 }))!];
+    expect(toLink(page, new Set([3])).map((m) => m.memberId)).toEqual([1]);
+    const many = Array.from({ length: LINK_PER_RUN + 5 }, (_, i) => parseMember(member({ idMember: 10 + i }))!);
+    expect(toLink(many, new Set())).toHaveLength(LINK_PER_RUN);
   });
 });

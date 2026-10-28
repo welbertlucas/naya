@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_ORDER, summarizeRuns } from "@/lib/automacoes-board";
+import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_OPTIONAL, BOARD_ORDER, summarizeRuns } from "@/lib/automacoes-board";
 import { Card, ChannelBadge, NoAccess, Notice, PageHeader, ghostButtonClass } from "@/components/ui";
 import { EMAIL_MACHINE_MODELS, describeFilters, isMarketingFilters, isSchedule, scheduleLabel } from "@/lib/email-marketing-rules";
 import { MACHINE_TRIGGERS, isMachineTrigger, machineNeedsAgenda, modelsFor } from "@/lib/maquinas-rules";
@@ -50,7 +50,8 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   const liveCustoms = customs.filter((c) => !c.archived_at), liveEmails = emails.filter((m) => !m.archived_at);
   const archived = { customs: customs.filter((c) => c.archived_at), emails: emails.filter((m) => m.archived_at) };
   const archivedCount = archived.customs.length + archived.emails.length;
-  const visibleKind = (k: string) => !(agendaOff && machineNeedsAgenda({ kind: k }));
+  // Visível: a cobrança do EVO só com o conector (BOARD_OPTIONAL) e, sem a Agenda, nada do que depende dela (M6).
+  const visibleKind = (k: string) => (!BOARD_OPTIONAL.has(k) || byKind.has(k)) && !(agendaOff && machineNeedsAgenda({ kind: k }));
   const blocked = (c: Custom) => agendaOff && machineNeedsAgenda({ kind: "personalizada", trigger_event: c.trigger_event });
   const on = BOARD_ORDER.filter((k) => visibleKind(k) && byKind.get(k)?.active).length + liveCustoms.filter((c) => c.active && !blocked(c)).length + liveEmails.filter((m) => m.active).length;
   const systemCount = BOARD_ORDER.filter(visibleKind).length;
@@ -171,7 +172,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                   return card({
                     key: kind, id: a.id, toggle: "system", href: `${base}/${a.id}`, edit: EDITABLE_SYSTEM.has(kind) ? `${base}/${a.id}#mensagem` : undefined, active: a.active, name: info.name,
                     desc: `${info.trigger} · ${info.timing}${kind === "nps" ? ` · envia ${a.survey_id ? "pesquisa escolhida" : "NPS Padrão"}` : ""}`,
-                    stats: statsLine(a.id),
+                    stats: kind === "cobranca_evo" ? <span className="text-[11px] text-muted">monta a lista de Cobranças; o envio sai com a sua aprovação</span> : statsLine(a.id),
                 });
                 })}
                 {liveCustoms.filter((c) => (LEGACY_LAYERS.has(c.layer) ? "depois" : c.layer) === layer.key).map(customCard)}

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { deleteIntegration, sendTestEvent, setIntegrationStatus, setLinkDomains } from "./actions";
 import { createEvoConnector, reenableEvo, saveEvoToken, testEvoConnection } from "./evo-actions";
 import { CreateIntegration, RotateKey } from "@/components/integracoes-client";
@@ -64,7 +65,7 @@ export default async function Integrations({ params, searchParams }: PageProps<"
         <div className="border-t border-line pt-4"><CreateIntegration slug={slug} /></div>
       </Card>
 
-      <Card title="EVO (W12)" note="a Naya lê, uma vez por dia, as dívidas em aberto do EVO da academia e coloca quem deve na lista de Cobranças">
+      <Card title="EVO (W12)" note="a Naya lê o EVO da academia uma vez por dia: os alunos viram contatos e, com a máquina Cobrança recusada (EVO) ligada, quem deve entra na lista de Cobranças">
         <p className="text-sm text-muted">Só consulta: a Naya não muda nada no EVO e não envia mensagem nenhuma daqui. Use um token criado no EVO só para a Naya, com as permissões <strong>Contas Receber - Consulta</strong> e <strong>Cliente - Consulta</strong>. O teto da Naya é de {DAY_CAP} requisições por dia e {MONTH_CAP} por mês.</p>
         {evo.length === 0 ? (
           <form action={createEvoConnector} className="flex flex-col gap-3 border-t border-line pt-3" autoComplete="off">
@@ -76,7 +77,7 @@ export default async function Integrations({ params, searchParams }: PageProps<"
             <div><button className={buttonClass}>Ligar o conector do EVO</button></div>
           </form>
         ) : evo.map((x) => {
-          const res = (x.last_result ?? {}) as { novos?: number; sem_celular?: number; pagos?: number; espelho?: number; requisicoes?: number };
+          const res = (x.last_result ?? {}) as { novos?: number; sem_celular?: number; pagos?: number; espelho?: number; contatos?: number; maquina?: string; requisicoes?: number };
           const ep = (endpoints ?? []).find((e) => e.id === x.endpoint_id);
           const day = x.req_day_date === t.day ? x.req_day : 0, month = x.req_month === t.month ? x.req_month_count : 0;
           return (
@@ -87,7 +88,7 @@ export default async function Integrations({ params, searchParams }: PageProps<"
               </div>
               {x.status !== "ativo" && x.off_reason && <Notice tone="bad">{x.off_reason}</Notice>}
               {x.status === "ativo" && x.last_error && <p className="text-xs text-warn">Última tentativa: {x.last_error}</p>}
-              <p className="text-sm">{x.last_ok_at ? <>Última leitura em {when(x.last_ok_at)}: {res.novos ?? 0} dívida(s) nova(s) na lista, {res.sem_celular ?? 0} sem celular, {res.pagos ?? 0} paga(s), {res.espelho ?? 0} aluno(s) atualizados.</> : "Nenhuma leitura completa ainda."}</p>
+              <p className="text-sm">{x.last_ok_at ? <>Última leitura em {when(x.last_ok_at)}: {res.novos ?? 0} dívida(s) nova(s) na lista, {res.sem_celular ?? 0} sem celular, {res.pagos ?? 0} paga(s), {res.espelho ?? 0} aluno(s) atualizados, {res.contatos ?? 0} contato(s) novos ou ligados.{res.maquina === "desligada" && <> A máquina <Link href={`/c/${slug}/maquinas`} className="text-accent hover:underline">Cobrança recusada (EVO)</Link> está desligada: ninguém novo entra na lista.</>}</> : "Nenhuma leitura completa ainda."}</p>
               <div className="flex flex-wrap gap-2">
                 <form action={testEvoConnection}>{hidden}<input type="hidden" name="id" value={x.id} /><button className={ghostButtonClass}>Testar conexão (1 requisição)</button></form>
                 {x.status !== "ativo" && <form action={reenableEvo}>{hidden}<input type="hidden" name="id" value={x.id} /><button className={buttonClass}>Religar</button></form>}

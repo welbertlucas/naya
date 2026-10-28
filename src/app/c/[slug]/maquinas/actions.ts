@@ -72,7 +72,10 @@ export async function toggleAutomation(form: FormData) {
     patch.updated_by_name = await myName(supabase, client.id);
   }
   const { error } = await supabase.from("automations").update(patch).eq("id", id).eq("client_id", client.id);
-  done(client.slug, error ? dbMessage(error, "Não foi possível atualizar a máquina.") : active ? "Máquina ligada." : "Máquina desligada.", back);
+  const okMessage = automation.kind === "cobranca_evo"
+    ? (active ? "Máquina ligada. Dívidas recusadas no EVO que vencem a partir de hoje entram na lista de Cobranças na próxima leitura." : "Máquina desligada. Ninguém novo entra na lista de Cobranças; quem pagar continua saindo.")
+    : active ? "Máquina ligada." : "Máquina desligada.";
+  done(client.slug, error ? dbMessage(error, "Não foi possível atualizar a máquina.") : okMessage, back);
 }
 
 export async function saveAutomationText(form: FormData) {

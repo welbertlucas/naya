@@ -11,29 +11,32 @@ export type EvoStore = {
   applyToList(eventId: string): Promise<void>;
   openListMembers(): Promise<{ memberId: number; contactId: string }[]>; // quem veio do EVO e está na lista em aberto
   upsertMirror(rows: MirrorRow[], contacts: Map<number, string>): Promise<void>;
+  linkMembers(page: MemberInfo[]): Promise<number>; // H3: alunos do espelho viram contatos; devolve quantos foram ligados
 };
-export type RunInput = { startDate: string; fallbackLink: string | null; today: string; mirrorSkip: number };
+// chargeFrom: de que vencimento as dívidas entram na lista (chargeCutoff); null = máquina "Cobrança recusada (EVO)" desligada, nenhuma entra.
+export type RunInput = { startDate: string; chargeFrom: string | null; fallbackLink: string | null; today: string; mirrorSkip: number };
 export type RunResult = {
   ok: boolean; failure: EvoFailure | null; failureStatus: number | null; complete: boolean; mirrorSkip: number;
-  novos: number; sem_celular: number; pagos: number; espelho: number; ignorados: number;
+  novos: number; sem_celular: number; pagos: number; espelho: number; contatos: number; ignorados: number;
 };
 
 export async function runEvo(api: EvoGet, store: EvoStore, input: RunInput): Promise<RunResult> {
-  const out: RunResult = { ok: true, failure: null, failureStatus: null, complete: false, mirrorSkip: input.mirrorSkip, novos: 0, sem_celular: 0, pagos: 0, espelho: 0, ignorados: 0 };
+  const out: RunResult = { ok: true, failure: null, failureStatus: null, complete: false, mirrorSkip: input.mirrorSkip, novos: 0, sem_celular: 0, pagos: 0, espelho: 0, contatos: 0, ignorados: 0 };
   const fail = (r: { kind: EvoFailure; status: number | null }) => { out.ok = false; out.failure = r.kind; out.failureStatus = r.status; return out; };
 
-  // 1. Dívidas abertas com vencimento a partir do início (E4), em páginas de 50, até 3 páginas por rodada.
+  // 1. Dívidas abertas com vencimento a partir do corte (E4 e a máquina), em páginas de 50, até 3 páginas por rodada. Máquina desligada: pula 1 e 2.
   const rows: unknown[] = [];
-  for (let page = 0; page < 3; page++) {
-    const r = await api("/api/v1/receivables/debtors", { debtStatus: 1, dueDateStart: input.startDate, take: PAGE, skip: page * PAGE });
+  const from = input.chargeFrom;
+  for (let page = 0; from && page < 3; page++) {
+    const r = await api("/api/v1/receivables/debtors", { debtStatus: 1, dueDateStart: from, take: PAGE, skip: page * PAGE });
     if (!r.ok) return fail(r);
     const got = rowsOf(r.data);
     rows.push(...got);
     if (got.length < PAGE) break;
   }
-  const candidates = rows.map(parseDebt).filter((d) => d && d.open && d.dueDate >= input.startDate).map((d) => debtExternalId(d!));
-  const known = await store.knownExternalIds(candidates);
-  const { debts, openByMember } = newDebts(rows, input.startDate, known);
+  const candidates = from ? rows.map(parseDebt).filter((d) => d && d.open && d.dueDate >= from).map((d) => debtExternalId(d!)) : [];
+  const known = candidates.length ? await store.knownExternalIds(candidates) : new Set<string>();
+  const { debts, openByMember } = from ? newDebts(rows, from, known) : { debts: [], openByMember: new Map<number, number>() };
 
   // 2. Os alunos dessas dívidas, em lote (até 50 por chamada): telefone, nome e plano. O contato é encontrado ou criado (E6).
   const members = new Map<number, MemberInfo>();
@@ -57,7 +60,7 @@ export async function runEvo(api: EvoGet, store: EvoStore, input: RunInput): Pro
     if (ev.contact_id) await store.applyToList(saved.id).catch(() => undefined); // a lista nunca derruba a rodada: o aviso fica registrado
   }
 
-  // 3. Quem pagou: de quem veio do EVO e está na lista em aberto, quem não tem mais dívida aberta (desde o início) sai da lista.
+  // 3. Quem pagou (roda com a máquina ligada ou desligada: quem pagou nunca fica na lista): de quem veio do EVO e está na lista em aberto, quem não tem mais dívida aberta (desde o início) sai da lista.
   const listed = await store.openListMembers();
   const stillOpen = new Set<number>();
   for (const group of chunks([...new Set(listed.map((x) => x.memberId))], PAGE)) {
@@ -74,12 +77,15 @@ export async function runEvo(api: EvoGet, store: EvoStore, input: RunInput): Pro
   }
   out.complete = true; // a parte da cobrança terminou: o dia conta como feito, mesmo que o espelho pare no teto
 
-  // 4. Espelho mínimo (E12): os alunos que já vieram nesta rodada e, se sobrar teto, uma página da volta completa (500 por dia), continuando de onde parou.
+  // 4. Espelho mínimo (E12): os alunos que já vieram nesta rodada e, se sobrar teto, uma página da volta completa (500 por dia), continuando de onde parou. Os alunos dessa página com celular viram contatos (H3).
   if (members.size) { await store.upsertMirror([...members.values()].map((m) => m.mirror), contacts); out.espelho += members.size; }
   const r = await api("/api/v2/members", { showMemberships: "true", take: MIRROR_PAGE, skip: input.mirrorSkip });
   if (r.ok) {
     const page = rowsOf(r.data).map(parseMember).filter((m): m is MemberInfo => !!m);
-    if (page.length) await store.upsertMirror(page.map((m) => m.mirror), new Map());
+    if (page.length) {
+      await store.upsertMirror(page.map((m) => m.mirror), new Map());
+      out.contatos += await store.linkMembers(page).catch(() => 0); // contato que falhar fica para a próxima volta do espelho
+    }
     out.espelho += page.length;
     out.mirrorSkip = page.length < MIRROR_PAGE ? 0 : input.mirrorSkip + MIRROR_PAGE;
   } else if (r.kind !== "teto") return fail(r);

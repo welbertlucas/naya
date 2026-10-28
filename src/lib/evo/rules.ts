@@ -154,3 +154,11 @@ export function paidEvent(memberId: number, contactId: string, isoDay: string): 
 }
 
 export const chunks = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
+
+// Máquina "Cobrança recusada (EVO)" (G1): desligada (null), nenhuma dívida entra na lista; ligada, só as que vencem a partir do maior entre o início do conector (E4) e o dia em que ela foi ligada.
+export const chargeCutoff = (startDate: string, chargeSince: string | null, machineOn: boolean): string | null =>
+  !machineOn || !chargeSince ? null : chargeSince > startDate ? chargeSince : startDate;
+
+// H3: os alunos do espelho viram contatos aos poucos, sem requisição a mais ao EVO. Só quem tem celular e ainda não está ligado a um contato, até o limite da rodada.
+export const LINK_PER_RUN = 200;
+export const toLink = (page: MemberInfo[], linked: Set<number>, limit = LINK_PER_RUN) => page.filter((m) => m.phone && !linked.has(m.memberId)).slice(0, limit);

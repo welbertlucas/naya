@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_ORDER } from "@/lib/automacoes-board";
+import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_OPTIONAL, BOARD_ORDER } from "@/lib/automacoes-board";
 import { EMAIL_MACHINE_MODELS, describeFilters, isSchedule, validateTemplate } from "@/lib/email-marketing-rules";
 import { LOCKED_KIND, automationToggleError } from "@/lib/automacoes-rules";
 import { MACHINE_LAYERS } from "@/lib/maquinas-rules";
@@ -47,11 +47,12 @@ describe("Detecção de falta não tem card no quadro", () => {
   const page = readFileSync(join(process.cwd(), "src/app/c/[slug]/maquinas/page.tsx"), "utf8");
   it("fora da ordem do quadro: não aparece como card nem entra na conta de máquinas ligadas", () => {
     expect(BOARD_ORDER as readonly string[]).not.toContain("falta_deteccao");
-    expect(BOARD_ORDER).toEqual(["confirmacao", "lembrete", "encerramento", "lead_sem_agendamento", "nps"]);
+    expect(BOARD_ORDER).toEqual(["confirmacao", "lembrete", "encerramento", "lead_sem_agendamento", "nps", "cobranca_evo"]);
     expect(page).not.toContain("falta_deteccao");
     expect(page).not.toContain("sempre ligada");
     expect(page).toContain("systemCount + liveCustoms.length + liveEmails.length"); // o total de máquinas deixa de contar a detecção
-    expect(page).toContain("const systemCount = BOARD_ORDER.filter(visibleKind).length;"); // nem as da Agenda, quando ela está desligada (M6)
+    expect(page).toContain("const systemCount = BOARD_ORDER.filter(visibleKind).length;"); // nem as da Agenda (M6) nem a cobrança do EVO de quem não tem o conector
+    expect(page).toContain("(!BOARD_OPTIONAL.has(k) || byKind.has(k)) && !(agendaOff && machineNeedsAgenda({ kind: k }))");
   });
   it("todo card que sobra é de uma máquina que o usuário pode ligar e desligar (interruptor)", () => {
     expect(page).toContain('toggle: "system"');
@@ -66,3 +67,17 @@ describe("Detecção de falta não tem card no quadro", () => {
   });
 });
 
+describe("Cobrança recusada (EVO) no quadro (G1, G2)", () => {
+  const page = readFileSync(join(process.cwd(), "src/app/c/[slug]/maquinas/page.tsx"), "utf8");
+  it("só aparece em empresa que tem a máquina (com conector EVO); sem ela, nem o cartão 'ainda não criada'", () => {
+    expect(BOARD_OPTIONAL.has("cobranca_evo")).toBe(true);
+    expect(page).toContain("(!BOARD_OPTIONAL.has(k) || byKind.has(k))");
+    expect(page).toContain("if (!visibleKind(kind)) return null;");
+  });
+  it("fica em Relacionamento, não tem mensagem para editar e diz que não envia sozinha", () => {
+    const info = AUTOMATION_INFO.cobranca_evo;
+    expect(info).toMatchObject({ layer: "depois", name: "Cobrança recusada (EVO)", editable: false, variables: [] });
+    expect(info.channel).toMatch(/Não envia sozinha/);
+    expect(automationToggleError("cobranca_evo")).toBeNull();
+  });
+});
