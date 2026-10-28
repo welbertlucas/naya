@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { AREAS, areaSections, childIsActive, hasAny, type AreaKey } from "@/lib/nav-areas";
 
 // Faixa de abas das seções de uma área (Radar, Cérebro da IA, Marketing Digital, Satisfação) — o mesmo desenho de Configurações:
@@ -30,9 +30,12 @@ export function AreaNav({ area, slug, perms }: { area: AreaKey; slug: string; pe
 
 // Aba da faixa de seções (usada por Área e por Configurações): sublinhado na seção atual, nada de coluna lateral
 // tomando largura do conteúdo.
+// Em tela estreita a faixa rola de lado: a aba atual é trazida para a vista (sem rolar a página), para nunca ficar escondida fora da tela.
 export function TabLink({ href, active, label }: { href: string; active: boolean; label: string }) {
+  const ref = useRef<HTMLAnchorElement>(null);
+  useEffect(() => { if (active) ref.current?.scrollIntoView({ inline: "nearest", block: "nearest" }); }, [active]);
   return (
-    <Link href={href} aria-current={active ? "page" : undefined}
+    <Link ref={ref} href={href} aria-current={active ? "page" : undefined}
       className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm transition-colors ${active ? "border-accent font-semibold text-accent-ink" : "border-transparent text-muted hover:border-line hover:text-ink"}`}>
       {label}
     </Link>

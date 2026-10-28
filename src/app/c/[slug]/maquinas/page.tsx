@@ -214,8 +214,8 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
             </Link>
             <Link href={`${base}/email-marketing/nova`} className="flex flex-col gap-1 rounded-xl border border-line p-4 hover:border-accent">
               <span className="font-medium">Para um público</span>
-              <span className="text-sm text-muted">Comunicação direcionada para um público selecionado.</span>
-              <span className="mt-1 text-xs text-muted">{agendaOff ? "Ex.: aniversariantes, clientes novos." : "Ex.: quem não vem há 60 dias, aniversariantes, clientes novos."}</span>
+              <span className="text-sm text-muted">E-mail de tempos em tempos para um público do Radar. Para enviar uma vez só, use Campanhas.</span>
+              <span className="mt-1 text-xs text-muted">{agendaOff ? "Ex.: clientes novos, quem tem uma etiqueta." : "Ex.: quem não vem há 60 dias, clientes novos."}</span>
             </Link>
           </div>
         </Card>

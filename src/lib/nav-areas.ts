@@ -32,16 +32,20 @@ export const AREAS: Record<AreaKey, { label: string; groups: AreaGroup[] }> = {
   },
   marketing: {
     label: "Marketing Digital",
-    groups: [{ items: [
-      { href: "/campanhas/criador", label: "Campanhas" },
-      { href: "/campanhas/fila", label: "Fila de envios" },
-      { href: "/campanhas/cobrancas", label: "Cobranças" },
-      { href: "/campanhas/email-marketing", label: "E-mail Marketing" },
-      { href: "/campanhas/artes", label: "Criador de artes" },
-      { href: "/campanhas/legendas", label: "Textos e copys" },
-      { href: "/campanhas/modelos", label: "Modelos do WhatsApp" },
-      { href: "/campanhas/indicacoes", label: "Indicações" },
-    ] }],
+    groups: [
+      { title: "Envios", items: [
+        { href: "/campanhas/criador", label: "Campanhas" },
+        { href: "/campanhas/fila", label: "Fila de envios" },
+        { href: "/campanhas/cobrancas", label: "Cobranças" },
+        { href: "/campanhas/email-marketing", label: "E-mail Marketing" },
+        { href: "/campanhas/indicacoes", label: "Indicações" },
+      ] },
+      { title: "Conteúdo", items: [
+        { href: "/campanhas/artes", label: "Criador de artes" },
+        { href: "/campanhas/legendas", label: "Textos e copys" },
+        { href: "/campanhas/modelos", label: "Modelos do WhatsApp" },
+      ] },
+    ],
   },
   satisfacao: {
     label: "Satisfação",
