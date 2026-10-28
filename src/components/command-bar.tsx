@@ -34,18 +34,10 @@ function fill(el: HTMLInputElement | null, text: string) {
   if (el) el.value = text;
 }
 
-const EXAMPLES = [
-  "Agenda de hoje",
-  "Quem está livre amanhã às 14h?",
-  "Quem está esperando resposta?",
-  "Resumo da semana",
-  "Agende a Carla terça às 15h com a Ana",
-];
-
 // "Peça para a Naya" (como o "Peça ao sistema" do Motriz): fica no topo de todas as telas. Ctrl+K (ou ⌘K) para abrir.
 // `trailing` é uma vaga opcional ao lado do campo (hoje: a previsão do tempo na barra escura do celular). O painel de resultados continua com a
 // largura da linha inteira, porque ele se posiciona pelo contêiner de fora e não pelo campo.
-export function CommandBar({ slug, placeholder, trailing }: { slug: string; placeholder: string; trailing?: React.ReactNode }) {
+export function CommandBar({ slug, placeholder, examples, help, trailing }: { slug: string; placeholder: string; examples: string[]; help: string; trailing?: React.ReactNode }) {
   const [state, action, pending] = useActionState<AssistantState, FormData>(askAssistant, null);
   const [open, setOpen] = useState(false);
   const [history, setHistory] = useState<NonNullable<AssistantState>[]>([]);
@@ -163,11 +155,9 @@ export function CommandBar({ slug, placeholder, trailing }: { slug: string; plac
             {voiceNote && <p className={`mb-2 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm ${listening ? "bg-bad-soft text-bad" : "bg-accent-soft text-accent-ink"}`} role="status"><MicIcon size={13} /> {voiceNote}</p>}
             {history.length === 0 && !pending && (
               <div className="flex flex-col gap-2">
-                <p className="text-sm text-muted">
-                  Peça como falaria com um colega: agendar, desmarcar, ver agenda e quem está livre, resumo, quem espera resposta, aniversariantes, faltas, abrir um menu ou gerar relatório.
-                </p>
+                <p className="text-sm text-muted">{help}</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {EXAMPLES.map((e) => (
+                  {examples.map((e) => (
                     <form key={e} action={(fd) => { action(fd); }}>
                       <input type="hidden" name="slug" value={slug} />
                       <button name="command" value={e} className="rounded-full border border-line px-2.5 py-1 text-xs text-muted hover:bg-ground">{e}</button>
