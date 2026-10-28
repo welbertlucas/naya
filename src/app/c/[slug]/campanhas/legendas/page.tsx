@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { deleteCopy, saveCopy } from "./actions";
 import { AiCopyForm } from "@/components/ai-copy-form";
 import { CopyButton } from "@/components/copy-button";
@@ -39,6 +40,9 @@ export default async function CopiesPage({ params, searchParams }: PageProps<"/c
   return (
     <div className="flex flex-col gap-5">
       <Notice message={sp.aviso} />
+      <p className="text-sm text-muted">
+        Aqui ficam rascunhos livres de legenda e copy. Para o texto que a Meta precisa aprovar antes de a empresa mandar mensagem fora da conversa, veja os <Link href={`/c/${slug}/campanhas/modelos`} className="text-accent hover:underline">Modelos do WhatsApp</Link>.
+      </p>
       <Card title="Escrever com IA" note="qualquer texto, para qualquer cliente">
         <p className="mb-3 text-sm text-muted">
           Descreva o que você precisa mandar para um cliente — cobrança de retorno, resposta a uma reclamação, aviso, convite,

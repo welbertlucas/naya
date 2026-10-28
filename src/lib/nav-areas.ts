@@ -17,7 +17,6 @@ export const AREAS: Record<AreaKey, { label: string; groups: AreaGroup[] }> = {
       ] },
       { title: "Mensagens", items: [
         { href: "/radar?aba=fila", label: "Fila de mensagens", perm: "radar" },
-        { href: "/radar?aba=modelos", label: "Modelos de mensagem", perm: "radar" },
       ] },
     ],
   },
@@ -39,6 +38,7 @@ export const AREAS: Record<AreaKey, { label: string; groups: AreaGroup[] }> = {
       { href: "/campanhas/email-marketing", label: "E-mail Marketing" },
       { href: "/campanhas/artes", label: "Criador de artes" },
       { href: "/campanhas/legendas", label: "Textos e copys" },
+      { href: "/campanhas/modelos", label: "Modelos do WhatsApp" },
       { href: "/campanhas/indicacoes", label: "Indicações" },
     ] }],
   },
