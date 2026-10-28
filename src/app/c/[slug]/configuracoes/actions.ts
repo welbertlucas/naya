@@ -12,8 +12,6 @@ import { parseAnswerMode, resolveAiMode } from "@/lib/ai-mode-rules";
 import { AI_PROVIDERS, type AiProvider, isProvider, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { validWhatsAppId, validWhatsAppToken, whatsappPhoneInfo, whatsappSubscribe } from "@/lib/channels/whatsapp";
 import { disconnectInstagramChannel } from "@/lib/channels/instagram-connect";
-import { CONFIRMACAO_MAX_CHARS } from "@/lib/confirmacao-chat-rules";
-import { saveConfirmacaoMessage as saveConfirmacao } from "@/lib/confirmacao-config";
 import { saveEmailRequestMessage as saveEmailRequest } from "@/lib/email-request-config";
 import { EMAIL_REQUEST_MAX_CHARS } from "@/lib/lead-rules";
 import { type ConnectResult, connectGatewayForSession } from "@/lib/gateway/connect";
@@ -532,13 +530,6 @@ export async function rebuildWhatsAppGateway(form: FormData): Promise<ConnectRes
 // (src/lib/gateway/disconnect.ts). Não apaga canal, instância nem credencial.
 export async function disconnectWhatsAppGateway(form: FormData): Promise<DisconnectResult> {
   return disconnectGateway(str(form, "channel_id", 64));
-}
-
-// Mensagem de confirmação de agendamento (Configurações → Conversas → Respostas automáticas). A empresa e a permissão saem da sessão (context); "restore" grava o texto padrão.
-export async function saveConfirmacaoMessage(form: FormData) {
-  const { supabase, client } = await context(form);
-  const r = await saveConfirmacao(supabase, client.id, { text: str(form, "text", CONFIRMACAO_MAX_CHARS + 200), restore: form.get("restore") === "1" });
-  done(client.slug, "/conversas", r.message);
 }
 
 // Mensagem do pedido de e-mail (Configurações → Conversas → Respostas automáticas). Empresa e permissão saem da sessão (context); "restore" volta ao texto padrão.
