@@ -19,6 +19,7 @@ import {
 const CHANNELS = Object.fromEntries(["whatsapp", "instagram", "telegram"].map((k) => [k, { label: CHANNEL_LABEL[k] }]));
 import { createClient } from "@/lib/supabase/server";
 import { deleteFilter, deleteTemplate, queueTasks, saveFilter, saveTemplate, updateTask } from "../actions";
+import { createCampaignFromList } from "../campanhas/criador/actions";
 
 const TEMP = {
   quente: "bg-bad-soft text-bad",
@@ -53,7 +54,7 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
 
       {tab === "listas" && (
         <Lists
-          slug={slug} clientId={client.id} manager={manager} filters={filters.data ?? []} listKey={get("lista")} filterId={get("filtro")}
+          slug={slug} clientId={client.id} manager={manager} canCampaign={hasPerm(perms, "campanhas")} filters={filters.data ?? []} listKey={get("lista")} filterId={get("filtro")}
           templates={sendable} vars={vars} example={example}
           replyTo={get("responder")} company={client.name}
         />
@@ -66,9 +67,9 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
 }
 
 async function Lists({
-  slug, clientId, manager, filters, listKey, filterId, templates, vars, example, replyTo, company,
+  slug, clientId, manager, canCampaign, filters, listKey, filterId, templates, vars, example, replyTo, company,
 }: {
-  slug: string; clientId: string; manager: boolean;
+  slug: string; clientId: string; manager: boolean; canCampaign: boolean;
   filters: { id: string; name: string; conditions: Conditions; message_template: string | null }[];
   listKey?: string; filterId?: string;
   templates: { id: string; name: string; body: string; image_url: string | null }[];
@@ -192,8 +193,14 @@ async function Lists({
               <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-3 items-end border-t border-line pt-4">
                 <TemplatePicker key={selected.key} clientId={clientId} templates={templates} variables={vars} example={example} defaultValue={selected.template} />
                 <div className="flex flex-wrap gap-2">
-                  <button name="kind" value="mensagem_ia" className={buttonClass}>Colocar na fila da IA</button>
-                  <button name="kind" value="contato_equipe" className={ghostButtonClass}>Lembrete para a equipe</button>
+                  {canCampaign && (
+                    <>
+                      <input type="hidden" name="type" value={custom ? "filtro" : "lista"} />
+                      <input type="hidden" name={custom ? "filter_id" : "list"} value={custom ? custom.id : smart?.key ?? ""} />
+                      <button formAction={createCampaignFromList} className={buttonClass}>Criar campanha com esta lista</button>
+                    </>
+                  )}
+                  <button className={canCampaign ? ghostButtonClass : buttonClass}>Lembrete para a equipe</button>
                 </div>
               </div>
             )}

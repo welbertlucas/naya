@@ -42,6 +42,22 @@ export async function createCampaign(form: FormData) {
   go(client.slug, `/${data.id}?passo=1`);
 }
 
+// R2 (docs/DESENHO_RADAR_CAMPANHAS.md): "Criar campanha com esta lista", no Radar. Cria o rascunho já com o público escolhido (lista pronta ou filtro salvo) e abre o passo 1.
+export async function createCampaignFromList(form: FormData) {
+  const { supabase, client, who } = await context(form);
+  const audience = audienceFromForm(form, SMART_LISTS.map((l) => l.key));
+  if (!audience || (audience.type !== "lista" && audience.type !== "filtro")) go(client.slug, "", "Escolha uma lista do Radar.");
+  let title = SMART_LISTS.find((l) => audience!.type === "lista" && l.key === audience.list)?.title;
+  if (audience!.type === "filtro") {
+    const { data: f } = await supabase.from("crm_filters").select("name").eq("id", audience.filter_id).eq("client_id", client.id).maybeSingle();
+    if (!f) go(client.slug, "", "Filtro não encontrado.");
+    title = f.name;
+  }
+  const { data, error } = await supabase.from("campaigns").insert({ client_id: client.id, name: `Campanha: ${title}`.slice(0, 120), audience, created_by_name: who }).select("id").single();
+  if (error || !data) go(client.slug, "", "Não foi possível criar a campanha.");
+  go(client.slug, `/${data.id}?passo=1`);
+}
+
 // Passo 1: a mensagem (uma das legendas geradas ou escrita à mão).
 export async function saveMessage(form: FormData) {
   const { supabase, client } = await context(form);
