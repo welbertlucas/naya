@@ -7,7 +7,7 @@ import { isAudience } from "@/lib/campaign-audience";
 import { audienceRows, CAMPAIGN_STATUS, tagsInUse } from "@/lib/campaigns";
 import { generateCopies, OBJECTIVES, type Objective, TONES, type Tone } from "@/lib/copies";
 import { getClientBySlug } from "@/lib/data";
-import { countList, describeConditions, type Conditions, pipelineFor, smartListsFor } from "@/lib/radar";
+import { countList, describeConditions, type Conditions, smartListsFor } from "@/lib/radar";
 import { isModuleOff } from "@/lib/module-access-data";
 import { createClient } from "@/lib/supabase/server";
 import { exampleVars, renderTemplate } from "@/lib/templates";
@@ -15,10 +15,8 @@ import { exampleVars, renderTemplate } from "@/lib/templates";
 const TZ = "America/Sao_Paulo";
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const STEPS = ["Legenda e copy", "Arte", "Para quem", "Disparo"];
-const pick = <T extends string>(v: unknown, list: Record<string, unknown>, fallback: T) => (typeof v === "string" && v in list ? (v as T) : fallback);
-const TEMPS = { quente: "Quente", morno: "Morno", frio: "Frio" };
 const CHANNEL_LABEL: Record<string, string> = { whatsapp: "WhatsApp", instagram: "Instagram", email: "E-mail" };
-const LIVE_CHANNELS = new Set(["whatsapp"]); // instagram e e-mail ainda não têm canal ligado
+const pick = <T extends string>(v: unknown, list: Record<string, unknown>, fallback: T) => (typeof v === "string" && v in list ? (v as T) : fallback);
 const TASK_LABEL: Record<string, string> = { fila: "Na fila", enviada: "Enviadas", feita: "Feitas", cancelada: "Canceladas" };
 
 // Criador de campanhas: os 4 passos de uma campanha.
@@ -204,19 +202,9 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
     ]);
     const chosen = (type: string, extra?: (a: NonNullable<typeof audience>) => boolean) => audience?.type === type && (!extra || extra(audience));
     const opt = (active: boolean) => `flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm hover:border-accent ${active ? "border-accent bg-accent-soft" : "border-line"}`;
-    const cond = audience?.type === "novo" ? (audience.conditions as Conditions) : {};
     const check = (name: string, value: string, label: string, on: boolean) => (
       <label key={value} className="flex items-center gap-1.5 rounded-lg border border-line px-2 py-1 text-xs"><input type="checkbox" name={name} value={value} defaultChecked={on} />{label}</label>
     );
-    // Instagram e e-mail ainda não têm canal ligado: aparecem no roadmap, mas não dá para escolher ainda.
-    const checkChannel = (value: string, label: string, on: boolean) => {
-      const live = LIVE_CHANNELS.has(value);
-      return (
-        <label key={value} className={`flex items-center gap-1.5 rounded-lg border border-line px-2 py-1 text-xs ${live ? "" : "opacity-50"}`}>
-          <input type="checkbox" name="channel_in" value={value} defaultChecked={live && on} disabled={!live} />{label}{!live && " (em breve)"}
-        </label>
-      );
-    };
     return (
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr_340px]">
         <div className="flex flex-col gap-4">
@@ -258,21 +246,14 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
               </form>
             ) : <p className="text-sm text-muted">Nenhum contato com etiqueta ainda. Coloque etiquetas no perfil do contato.</p>}
           </Card>
-          <Card title="Criar um público agora">
-            <form action={saveAudience} className="flex flex-col gap-3">
-              {hidden}<input type="hidden" name="type" value="novo" /><input type="hidden" name="stay" value="1" />
-              <Field label="Temperatura"><div className="flex flex-wrap gap-2">{Object.entries(TEMPS).map(([k, v]) => check("temperature_in", k, v, !!cond.temperature_in?.includes(k)))}</div></Field>
-              <Field label="Etapa do Pipeline"><div className="flex flex-wrap gap-2">{pipelineFor(agendaOff).map(([k, v]) => check("pipeline_stage_in", k, v.label, !!cond.pipeline_stage_in?.includes(k)))}</div></Field>
-              <Field label="Canal"><div className="flex flex-wrap gap-2">{Object.entries(CHANNEL_LABEL).map(([k, v]) => checkChannel(k, v, !!cond.channel_in?.includes(k)))}</div></Field>
-              {tags.length > 0 && <Field label="Com alguma destas etiquetas"><div className="flex flex-wrap gap-2">{tags.map((t) => check("tags_any", t.tag, t.tag, !!cond.tags_any?.includes(t.tag)))}</div></Field>}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <Field label="Sem conversar há (dias)"><input name="days_since_activity_gte" type="number" min={0} defaultValue={cond.days_since_activity_gte ?? ""} className={inputClass} /></Field>
-                {!agendaOff && <Field label="Sem vir há (dias)"><input name="days_since_attendance_gte" type="number" min={0} defaultValue={cond.days_since_attendance_gte ?? ""} className={inputClass} /></Field>}
-                {!agendaOff && <Field label="Visitas (mínimo)"><input name="visits_gte" type="number" min={0} defaultValue={cond.visits_gte ?? ""} className={inputClass} /></Field>}
-                <Field label="Aniversário em até (dias)"><input name="days_to_birthday_lte" type="number" min={0} max={366} defaultValue={cond.days_to_birthday_lte ?? ""} className={inputClass} /></Field>
-              </div>
-              <button className={`${ghostButtonClass} self-start`}>Usar este público</button>
-            </form>
+          {audience?.type === "novo" && (
+            <Card title="Público criado nesta campanha" note="Continua valendo. Para um público novo, crie um filtro no Radar.">
+              <p className="text-sm">{describeConditions(audience.conditions as Conditions) || "Sem condições"}</p>
+            </Card>
+          )}
+          <Card title="Outro público?">
+            <p className="text-sm text-muted">Quem monta público é o Radar. Crie um filtro lá e volte: ele já vem escolhido nesta campanha.</p>
+            <Link href={`/c/${slug}/radar?campanha=${id}#novo-filtro`} className={`${ghostButtonClass} mt-3 inline-flex`}>Criar um filtro no Radar</Link>
           </Card>
         </div>
         <Card title="Quem vai receber" className="xl:sticky xl:top-20">
@@ -285,7 +266,7 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
               {preview.rows.length > 8 && <p className="text-xs text-muted">e mais {preview.rows.length - 8}…</p>}
               <Link href={`${base}?passo=4`} className={`${buttonClass} text-center ${preview.rows.length ? "" : "pointer-events-none opacity-50"}`}>Avançar para o disparo →</Link>
             </div>
-          ) : <p className="text-sm text-muted">Escolha uma lista, um filtro, etiquetas ou crie um público ao lado.</p>}
+          ) : <p className="text-sm text-muted">Escolha uma lista, um filtro ou etiquetas ao lado.</p>}
         </Card>
       </div>
     );

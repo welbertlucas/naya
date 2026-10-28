@@ -42,6 +42,22 @@ export async function createCampaign(form: FormData) {
   go(client.slug, `/${data.id}?passo=1`);
 }
 
+// R2 (docs/DESENHO_RADAR_CAMPANHAS.md): "Criar campanha com esta lista", no Radar. Cria o rascunho já com o público escolhido (lista pronta ou filtro salvo) e abre o passo 1.
+export async function createCampaignFromList(form: FormData) {
+  const { supabase, client, who } = await context(form);
+  const audience = audienceFromForm(form, SMART_LISTS.map((l) => l.key));
+  if (!audience || (audience.type !== "lista" && audience.type !== "filtro")) go(client.slug, "", "Escolha uma lista do Radar.");
+  let title = SMART_LISTS.find((l) => audience!.type === "lista" && l.key === audience.list)?.title;
+  if (audience!.type === "filtro") {
+    const { data: f } = await supabase.from("crm_filters").select("name").eq("id", audience.filter_id).eq("client_id", client.id).maybeSingle();
+    if (!f) go(client.slug, "", "Filtro não encontrado.");
+    title = f.name;
+  }
+  const { data, error } = await supabase.from("campaigns").insert({ client_id: client.id, name: `Campanha: ${title}`.slice(0, 120), audience, created_by_name: who }).select("id").single();
+  if (error || !data) go(client.slug, "", "Não foi possível criar a campanha.");
+  go(client.slug, `/${data.id}?passo=1`);
+}
+
 // Passo 1: a mensagem (uma das legendas geradas ou escrita à mão).
 export async function saveMessage(form: FormData) {
   const { supabase, client } = await context(form);
@@ -100,6 +116,8 @@ export async function saveAudience(form: FormData) {
   if (!(await editable(supabase, client.id, id))) go(client.slug, `/${id}`, "Essa campanha já foi disparada e não pode mudar.");
   const audience = audienceFromForm(form, SMART_LISTS.map((l) => l.key));
   if (!audience) go(client.slug, `/${id}?passo=3`, "Escolha para quem vai a campanha.");
+  // R1: quem monta público é o Radar. Campanhas antigas com público "criado agora" seguem valendo, mas não se cria outro assim.
+  if (audience.type === "novo") go(client.slug, `/${id}?passo=3`, "Crie o filtro no Radar e escolha-o aqui.");
   await supabase.from("campaigns").update({ audience, updated_at: new Date().toISOString() }).eq("id", id).eq("client_id", client.id);
   go(client.slug, `/${id}?passo=${str(form, "stay") ? "3" : "4"}`);
 }

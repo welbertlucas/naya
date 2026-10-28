@@ -399,20 +399,19 @@ export async function queueTasks(form: FormData) {
   const { supabase, client } = await formContext(form, "radar");
   const to = val(form, "back") ?? "radar";
   const ids = form.getAll("contact_ids").map(String);
-  const kind = val(form, "kind") === "contato_equipe" ? "contato_equipe" : "mensagem_ia";
+  // R2/R3 (docs/DESENHO_RADAR_CAMPANHAS.md): o Radar só cria lembretes para a equipe. Envio em massa é só pelo criador de campanhas.
+  const kind = "contato_equipe";
   const template = val(form, "message", 2000) ?? "";
-  const media = kind === "mensagem_ia" ? ownMediaUrl(val(form, "media_url", 500), client.id) : null;
   if (!ids.length) back(client.slug, to, "Selecione pelo menos um cliente.");
-  const { data: contacts } = await supabase.from("contacts").select("id, opted_out_at").eq("client_id", client.id).in("id", ids);
-  const allowed = (contacts ?? []).filter((c) => kind === "contato_equipe" || !c.opted_out_at);
+  const { data: contacts } = await supabase.from("contacts").select("id").eq("client_id", client.id).in("id", ids);
+  const allowed = contacts ?? [];
   const { contactVars, renderTemplate } = await import("@/lib/templates");
   const vars = await contactVars(client.id, allowed.map((c) => c.id), { referral: /\{(link_indicacao|recompensa|presente_amigo|painel_indicacao)\}/.test(template) });
   const who = await myName(supabase, client.id);
   const { error } = await supabase.from("crm_tasks").insert(
-    allowed.map((c) => ({ client_id: client.id, contact_id: c.id, kind, reason: val(form, "reason", 120), message: template ? renderTemplate(template, vars.get(c.id) ?? {}) : null, media_url: media, created_by_name: who })),
+    allowed.map((c) => ({ client_id: client.id, contact_id: c.id, kind, reason: val(form, "reason", 120), message: template ? renderTemplate(template, vars.get(c.id) ?? {}) : null, created_by_name: who })),
   );
-  const skipped = (contacts?.length ?? 0) - allowed.length;
-  back(client.slug, to, error ? "Não foi possível criar a fila." : `${allowed.length} ${kind === "mensagem_ia" ? "mensagem(ns) na fila da Naya" : "lembrete(s) para a equipe"}${skipped ? `. ${skipped} cliente(s) pediram para não receber mensagens.` : "."}`);
+  back(client.slug, to, error ? "Não foi possível criar os lembretes." : `${allowed.length} lembrete(s) para a equipe.`);
 }
 
 export async function updateTask(form: FormData) {
@@ -443,6 +442,16 @@ export async function saveFilter(form: FormData) {
   if (!name) back(client.slug, "radar", "Dê um nome ao filtro.");
   const { data } = await supabase.from("crm_filters")
     .insert({ client_id: client.id, name, conditions, message_template: val(form, "message_template", 2000), created_by_name: await myName(supabase, client.id) }).select("id");
+  // R1: vindo de uma campanha em rascunho, o filtro novo já fica escolhido e a pessoa volta ao passo 3 dela.
+  const campaignId = val(form, "campanha");
+  if (data?.length && campaignId && /^[0-9a-f-]{36}$/.test(campaignId)) {
+    const { data: chosen } = await supabase.from("campaigns").update({ audience: { type: "filtro", filter_id: data[0].id }, updated_at: new Date().toISOString() })
+      .eq("id", campaignId).eq("client_id", client.id).eq("status", "rascunho").select("id");
+    if (chosen?.length) {
+      revalidatePath(`/c/${client.slug}/campanhas/criador`, "layout");
+      redirect(`/c/${client.slug}/campanhas/criador/${campaignId}?passo=3&aviso=${encodeURIComponent("Filtro criado e escolhido para esta campanha.")}`);
+    }
+  }
   back(client.slug, data?.length ? `radar?filtro=${data[0].id}` : "radar", data?.length ? "Filtro criado." : "Não foi possível criar o filtro.");
 }
 
@@ -463,18 +472,18 @@ export async function saveTemplate(form: FormData) {
     image_url: ownMediaUrl(val(form, "image_url", 500), client.id),
     updated_by: await myName(supabase, client.id), updated_at: new Date().toISOString(),
   };
-  if (!row.body) back(client.slug, "radar?aba=modelos", "Escreva o texto do modelo.");
+  if (!row.body) back(client.slug, "campanhas/modelos", "Escreva o texto do modelo.");
   // Mudou o texto: volta para rascunho (precisa de nova aprovação da Meta para sair fora da conversa).
   const { error } = id
     ? await supabase.from("message_templates").update({ ...row, status: "rascunho" }).eq("id", id).eq("client_id", client.id)
     : await supabase.from("message_templates").insert({ ...row, client_id: client.id });
-  back(client.slug, "radar?aba=modelos", error ? "Não foi possível salvar (já existe um modelo com esse nome?)." : "Modelo salvo.");
+  back(client.slug, "campanhas/modelos", error ? "Não foi possível salvar (já existe um modelo com esse nome?)." : "Modelo salvo.");
 }
 
 export async function deleteTemplate(form: FormData) {
   const { supabase, client } = await formContext(form, "radar");
   await supabase.from("message_templates").update({ active: false }).eq("id", val(form, "id")).eq("client_id", client.id);
-  back(client.slug, "radar?aba=modelos", "Modelo excluído.");
+  back(client.slug, "campanhas/modelos", "Modelo excluído.");
 }
 
 // Cadastro manual de um lead ou cliente direto no painel (sem passar pela conversa).

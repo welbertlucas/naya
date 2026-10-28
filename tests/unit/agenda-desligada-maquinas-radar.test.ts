@@ -80,18 +80,18 @@ describe("M7: Radar, campanha e máquina de e-mail", () => {
     expect(conditionsNeedAgenda({ days_to_birthday_lte: 7, tags_any: ["vip"] })).toBe(false);
     expect(EMAIL_MACHINE_MODELS.filter((m) => conditionsNeedAgenda(m.filters)).map((m) => m.key)).toEqual(["sumidos"]);
   });
-  it("Radar: as listas só oferecem modelos sem Agenda; Modelos avisa; filtro salvo avisa", () => {
+  it("Radar: as listas só oferecem modelos sem Agenda; Modelos (agora em Marketing Digital) avisa; filtro salvo avisa", () => {
     const radar = src("src/app/c/[slug]/radar/page.tsx");
     expect(radar).toContain("templates={sendable}");
     expect(radar).toContain("const vars = variablesFor(agendaOff)");
-    expect(radar).toContain("Precisa da Agenda, que está desligada");
+    expect(src("src/components/whatsapp-templates.tsx")).toContain("Precisa da Agenda, que está desligada");
+    expect(src("src/app/c/[slug]/campanhas/modelos/page.tsx")).toContain("variablesFor(agendaOff)");
     expect(radar).toContain("Usa condições da Agenda, que está desligada");
   });
-  it("campanha: listas, etapas e campos de comparecimento seguem a Agenda; máquina de e-mail também", () => {
+  it("campanha: as listas seguem a Agenda (o público novo é montado no Radar, R1); máquina de e-mail também", () => {
     const camp = src("src/app/c/[slug]/campanhas/criador/[id]/page.tsx");
     expect(camp).toContain("const SMART_LISTS = smartListsFor(agendaOff);");
-    expect(camp).toContain("pipelineFor(agendaOff)");
-    expect(camp).toContain('{!agendaOff && <Field label="Sem vir há (dias)">');
+    expect(src("src/app/c/[slug]/radar/page.tsx")).toContain("pipelineFor(agendaOff)");
     expect(src("src/components/email-machine-form.tsx")).toContain("const show = (v: unknown) => !agendaOff || v !== undefined;");
     expect(src("src/app/c/[slug]/maquinas/email-marketing/nova/page.tsx")).toContain("agendaOff={agendaOff}");
   });
