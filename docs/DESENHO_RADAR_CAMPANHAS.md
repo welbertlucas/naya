@@ -90,7 +90,7 @@ Não são repetição:
 5. M3 e M5, que são só de tela.
 6. M4, que muda os modelos.
 7. M2 (feita no PR rascunho `feat/maquinas-m2`, com a migration 22 e o plano em `docs/PLANO_APLICACAO_M2_CONTACT_CRM_CREATED_AT.md`), com a condição nova no Radar.
-8. M1: o canal e-mail em Campanhas. É a maior, porque a campanha passa a escolher o canal e o template de e-mail e respeita o remetente e o descadastro do e-mail.
+8. M1 (feita no PR rascunho `feat/campanhas-email-m1`, com a migration 23 e o plano em `docs/PLANO_APLICACAO_M1_CAMPANHA_EMAIL.md`): o canal e-mail em Campanhas. É a maior, porque a campanha passa a escolher o canal e o template de e-mail e respeita o remetente e o descadastro do e-mail.
 
 ## 7. Máquinas que dependem da Agenda (decisão M6, aprovada em 27/10/2026)
 O dono perguntou se as máquinas "Confirmação 24h antes" e "Lembrete 1h antes" precisam aparecer para a empresa que **não tem o módulo de Agenda**.

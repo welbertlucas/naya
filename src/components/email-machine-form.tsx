@@ -14,6 +14,7 @@ export function EmailMachineForm({ slug, value, templates, tags, lists, savedFil
   lists: { key: string; title: string }[]; savedFilters: { id: string; name: string }[]; keep?: string; modelo?: string; disabled?: boolean;
 }) {
   const a = value.audience, s = value.schedule;
+  const oneOff = !!value.id && s.mode !== "recorrente"; // M1: só máquinas que já eram de envio único mostram as opções antigas
   return (
     <form action={value.id ? saveEmailMachine : createEmailMachine} className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={slug} />
@@ -67,14 +68,21 @@ export function EmailMachineForm({ slug, value, templates, tags, lists, savedFil
 
         <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
           <h3 className="font-display text-base font-semibold">Quando enviar</h3>
-          <label className="flex items-center gap-2 text-sm"><input type="radio" name="mode" value="agora" defaultChecked={s.mode === "agora"} /> Assim que eu ligar a máquina</label>
+          {oneOff ? (
+            <>
+              <p className="text-xs text-muted">Esta máquina foi criada para um envio único. Ela continua funcionando como está; para um envio único novo, crie uma campanha de e-mail em Marketing Digital.</p>
+              <label className="flex items-center gap-2 text-sm"><input type="radio" name="mode" value="agora" defaultChecked={s.mode === "agora"} /> Assim que eu ligar a máquina</label>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <label className="flex items-center gap-2"><input type="radio" name="mode" value="agendado" defaultChecked={s.mode === "agendado"} /> Em uma data:</label>
+                <input name="at_date" type="date" defaultValue={value.date} className={inputClass} aria-label="Data do envio" />
+                <input name="at_time" type="time" defaultValue={value.time || "09:00"} className={inputClass} aria-label="Horário do envio" />
+              </div>
+            </>
+          ) : (
+            <p className="text-xs text-muted">A máquina de e-mail envia de tempos em tempos, sozinha. Para mandar uma vez só (agora ou numa data), use <Link href={`/c/${slug}/campanhas/criador`} className="text-accent hover:underline">Campanhas</Link> e escolha o canal E-mail.</p>
+          )}
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <label className="flex items-center gap-2"><input type="radio" name="mode" value="agendado" defaultChecked={s.mode === "agendado"} /> Em uma data:</label>
-            <input name="at_date" type="date" defaultValue={value.date} className={inputClass} aria-label="Data do envio" />
-            <input name="at_time" type="time" defaultValue={value.time || "09:00"} className={inputClass} aria-label="Horário do envio" />
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <label className="flex items-center gap-2"><input type="radio" name="mode" value="recorrente" defaultChecked={s.mode === "recorrente"} /> Repetir a cada</label>
+            {oneOff ? <label className="flex items-center gap-2"><input type="radio" name="mode" value="recorrente" /> Repetir a cada</label> : <><input type="hidden" name="mode" value="recorrente" /><span>Repetir a cada</span></>}
             <input name="every_days" type="number" min={1} max={365} defaultValue={s.mode === "recorrente" ? s.every_days : 30} className={`${inputClass} w-20`} aria-label="Dias entre as rodadas" /> dias, às
             <input name="every_time" type="time" defaultValue={s.mode === "recorrente" ? s.time : "09:00"} className={inputClass} aria-label="Horário das rodadas" />
           </div>
