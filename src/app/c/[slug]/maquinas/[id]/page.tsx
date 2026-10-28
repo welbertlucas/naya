@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { saveAutomationSurvey, toggleAutomation } from "../actions";
 import { CustomMachine } from "./custom";
 import { AutomationTextField } from "@/components/automation-text-field";
+import { ConfirmacaoMessageField } from "@/components/confirmacao-message-field";
 import { resolveConfirmacaoText } from "@/lib/confirmacao-chat-rules";
 import { FollowUpForm } from "@/components/follow-up-form";
 import { buttonClass, Card, ghostButtonClass, inputClass, NoAccess, Notice, PageHeader, Pill } from "@/components/ui";
@@ -88,7 +89,9 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
 
       {info.editable && (
         <Card id="mensagem" title="Mensagem" note="vale para os próximos envios, inclusive os que já estão na fila">
-          <AutomationTextField slug={slug} id={a.id} kind={a.kind} text={text} variables={info.variables} back={back} />
+          {a.kind === "confirmacao"
+            ? <ConfirmacaoMessageField slug={slug} id={a.id} text={text} back={back} />
+            : <AutomationTextField slug={slug} id={a.id} kind={a.kind} text={text} variables={info.variables} back={back} />}
         </Card>
       )}
 
