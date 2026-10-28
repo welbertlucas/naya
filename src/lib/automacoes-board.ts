@@ -96,3 +96,12 @@ export function layerHasCards(layer: BoardLayer, o: { visibleKinds: readonly str
   if (layer === "email_marketing") return true;
   return !!o.special?.includes(layer) || o.customLayers.includes(layer) || o.visibleKinds.some((k) => AUTOMATION_INFO[k]?.layer === layer);
 }
+
+// Contador do topo do quadro ("Ligadas, de N máquinas"): máquinas de sistema visíveis, máquinas da empresa, máquinas de e-mail e o cartão "Cadastro do e-mail do contato"
+// (que não é uma linha do banco, mas é uma rotina da Naya que liga e desliga como as outras, então conta como máquina).
+export function machinesCounter(o: { systemOn: number; systemShown: number; customsOn: number; customsShown: number; emailsOn: number; emailsShown: number; cadastroEmailOn: boolean }): { on: number; total: number } {
+  return {
+    on: o.systemOn + o.customsOn + o.emailsOn + (o.cadastroEmailOn ? 1 : 0),
+    total: o.systemShown + o.customsShown + o.emailsShown + 1,
+  };
+}

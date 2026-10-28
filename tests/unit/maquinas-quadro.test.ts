@@ -51,8 +51,9 @@ describe("Detecção de falta não tem card no quadro", () => {
     expect(BOARD_ORDER).toEqual(["confirmacao", "lembrete", "encerramento", "lead_sem_agendamento", "nps", "cobranca_evo"]);
     expect(page).not.toContain("falta_deteccao");
     expect(page).not.toContain("sempre ligada");
-    expect(page).toContain("systemCount + liveCustoms.length + liveEmails.length"); // o total de máquinas deixa de contar a detecção
-    expect(page).toContain("const systemCount = BOARD_ORDER.filter(visibleKind).length;"); // nem as da Agenda (M6) nem a cobrança do EVO de quem não tem o conector
+    expect(page).toContain("systemShown: BOARD_ORDER.filter(visibleKind).length"); // o total de máquinas não conta a detecção, nem as da Agenda (M6), nem a cobrança do EVO de quem não tem o conector
+    expect(page).toContain("customsShown: liveCustoms.length");
+    expect(page).toContain("emailsShown: liveEmails.length");
     expect(page).toContain("(!BOARD_OPTIONAL.has(k) || byKind.has(k)) && !(agendaOff && machineNeedsAgenda({ kind: k }))");
   });
   it("todo card que sobra é de uma máquina que o usuário pode ligar e desligar (interruptor)", () => {

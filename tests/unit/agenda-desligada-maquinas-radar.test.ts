@@ -40,7 +40,7 @@ describe("M6: telas e ações das máquinas", () => {
     const page = src("src/app/c/[slug]/maquinas/page.tsx");
     expect(page).toContain('isModuleOff(client.id, "agenda", "ui:maquinas")');
     expect(page).toContain("if (!visibleKind(kind)) return null;");
-    expect(page).toContain("const systemCount = BOARD_ORDER.filter(visibleKind).length;");
+    expect(page).toContain("systemShown: BOARD_ORDER.filter(visibleKind).length"); // a conta só vê o que aparece (inclui o contador do topo)
     expect(page).toContain('toggle: c.archived_at || blocked(c) ? undefined : "system"');
     expect(page).toContain('"precisa da Agenda"');
     expect(page).toContain("modelsFor(agendaOff)");

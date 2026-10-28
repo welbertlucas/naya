@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_OPTIONAL, BOARD_ORDER, layerHasCards, summarizeRuns } from "@/lib/automacoes-board";
+import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_OPTIONAL, BOARD_ORDER, layerHasCards, machinesCounter, summarizeRuns } from "@/lib/automacoes-board";
 import { Card, ChannelBadge, NoAccess, Notice, PageHeader, ghostButtonClass } from "@/components/ui";
 import { EMAIL_MACHINE_MODELS, audienceSummary, isSchedule, scheduleLabel } from "@/lib/email-marketing-rules";
 import { MACHINE_TRIGGERS, isMachineTrigger, machineNeedsAgenda, modelsFor } from "@/lib/maquinas-rules";
@@ -55,8 +55,13 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   // Visível: a cobrança do EVO só com o conector (BOARD_OPTIONAL) e, sem a Agenda, nada do que depende dela (M6).
   const visibleKind = (k: string) => (!BOARD_OPTIONAL.has(k) || byKind.has(k)) && !(agendaOff && machineNeedsAgenda({ kind: k }));
   const blocked = (c: Custom) => agendaOff && machineNeedsAgenda({ kind: "personalizada", trigger_event: c.trigger_event });
-  const on = BOARD_ORDER.filter((k) => visibleKind(k) && byKind.get(k)?.active).length + liveCustoms.filter((c) => c.active && !blocked(c)).length + liveEmails.filter((m) => m.active).length;
-  const systemCount = BOARD_ORDER.filter(visibleKind).length;
+  const emailMode = emailRequestMode(leadRow);
+  const { on, total } = machinesCounter({
+    systemOn: BOARD_ORDER.filter((k) => visibleKind(k) && byKind.get(k)?.active).length, systemShown: BOARD_ORDER.filter(visibleKind).length,
+    customsOn: liveCustoms.filter((c) => c.active && !blocked(c)).length, customsShown: liveCustoms.length,
+    emailsOn: liveEmails.filter((m) => m.active).length, emailsShown: liveEmails.length,
+    cadastroEmailOn: emailMode !== "off", // o cartão "Cadastro do e-mail do contato" também é uma rotina que liga e desliga
+  });
   const machineModels = modelsFor(agendaOff);
   const emailModels = agendaOff ? EMAIL_MACHINE_MODELS.filter((m) => !conditionsNeedAgenda(m.filters)) : EMAIL_MACHINE_MODELS;
   const base = `/c/${slug}/maquinas`;
@@ -121,7 +126,6 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   });
 
   // Cadastro do e-mail do contato (o antigo "Pedido de e-mail"): não é uma linha de automations, é a configuração do cadastro do cliente. Aparece no quadro como cartão, com o interruptor que liga e desliga o pedido.
-  const emailMode = emailRequestMode(leadRow);
   const pedidoEmailCard = filter === "email" ? null : card({
     key: "pedido-email", id: "pedido-email", toggle: "pedido_email", href: `${base}/pedido-email`, edit: `${base}/pedido-email#mensagem`, active: emailMode !== "off", name: "Cadastro do e-mail do contato",
     desc: `Pede o e-mail de quem ainda não tem · ${EMAIL_REQUEST_MODES.find((m) => m.key === (emailMode === "off" ? "inicio" : emailMode))!.label.toLowerCase()}`,
@@ -143,7 +147,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          ["Ligadas", `${on}`, `de ${systemCount + liveCustoms.length + liveEmails.length} máquinas`],
+          ["Ligadas", `${on}`, `de ${total} máquinas`],
           ["Enviadas (30 dias)", `${all.sent}`, "mensagens"],
           ["Puladas (30 dias)", `${all.skipped}`, "regras como descadastro e limite de frequência"],
           ["Com falha (30 dias)", `${all.failed}`, [all.failed ? "veja o motivo em cada máquina" : "nenhuma", all.outsideWindow ? `${all.outsideWindow} fora da janela de 24h (não é falha)` : "", all.uncertain ? `${all.uncertain} com envio incerto: confira na conversa` : ""].filter(Boolean).join(" · ")],

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BOARD_LAYERS, BOARD_ORDER, layerHasCards } from "@/lib/automacoes-board";
+import { BOARD_LAYERS, BOARD_ORDER, layerHasCards, machinesCounter } from "@/lib/automacoes-board";
 import { machineNeedsAgenda } from "@/lib/maquinas-rules";
 
 const src = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
@@ -39,5 +39,25 @@ describe("quadro", () => {
     expect(page).toContain('2: "xl:grid-cols-2"');
     expect(page).toContain('special: pedidoEmailCard ? ["primeiro"] : []');
     expect(page).toContain('5: "xl:grid-cols-3 2xl:grid-cols-5"');
+  });
+});
+
+describe("contador do topo", () => {
+  const base = { systemOn: 0, systemShown: 0, customsOn: 0, customsShown: 0, emailsOn: 0, emailsShown: 0 };
+  it("o cartão Cadastro do e-mail do contato conta como máquina: sempre no total, e nas ligadas quando está ligado", () => {
+    expect(machinesCounter({ ...base, cadastroEmailOn: false })).toEqual({ on: 0, total: 1 });
+    expect(machinesCounter({ ...base, cadastroEmailOn: true })).toEqual({ on: 1, total: 1 });
+  });
+  it("soma as máquinas de sistema visíveis, as da empresa e as de e-mail (o caso da Break Glass: 3 de 4 vira 3 de 5 com o cadastro desligado)", () => {
+    const antes = { systemOn: 2, systemShown: 2, customsOn: 0, customsShown: 0, emailsOn: 1, emailsShown: 2 };
+    expect(machinesCounter({ ...antes, cadastroEmailOn: false })).toEqual({ on: 3, total: 5 });
+    expect(machinesCounter({ ...antes, cadastroEmailOn: true })).toEqual({ on: 4, total: 5 });
+  });
+  it("a página usa o contador e o cartão ligado/desligado vem do mesmo estado do cartão", () => {
+    const page = src("src/app/c/[slug]/maquinas/page.tsx");
+    expect(page).toContain("const { on, total } = machinesCounter({");
+    expect(page).toContain('cadastroEmailOn: emailMode !== "off"');
+    expect(page).toContain("`de ${total} máquinas`");
+    expect(page).toContain('active: emailMode !== "off", name: "Cadastro do e-mail do contato"');
   });
 });
