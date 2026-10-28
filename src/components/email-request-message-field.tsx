@@ -1,12 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { saveEmailRequestMessage } from "@/app/c/[slug]/configuracoes/actions";
+import { saveEmailRequestText } from "@/app/c/[slug]/maquinas/actions";
 import { buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { EMAIL_REQUEST_MAX_CHARS, EMAIL_REQUEST_VARS, renderEmailRequest } from "@/lib/lead-rules";
 
 // Mensagem que pede o e-mail ao contato que ainda não tem e-mail cadastrado: botões para inserir o nome sem digitar chaves, prévia com dados de exemplo e "Restaurar texto padrão".
-// A empresa não vai no formulário: a ação a decide pela sessão.
+// Editada só no cartão "Pedido de e-mail" de Máquinas (Durante a conversa). A empresa não vai no formulário: a ação a decide pela sessão.
 export function EmailRequestMessageField({ slug, text }: { slug: string; text: string }) {
   const [value, setValue] = useState(text);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -21,7 +21,7 @@ export function EmailRequestMessageField({ slug, text }: { slug: string; text: s
   const mentionsEmail = /e-?mail/i.test(value);
 
   return (
-    <form action={saveEmailRequestMessage} className="flex flex-col gap-3" data-email-request-field>
+    <form action={saveEmailRequestText} className="flex flex-col gap-3" data-email-request-field>
       <input type="hidden" name="slug" value={slug} />
       <label className="flex flex-col gap-1 text-xs text-muted">Mensagem
         <textarea ref={ref} name="text" rows={7} required maxLength={EMAIL_REQUEST_MAX_CHARS} value={value} onChange={(e) => setValue(e.target.value)} className={inputClass} />

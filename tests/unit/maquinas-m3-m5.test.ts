@@ -6,12 +6,13 @@ import { describe, expect, it } from "vitest";
 const src = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
 describe("M3: confirmação 24h editada só em Máquinas", () => {
-  it("Conversas mostra o texto sem editar, com o link para a máquina; o pedido de e-mail continua editável lá", () => {
+  it("Conversas mostra o texto sem editar, com o link para a máquina; o pedido de e-mail também (cartão em Máquinas)", () => {
     const conv = src("src/app/c/[slug]/configuracoes/conversas/page.tsx");
     expect(conv).not.toContain("ConfirmacaoMessageField");
     expect(conv).toContain("Editar em Máquinas");
     expect(conv).toContain("/maquinas/${confirmacao.id}#mensagem");
-    expect(conv).toContain("EmailRequestMessageField");
+    expect(conv).not.toContain("EmailRequestMessageField");
+    expect(conv).toContain("/maquinas/pedido-email#mensagem");
   });
   it("a página da máquina usa o editor da confirmação (prévia, opções 1 a 3, restaurar padrão); as outras máquinas, o campo de sempre", () => {
     const page = src("src/app/c/[slug]/maquinas/[id]/page.tsx");

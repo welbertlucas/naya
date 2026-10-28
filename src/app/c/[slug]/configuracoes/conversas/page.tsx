@@ -1,5 +1,4 @@
 import { addCloseReason, deleteMenuItem, deleteQuickReply, saveMenuItem, saveMenuSettings, saveQuickReply, toggleCloseReason } from "../actions";
-import { EmailRequestMessageField } from "@/components/email-request-message-field";
 import { ImageField } from "@/components/image-field";
 import { MenuItemsOrder } from "@/components/menu-items-order";
 import { MenuOptionsOrder } from "@/components/menu-options-order";
@@ -41,9 +40,10 @@ export default async function ConversationSettings({ params, searchParams }: Pag
           <h3 className="font-display text-base font-semibold">Pedido de e-mail</h3>
           <p className="text-sm text-muted">
             Enviada só para quem ainda não tem e-mail cadastrado, depois que a Naya sabe o nome. O atendimento só continua com um e-mail válido; a pergunta do cliente é respondida assim que ele informa.
-            Ligue ou desligue o pedido em <a className="underline" href={`/c/${slug}/configuracoes/atendimento`}>Atendimento</a>.
+            Ligue, desligue e escolha quando pedir em <a className="underline" href={`/c/${slug}/maquinas/pedido-email`}>Máquinas</a>.
           </p>
-          <EmailRequestMessageField slug={slug} text={emailRequestText} />
+          <p data-email-request-text className="whitespace-pre-wrap rounded-lg border border-line bg-ground p-3 text-sm">{emailRequestText}</p>
+          <a className="self-start text-sm text-accent hover:underline" href={`/c/${slug}/maquinas/pedido-email#mensagem`}>Editar em Máquinas</a>
         </div>
         {confirmacao && !agendaOff && (
           <div data-auto-reply="confirmacao" className="flex flex-col gap-3">
