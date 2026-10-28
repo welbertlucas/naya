@@ -7,7 +7,7 @@ export const BOARD_LAYERS = [
   { key: "durante", title: "Durante a conversa", text: "Cuida da conversa quando o cliente some." },
   { key: "depois", title: "Relacionamento", text: "Detecta faltas, mede a satisfação e mantém o cliente por perto." },
   // Camada própria das máquinas "para um público" (kind email_marketing): só existe no quadro, não no banco.
-  { key: "email_marketing", title: "E-mail Marketing", text: "Envia e-mail para um público que você escolhe por filtros." },
+  { key: "email_marketing", title: "E-mail Marketing", text: "Envia e-mail de tempos em tempos para um público do Radar (lista pronta, filtro salvo ou etiquetas)." },
 ] as const;
 export type BoardLayer = (typeof BOARD_LAYERS)[number]["key"];
 

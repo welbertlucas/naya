@@ -77,10 +77,11 @@ describe("demais áreas", () => {
     expect(active(`${base}/nps/pesquisas/abc/resultados`, null, k)).toEqual(["Pesquisas"]);
     expect(active(`${base}/nps/respostas/abc`, null, k)).toEqual(["Respostas"]);
   });
-  it("Marketing Digital: Campanhas, Fila de envios, Cobranças, E-mail Marketing, Criador de artes, Textos e copys, Modelos do WhatsApp, Indicações", () => {
+  it("Marketing Digital, em dois grupos (Envios e Conteúdo): Campanhas, Fila de envios, Cobranças, E-mail Marketing, Indicações | Criador de artes, Textos e copys, Modelos do WhatsApp", () => {
     const k = areaSections("marketing");
-    expect(k.map((c) => c.label)).toEqual(["Campanhas", "Fila de envios", "Cobranças", "E-mail Marketing", "Criador de artes", "Textos e copys", "Modelos do WhatsApp", "Indicações"]);
-    expect(k.map((c) => c.href)).toEqual(["/campanhas/criador", "/campanhas/fila", "/campanhas/cobrancas", "/campanhas/email-marketing", "/campanhas/artes", "/campanhas/legendas", "/campanhas/modelos", "/campanhas/indicacoes"]);
+    expect(k.map((c) => c.label)).toEqual(["Campanhas", "Fila de envios", "Cobranças", "E-mail Marketing", "Indicações", "Criador de artes", "Textos e copys", "Modelos do WhatsApp"]);
+    expect(AREAS.marketing.groups.map((g) => g.title)).toEqual(["Envios", "Conteúdo"]);
+    expect(k.map((c) => c.href)).toEqual(["/campanhas/criador", "/campanhas/fila", "/campanhas/cobrancas", "/campanhas/email-marketing", "/campanhas/indicacoes", "/campanhas/artes", "/campanhas/legendas", "/campanhas/modelos"]);
   });
   it("Cérebro: Visão geral, Aprendizado, Perguntas e respostas, Treinar a Naya (Testar a Naya dentro; Documentos fora) — sem a palavra Questionário", () => {
     const k = areaSections("cerebro");

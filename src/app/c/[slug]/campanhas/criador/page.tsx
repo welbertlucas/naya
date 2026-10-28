@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 const STEPS = ["Legenda e copy", "Arte", "Para quem", "Disparo"];
+const EMAIL_STEPS = ["Template do e-mail", "Para quem", "Disparo"]; // a campanha de e-mail não tem arte: o e-mail vem do template
 
 // Criador de campanhas: lista das campanhas e o botão para começar uma nova.
 export default async function CampaignBuilderPage({ params, searchParams }: PageProps<"/c/[slug]/campanhas/criador">) {
@@ -19,6 +20,7 @@ export default async function CampaignBuilderPage({ params, searchParams }: Page
     <div className="flex flex-col gap-5">
       <Notice message={aviso} />
       <Card title="Nova campanha">
+        <div className="group/canal">
         <form action={createCampaign} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <input type="hidden" name="slug" value={slug} />
           <label className="flex flex-1 flex-col gap-1 text-sm">
@@ -32,9 +34,14 @@ export default async function CampaignBuilderPage({ params, searchParams }: Page
           </fieldset>
           <button className={buttonClass}>Começar</button>
         </form>
-        <ol className="mt-4 grid grid-cols-2 gap-2 text-xs text-muted sm:grid-cols-4">
+        {/* Os passos mostrados seguem o canal escolhido acima (sem JavaScript): WhatsApp tem 4; E-mail tem 3, sem arte. */}
+        <ol data-passos="whatsapp" className="mt-4 grid grid-cols-2 gap-2 text-xs text-muted sm:grid-cols-4 group-has-[input[value=email]:checked]/canal:hidden">
           {STEPS.map((s, i) => <li key={s} className="rounded-lg bg-ground px-3 py-2"><b className="text-accent">{i + 1}.</b> {s}</li>)}
         </ol>
+        <ol data-passos="email" className="mt-4 hidden grid-cols-2 gap-2 text-xs text-muted sm:grid-cols-3 group-has-[input[value=email]:checked]/canal:grid">
+          {EMAIL_STEPS.map((s, i) => <li key={s} className="rounded-lg bg-ground px-3 py-2"><b className="text-accent">{i + 1}.</b> {s}</li>)}
+        </ol>
+        </div>
       </Card>
       <Card title="Suas campanhas" note={`${(list ?? []).length} campanha(s)`}>
         {(list ?? []).length ? (
