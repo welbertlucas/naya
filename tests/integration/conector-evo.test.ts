@@ -19,6 +19,7 @@ const raiz = process.cwd();
 const SUBIDA = readFileSync(join(raiz, "supabase", "migrations", "20261214000020_conector_evo.sql"), "utf8");
 const DESCIDA = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000020_conector_evo.down.sql"), "utf8");
 const roda = (sql: string) => (db.exec ? db.exec(sql) : db.query(sql));
+const DESCIDA_EVO_RADAR = readFileSync(join(process.cwd(), "supabase", "rollbacks", "20261214000024_evo_condicoes_radar.down.sql"), "utf8"); // as portarias do Radar dependem destas tabelas: descem antes
 
 const entrar = async (nome: string, perms: string[]) => {
   const id = randomUUID();
@@ -138,6 +139,7 @@ describe("rollback", () => {
     try {
       const ep = (await db.query("insert into integration_endpoints (client_id, name, kind) values ($1, 'EVO (W12)', 'evo') returning id", [A.id])).rows[0].id;
       await db.query("insert into secrets (client_id, owner_kind, owner_id, name, value_enc) values ($1, 'integration', $2, 'evo_token', 'v2.x.y.z.w'), ($1, 'integration', $3, 'signing_key', 'v2.x.y.z.w')", [A.id, ep, EP_A]);
+      await roda(DESCIDA_EVO_RADAR);
       await roda(DESCIDA);
       expect((await db.query("select to_regclass('public.evo_connectors') as a, to_regclass('public.evo_members') as b")).rows[0]).toEqual({ a: null, b: null });
       expect((await db.query("select count(*)::int as n from information_schema.columns where table_name = 'integration_endpoints' and column_name = 'kind'")).rows[0].n).toBe(0);

@@ -1,5 +1,5 @@
 import type { Audience } from "@/lib/campaign-audience";
-import { applyConditions, type Conditions, describeConditions, SMART_LISTS } from "@/lib/radar";
+import { applyConditions, type Conditions, conditionsUseDebt, describeConditions, SMART_LISTS } from "@/lib/radar";
 
 // Público de uma campanha ou de uma máquina de e-mail (M2): lista pronta do Radar, filtro salvo, etiquetas, condições guardadas ou todos. Sempre dentro da empresa.
 // "db" é a sessão (telas) ou o serviço (motor das máquinas); o filtro salvo é lido por ele, sempre com o id da empresa.
@@ -23,4 +23,14 @@ export async function resolveAudienceWith(db: Db, clientId: string, a: Audience 
   }
   const { data: f } = await db.from("crm_filters").select("name, conditions").eq("client_id", clientId).eq("id", a.filter_id).maybeSingle();
   return f ? { apply: (q) => applyConditions(q, f.conditions as Conditions), label: `Filtro salvo: ${f.name}` } : null;
+}
+
+// O público usa a condição "Devendo no EVO"? Cobrança sai só pela tela de Cobranças (decisão G4 do conector EVO): campanha e máquina de e-mail não podem usar esse público.
+export const DEBT_AUDIENCE_MESSAGE = "Este público usa “Devendo no EVO”. A cobrança sai pela tela de Cobranças, com a sua aprovação: escolha outro público.";
+export async function audienceUsesDebt(db: Db, clientId: string, a: Audience | null): Promise<boolean> {
+  if (!a) return false;
+  if (a.type === "novo") return conditionsUseDebt(a.conditions as Conditions);
+  if (a.type !== "filtro") return false;
+  const { data: f } = await db.from("crm_filters").select("conditions").eq("client_id", clientId).eq("id", a.filter_id).maybeSingle();
+  return !!f && conditionsUseDebt(f.conditions as Conditions);
 }

@@ -18,6 +18,7 @@ import {
 } from "@/lib/radar";
 const CHANNELS = Object.fromEntries(["whatsapp", "instagram", "telegram"].map((k) => [k, { label: CHANNEL_LABEL[k] }]));
 import { SEND_STATUS } from "@/lib/fila-envios";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { deleteFilter, queueTasks, saveFilter, updateTask } from "../actions";
 import { createCampaignFromList } from "../campanhas/criador/actions";
@@ -45,6 +46,8 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
   ]);
   // M7: sem a Agenda, as variáveis de atendimento ({hora}, {servico}...) somem e o modelo que depende delas não é oferecido para enviar.
   const agendaOff = await isModuleOff(client.id, "agenda", "ui:radar");
+  // Condições do EVO (H1): só aparecem nas empresas com o conector. A tabela do conector é de quem tem Configurações, então a pergunta "tem conector?" é feita pelo servidor, depois de conferida a permissão do Radar.
+  const hasEvo = ((await createAdminClient().from("evo_connectors").select("id", { count: "exact", head: true }).eq("client_id", client.id)).count ?? 0) > 0;
   const vars = variablesFor(agendaOff).map(({ key, label }) => ({ key, label }));
   const sendable = (templates.data ?? []).filter((t) => !(agendaOff && templateNeedsAgenda(t)));
   const example = { ...exampleVars, empresa: client.name };
@@ -59,6 +62,7 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
           slug={slug} clientId={client.id} manager={manager} canCampaign={hasPerm(perms, "campanhas")} filters={filters.data ?? []} listKey={get("lista")} filterId={get("filtro")}
           templates={sendable} vars={vars} example={example}
           replyTo={get("responder")} company={client.name} campaignId={/^[0-9a-f-]{36}$/.test(get("campanha") ?? "") ? get("campanha") : undefined}
+          evo={{ on: hasEvo, debt: hasPerm(perms, "campanhas") }}
         />
       )}
       {tab === "funil" && <Pipeline slug={slug} clientId={client.id} perms={perms} />}
@@ -68,7 +72,7 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
 }
 
 async function Lists({
-  slug, clientId, manager, canCampaign, filters, listKey, filterId, templates, vars, example, replyTo, company, campaignId,
+  slug, clientId, manager, canCampaign, filters, listKey, filterId, templates, vars, example, replyTo, company, campaignId, evo,
 }: {
   slug: string; clientId: string; manager: boolean; canCampaign: boolean;
   filters: { id: string; name: string; conditions: Conditions; message_template: string | null }[];
@@ -76,7 +80,7 @@ async function Lists({
   templates: { id: string; name: string; body: string; image_url: string | null }[];
   vars: { key: string; label: string }[];
   example: Record<string, string>;
-  replyTo?: string; company: string; campaignId?: string;
+  replyTo?: string; company: string; campaignId?: string; evo: { on: boolean; debt: boolean };
 }) {
   const q = (apply: (x: unknown) => unknown) => apply;
   const agendaOff = await isModuleOff(clientId, "agenda", "ui:radar");
@@ -216,7 +220,7 @@ async function Lists({
         </Card>
       )}
 
-      {manager && <FilterBuilder slug={slug} clientId={clientId} campaignId={campaignId} />}
+      {manager && <FilterBuilder slug={slug} clientId={clientId} campaignId={campaignId} evo={evo} />}
     </div>
   );
 }
@@ -246,7 +250,7 @@ function ListCard({ href, title, why, count, active, custom = false, note }: { h
   );
 }
 
-async function FilterBuilder({ slug, clientId, campaignId }: { slug: string; clientId: string; campaignId?: string }) {
+async function FilterBuilder({ slug, clientId, campaignId, evo }: { slug: string; clientId: string; campaignId?: string; evo: { on: boolean; debt: boolean } }) {
   const agendaOff = await isModuleOff(clientId, "agenda", "ui:radar");
   const check = (name: string, value: string, label: string) => (
     <label key={value} className="flex items-center gap-1.5 text-sm">
@@ -282,6 +286,21 @@ async function FilterBuilder({ slug, clientId, campaignId }: { slug: string; cli
         <Field label="Aniversário nos próximos (dias)"><input name="days_to_birthday_lte" inputMode="numeric" className={inputClass} /></Field>
         <Field label="Cadastrados nos últimos (dias)"><input name="created_within_days" inputMode="numeric" className={inputClass} /></Field>
         <Field label="Cadastrados há mais de (dias)"><input name="created_before_days" inputMode="numeric" className={inputClass} /></Field>
+        {evo.on && (
+          <fieldset className="grid grid-cols-1 gap-4 rounded-lg border border-line p-3 md:col-span-2 md:grid-cols-2" data-evo-condicoes>
+            <legend className="px-1 text-xs text-muted">Alunos do EVO</legend>
+            <Field label="Situação no EVO">
+              <select name="evo_active" defaultValue="" className={inputClass}>
+                <option value="">Qualquer</option>
+                <option value="ativo">Ativo</option>
+                <option value="inativo">Inativo</option>
+              </select>
+            </Field>
+            <Field label="Contrato vence em até (dias)"><input name="evo_contract_days_lte" inputMode="numeric" className={inputClass} /></Field>
+            <Field label="Sem passagem na catraca há (dias ou mais)"><input name="evo_days_since_access_gte" inputMode="numeric" className={inputClass} /></Field>
+            {evo.debt && <label className="flex items-center gap-2 self-end text-sm"><input type="checkbox" name="evo_debt" /> Devendo no EVO <span className="text-xs text-muted">(só para quem cuida das campanhas; a cobrança sai pela tela de Cobranças)</span></label>}
+          </fieldset>
+        )}
         <Field label="Mensagem padrão (opcional)" className="md:col-span-2">
           <textarea name="message_template" rows={2} placeholder="Oi {primeiro_nome}! ..." className={inputClass} />
         </Field>

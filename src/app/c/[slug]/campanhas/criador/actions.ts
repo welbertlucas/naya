@@ -11,6 +11,7 @@ import { audienceRows } from "@/lib/campaigns";
 import { OBJECTIVES } from "@/lib/copies";
 import { getBrand } from "@/lib/brand-kit-data";
 import { SMART_LISTS } from "@/lib/radar";
+import { audienceUsesDebt, DEBT_AUDIENCE_MESSAGE } from "@/lib/audience-resolve";
 import { campaignMachineName, campaignSchedule } from "@/lib/campaign-email-rules";
 import { emailServiceProblem, getSender, previewAudience, senderPolicy, senderProblem, startDueExecutions } from "@/lib/email-marketing";
 import { marketingVarsProblem } from "@/lib/email-marketing-rules";
@@ -141,6 +142,7 @@ export async function saveAudience(form: FormData) {
   if (!audience) go(client.slug, `/${id}?passo=3`, "Escolha para quem vai a campanha.");
   // R1: quem monta público é o Radar. Campanhas antigas com público "criado agora" seguem valendo, mas não se cria outro assim.
   if (audience.type === "novo") go(client.slug, `/${id}?passo=3`, "Crie o filtro no Radar e escolha-o aqui.");
+  if (await audienceUsesDebt(supabase, client.id, audience)) go(client.slug, `/${id}?passo=3`, DEBT_AUDIENCE_MESSAGE); // G4: cobrança só pela tela de Cobranças
   await supabase.from("campaigns").update({ audience, updated_at: new Date().toISOString() }).eq("id", id).eq("client_id", client.id);
   go(client.slug, `/${id}?passo=${str(form, "stay") ? "3" : "4"}`);
 }
@@ -154,6 +156,7 @@ export async function dispatchCampaign(form: FormData) {
   const isEmail = c.channel === "email";
   if (isEmail ? !c.email_template_id : !c.message) go(client.slug, `/${id}?passo=1`, isEmail ? "Falta o template do e-mail." : "Falta a mensagem.");
   if (!isAudience(c.audience)) go(client.slug, `/${id}?passo=3`, "Falta escolher o público.");
+  if (await audienceUsesDebt(supabase, client.id, c.audience)) go(client.slug, `/${id}?passo=3`, DEBT_AUDIENCE_MESSAGE); // o filtro pode ter ganhado a condição depois de escolhido
   let sendAfter: string | null = null;
   if (str(form, "when") === "agendar") {
     const local = str(form, "scheduled_for", 20); // "2026-10-05T09:00" no horário de Brasília

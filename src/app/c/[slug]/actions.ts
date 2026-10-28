@@ -423,6 +423,11 @@ export async function updateTask(form: FormData) {
 
 export async function saveFilter(form: FormData) {
   const { supabase, client } = await formContext(form, "radar");
+  // Condições do EVO (H1 e H2): a de dívida só entra para quem tem a permissão campanhas (o dono tem todas), mesmo que o formulário traga o campo. O banco também só mostra a dívida a essas pessoas.
+  const evoActive = val(form, "evo_active");
+  const { data: canDebtRaw } = await supabase.rpc("has_perm", { target: client.id, perm: "campanhas" });
+  const canDebt = canDebtRaw === true;
+  const evoDays = (key: string) => { const n = numVal(form, key); return n !== undefined && n >= 0 && n <= 3650 ? Math.floor(n) : undefined; };
   const list = (key: string) => form.getAll(key).map(String).filter(Boolean);
   const conditions = Object.fromEntries(
     Object.entries({
@@ -438,6 +443,10 @@ export async function saveFilter(form: FormData) {
       days_to_birthday_lte: numVal(form, "days_to_birthday_lte"),
       created_within_days: numVal(form, "created_within_days"),
       created_before_days: numVal(form, "created_before_days"),
+      evo_active: evoActive === "ativo" ? true : evoActive === "inativo" ? false : undefined,
+      evo_contract_days_lte: evoDays("evo_contract_days_lte"),
+      evo_days_since_access_gte: evoDays("evo_days_since_access_gte"),
+      evo_debt: canDebt && form.get("evo_debt") === "on" ? true : undefined,
     }).filter(([, v]) => (Array.isArray(v) ? v.length : v !== undefined)),
   );
   const name = val(form, "name", 80);
