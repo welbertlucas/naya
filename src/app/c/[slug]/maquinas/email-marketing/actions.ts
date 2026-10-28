@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { EMAIL_LIMITS, filtersFromForm, firstRunAt, isSchedule, marketingVarsProblem, scheduleFromForm } from "@/lib/email-marketing-rules";
+import { audienceFromForm } from "@/lib/campaign-audience";
+import { EMAIL_LIMITS, EMAIL_MACHINE_MODELS, firstRunAt, isSchedule, machineAudience, marketingVarsProblem, scheduleFromForm } from "@/lib/email-marketing-rules";
+import { SMART_LISTS } from "@/lib/radar";
 import { getSender, senderPolicy, senderProblem, startDueExecutions } from "@/lib/email-marketing";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -31,7 +33,25 @@ function done(slug: string, path: string, message: string): never {
   redirect(path === "" ? `/c/${slug}/maquinas?filtro=email&aviso=${encodeURIComponent(message)}` : `/c/${slug}${BASE}${path}?aviso=${encodeURIComponent(message)}`);
 }
 
-async function readMachine(form: FormData, supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, timezone: string, back: string, slug: string) {
+// M2: o público vem do Radar (lista pronta, filtro salvo da própria empresa, etiquetas ou todos). "manter" guarda o que a máquina já tem (máquinas antigas com condições soltas)
+// ou, numa máquina nova começada de um modelo, as condições do modelo (lidas aqui pela chave, nunca do formulário). Nunca se cria um público "novo" por formulário.
+async function readAudience(form: FormData, supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, current: unknown, back: string, slug: string) {
+  if (str(form, "type", 20) === "manter") {
+    if (current !== undefined) return machineAudience(current);
+    const model = EMAIL_MACHINE_MODELS.find((m) => m.key === str(form, "modelo", 40));
+    if (!model) done(slug, back, "Escolha para quem a máquina envia.");
+    return machineAudience(model.filters);
+  }
+  const audience = audienceFromForm(form, SMART_LISTS.map((l) => l.key));
+  if (!audience || audience.type === "novo") done(slug, back, "Escolha para quem a máquina envia: uma lista do Radar, um filtro salvo, etiquetas ou todos os contatos.");
+  if (audience.type === "filtro") {
+    const { data: f } = await supabase.from("crm_filters").select("id").eq("id", audience.filter_id).eq("client_id", clientId).maybeSingle();
+    if (!f) done(slug, back, "Filtro não encontrado.");
+  }
+  return audience;
+}
+
+async function readMachine(form: FormData, supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, timezone: string, back: string, slug: string, current?: unknown) {
   const name = str(form, "name", 200);
   if (!name) done(slug, back, "Dê um nome para a máquina.");
   if (name.length > EMAIL_LIMITS.maxName) done(slug, back, `O nome pode ter até ${EMAIL_LIMITS.maxName} caracteres.`);
@@ -44,7 +64,7 @@ async function readMachine(form: FormData, supabase: Awaited<ReturnType<typeof c
   const bad = marketingVarsProblem(`${template.subject}\n${template.body}\n${template.button_label ?? ""}`);
   if (bad.length) done(slug, back, `O template “${template.name}” usa ${bad.map((k) => `{${k}}`).join(", ")}, que só existe em máquinas de atendimento. Escolha outro template.`);
   return {
-    name, email_template_id: template.id as string, audience: filtersFromForm(form), schedule: schedule.value,
+    name, email_template_id: template.id as string, audience: await readAudience(form, supabase, clientId, current, back, slug), schedule: schedule.value,
     min_interval_days: schedule.minInterval ?? EMAIL_LIMITS.defaultMinIntervalDays, channels: ["email"],
   };
 }
@@ -63,11 +83,11 @@ export async function saveEmailMachine(form: FormData) {
   const { supabase, client, me } = await context(form);
   const id = str(form, "id", 40);
   const back = `/${id}`;
-  const { data: current } = await supabase.from("automations").select("kind, active, archived_at").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data: current } = await supabase.from("automations").select("kind, active, archived_at, audience").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!current || current.kind !== "email_marketing") done(client.slug, "", "Máquina não encontrada.");
   if (current.archived_at) done(client.slug, back, "Restaure a máquina para editar.");
   if (current.active) done(client.slug, back, "Desligue a máquina para editar: assim nada muda no meio de uma rodada.");
-  const v = await readMachine(form, supabase, client.id, client.timezone, back, client.slug);
+  const v = await readMachine(form, supabase, client.id, client.timezone, back, client.slug, current.audience ?? {});
   const { error } = await supabase.from("automations").update({ ...v, updated_by_name: me }).eq("id", id).eq("client_id", client.id).eq("kind", "email_marketing");
   done(client.slug, back, error ? (error.code === "23505" ? "Já existe uma máquina de e-mail com esse nome." : dbMessage(error, "Não foi possível salvar a máquina.")) : "Máquina salva.");
 }

@@ -73,7 +73,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     };
   },
 }));
-vi.mock("@/lib/radar", () => ({ applyConditions: (q: unknown) => q, listRows: async () => [], countList: async () => 0 }));
+vi.mock("@/lib/radar", () => ({ applyConditions: (q: unknown) => q, describeConditions: () => "", SMART_LISTS: [], listRows: async () => [], countList: async () => 0 }));
 vi.mock("@/lib/brand-kit-data", () => ({ getBrand: async () => ({ colors: { primary: "#112233" }, logoUrl: null }) }));
 vi.mock("@/lib/templates", () => ({ contactVars: async () => new Map([["c1", cfg.vars]]) }));
 vi.mock("@/lib/email", () => ({
@@ -123,7 +123,7 @@ describe("Nunca envia quando a regra barra (pulado, com motivo)", () => {
     ["descadastrado do e-mail", { contact: { id: "c1", name: "C", email: "c@x.com", opted_out_at: null, email_opted_out_at: "2026-10-01", created_at: "2026-01-01" } }, /descadastrado/i],
     ["'sair' do chat", { contact: { id: "c1", name: "C", email: "c@x.com", opted_out_at: "2026-10-01", email_opted_out_at: null, created_at: "2026-01-01" } }, /sair/],
     ["sem e-mail", { contact: { id: "c1", name: "C", email: null, opted_out_at: null, email_opted_out_at: null, created_at: "2026-01-01" } }, /sem e-mail/i],
-    ["contato fora dos filtros agora", { stillInAudience: false }, /filtros/],
+    ["contato fora do público agora", { stillInAudience: false }, /público/],
     ["já recebeu esta máquina há pouco", { lastSameMachine: new Date(Date.now() - 5 * 86400000).toISOString() }, /30 dias/],
     ["recebeu outro marketing há pouco", { lastAnyMarketing: new Date(Date.now() - 3600000).toISOString() }, /outro e-mail/],
     ["variável sem valor", { vars: { empresa: "Studio" } }, /informação que não existe/],

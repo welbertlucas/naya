@@ -3,9 +3,9 @@ import { getBrand } from "@/lib/brand-kit-data";
 import { isQuietNow, nextAllowedSend } from "@/lib/core-rules";
 import { sendEmail, type EmailResult } from "@/lib/email";
 import {
-  EMAIL_LIMITS, type AudienceEstimate, type ContactMail, type MarketingFilters, type Schedule,
+  EMAIL_LIMITS, type AudienceEstimate, type ContactMail, type Schedule,
   buildMarketingEmail, dailyCapReached, emailLogoFor, type LogoTone, emailIneligibleReason, estimateAudience, formatFrom, frequencyBlock, hasUnfilledVariable,
-  isMarketingFilters, isSchedule, matchesCreated, nextRunAfter, parseAllowedDomains, renderEmailText, senderAddressProblem, sharedDomains, type SenderPolicy,
+  isSchedule, machineAudience, nextRunAfter, parseAllowedDomains, renderEmailText, senderAddressProblem, sharedDomains, type SenderPolicy,
 } from "@/lib/email-marketing-rules";
 import { unsubscribeOneClickUrl, unsubscribeUrl } from "@/lib/email-unsubscribe";
 import { machineStopSkip, STOP_UNREADABLE_REASON } from "@/lib/machine-stop";
@@ -13,7 +13,9 @@ import { quotaRetryAt } from "@/lib/email-quota-rules";
 import { dailyCapReached as machineDailyCapReached, isMachineTrigger, MAX_SEND_ATTEMPTS, triggerStillHolds } from "@/lib/maquinas-rules";
 import { linkSigningSecret } from "@/lib/link-secret";
 import { dayStart } from "@/lib/period";
-import { applyConditions, listRows, countList } from "@/lib/radar";
+import { resolveAudienceWith } from "@/lib/audience-resolve";
+import type { Audience } from "@/lib/campaign-audience";
+import { listRows, countList } from "@/lib/radar";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { contactVars } from "@/lib/templates";
 
@@ -62,12 +64,13 @@ export function senderProblem(s: SenderRow | null, policy: SenderPolicy, slug: s
 // ---------------------------------------------------------------------------------------------------------------
 export type AudienceContact = { id: string; name: string | null; email: string | null; opted_out_at: string | null; email_opted_out_at: string | null; created_at: string | null };
 
-// Contatos que casam com os filtros (sempre dentro da empresa). "db" = sessão (prévia) ou serviço (motor).
-export async function audienceContacts(db: Db, clientId: string, filters: MarketingFilters, now = new Date()): Promise<{ contacts: AudienceContact[]; total: number }> {
-  const apply = (q: unknown) => applyConditions(q, filters);
+// Contatos do público (sempre dentro da empresa). "db" = sessão (prévia) ou serviço (motor). Público que não existe mais (filtro apagado, lista que saiu) = ninguém: nunca manda para todos por engano.
+export async function audienceContacts(db: Db, clientId: string, audience: Audience): Promise<{ contacts: AudienceContact[]; total: number }> {
+  const resolved = await resolveAudienceWith(db, clientId, audience);
+  if (!resolved) return { contacts: [], total: 0 };
   const [rows, total] = await Promise.all([
-    listRows(clientId, apply, ["last_activity", false], EMAIL_LIMITS.perExecution, db),
-    countList(clientId, apply, db),
+    listRows(clientId, resolved.apply, resolved.order ?? ["last_activity", false], EMAIL_LIMITS.perExecution, db),
+    countList(clientId, resolved.apply, db),
   ]);
   const ids = rows.map((r) => r.id);
   const contacts: AudienceContact[] = [];
@@ -77,12 +80,12 @@ export async function audienceContacts(db: Db, clientId: string, filters: Market
   }
   const order = new Map(ids.map((id, i) => [id, i]));
   contacts.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-  return { contacts: contacts.filter((c) => matchesCreated(filters, c.created_at, now)), total };
+  return { contacts, total };
 }
 
 export type AudiencePreview = { estimate: AudienceEstimate; eligible: { id: string; name: string | null; email: string }[]; reasons: Record<string, number> };
-export async function previewAudience(db: Db, clientId: string, filters: MarketingFilters): Promise<AudiencePreview> {
-  const { contacts, total } = await audienceContacts(db, clientId, filters);
+export async function previewAudience(db: Db, clientId: string, audience: Audience): Promise<AudiencePreview> {
+  const { contacts, total } = await audienceContacts(db, clientId, audience);
   const estimate = estimateAudience(contacts as ContactMail[], total);
   const reasons: Record<string, number> = {};
   const eligible: AudiencePreview["eligible"] = [];
@@ -109,12 +112,12 @@ async function startExecution(db: AdminDb, m: Machine, now: Date): Promise<"star
     .eq("id", m.id).eq("next_run_at", m.next_run_at).eq("active", true).is("archived_at", null).select("id").maybeSingle();
   if (!won) return "lost";
 
-  const filters = isMarketingFilters(m.audience) ? m.audience : {};
+  const audience = machineAudience(m.audience);
   const { data: exec } = await db.from("email_marketing_executions")
-    .insert({ client_id: m.client_id, automation_id: m.id, scheduled_for: m.next_run_at, filters }).select("id").single();
+    .insert({ client_id: m.client_id, automation_id: m.id, scheduled_for: m.next_run_at, filters: audience }).select("id").single();
   if (!exec) return "failed";
   try {
-    const { contacts, total } = await audienceContacts(db, m.client_id, filters, now);
+    const { contacts, total } = await audienceContacts(db, m.client_id, audience);
     const estimate = estimateAudience(contacts as ContactMail[], total);
     const rows = contacts.map((c) => {
       const why = emailIneligibleReason(c);
@@ -267,9 +270,10 @@ async function processRun(ctx: Ctx, run: Run): Promise<Outcome> {
   if (ineligible) return skip(ineligible);
 
   // Os filtros valem na hora do envio, não só quando a rodada abriu.
-  const filters = isMarketingFilters(machine.audience) ? machine.audience : {};
-  const { data: stillIn } = await applyConditions(db.from("contact_crm").select("id").eq("client_id", run.client_id).eq("id", run.contact_id), filters).maybeSingle();
-  if (!stillIn || !matchesCreated(filters, contact.created_at, now)) return skip("Contato não atende mais aos filtros da máquina.");
+  const resolved = await resolveAudienceWith(db, run.client_id, machineAudience(machine.audience));
+  if (!resolved) return skip("O público da máquina não existe mais.");
+  const { data: stillIn } = await resolved.apply(db.from("contact_crm").select("id").eq("client_id", run.client_id).eq("id", run.contact_id)).maybeSingle();
+  if (!stillIn) return skip("Contato não atende mais ao público da máquina.");
 
   // Silêncio global: adia (nunca pula) para o próximo horário permitido.
   if (client.quiet && isQuietNow(now, client.timezone, client.quiet.start, client.quiet.end)) {

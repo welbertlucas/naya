@@ -88,8 +88,8 @@ Não são repetição:
 
 ### Fatias, depois das da seção 4
 5. M3 e M5, que são só de tela (mescladas: a mensagem da confirmação passa a ser editada só na página da máquina, com o mesmo editor; o e-mail individual sai só pela ficha do contato).
-6. M4 (feita no PR rascunho `feat/maquinas-m4`), que muda os modelos.
-7. M2, com a condição nova no Radar.
+6. M4 (mesclada), que muda os modelos.
+7. M2 (feita no PR rascunho `feat/maquinas-m2`, com a migration 22 e o plano em `docs/PLANO_APLICACAO_M2_CONTACT_CRM_CREATED_AT.md`), com a condição nova no Radar.
 8. M1: o canal e-mail em Campanhas. É a maior, porque a campanha passa a escolher o canal e o template de e-mail e respeita o remetente e o descadastro do e-mail.
 
 ## 7. Máquinas que dependem da Agenda (decisão M6, aprovada em 27/10/2026)

@@ -92,7 +92,8 @@ describe("M7: Radar, campanha e máquina de e-mail", () => {
     const camp = src("src/app/c/[slug]/campanhas/criador/[id]/page.tsx");
     expect(camp).toContain("const SMART_LISTS = smartListsFor(agendaOff);");
     expect(src("src/app/c/[slug]/radar/page.tsx")).toContain("pipelineFor(agendaOff)");
-    expect(src("src/components/email-machine-form.tsx")).toContain("const show = (v: unknown) => !agendaOff || v !== undefined;");
-    expect(src("src/app/c/[slug]/maquinas/email-marketing/nova/page.tsx")).toContain("agendaOff={agendaOff}");
+    // M2: a máquina de e-mail escolhe o público do Radar; sem a Agenda, só as listas que não dependem dela.
+    expect(src("src/app/c/[slug]/maquinas/email-marketing/nova/page.tsx")).toContain("lists={smartListsFor(agendaOff)}");
+    expect(src("src/app/c/[slug]/maquinas/email-marketing/[id]/page.tsx")).toContain("lists={smartListsFor(agendaOff)}");
   });
 });

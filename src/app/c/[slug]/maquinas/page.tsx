@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_OPTIONAL, BOARD_ORDER, summarizeRuns } from "@/lib/automacoes-board";
 import { Card, ChannelBadge, NoAccess, Notice, PageHeader, ghostButtonClass } from "@/components/ui";
-import { EMAIL_MACHINE_MODELS, describeFilters, isMarketingFilters, isSchedule, scheduleLabel } from "@/lib/email-marketing-rules";
+import { EMAIL_MACHINE_MODELS, audienceSummary, isSchedule, scheduleLabel } from "@/lib/email-marketing-rules";
 import { MACHINE_TRIGGERS, isMachineTrigger, machineNeedsAgenda, modelsFor } from "@/lib/maquinas-rules";
 import { conditionsNeedAgenda } from "@/lib/radar";
 import { isModuleOff } from "@/lib/module-access-data";
@@ -113,7 +113,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   };
   const emailCard = (m: Email) => card({
     key: m.id, id: m.id, toggle: m.archived_at ? undefined : "email", href: `${base}/email-marketing/${m.id}`, edit: m.archived_at ? undefined : `${base}/email-marketing/${m.id}#editar`, active: m.active, status: m.archived_at ? "arquivada" : undefined, name: m.name,
-    desc: `Público: ${isMarketingFilters(m.audience) ? describeFilters(m.audience) : "—"} · ${isSchedule(m.schedule) ? scheduleLabel(m.schedule, client.timezone) : "—"}`,
+    desc: `Público: ${audienceSummary(m.audience)} · ${isSchedule(m.schedule) ? scheduleLabel(m.schedule, client.timezone) : "—"}`,
     meta: <span className="flex flex-wrap items-center gap-1.5"><ChannelBadge kind="email" /></span>,
     stats: statsLine(m.id),
   });

@@ -1,6 +1,7 @@
 // Regras puras do E-mail Marketing (C.2): limites, templates, variáveis, filtros do público, agenda, elegibilidade,
 // frequência, remetente e o layout fixo do e-mail. Sem dependência de servidor, para a tela, as actions, o motor e os
 // testes usarem o mesmo código. Os limites principais também são garantidos no banco (migration 20261127000001).
+import { type Audience, isAudience } from "@/lib/campaign-audience";
 import type { Conditions } from "@/lib/radar";
 import { dayStart } from "@/lib/period";
 
@@ -79,37 +80,33 @@ export function validateTemplate(input: TemplateInput): { ok: true; value: Templ
 // ---------------------------------------------------------------------------------------------------------------
 // Filtros do público (reaproveitam as condições do Radar e acrescentam o que o e-mail precisa)
 // ---------------------------------------------------------------------------------------------------------------
-export type MarketingFilters = Conditions & {
-  created_within_days?: number; // cadastrados nos últimos N dias
-  created_before_days?: number; // cadastrados há mais de N dias
-};
-const STAGES = ["novo", "follow_up", "qualificado", "agendado", "cliente", "perdido"];
+// M2: "cadastrados nos últimos/há mais de N dias" agora é condição do Radar (Conditions), então não há mais nada só do e-mail.
+export type MarketingFilters = Conditions;
 const int = (v: FormDataEntryValue | null, max = 3650) => {
   const s = String(v ?? "").trim();
   const n = Number(s);
   return s !== "" && Number.isInteger(n) && n >= 0 && n <= max ? n : undefined;
 };
 
-// Lê os filtros do formulário (só valores conhecidos passam). "Todos os contatos" = filtros vazios.
-export function filtersFromForm(form: FormData): MarketingFilters {
-  const f: MarketingFilters = {};
-  const stages = form.getAll("pipeline_stage_in").map(String).filter((s) => STAGES.includes(s));
-  if (stages.length) f.pipeline_stage_in = stages;
-  const tags = [...new Set(form.getAll("tags_any").map((t) => String(t).trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
-  if (tags.length) f.tags_any = tags;
-  const set = <K extends keyof MarketingFilters>(k: K, v: number | undefined) => { if (v !== undefined) (f as Record<string, unknown>)[k] = v; };
-  set("days_since_attendance_gte", int(form.get("days_since_attendance_gte")));
-  set("days_since_attendance_lte", int(form.get("days_since_attendance_lte")));
-  set("days_since_activity_gte", int(form.get("days_since_activity_gte")));
-  set("visits_gte", int(form.get("visits_gte"), 10000));
-  set("days_to_birthday_lte", int(form.get("days_to_birthday_lte"), 366));
-  set("created_within_days", int(form.get("created_within_days")));
-  set("created_before_days", int(form.get("created_before_days")));
-  return f;
-}
-
 export function isMarketingFilters(v: unknown): v is MarketingFilters {
   return !!v && typeof v === "object" && !Array.isArray(v);
+}
+
+// O público de uma máquina de e-mail (M2): um dos públicos do Radar (lista, filtro salvo, etiquetas, todos) ou, nas máquinas criadas antes, as condições soltas (sem "type"), que
+// seguem valendo como estão.
+export function machineAudience(raw: unknown): Audience {
+  if (isAudience(raw)) return raw;
+  return { type: "novo", conditions: isMarketingFilters(raw) ? (raw as Record<string, unknown>) : {} };
+}
+
+// Resumo curto do público para o quadro de Máquinas.
+export function audienceSummary(raw: unknown): string {
+  const a = machineAudience(raw);
+  if (a.type === "todos") return "Todos os contatos";
+  if (a.type === "lista") return "lista pronta do Radar";
+  if (a.type === "filtro") return "filtro salvo no Radar";
+  if (a.type === "etiquetas") return `etiqueta: ${a.tags.join(", ")}`;
+  return describeFilters(a.conditions as MarketingFilters);
 }
 
 export function describeFilters(f: MarketingFilters): string {
@@ -124,16 +121,6 @@ export function describeFilters(f: MarketingFilters): string {
   if (f.created_within_days != null) parts.push(`cadastrados nos últimos ${f.created_within_days} dias`);
   if (f.created_before_days != null) parts.push(`cadastrados há mais de ${f.created_before_days} dias`);
   return parts.join(" · ") || "Todos os contatos";
-}
-
-// Filtros por data de cadastro (a view do Radar não traz essa coluna: conferido à parte, em código).
-export function matchesCreated(f: MarketingFilters, createdAt: string | null, now: Date): boolean {
-  if (f.created_within_days == null && f.created_before_days == null) return true;
-  if (!createdAt) return false;
-  const days = (now.getTime() - new Date(createdAt).getTime()) / 86400000;
-  if (f.created_within_days != null && days > f.created_within_days) return false;
-  if (f.created_before_days != null && days <= f.created_before_days) return false;
-  return true;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

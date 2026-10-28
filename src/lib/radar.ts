@@ -166,7 +166,11 @@ export type Conditions = {
   days_since_attendance_lte?: number;
   visits_gte?: number;
   days_to_birthday_lte?: number;
+  created_within_days?: number; // cadastrados nos últimos N dias (M2: era do e-mail marketing, agora é do Radar)
+  created_before_days?: number; // cadastrados há mais de N dias
 };
+
+const daysAgoIso = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
 
 export function applyConditions(q: Query, c: Conditions) {
   if (c.pipeline_stage_in?.length) q = q.in("pipeline_stage", c.pipeline_stage_in);
@@ -180,6 +184,8 @@ export function applyConditions(q: Query, c: Conditions) {
   if (c.days_since_attendance_lte != null) q = q.lte("days_since_attendance", c.days_since_attendance_lte);
   if (c.visits_gte != null) q = q.gte("visits", c.visits_gte);
   if (c.days_to_birthday_lte != null) q = q.gte("days_to_birthday", 0).lte("days_to_birthday", c.days_to_birthday_lte);
+  if (c.created_within_days != null) q = q.gte("created_at", daysAgoIso(c.created_within_days));
+  if (c.created_before_days != null) q = q.lt("created_at", daysAgoIso(c.created_before_days));
   return q;
 }
 
@@ -195,6 +201,8 @@ export function describeConditions(c: Conditions) {
   if (c.days_since_attendance_gte != null) parts.push(`sem vir há ${c.days_since_attendance_gte}+ dias`);
   if (c.visits_gte != null) parts.push(`${c.visits_gte}+ visitas`);
   if (c.days_to_birthday_lte != null) parts.push(`aniversário em até ${c.days_to_birthday_lte} dias`);
+  if (c.created_within_days != null) parts.push(`cadastrados nos últimos ${c.created_within_days} dias`);
+  if (c.created_before_days != null) parts.push(`cadastrados há mais de ${c.created_before_days} dias`);
   return parts.join(" · ") || "Todos os contatos";
 }
 
