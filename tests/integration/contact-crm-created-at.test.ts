@@ -22,10 +22,9 @@ beforeAll(async () => {
 afterAll(async () => db?.close());
 
 describe("view contact_crm com created_at", () => {
-  it("created_at é a última coluna e vem da data de cadastro do contato", async () => {
+  it("created_at vem logo depois de visits e é a data de cadastro do contato", async () => {
     const cols = await colunas();
-    expect(cols.at(-1)).toBe("created_at");
-    expect(cols).toContain("visits"); // a coluna que era a última continua lá
+    expect(cols.indexOf("created_at")).toBe(cols.indexOf("visits") + 1); // created_at veio logo depois da que era a última (as colunas do EVO vieram depois, na 0024)
     const id = (await db.query("insert into contacts (client_id, name, created_at) values ($1, 'Antiga', '2026-01-05T10:00:00Z') returning id", [A.id])).rows[0].id;
     const r = await db.query("select created_at from contact_crm where id = $1", [id]);
     expect(new Date(r.rows[0].created_at as string).toISOString()).toBe("2026-01-05T10:00:00.000Z");

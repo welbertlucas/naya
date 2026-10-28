@@ -18,6 +18,7 @@ const raiz = process.cwd();
 const SUBIDA = readFileSync(join(raiz, "supabase", "migrations", "20261214000019_cobranca_lista.sql"), "utf8");
 const DESCIDA = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000019_cobranca_lista.down.sql"), "utf8");
 const roda = (sql: string) => (db.exec ? db.exec(sql) : db.query(sql));
+const DESCIDA_EVO_RADAR = readFileSync(join(process.cwd(), "supabase", "rollbacks", "20261214000024_evo_condicoes_radar.down.sql"), "utf8"); // as portarias do Radar dependem destas tabelas: descem antes
 
 const entrar = async (nome: string, perms: string[]) => {
   const id = randomUUID();
@@ -210,6 +211,7 @@ describe("rollback", () => {
     await db.query("begin");
     try {
       await db.query("insert into integration_events (client_id, endpoint_id, external_id, event_type, payload) values ($1, $2, 'paga-rb', 'cobranca.paga', '{}')", [A.id, EP_A]);
+      await roda(DESCIDA_EVO_RADAR);
       await roda(DESCIDA);
       expect((await db.query("select to_regclass('public.dispatch_items') as a, to_regclass('public.dispatch_lists') as b, to_regclass('public.integration_message_texts') as c")).rows[0]).toEqual({ a: null, b: null, c: null });
       expect(Number((await db.query("select count(*)::int as n from pg_proc where proname = 'cobranca_aplicar_aviso'")).rows[0].n)).toBe(0);

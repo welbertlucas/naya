@@ -21,6 +21,7 @@ const SUBIDA_2A = readFileSync(join(raiz, "supabase", "migrations", "20261214000
 const DESCIDA_EVO = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000020_conector_evo.down.sql"), "utf8");
 const SUBIDA_EVO = readFileSync(join(raiz, "supabase", "migrations", "20261214000020_conector_evo.sql"), "utf8");
 const roda = (sql: string) => (db.exec ? db.exec(sql) : db.query(sql));
+const DESCIDA_EVO_RADAR = readFileSync(join(process.cwd(), "supabase", "rollbacks", "20261214000024_evo_condicoes_radar.down.sql"), "utf8"); // as portarias do Radar dependem destas tabelas: descem antes
 
 const entrar = async (nome: string, perms: string[]) => {
   const id = randomUUID();
@@ -165,6 +166,7 @@ describe("rollback", () => {
     await db.query("begin");
     try {
       await db.query("insert into secrets (client_id, owner_kind, owner_id, name, value_enc) values ($1, 'integration', $2, 'signing_key', 'v2.x.y.z.w')", [A.id, EP_A]);
+      await roda(DESCIDA_EVO_RADAR);
       await roda(DESCIDA_EVO); // o conector EVO aponta para as integrações: desce antes
       await roda(DESCIDA_2A);
       await roda(DESCIDA);

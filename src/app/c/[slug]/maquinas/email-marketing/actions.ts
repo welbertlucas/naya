@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { audienceFromForm } from "@/lib/campaign-audience";
 import { EMAIL_LIMITS, EMAIL_MACHINE_MODELS, firstRunAt, isSchedule, machineAudience, marketingVarsProblem, scheduleFromForm } from "@/lib/email-marketing-rules";
+import { audienceUsesDebt, DEBT_AUDIENCE_MESSAGE } from "@/lib/audience-resolve";
 import { SMART_LISTS } from "@/lib/radar";
 import { getSender, senderPolicy, senderProblem, startDueExecutions } from "@/lib/email-marketing";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -47,6 +48,7 @@ async function readAudience(form: FormData, supabase: Awaited<ReturnType<typeof 
   if (audience.type === "filtro") {
     const { data: f } = await supabase.from("crm_filters").select("id").eq("id", audience.filter_id).eq("client_id", clientId).maybeSingle();
     if (!f) done(slug, back, "Filtro não encontrado.");
+    if (await audienceUsesDebt(supabase, clientId, audience)) done(slug, back, DEBT_AUDIENCE_MESSAGE); // G4: cobrança só pela tela de Cobranças
   }
   return audience;
 }

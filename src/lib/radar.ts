@@ -168,6 +168,11 @@ export type Conditions = {
   days_to_birthday_lte?: number;
   created_within_days?: number; // cadastrados nos últimos N dias (M2: era do e-mail marketing, agora é do Radar)
   created_before_days?: number; // cadastrados há mais de N dias
+  // Conector EVO (H1): as colunas evo_* da view contact_crm. Só quem tem o conector vê alunos; a de dívida só quem tem campanhas (H2, garantido na view).
+  evo_active?: boolean; // aluno ativo (true) ou inativo (false) no EVO
+  evo_contract_days_lte?: number; // contrato vence em até N dias (de hoje em diante)
+  evo_days_since_access_gte?: number; // sem passagem na catraca há N dias ou mais
+  evo_debt?: boolean; // devendo no EVO (está na lista de Cobranças aberta por uma dívida do EVO)
 };
 
 const daysAgoIso = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
@@ -186,6 +191,10 @@ export function applyConditions(q: Query, c: Conditions) {
   if (c.days_to_birthday_lte != null) q = q.gte("days_to_birthday", 0).lte("days_to_birthday", c.days_to_birthday_lte);
   if (c.created_within_days != null) q = q.gte("created_at", daysAgoIso(c.created_within_days));
   if (c.created_before_days != null) q = q.lt("created_at", daysAgoIso(c.created_before_days));
+  if (c.evo_active != null) q = q.eq("evo_ativo", c.evo_active);
+  if (c.evo_contract_days_lte != null) q = q.gte("evo_dias_contrato", 0).lte("evo_dias_contrato", c.evo_contract_days_lte);
+  if (c.evo_days_since_access_gte != null) q = q.gte("evo_dias_sem_passagem", c.evo_days_since_access_gte);
+  if (c.evo_debt) q = q.eq("evo_devendo", true);
   return q;
 }
 
@@ -203,6 +212,10 @@ export function describeConditions(c: Conditions) {
   if (c.days_to_birthday_lte != null) parts.push(`aniversário em até ${c.days_to_birthday_lte} dias`);
   if (c.created_within_days != null) parts.push(`cadastrados nos últimos ${c.created_within_days} dias`);
   if (c.created_before_days != null) parts.push(`cadastrados há mais de ${c.created_before_days} dias`);
+  if (c.evo_active != null) parts.push(c.evo_active ? "aluno ativo no EVO" : "aluno inativo no EVO");
+  if (c.evo_contract_days_lte != null) parts.push(`contrato vence em até ${c.evo_contract_days_lte} dias`);
+  if (c.evo_days_since_access_gte != null) parts.push(`sem passagem há ${c.evo_days_since_access_gte}+ dias`);
+  if (c.evo_debt) parts.push("devendo no EVO");
   return parts.join(" · ") || "Todos os contatos";
 }
 
@@ -256,5 +269,9 @@ export async function listRows(clientId: string, apply: (q: Query) => Query, ord
 }
 
 // Agenda desligada (M7): filtro salvo que usa comparecimento, visitas ou a etapa "Agendados" não acha ninguém; a tela avisa em vez de esconder.
+// A condição de dívida do EVO é informação financeira: não vale como público de campanha (a cobrança sai só pela tela de Cobranças, decisão G4) e só aparece para quem tem campanhas (H2).
+export const conditionsUseDebt = (c: Conditions) => c.evo_debt === true;
+export const conditionsUseEvo = (c: Conditions) => c.evo_active != null || c.evo_contract_days_lte != null || c.evo_days_since_access_gte != null || c.evo_debt === true;
+
 export const conditionsNeedAgenda = (c: Conditions) =>
   c.days_since_attendance_gte != null || c.days_since_attendance_lte != null || c.visits_gte != null || !!c.pipeline_stage_in?.includes("agendado");
