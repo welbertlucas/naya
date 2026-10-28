@@ -463,18 +463,18 @@ export async function saveTemplate(form: FormData) {
     image_url: ownMediaUrl(val(form, "image_url", 500), client.id),
     updated_by: await myName(supabase, client.id), updated_at: new Date().toISOString(),
   };
-  if (!row.body) back(client.slug, "radar?aba=modelos", "Escreva o texto do modelo.");
+  if (!row.body) back(client.slug, "campanhas/modelos", "Escreva o texto do modelo.");
   // Mudou o texto: volta para rascunho (precisa de nova aprovação da Meta para sair fora da conversa).
   const { error } = id
     ? await supabase.from("message_templates").update({ ...row, status: "rascunho" }).eq("id", id).eq("client_id", client.id)
     : await supabase.from("message_templates").insert({ ...row, client_id: client.id });
-  back(client.slug, "radar?aba=modelos", error ? "Não foi possível salvar (já existe um modelo com esse nome?)." : "Modelo salvo.");
+  back(client.slug, "campanhas/modelos", error ? "Não foi possível salvar (já existe um modelo com esse nome?)." : "Modelo salvo.");
 }
 
 export async function deleteTemplate(form: FormData) {
   const { supabase, client } = await formContext(form, "radar");
   await supabase.from("message_templates").update({ active: false }).eq("id", val(form, "id")).eq("client_id", client.id);
-  back(client.slug, "radar?aba=modelos", "Modelo excluído.");
+  back(client.slug, "campanhas/modelos", "Modelo excluído.");
 }
 
 // Cadastro manual de um lead ou cliente direto no painel (sem passar pela conversa).
