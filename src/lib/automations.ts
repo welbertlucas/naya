@@ -13,6 +13,8 @@ import type { Outbound } from "@/lib/channels/adapter";
 import { FOLLOW_UP_KIND } from "@/lib/follow-up-rules";
 import { machineStopSkip, STOP_UNREADABLE_REASON } from "@/lib/machine-stop";
 import { isInsideInviteWindow } from "@/lib/invite-window";
+import { AUSENCIA, AUSENCIA_REASON, ausenciaText, daysBetween, lastAccessOfKey } from "@/lib/evo/ausencia";
+import { openWhatsAppConversation } from "@/lib/evo/outbound";
 import { dayStart } from "@/lib/period";
 import { automationSurveyGate } from "@/lib/survey-rules";
 import { contactVars, renderTemplate } from "@/lib/templates";
@@ -141,6 +143,7 @@ async function processOne(db: Db, run: Run): Promise<Outcome> {
     return processCustom(db, run, { active: automation.active, steps: automation.steps, trigger_event: automation.trigger_event as string | null, archived_at: automation.archived_at as string | null, channels: automation.channels as string[] | null, stop_when: automation.stop_when as string[] | null });
   }
   if (automation.kind === "falta_deteccao") return processFaltaDeteccao(db, run);
+  if (automation.kind === "ativos_sem_passagem") return processAusencia(db, run, { active: automation.active, steps: automation.steps });
   if (automation.kind === "encerramento") return processEncerramento(db, run, { active: automation.active, steps: automation.steps });
   if (automation.kind === "nps") return processNps(db, run, { active: automation.active, steps: automation.steps, survey_id: automation.survey_id as string | null });
   return processMessage(db, run, { kind: automation.kind, active: automation.active, steps: automation.steps, stop_when: automation.stop_when as string[] | null });
@@ -183,6 +186,68 @@ async function processFaltaDeteccao(db: Db, run: Run): Promise<Outcome> {
     step: 0, due_at: nowIso, status: "agendado",
   });
   return "done";
+}
+
+// Ativos sem passagem (EVO, H5 e H6): tarefa de sistema (kind='ativos_sem_passagem', uma por empresa com conector, desligada ao nascer). O conector cria uma execução por aluno ausente
+// (src/lib/evo/ausencia-data.ts, uma por ausência, a data da última passagem é a chave); aqui a mensagem sai, depois de reconferir TUDO na hora: a máquina ainda está ligada, o aluno
+// continua ativo e não passou na catraca depois, não pediu para sair, está no horário de funcionamento e fora do silêncio (senão adia) e o teto diário de 100 por dia não acabou (senão adia
+// para o dia seguinte). A conversa é a de WhatsApp que ele já tem ou uma aberta agora no WhatsApp por QR. O modo teste vale como em qualquer envio proativo (deliverToChannel).
+async function processAusencia(db: Db, run: Run, automation: { active: boolean; steps: unknown }): Promise<Outcome> {
+  const skip = async (reason: string): Promise<Outcome> => {
+    await db.from("automation_runs").update({ status: "pulado", reason }).eq("id", run.id);
+    return "skipped";
+  };
+  if (!automation.active) return skip(AUSENCIA_REASON.desligada);
+  const text = ausenciaText(automation.steps);
+  if (!text) return skip(AUSENCIA_REASON.semTexto);
+  const lastAccess = lastAccessOfKey(run.event_key);
+  if (!lastAccess) {
+    await db.from("automation_runs").update({ status: "falhou", reason: "Execução sem a data da última passagem." }).eq("id", run.id);
+    return "failed";
+  }
+
+  const [{ data: members }, { data: contact }, { data: client }, { data: settings }] = await Promise.all([
+    db.from("evo_members").select("active, last_access_date").eq("client_id", run.client_id).eq("contact_id", run.contact_id),
+    db.from("contacts").select("opted_out_at").eq("id", run.contact_id).eq("client_id", run.client_id).maybeSingle(),
+    db.from("clients").select("timezone").eq("id", run.client_id).maybeSingle(),
+    db.from("client_settings").select("quiet_start, quiet_end, booking_days, booking_open, booking_close").eq("client_id", run.client_id).maybeSingle(),
+  ]);
+  const activeRows = (members ?? []).filter((m) => m.active === true);
+  if (!activeRows.length) return skip(AUSENCIA_REASON.inativo);
+  if (activeRows.some((m) => m.last_access_date && (m.last_access_date as string) > lastAccess)) return skip(AUSENCIA_REASON.passou);
+  if (contact?.opted_out_at) return skip(AUSENCIA_REASON.optOut);
+
+  const tz = client?.timezone ?? "America/Sao_Paulo";
+  const now = new Date();
+  const postponeTo = async (when: Date): Promise<Outcome> => {
+    await db.from("automation_runs").update({ status: "agendado", claimed_at: null, due_at: when.toISOString() }).eq("id", run.id);
+    return "postponed";
+  };
+  let business: BusinessHours | null = null;
+  if (settings) {
+    business = await loadBusinessHours(db, run.client_id, settings);
+    const outOfHours = isQuietNow(now, tz, settings.quiet_start, settings.quiet_end) || !isBusinessOpen(now, tz, business);
+    if (outOfHours) return postponeTo(nextAllowedSend(now, tz, { start: settings.quiet_start, end: settings.quiet_end }, business));
+  }
+  // Teto diário (C8): conta o que esta máquina já enviou hoje (no fuso da empresa).
+  const { count: sentToday } = await db.from("automation_runs").select("id", { count: "exact", head: true }).eq("automation_id", run.automation_id).eq("status", "enviado").gte("sent_at", dayStart(now, 0, tz).toISOString());
+  if ((sentToday ?? 0) >= AUSENCIA.dailyCap) {
+    const tomorrow = dayStart(now, 1, tz);
+    return postponeTo(settings && business ? nextAllowedSend(tomorrow, tz, { start: settings.quiet_start, end: settings.quiet_end }, business) : new Date(tomorrow.getTime() + 9 * 3600000));
+  }
+
+  const conv = await openWhatsAppConversation(db, run.client_id, run.contact_id);
+  if (!conv.ok) return skip(conv.reason);
+  const vars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}), dias: String(daysBetween(lastAccess, new Date().toLocaleDateString("en-CA", { timeZone: tz }))) };
+  const message = renderTemplate(text, vars);
+  if (hasUnfilledVariable(message)) return skip("A mensagem tem uma informação que este aluno não tem.");
+
+  const out = await sendFromRun(db, run, conv.id, { text: message }, { author: "sistema" });
+  if (!out.sent) return out.outcome;
+  const sentAt = new Date().toISOString();
+  await db.from("conversations").update({ last_message_at: sentAt }).eq("id", conv.id);
+  await db.from("automation_runs").update({ status: "enviado", sent_at: sentAt }).eq("id", run.id);
+  return "sent";
 }
 
 // Encerramento automático de conversa por inatividade: tarefa de sistema (kind='encerramento', criada e mantida

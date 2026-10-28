@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { saveAutomationSurvey, toggleAutomation } from "../actions";
+import { saveAusenciaDias, saveAutomationSurvey, toggleAutomation } from "../actions";
 import { CustomMachine } from "./custom";
 import { AutomationTextField } from "@/components/automation-text-field";
 import { ConfirmacaoMessageField } from "@/components/confirmacao-message-field";
@@ -13,6 +13,7 @@ import { followUpStepsFromDb } from "@/lib/follow-up-rules";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { daysAgoIso } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
+import { AUSENCIA, ausenciaDays } from "@/lib/evo/ausencia";
 import { AGENDA_OFF_MESSAGE, machineNeedsAgenda } from "@/lib/maquinas-rules";
 import { isModuleOff } from "@/lib/module-access-data";
 
@@ -92,6 +93,24 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
           {a.kind === "confirmacao"
             ? <ConfirmacaoMessageField slug={slug} id={a.id} text={text} back={back} />
             : <AutomationTextField slug={slug} id={a.id} kind={a.kind} text={text} variables={info.variables} back={back} />}
+        </Card>
+      )}
+
+      {a.kind === "ativos_sem_passagem" && (
+        <Card id="dias" title="Quantos dias sem passagem" note={`de ${AUSENCIA.minDays} a ${AUSENCIA.maxDays} dias; vale para as próximas ausências`}>
+          <form action={saveAusenciaDias} className="flex flex-wrap items-end gap-3">
+            <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={a.id} /><input type="hidden" name="back" value={back} />
+            <label className="flex flex-col gap-1 text-xs text-muted">Dias sem passar na catraca
+              <input name="days" type="number" min={AUSENCIA.minDays} max={AUSENCIA.maxDays} required defaultValue={ausenciaDays(a.steps)} className={`${inputClass} w-28`} />
+            </label>
+            <button className={buttonClass}>Salvar</button>
+          </form>
+          <ul className="mt-3 flex list-disc flex-col gap-1 pl-5 text-xs text-muted">
+            <li>Só alunos <b>ativos</b> no EVO. Uma mensagem por ausência: só volta a valer depois que o aluno passar na catraca de novo.</li>
+            <li>Ligar a máquina não manda para quem já estava ausente: só recebe quem completar os dias depois do dia em que ela foi ligada.</li>
+            <li>Sai no horário de funcionamento e fora do silêncio, uma mensagem a cada 20 a 40 segundos e no máximo 100 por dia, pelo WhatsApp por QR.</li>
+            <li>Quem pediu para sair não recebe. Se o aluno responder, a Naya segue a conversa.</li>
+          </ul>
         </Card>
       )}
 

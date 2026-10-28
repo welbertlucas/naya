@@ -15,6 +15,7 @@ const raiz = process.cwd();
 const SUBIDA = readFileSync(join(raiz, "supabase", "migrations", "20261214000021_evo_maquina_cobranca.sql"), "utf8");
 const DESCIDA = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000021_evo_maquina_cobranca.down.sql"), "utf8");
 const roda = (sql: string) => (db.exec ? db.exec(sql) : db.query(sql));
+const DESCIDA_AUSENCIA = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000025_evo_ativos_sem_passagem.down.sql"), "utf8"); // a máquina Ativos sem passagem usa a lista de tipos desta migration: desce antes
 const erro = async (p: Promise<unknown>) => { try { await p; return ""; } catch (e) { return (e as Error).message; } };
 const maquina = async (cliente: string) => (await db.query("select id, active, managed, name, steps from automations where client_id = $1 and kind = 'cobranca_evo'", [cliente])).rows;
 const corte = async (cliente: string) => (await db.query("select charge_since::text as d from evo_connectors where client_id = $1", [cliente])).rows[0]?.d ?? null;
@@ -95,6 +96,7 @@ describe("rollback", () => {
   it("a descida remove gatilhos, máquinas, corte e o tipo; subir de novo recria a máquina das empresas com EVO", async () => {
     await db.query("begin");
     try {
+      await roda(DESCIDA_AUSENCIA);
       await roda(DESCIDA);
       expect((await db.query("select count(*)::int as n from automations where kind = 'cobranca_evo'")).rows[0].n).toBe(0);
       expect((await db.query("select count(*)::int as n from information_schema.columns where table_name = 'evo_connectors' and column_name = 'charge_since'")).rows[0].n).toBe(0);

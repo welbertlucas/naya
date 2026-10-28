@@ -1,6 +1,7 @@
 import "server-only";
 import { resolveContact } from "@/lib/contact-resolve";
 import { DISABLES, evoClient, FAILURE_TEXT } from "@/lib/evo/api";
+import { createAbsenceRuns } from "@/lib/evo/ausencia-data";
 import { budgetLeft, chargeCutoff, chunks, isDue, localNow, toLink, type ConnectorState, type MemberInfo } from "@/lib/evo/rules";
 import { runEvo, type EvoStore } from "@/lib/evo/sync";
 import { decrypt } from "@/lib/secrets";
@@ -9,7 +10,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // Conector EVO no servidor: escolhe os conectores com rodada vencida, reserva cada um (troca condicional, para duas rodadas do worker não rodarem juntas), lê o DNS e o
 // token cifrados, roda a rodada e grava o estado e os contadores de requisições. Nunca lança: falha de um conector não derruba o worker nem os outros conectores.
 type Db = ReturnType<typeof createAdminClient>;
-type Row = ConnectorState & { id: string; client_id: string; endpoint_id: string; start_date: string; fallback_link: string | null; mirror_skip: number; charge_since: string | null; clients: { timezone: string | null } | null };
+type Row = ConnectorState & { id: string; client_id: string; endpoint_id: string; start_date: string; fallback_link: string | null; mirror_skip: number; charge_since: string | null; absence_since: string | null; clients: { timezone: string | null } | null };
 const PER_ROUND = 1; // conectores por rodada do worker (a rota tem 60 s; uma rodada do EVO leva até ~20 s)
 export type EvoRoundResult = { checked: number; ran: number; failed: number; disabled: number };
 
@@ -93,7 +94,7 @@ export function supabaseEvoStore(db: Db, c: { client_id: string; endpoint_id: st
 export async function processEvoConnectors(now = new Date()): Promise<EvoRoundResult> {
   const db = createAdminClient();
   const out: EvoRoundResult = { checked: 0, ran: 0, failed: 0, disabled: 0 };
-  const { data, error } = await db.from("evo_connectors").select("id, client_id, endpoint_id, start_date, fallback_link, run_hour, status, last_run_date, attempts_date, attempts, last_attempt_at, req_day_date, req_day, req_month, req_month_count, mirror_skip, charge_since, clients!evo_connectors_client_id_fkey(timezone)").eq("status", "ativo").limit(200);
+  const { data, error } = await db.from("evo_connectors").select("id, client_id, endpoint_id, start_date, fallback_link, run_hour, status, last_run_date, attempts_date, attempts, last_attempt_at, req_day_date, req_day, req_month, req_month_count, mirror_skip, charge_since, absence_since, clients!evo_connectors_client_id_fkey(timezone)").eq("status", "ativo").limit(200);
   if (error) return out; // tabela ausente (migration não aplicada) ou banco fora: nada a fazer nesta rodada
   const due = ((data ?? []) as unknown as Row[]).filter((c) => isDue(c, now, c.clients?.timezone ?? "America/Sao_Paulo"));
   out.checked = due.length;
@@ -125,10 +126,13 @@ async function runOne(db: Db, c: Row, now: Date): Promise<"rodou" | "falhou" | "
   const chargeFrom = chargeCutoff(c.start_date, c.charge_since, !!machine?.active);
   const r = await runEvo(api, supabaseEvoStore(db, c), { startDate: c.start_date, chargeFrom, fallbackLink: c.fallback_link, today: t.day, mirrorSkip: c.mirror_skip });
 
+  // "Ativos sem passagem" (H5 e H6): com o espelho atualizado, as execuções dos alunos que ficaram ausentes (a máquina ligada). Falha aqui não derruba a rodada.
+  const ausencias = r.failure ? 0 : await createAbsenceRuns(db, c, t.day, now);
+
   const sameDay = c.req_day_date === t.day, sameMonth = c.req_month === t.month;
   const patch: Record<string, unknown> = {
     req_day_date: t.day, req_day: (sameDay ? c.req_day : 0) + used, req_month: t.month, req_month_count: (sameMonth ? c.req_month_count : 0) + used,
-    mirror_skip: r.mirrorSkip, last_result: { novos: r.novos, sem_celular: r.sem_celular, pagos: r.pagos, espelho: r.espelho, contatos: r.contatos, maquina: chargeFrom ? "ligada" : "desligada", requisicoes: used, completa: r.complete },
+    mirror_skip: r.mirrorSkip, last_result: { ausencias, novos: r.novos, sem_celular: r.sem_celular, pagos: r.pagos, espelho: r.espelho, contatos: r.contatos, maquina: chargeFrom ? "ligada" : "desligada", requisicoes: used, completa: r.complete },
     last_error: r.failure ? FAILURE_TEXT[r.failure] : null,
   };
   if (r.complete) Object.assign(patch, { last_run_date: t.day, last_ok_at: now.toISOString() });
