@@ -182,12 +182,14 @@ export function validateMachine(input: MachineInput): { ok: true; value: Machine
 export type MachineModel = {
   key: string; name: string; description: string; layer: MachineLayer; trigger: MachineTrigger;
   steps: { delay_minutes: number; text: string }[]; stop_when: StopWhen[]; cooldown_days: number | null;
+  suggestEmailStep?: { delay_minutes: number }; // M4: sugere um passo de e-mail, opcional (a pessoa o remove se não quiser); só entra quando o e-mail está pronto
 };
 export const MACHINE_MODELS: MachineModel[] = [
   {
-    key: "aniversario", name: "Feliz aniversário", description: "Uma mensagem no dia do aniversário do contato.",
+    key: "aniversario", name: "Feliz aniversário", description: "Uma mensagem no dia do aniversário do contato, no chat e, se quiser, por e-mail.",
     layer: "depois", trigger: "aniversario", stop_when: [], cooldown_days: null,
     steps: [{ delay_minutes: 0, text: "Oi, {primeiro_nome}! Todo o time da {empresa} deseja um feliz aniversário. Que seu dia seja ótimo!" }],
+    suggestEmailStep: { delay_minutes: 0 },
   },
   {
     key: "pos_atendimento", name: "Cuidado pós-atendimento", description: "No dia seguinte ao atendimento, pergunta como o cliente está.",
