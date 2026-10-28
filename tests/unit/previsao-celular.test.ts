@@ -96,7 +96,7 @@ describe("WeatherSlot", () => {
 
 describe("CommandBar: vaga ao lado do campo", () => {
   // O React acrescenta ao fim um <script> de replay de formulário; fora da conta.
-  const bar = (trailing?: React.ReactNode) => renderToStaticMarkup(createElement(CommandBar, { slug: "emp-a", placeholder: "Peça para a Naya", trailing })).replace(/<script>[\s\S]*<\/script>$/, "");
+  const bar = (trailing?: React.ReactNode) => renderToStaticMarkup(createElement(CommandBar, { slug: "emp-a", placeholder: "Peça para a Naya", examples: [], help: "", trailing })).replace(/<script>[\s\S]*<\/script>$/, "");
   it("sem nada na vaga, o desenho é o de sempre: campo ocupa a linha e o atalho ⌘K segue lá", () => {
     const m = bar();
     expect(m).toMatch(/^<div class="relative flex w-full items-stretch gap-2"><div class="min-w-0 flex-1"><form /);

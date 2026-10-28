@@ -10,6 +10,8 @@ import { OnboardingSlot } from "@/components/onboarding-slot";
 import { AlertsSlot } from "@/components/alerts-slot";
 import { CommandBar } from "@/components/command-bar";
 import { HeaderClock } from "@/components/header-clock";
+import { assistantExamples, assistantHelp, assistantPlaceholder } from "@/lib/assistant-examples";
+import { isModuleOff } from "@/lib/module-access-data";
 import { getClientBySlug, getUser, hasPerm, isStaff, myPerms, realPerms, viewAs } from "@/lib/data";
 import { waitingReply } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
@@ -28,6 +30,9 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   ]);
   // "Ver como": só para o dono (ou equipe Naya), com os perfis da empresa.
   const { data: roles } = real.includes("*") ? await supabase.from("roles").select("id, name").eq("client_id", client.id).order("name") : { data: null };
+  // A barra "Peça para a Naya" só sugere agenda para quem usa a Agenda (módulo liberado e já com agendamentos); as demais sugestões não dependem dela.
+  const agendaOn = !(await isModuleOff(client.id, "agenda", "ui:barra")) && ((await supabase.from("appointments").select("id", { count: "exact", head: true }).eq("client_id", client.id).limit(1)).count ?? 0) > 0;
+  const barra = { examples: assistantExamples(agendaOn), help: assistantHelp(agendaOn) };
   const bell = () => <Suspense fallback={null}><AlertsSlot clientId={client.id} slug={slug} perms={perms} /></Suspense>;
   // "top": primeira linha da barra do celular (abaixo de 640px, ao lado do sino); "bar": ao lado da busca (a partir de 640px). Enquanto a previsão carrega, reserva o lugar com um bloco discreto para a
   // busca não mudar de largura quando ela chegar (só quando há previsão a mostrar: ligada e com cidade).
@@ -101,7 +106,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
           </div>
         </div>
         <div className="w-full">
-          <CommandBar slug={slug} placeholder="Peça para a Naya" trailing={<div className="hidden sm:contents">{weather("bar")}</div>} />
+          <CommandBar slug={slug} placeholder="Peça para a Naya" {...barra} trailing={<div className="hidden sm:contents">{weather("bar")}</div>} />
         </div>
       </header>
 
@@ -110,7 +115,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="sticky top-0 z-20 hidden border-b border-line bg-ground/90 px-10 py-3 backdrop-blur lg:block">
           <div className="flex items-center justify-end gap-3">
-            <div className="min-w-0 flex-1"><CommandBar slug={slug} placeholder="Peça para a Naya: “agende a Carla terça às 15h com a Ana”" /></div>
+            <div className="min-w-0 flex-1"><CommandBar slug={slug} placeholder={assistantPlaceholder(agendaOn)} {...barra} /></div>
             {weather()}
             <HeaderClock timezone={client.timezone} />
             {bell()}
