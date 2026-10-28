@@ -86,3 +86,11 @@ export const CHANNEL_DELIVERY: Record<string, ChannelDelivery> = {
   instagram: { level: "nao", note: "Ainda não envia mensagens automáticas." },
   simulado: { level: "nao", note: "Canal de teste: não envia de verdade." },
 };
+
+// Camada com algo para mostrar no quadro: uma máquina de sistema visível, uma máquina criada pela empresa, ou um cartão especial (o "Pedido de e-mail", na camada "durante").
+// Camada sem nada (por exemplo "Antes do atendimento" sem a Agenda) não aparece, para não sobrar só o título e um espaço vazio. A camada de E-mail Marketing fica sempre: é onde
+// se começa uma máquina "para um público".
+export function layerHasCards(layer: BoardLayer, o: { visibleKinds: readonly string[]; customLayers: readonly string[]; special?: readonly BoardLayer[] }): boolean {
+  if (layer === "email_marketing") return true;
+  return !!o.special?.includes(layer) || o.customLayers.includes(layer) || o.visibleKinds.some((k) => AUTOMATION_INFO[k]?.layer === layer);
+}
