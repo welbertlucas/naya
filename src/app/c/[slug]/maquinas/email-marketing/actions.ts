@@ -51,12 +51,14 @@ async function readAudience(form: FormData, supabase: Awaited<ReturnType<typeof 
   return audience;
 }
 
-async function readMachine(form: FormData, supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, timezone: string, back: string, slug: string, current?: unknown) {
+async function readMachine(form: FormData, supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, timezone: string, back: string, slug: string, current?: unknown, wasOneOff = false) {
   const name = str(form, "name", 200);
   if (!name) done(slug, back, "Dê um nome para a máquina.");
   if (name.length > EMAIL_LIMITS.maxName) done(slug, back, `O nome pode ter até ${EMAIL_LIMITS.maxName} caracteres.`);
   const schedule = scheduleFromForm(form, timezone);
   if (!schedule.ok) done(slug, back, schedule.error);
+  // M1: envio único (agora ou numa data) é campanha de e-mail. Só a máquina que já era de envio único pode continuar assim.
+  if (schedule.value.mode !== "recorrente" && !wasOneOff) done(slug, back, "Para enviar uma vez só, crie uma campanha de e-mail em Marketing Digital → Campanhas. A máquina de e-mail envia de tempos em tempos.");
   const { data: template } = await supabase.from("email_templates").select("id, name, subject, body, button_label, active, archived_at").eq("id", str(form, "template_id", 40)).eq("client_id", clientId).maybeSingle();
   if (!template) done(slug, back, "Escolha o template do e-mail.");
   if (!template.active || template.archived_at) done(slug, back, "O template escolhido está desativado. Escolha outro ou reative-o em Marketing Digital → E-mail Marketing.");
@@ -83,11 +85,11 @@ export async function saveEmailMachine(form: FormData) {
   const { supabase, client, me } = await context(form);
   const id = str(form, "id", 40);
   const back = `/${id}`;
-  const { data: current } = await supabase.from("automations").select("kind, active, archived_at, audience").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data: current } = await supabase.from("automations").select("kind, active, archived_at, audience, schedule").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!current || current.kind !== "email_marketing") done(client.slug, "", "Máquina não encontrada.");
   if (current.archived_at) done(client.slug, back, "Restaure a máquina para editar.");
   if (current.active) done(client.slug, back, "Desligue a máquina para editar: assim nada muda no meio de uma rodada.");
-  const v = await readMachine(form, supabase, client.id, client.timezone, back, client.slug, current.audience ?? {});
+  const v = await readMachine(form, supabase, client.id, client.timezone, back, client.slug, current.audience ?? {}, isSchedule(current.schedule) && current.schedule.mode !== "recorrente");
   const { error } = await supabase.from("automations").update({ ...v, updated_by_name: me }).eq("id", id).eq("client_id", client.id).eq("kind", "email_marketing");
   done(client.slug, back, error ? (error.code === "23505" ? "Já existe uma máquina de e-mail com esse nome." : dbMessage(error, "Não foi possível salvar a máquina.")) : "Máquina salva.");
 }

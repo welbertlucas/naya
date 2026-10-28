@@ -14,7 +14,7 @@ export default async function CampaignBuilderPage({ params, searchParams }: Page
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const { data: list } = await supabase.from("campaigns").select("id, name, status, recipients, scheduled_for, queued_at, created_by_name, created_at").eq("client_id", client.id).order("created_at", { ascending: false }).limit(100);
+  const { data: list } = await supabase.from("campaigns").select("id, name, status, recipients, scheduled_for, queued_at, created_by_name, created_at, channel").eq("client_id", client.id).order("created_at", { ascending: false }).limit(100);
   return (
     <div className="flex flex-col gap-5">
       <Notice message={aviso} />
@@ -25,6 +25,11 @@ export default async function CampaignBuilderPage({ params, searchParams }: Page
             <span className="font-medium">Nome da campanha (só a equipe vê)</span>
             <input name="name" required maxLength={120} placeholder="Ex.: Dia das Mães, Volta de quem sumiu" className={inputClass} />
           </label>
+          <fieldset className="flex items-center gap-4 text-sm">
+            <legend className="sr-only">Canal</legend>
+            <label className="flex items-center gap-1.5"><input type="radio" name="channel" value="whatsapp" defaultChecked /> WhatsApp</label>
+            <label className="flex items-center gap-1.5"><input type="radio" name="channel" value="email" /> E-mail</label>
+          </fieldset>
           <button className={buttonClass}>Começar</button>
         </form>
         <ol className="mt-4 grid grid-cols-2 gap-2 text-xs text-muted sm:grid-cols-4">
@@ -40,7 +45,7 @@ export default async function CampaignBuilderPage({ params, searchParams }: Page
                   <span className="flex flex-col">
                     <span className="font-medium">{c.name}</span>
                     <span className="text-xs text-muted">
-                      {c.created_by_name} · criada {when(c.created_at)}
+                      {c.channel === "email" ? "E-mail · " : ""}{c.created_by_name} · criada {when(c.created_at)}
                       {c.status === "agendada" && c.scheduled_for ? ` · envio ${when(c.scheduled_for)}` : ""}
                       {c.recipients ? ` · ${c.recipients} contato(s)` : ""}
                     </span>

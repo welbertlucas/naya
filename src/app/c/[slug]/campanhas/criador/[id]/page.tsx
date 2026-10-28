@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { attachBlankArt, cancelCampaign, deleteCampaign, dispatchCampaign, duplicateCampaign, saveArtChoice, saveAudience, saveMessage } from "../actions";
+import { attachBlankArt, cancelCampaign, deleteCampaign, dispatchCampaign, duplicateCampaign, saveArtChoice, saveAudience, saveEmailTemplate, saveMessage } from "../actions";
 import { ArtPromptForm } from "@/components/art-prompt-form";
 import { AttachIcon, Card, Field, Notice, Pill, SparkleIcon, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { isAudience } from "@/lib/campaign-audience";
@@ -10,11 +10,15 @@ import { getClientBySlug } from "@/lib/data";
 import { countList, describeConditions, type Conditions, smartListsFor } from "@/lib/radar";
 import { isModuleOff } from "@/lib/module-access-data";
 import { createClient } from "@/lib/supabase/server";
+import { EMAIL_RUN_LABEL } from "@/lib/campaign-email-rules";
+import { emailServiceProblem, getSender, previewAudience, senderPolicy, senderProblem } from "@/lib/email-marketing";
 import { exampleVars, renderTemplate } from "@/lib/templates";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 const TZ = "America/Sao_Paulo";
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const STEPS = ["Legenda e copy", "Arte", "Para quem", "Disparo"];
+const EMAIL_STEPS: [number, string][] = [[1, "Template do e-mail"], [3, "Para quem"], [4, "Disparo"]]; // M1: a campanha de e-mail não tem arte (o e-mail vem do template)
 const CHANNEL_LABEL: Record<string, string> = { whatsapp: "WhatsApp", instagram: "Instagram", email: "E-mail" };
 const pick = <T extends string>(v: unknown, list: Record<string, unknown>, fallback: T) => (typeof v === "string" && v in list ? (v as T) : fallback);
 const TASK_LABEL: Record<string, string> = { fila: "Na fila", enviada: "Enviadas", feita: "Feitas", cancelada: "Canceladas" };
@@ -26,10 +30,13 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const { data: c } = await supabase.from("campaigns").select("id, name, objective, message, art_id, audience, status, scheduled_for, recipients, queued_at, created_by_name").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data: c } = await supabase.from("campaigns").select("id, name, objective, message, art_id, audience, status, scheduled_for, recipients, queued_at, created_by_name, channel, email_template_id").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!c) notFound();
   const draft = c.status === "rascunho";
-  const step = draft ? Math.min(4, Math.max(1, Number(sp.passo) || (c.message ? (c.art_id !== null || c.audience?.type ? 3 : 2) : 1))) : 4;
+  const isEmail = c.channel === "email";
+  const ready = isEmail ? !!c.email_template_id : !!c.message;
+  const asked = Math.min(4, Math.max(1, Number(sp.passo) || (ready ? (isEmail || c.art_id !== null || c.audience?.type ? 3 : 2) : 1)));
+  const step = draft ? (isEmail && asked === 2 ? 3 : asked) : 4;
   const base = `/c/${slug}/campanhas/criador/${id}`;
   const img = (artId: string, v = "") => `/c/${slug}/campanhas/artes/imagem?id=${artId}&f=quadrado${v ? `&v=${v}` : ""}`;
   const hidden = <><input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={id} /></>;
@@ -46,17 +53,17 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
         <Pill tone={CAMPAIGN_STATUS[c.status]?.tone ?? "muted"}>{CAMPAIGN_STATUS[c.status]?.label ?? c.status}</Pill>
       </div>
       <nav aria-label="Passos da campanha">
-        <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {STEPS.map((s, i) => {
-            const n = i + 1, active = n === step;
-            const doneStep = (n === 1 && !!c.message) || (n === 2 && (c.art_id !== null || step > 2)) || (n === 3 && !!audience) || (n === 4 && !draft);
+        <ol className={`grid grid-cols-2 gap-2 ${isEmail ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
+          {(isEmail ? EMAIL_STEPS : STEPS.map((s, i): [number, string] => [i + 1, s])).map(([n, s]) => {
+            const active = n === step;
+            const doneStep = (n === 1 && ready) || (n === 2 && (c.art_id !== null || step > 2)) || (n === 3 && !!audience) || (n === 4 && !draft);
             const cls = `flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${active ? "border-accent bg-accent-soft font-semibold text-accent-ink" : "border-line bg-surface"}`;
             const body = <><span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs ${doneStep ? "bg-ok text-white" : active ? "bg-accent text-white" : "bg-ground text-muted"}`}>{doneStep ? "✓" : n}</span>{s}</>;
             return <li key={s}>{draft ? <Link href={`${base}?passo=${n}`} aria-current={active ? "step" : undefined} className={cls}>{body}</Link> : <span className={cls}>{body}</span>}</li>;
           })}
         </ol>
       </nav>
-      {step === 1 && <StepMessage />}
+      {step === 1 && (isEmail ? <StepEmailTemplate /> : <StepMessage />)}
       {step === 2 && <StepArt />}
       {step === 3 && <StepAudience />}
       {step === 4 && <StepDispatch />}
@@ -130,6 +137,35 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
             </Card>
           )}
         </div>
+      </div>
+    );
+  }
+
+  // Passo 1 da campanha de e-mail ---------------------------------------------------------------
+  async function StepEmailTemplate() {
+    // O template é do E-mail Marketing (regra do banco: Máquinas); quem cuida só das campanhas o lê pelo serviço, sempre dentro da empresa.
+    const { data: templates } = await createAdminClient().from("email_templates").select("id, name, subject, body, button_label").eq("client_id", client.id).eq("active", true).is("archived_at", null).order("is_default", { ascending: false }).order("name");
+    return (
+      <div className="flex flex-col gap-4">
+        <Card title="Template do e-mail" note="o assunto e o texto saem do template; {primeiro_nome} vira o nome de cada contato">
+          <form action={saveEmailTemplate} className="flex flex-col gap-3">
+            {hidden}
+            <Field label="Nome da campanha"><input name="name" defaultValue={c!.name} maxLength={120} className={inputClass} /></Field>
+            <ul className="flex flex-col gap-2">
+              {(templates ?? []).map((t) => (
+                <li key={t.id}>
+                  <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3 hover:border-accent has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
+                    <input type="radio" name="template_id" value={t.id} defaultChecked={t.id === c!.email_template_id} required className="mt-1" />
+                    <span className="flex flex-col gap-0.5 text-sm"><b>{t.name}</b><span className="text-xs text-muted">Assunto: {renderTemplate(t.subject, exampleVars)}</span><span className="line-clamp-3 whitespace-pre-wrap text-muted">{renderTemplate(t.body, exampleVars)}</span></span>
+                  </label>
+                </li>
+              ))}
+              {(templates ?? []).length === 0 && <li className="text-sm text-muted">Nenhum template ativo.</li>}
+            </ul>
+            <button className={`${buttonClass} self-start`} disabled={(templates ?? []).length === 0}>Salvar e avançar →</button>
+          </form>
+          <p className="mt-3 text-xs text-muted">Para criar ou editar templates, o remetente e a logo, abra <Link href={`/c/${slug}/campanhas/email-marketing`} className="text-accent hover:underline">E-mail Marketing</Link>.</p>
+        </Card>
       </div>
     );
   }
@@ -272,8 +308,70 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
     );
   }
 
+  // Passo 4 da campanha de e-mail ---------------------------------------------------------------
+  async function StepEmailDispatch() {
+    const admin = createAdminClient();
+    const [{ data: t }, preview, sender, { data: machine }] = await Promise.all([
+      c!.email_template_id ? admin.from("email_templates").select("name, subject, body, button_label").eq("id", c!.email_template_id).eq("client_id", client.id).maybeSingle() : Promise.resolve({ data: null }),
+      draft && audience ? previewAudience(admin, client.id, audience) : Promise.resolve(null),
+      getSender(admin, client.id),
+      admin.from("automations").select("id").eq("campaign_id", id).eq("client_id", client.id).maybeSingle(),
+    ]);
+    const { data: runs } = machine ? await admin.from("automation_runs").select("status").eq("automation_id", machine.id).eq("client_id", client.id).limit(5000) : { data: [] as { status: string }[] };
+    const byStatus = new Map<string, number>();
+    for (const r of runs ?? []) byStatus.set(r.status, (byStatus.get(r.status) ?? 0) + 1);
+    const problem = emailServiceProblem() ?? senderProblem(sender, senderPolicy(), client.slug);
+    const missing = [!t && "o template (passo 1)", !audience && "o público (passo 3)"].filter(Boolean);
+    return (
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <Card title="Como vai chegar" note="Exemplo com um contato fictício">
+          <div className="flex flex-col gap-2 rounded-xl border border-line bg-ground p-3 text-sm">
+            <span className="text-xs text-muted">Assunto</span>
+            <b>{t ? renderTemplate(t.subject, exampleVars) : "—"}</b>
+            <p className="whitespace-pre-wrap">{t ? renderTemplate(t.body, exampleVars) : "—"}</p>
+            {t?.button_label && <span className="w-fit rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white">{t.button_label}</span>}
+          </div>
+          <p className="mt-2 text-xs text-muted">O e-mail sai com o remetente e a logo da empresa, e com o link para deixar de receber.</p>
+        </Card>
+        <Card title={draft ? "Disparo" : "Resultado"}>
+          {draft ? (
+            missing.length ? <p className="text-sm text-bad">Falta {missing.join(" e ")}.</p> : (
+              <form action={dispatchCampaign} className="flex flex-col gap-3">
+                {hidden}
+                {problem && <p className="rounded-lg bg-warn-soft p-2 text-sm text-warn">{problem} <Link href={`/c/${slug}/campanhas/email-marketing`} className="underline">Abrir E-mail Marketing</Link></p>}
+                <p className="text-sm">
+                  {preview!.estimate.found} contato(s) no público: <b>{preview!.estimate.willSend} vão receber</b>
+                  {preview!.estimate.ineligible ? `; ${preview!.estimate.ineligible} ficam de fora (sem e-mail válido, descadastrados ou pediram para sair)` : ""}.
+                </p>
+                {preview!.estimate.truncated && <p className="text-xs text-warn">O público é grande: cada rodada envia só para os mais recentes (o limite aparece em E-mail Marketing).</p>}
+                <label className="flex items-center gap-2 text-sm"><input type="radio" name="when" value="agora" defaultChecked /> Enviar agora</label>
+                <label className="flex flex-wrap items-center gap-2 text-sm"><input type="radio" name="when" value="agendar" /> Agendar para <input type="datetime-local" name="scheduled_for" className={inputClass} /></label>
+                <p className="text-xs text-muted">Os e-mails saem aos poucos, respeitando o horário de silêncio, o teto diário e a pausa entre e-mails de marketing para o mesmo contato. Quem se descadastrou nunca recebe.</p>
+                <button className={`${buttonClass} self-start`} disabled={!preview!.estimate.willSend || !!problem}>🚀 Disparar campanha</button>
+              </form>
+            )
+          ) : (
+            <div className="flex flex-col gap-3 text-sm">
+              <p>{c!.recipients ?? 0} contato(s) estimados{c!.queued_at ? ` · colocada na fila em ${when(c!.queued_at)}` : ""}{c!.status === "agendada" && c!.scheduled_for ? ` · envio a partir de ${when(c!.scheduled_for)}` : ""}.</p>
+              <ul className="grid grid-cols-2 gap-2">
+                {Object.entries(EMAIL_RUN_LABEL).map(([k, v]) => <li key={k} className="rounded-lg bg-ground px-3 py-2"><span className="block text-xs text-muted">{v}</span><b className="text-lg">{byStatus.get(k) ?? 0}</b></li>)}
+              </ul>
+              <p className="text-xs text-muted">Cada e-mail aparece como enviado, pulado (com o motivo) ou não enviado. O detalhe fica no histórico da campanha.</p>
+            </div>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
+            {!draft && c!.status !== "cancelada" && <form action={cancelCampaign}>{hidden}<button className={`${ghostButtonClass} text-bad`}>Cancelar o que não saiu</button></form>}
+            <form action={duplicateCampaign}>{hidden}<button className={ghostButtonClass}>Duplicar campanha</button></form>
+            {draft && <form action={deleteCampaign}>{hidden}<button className={`${ghostButtonClass} text-muted`}>Excluir rascunho</button></form>}
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
   // Passo 4 ---------------------------------------------------------------------------------------
   async function StepDispatch() {
+    if (isEmail) return <StepEmailDispatch />;
     const [preview, { data: tasks }] = await Promise.all([
       draft ? audienceRows(client.id, audience, 2000) : Promise.resolve(null),
       draft ? Promise.resolve({ data: [] as { status: string }[] }) : supabase.from("crm_tasks").select("status").eq("client_id", client.id).eq("campaign_id", id),

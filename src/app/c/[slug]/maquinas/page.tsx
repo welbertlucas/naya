@@ -40,7 +40,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
     supabase.from("automations").select("id, kind, active, steps, survey_id").eq("client_id", client.id).eq("managed", true),
     supabase.rpc("automation_stats", { target: client.id, since }),
     supabase.from("automations").select("id, name, active, layer, trigger_event, channels, steps, archived_at").eq("client_id", client.id).eq("kind", "personalizada").order("created_at"),
-    supabase.from("automations").select("id, name, active, audience, schedule, archived_at").eq("client_id", client.id).eq("kind", "email_marketing").order("created_at"),
+    supabase.from("automations").select("id, name, active, audience, schedule, archived_at").eq("client_id", client.id).eq("kind", "email_marketing").is("campaign_id", null).order("created_at"), // M1: as máquinas que as campanhas de e-mail criam ficam em Campanhas
   ]);
   const customs = (customRows ?? []) as Custom[];
   const emails = (emailRows ?? []) as Email[];
