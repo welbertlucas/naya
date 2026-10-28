@@ -201,6 +201,12 @@ export function needsLeadFor(r: { source?: string; handoff?: boolean; unanswered
   return null;
 }
 
+// Conversa aberta por nós (a primeira mensagem é de saída: máquina, equipe ou Naya): quem responde não é um lead chegando, então a Naya
+// não faz os pedidos de nome, telefone e e-mail por conta própria nessa conversa. O que o contato disser por vontade própria continua sendo guardado.
+export function startedByUs(first: { direction?: string | null } | null | undefined): boolean {
+  return first?.direction === "out";
+}
+
 // Serviços citados na mensagem → etiqueta "interesse: <serviço>". Vale o serviço com mais palavras em comum,
 // com pelo menos metade das palavras do nome e uma palavra longa ("pele" sozinha não decide entre dois serviços).
 const SMALL = new Set(["de", "da", "do", "das", "dos", "com", "para", "sem", "e", "a", "o", "em"]);

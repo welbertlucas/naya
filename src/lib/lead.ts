@@ -1,6 +1,6 @@
 import "server-only";
 import { resolveContact } from "@/lib/contact-resolve";
-import { hasRealName, leadSettings, resolveEmailRequestText, withTags } from "@/lib/lead-rules";
+import { hasRealName, leadSettings, resolveEmailRequestText, startedByUs, withTags } from "@/lib/lead-rules";
 import type { createAdminClient } from "@/lib/supabase/admin";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -67,6 +67,12 @@ export async function loadLeadSettings(db: Admin, clientId: string) {
 export async function loadEmailRequestText(db: Admin, clientId: string) {
   const { data } = await db.from("client_settings").select("lead_email_message").eq("client_id", clientId).maybeSingle();
   return resolveEmailRequestText((data as { lead_email_message?: string | null } | null)?.lead_email_message);
+}
+
+// A primeira mensagem da conversa foi nossa? (a lista de mensagens do atendimento só carrega as últimas 13, por isso a consulta própria)
+export async function conversationStartedByUs(db: Admin, conversationId: string) {
+  const { data } = await db.from("messages").select("direction").eq("conversation_id", conversationId).order("created_at", { ascending: true }).limit(1).maybeSingle();
+  return startedByUs(data as { direction?: string } | null);
 }
 
 // Quantas vezes a Naya já pediu este dado nesta conversa (pede uma vez; se não entender, mais uma; depois disso, desiste).

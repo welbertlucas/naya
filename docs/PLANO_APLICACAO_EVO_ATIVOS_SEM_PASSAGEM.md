@@ -2,7 +2,7 @@
 
 Fatia 3 do conector EVO (`docs/DESENHO_CONECTOR_EVO.md`, decisões H5 e H6, aprovadas em 27/10/2026) e o registro do primeiro contato pedido pelo dono em 28/10/2026. Nada disto foi aplicado: tudo aqui precisa da autorização do dono.
 
-**A migration 25 depende da `20261214000021`** (máquina "Cobrança recusada (EVO)"), que ainda **não** está aplicada em produção; a 25 se recusa a rodar sem ela (confere a coluna `evo_connectors.charge_since`). A **26 é independente** (só mexe em `contacts` e `messages`) e pode ir antes. Ordem sugerida: 21, 25 e 26 (a 26 pode ir a qualquer momento antes do PR).
+**A migration 25 depende da `20261214000021`** (máquina "Cobrança recusada (EVO)"), já **aplicada** em produção (28/10/2026); a 25 se recusa a rodar sem ela (confere a coluna `evo_connectors.charge_since`). A **26 é independente** (só mexe em `contacts` e `messages`) e pode ir antes. Ordem sugerida: 25 e 26 (a 26 pode ir a qualquer momento antes do PR).
 
 ## 1. O que muda
 **Primeiro contato (migration 26):**
@@ -24,10 +24,10 @@ Fatia 3 do conector EVO (`docs/DESENHO_CONECTOR_EVO.md`, decisões H5 e H6, apro
 - **Telas:** cartão em Máquinas (Relacionamento, só em empresa com conector); página da máquina com os dias (3 a 90) e o editor do texto (nome, nome completo, empresa, dias); contagens em Integrações.
 
 ## 2. Estado de produção (leitura de 28/10/2026, somente leitura)
-Conferir na pré-validação: 0 conectores EVO; `automations_kind_check` com 12 tipos (depois da 21); 0 máquinas `ativos_sem_passagem`; sem a coluna `absence_since`; `contacts` sem `first_contact_at`; quantos contatos já escreveram (para comparar com o retroativo); contagens de migrations, policies e tabelas.
+Conferir na pré-validação: 0 conectores EVO; `automations_kind_check` com 12 tipos (depois da 21, já aplicada); 0 máquinas `ativos_sem_passagem`; sem a coluna `absence_since`; `contacts` sem `first_contact_at`; quantos contatos já escreveram (para comparar com o retroativo); contagens de migrations, policies e tabelas.
 
 ## 3. Ordem
-1. Aplicar a 21 (plano `PLANO_APLICACAO_EVO_MAQUINA_COBRANCA.md`) e conferir.
+1. Conferir que a 21 está aplicada (está).
 2. Aplicar a 25 e a 26, cada uma com a pré e a pós-validação abaixo.
 3. Mesclar o PR **depois** das duas migrations: o código novo lê `evo_connectors.absence_since` e `contacts.first_contact_at`; sem as colunas, a leitura dos conectores e a ficha do contato falham (a ficha é uma tela de uso diário: por isso a 26 vai antes do PR, sem exceção).
 
@@ -39,7 +39,9 @@ Repetir a seção 2. Para a 25: a coluna `charge_since` existe (efeito da 21), `
 
 **Migration 26:** as duas colunas existem em `contacts`; o gatilho `messages_first_contact` existe e a função não é executável por `anon` nem por `authenticated`; o retroativo: a quantidade de contatos com `first_contact_at` é igual à de contatos com alguma mensagem do contato no histórico (conferir os dois números); simulação em transação com rollback: uma mensagem do contato grava a data e o canal, a segunda não muda, e uma mensagem da equipe ou da Naya (saída) não grava nada.
 
-Em ambas: 206 policies e 103 tabelas (nenhuma policy nem tabela nova); migrations 125 (122 hoje + 21, 25 e 26).
+Em ambas: 206 policies e 103 tabelas (nenhuma policy nem tabela nova); migrations 124 (122 hoje + 25 e 26).
+
+- **Conversa aberta por nós (decisão de 28/10/2026):** se a primeira mensagem da conversa é de saída (máquina ou equipe), a Naya **não pede nome, telefone nem e-mail** nessa conversa; o que o contato disser por conta própria continua sendo guardado. Limite: aluno que escreveu primeiro e depois recebeu a mensagem da máquina continua no cadastro normal (a regra olha quem abriu a conversa).
 
 ## 6. Quando a academia piloto for configurada
 1. Ligar o conector (plano da E-b). A máquina aparece desligada em Máquinas › Relacionamento.
@@ -64,6 +66,6 @@ Em ambas: 206 policies e 103 tabelas (nenhuma policy nem tabela nova); migration
 - Telas não conferidas no navegador (não há conector em produção).
 
 ## 9. O que precisa da sua autorização
-1. Aplicar a migration 21, depois a 25 e a 26 em produção, com a pré e a pós-validação.
+1. Aplicar a migration 25 e a 26 em produção, com a pré e a pós-validação.
 2. Mesclar o PR.
 3. Confirmar o ponto do teto da seção 8 (manter 100 por dia e 20 a 40 s, ou mudar).

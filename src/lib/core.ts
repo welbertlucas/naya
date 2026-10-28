@@ -18,7 +18,7 @@ import { confirmAppointment, confirmWhileHuman } from "@/lib/confirmacao-chat";
 import { declineAppointment, rescheduleAppointment, rescheduleChat } from "@/lib/reschedule-chat";
 import { type RescheduleAsk, readRescheduleAsk, wantsRescheduleFlow } from "@/lib/reschedule-chat-rules";
 import { parkInbound } from "@/lib/inbound-failures";
-import { askedTimes, loadEmailRequestText, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
+import { askedTimes, conversationStartedByUs, loadEmailRequestText, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
 import { ASK_EMAIL_AGAIN, EMAIL_REQUEST_AGAIN, EMAIL_REQUEST_HANDOFF, EMAIL_REQUEST_MAX_ASKS, EMAIL_REQUEST_REFUSED, emailRequestHandoffSummary, renderEmailRequest, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
 import { learnFromAi } from "@/lib/learning";
 import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
@@ -356,16 +356,18 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   }
   const inCount = ordered.filter((m) => m.direction === "in").length + 1;
   const from = lead.nameAt === "primeira" ? 1 : 2;
-  if (gates && !named && lead.nameAt !== "nunca" && inCount >= from && (await canAsk("nome"))) {
+  // Conversa que começou com mensagem nossa (máquina ou equipe): o contato não chegou como lead, então nada de pedir nome, telefone ou e-mail.
+  const weStarted = await conversationStartedByUs(db, conv.id);
+  if (gates && !weStarted && !named && lead.nameAt !== "nunca" && inCount >= from && (await canAsk("nome"))) {
     await leadAsk(ASK_NAME, "nome", said);
     return "pediu o nome";
   }
-  if (gates && !phoned && lead.phoneAt === "sempre" && inCount >= from && (await canAsk("telefone"))) {
+  if (gates && !weStarted && !phoned && lead.phoneAt === "sempre" && inCount >= from && (await canAsk("telefone"))) {
     await leadAsk(`${prefix ? `${prefix} ` : ""}${askPhone("cadastro")}`, "telefone", said);
     return "pediu o telefone";
   }
   // E-mail cedo na conversa (só para quem ainda não tem): uma mensagem com o nome, o pedido e o aviso de que o e-mail precisa ser válido para o atendimento seguir.
-  if (earlyEmailBlocks && !emailed && inCount >= from && (await canAsk("email"))) {
+  if (earlyEmailBlocks && !weStarted && !emailed && inCount >= from && (await canAsk("email"))) {
     const text = renderEmailRequest(await loadEmailRequestText(db, client.id), { name: named ? saved?.name ?? null : null, company: client.name });
     await leadAsk(text, "email", said); // sem o "prefix" (ex.: "Prazer, Ana!"): a própria mensagem já chama o contato pelo nome
     return "pediu o e-mail";
