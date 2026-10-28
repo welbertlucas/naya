@@ -6,7 +6,7 @@ import { buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { EMAIL_REQUEST_MAX_CHARS, EMAIL_REQUEST_VARS, renderEmailRequest } from "@/lib/lead-rules";
 
 // Mensagem que pede o e-mail ao contato que ainda não tem e-mail cadastrado: botões para inserir o nome sem digitar chaves, prévia com dados de exemplo e "Restaurar texto padrão".
-// Editada só no cartão "Pedido de e-mail" de Máquinas (Durante a conversa). A empresa não vai no formulário: a ação a decide pela sessão.
+// Editada só no cartão "Cadastro do e-mail do contato" de Máquinas (Primeiro atendimento). A empresa não vai no formulário: a ação a decide pela sessão.
 export function EmailRequestMessageField({ slug, text }: { slug: string; text: string }) {
   const [value, setValue] = useState(text);
   const ref = useRef<HTMLTextAreaElement>(null);

@@ -37,10 +37,10 @@ export default async function ConversationSettings({ params, searchParams }: Pag
       <Notice message={aviso} />
       <Card title="Respostas automáticas" note="mensagens que a Naya manda sozinha para o cliente">
         <div data-auto-reply="pedido-email" className="flex flex-col gap-3">
-          <h3 className="font-display text-base font-semibold">Pedido de e-mail</h3>
+          <h3 className="font-display text-base font-semibold">Cadastro do e-mail do contato</h3>
           <p className="text-sm text-muted">
             Enviada só para quem ainda não tem e-mail cadastrado, depois que a Naya sabe o nome. O atendimento só continua com um e-mail válido; a pergunta do cliente é respondida assim que ele informa.
-            Ligue, desligue e escolha quando pedir em <a className="underline" href={`/c/${slug}/maquinas/pedido-email`}>Máquinas</a>.
+            Ligue, desligue e escolha quando pedir em <a className="underline" href={`/c/${slug}/maquinas/pedido-email`}>Máquinas</a> (camada “Primeiro atendimento”).
           </p>
           <p data-email-request-text className="whitespace-pre-wrap rounded-lg border border-line bg-ground p-3 text-sm">{emailRequestText}</p>
           <a className="self-start text-sm text-accent hover:underline" href={`/c/${slug}/maquinas/pedido-email#mensagem`}>Editar em Máquinas</a>
