@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { EmailIndividualForm } from "@/components/email-individual-form";
-import { Card, Empty, NoAccess, Notice, PageHeader, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
+import { Card, NoAccess, Notice, PageHeader, ghostButtonClass } from "@/components/ui";
 import { getBrand } from "@/lib/brand-kit-data";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { individualBlockMessage } from "@/lib/email-individual";
@@ -10,40 +11,18 @@ import { emailIneligibleReason } from "@/lib/email-marketing-rules";
 import { createClient } from "@/lib/supabase/server";
 import { contactVars } from "@/lib/templates";
 
-// E-mail Marketing → Envio individual. Uma única tela para os dois caminhos: vindo da ficha do contato (?contato=ID) ou escolhendo o contato aqui.
+// Envio individual de E-mail Marketing (M5, docs/DESENHO_RADAR_CAMPANHAS.md): só pela ficha do contato (?contato=ID). Sem o contato, volta para Contatos.
 export default async function IndividualEmail({ params, searchParams }: PageProps<"/c/[slug]/campanhas/email-marketing/individual">) {
   const { slug } = await params;
-  const { contato, q, template } = await searchParams;
+  const { contato, template } = await searchParams;
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail Marketing" />;
   const supabase = await createClient();
   const base = `/c/${slug}/campanhas/email-marketing`;
   const contactId = typeof contato === "string" ? contato : "";
 
-  if (!contactId) {
-    const term = (typeof q === "string" ? q : "").trim().slice(0, 80).replace(/[%,()]/g, " ");
-    let query = supabase.from("contacts").select("id, name, email").eq("client_id", client.id).is("merged_into", null).order("name").limit(30);
-    if (term) query = query.or(`name.ilike.%${term}%,email.ilike.%${term}%,phone.ilike.%${term}%`);
-    const { data: rows } = await query;
-    return (
-      <div className="flex flex-col gap-4">
-        <PageHeader crumbs={[{ label: "E-mail Marketing", href: base }, { label: "Envio individual" }]} title="Envio individual" subtitle="Escolha o contato que vai receber o e-mail." />
-        <Card>
-          <form className="mb-3 flex gap-2"><input name="q" defaultValue={term} placeholder="Buscar por nome, telefone ou e-mail" aria-label="Buscar contato" className={`${inputClass} w-full`} /><button className={buttonClass}>Buscar</button></form>
-          {rows?.length ? (
-            <ul className="divide-y divide-line text-sm">
-              {rows.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span>{c.name ?? "Sem nome"} <span className="text-muted">{c.email ?? "sem e-mail"}</span></span>
-                  <Link href={`${base}/individual?contato=${c.id}`} className={ghostButtonClass}>Escolher</Link>
-                </li>
-              ))}
-            </ul>
-          ) : <Empty>Nenhum contato encontrado.</Empty>}
-        </Card>
-      </div>
-    );
-  }
+  // M5: o e-mail individual sai só pela ficha do contato; sem ?contato= não há lista para escolher aqui.
+  if (!contactId) redirect(`/c/${slug}/contatos`);
 
   const back = `/c/${slug}/contatos/${contactId}`;
   const { data: c } = await supabase.from("contacts").select("id, name, email, opted_out_at, email_opted_out_at, merged_into").eq("id", contactId).eq("client_id", client.id).maybeSingle();

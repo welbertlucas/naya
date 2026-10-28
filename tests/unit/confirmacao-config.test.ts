@@ -1,5 +1,5 @@
-// Mensagem de confirmação de agendamento em Configurações → Conversas → Respostas automáticas: gravação (mesma fonte da máquina "Confirmação 24h antes", sem migration), validação,
-// restaurar o padrão, isolamento entre empresas, o editor e o que a página mostra. Banco simulado em memória; nenhuma rede.
+// Mensagem de confirmação de agendamento (M3: editada só na máquina "Confirmação 24h antes"; Configurações → Conversas só mostra): gravação (sem migration), validação,
+// restaurar o padrão, isolamento entre empresas, o editor e o que as páginas mostram. Banco simulado em memória; nenhuma rede.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
@@ -42,8 +42,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), red
 vi.mock("@/lib/data", () => ({ getClientBySlug: async () => ({ id: "emp-a", slug: "emp-a", name: "Empresa A" }) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => fakeSupabase }));
 vi.mock("@/app/c/[slug]/configuracoes/actions", () => ({
-  addCloseReason: h.noop, deleteMenuItem: h.noop, deleteQuickReply: h.noop, saveMenuItem: h.noop, saveMenuSettings: h.noop, saveQuickReply: h.noop, toggleCloseReason: h.noop, saveConfirmacaoMessage: h.noop, saveEmailRequestMessage: h.noop,
+  addCloseReason: h.noop, deleteMenuItem: h.noop, deleteQuickReply: h.noop, saveMenuItem: h.noop, saveMenuSettings: h.noop, saveQuickReply: h.noop, toggleCloseReason: h.noop, saveEmailRequestMessage: h.noop,
 }));
+vi.mock("@/app/c/[slug]/maquinas/actions", () => ({ saveConfirmacaoText: h.noop }));
 
 import ConversationSettings from "@/app/c/[slug]/configuracoes/conversas/page";
 import { ConfirmacaoMessageField } from "@/components/confirmacao-message-field";
@@ -121,27 +122,32 @@ describe("gravação da mensagem de confirmação", () => {
   });
 });
 
-describe("a ação do formulário", () => {
-  const src = readFileSync(join(process.cwd(), "src/app/c/[slug]/configuracoes/actions.ts"), "utf8");
-  const fn = src.slice(src.indexOf("export async function saveConfirmacaoMessage"), src.indexOf("// Opções próprias do menu"));
-  it("a empresa e a permissão saem da sessão (context), nunca do formulário; só texto e 'restore' entram", () => {
-    expect(fn).toContain("const { supabase, client } = await context(form);");
-    expect(fn).toContain("saveConfirmacao(supabase, client.id,");
-    expect(fn).not.toMatch(/form\.get\("(client_id|id|automation_id)"\)|str\(form, "(client_id|id)"/);
+describe("a ação do formulário (na máquina)", () => {
+  const src = readFileSync(join(process.cwd(), "src/app/c/[slug]/maquinas/actions.ts"), "utf8");
+  const fn = src.slice(src.indexOf("export async function saveConfirmacaoText"), src.indexOf("// Qual pesquisa a automação de NPS envia"));
+  it("a empresa e a permissão de Máquinas saem da sessão (context); a máquina é conferida (id da empresa e tipo confirmação)", () => {
+    expect(fn).toContain("const { supabase, client, back } = await context(form);");
+    expect(fn).toContain('.eq("id", id).eq("client_id", client.id)');
+    expect(fn).toContain('automation.kind !== "confirmacao"');
+    expect(fn).toContain("saveConfirmacaoMessage(supabase, client.id,");
+    expect(fn).not.toMatch(/form\.get\("client_id"\)|str\(form, "client_id"/);
     expect(fn).toContain('restore: form.get("restore") === "1"');
-    expect(fn).toContain('done(client.slug, "/conversas", r.message)');
   });
-  it("a tela de Máquinas valida a mesma regra e mostra o mesmo texto resolvido", () => {
+  it("Configurações não grava mais a mensagem; a tela de Máquinas valida a mesma regra e mostra o mesmo texto resolvido", () => {
+    expect(readFileSync(join(process.cwd(), "src/app/c/[slug]/configuracoes/actions.ts"), "utf8")).not.toContain("saveConfirmacaoMessage");
     expect(readFileSync(join(process.cwd(), "src/lib/automacoes-rules.ts"), "utf8")).toContain('kind === "confirmacao") return confirmacaoTextError(text)');
-    expect(readFileSync(join(process.cwd(), "src/app/c/[slug]/maquinas/[id]/page.tsx"), "utf8")).toContain('a.kind === "confirmacao" ? resolveConfirmacaoText(storedText)');
+    const page = readFileSync(join(process.cwd(), "src/app/c/[slug]/maquinas/[id]/page.tsx"), "utf8");
+    expect(page).toContain('a.kind === "confirmacao" ? resolveConfirmacaoText(storedText)');
+    expect(page).toContain("<ConfirmacaoMessageField slug={slug} id={a.id} text={text} back={back} />");
   });
 });
 
 describe("o editor", () => {
-  const html = (text: string) => renderToStaticMarkup(createElement(ConfirmacaoMessageField, { slug: "emp-a", text }));
+  const html = (text: string) => renderToStaticMarkup(createElement(ConfirmacaoMessageField, { slug: "emp-a", id: "conf-a", text }));
   it("mostra o texto, um botão por informação permitida, a prévia, salvar e restaurar o padrão", () => {
     const out = html(CONFIRMACAO_DEFAULT_TEXT);
     expect(out).toContain('name="slug" value="emp-a"');
+    expect(out).toContain('name="id" value="conf-a"');
     expect(out).toContain('name="text"');
     for (const v of Object.values(CONFIRMACAO_VARS)) expect(out).toContain(`>${v.label}</button>`);
     expect(out).toContain("Como o cliente vai ver (exemplo)");
@@ -156,9 +162,9 @@ describe("o editor", () => {
     expect(sem).toContain('data-numbered="nao"');
     expect(sem).toContain("só poderá responder por texto");
   });
-  it("não envia empresa nem id no formulário além do slug da tela", () => {
+  it("não envia o id da empresa no formulário: só o slug da tela e o id da máquina (conferido no servidor)", () => {
     const out = html("x");
-    expect(out).not.toMatch(/name="(client_id|id|automation_id)"/);
+    expect(out).not.toMatch(/name="(client_id|automation_id)"/);
   });
 });
 
@@ -173,6 +179,17 @@ describe("a página Configurações → Conversas", () => {
     expect(out).toContain("1. Confirmar agendamento");
     expect(out).toContain("(ligada;");
     expect(out).toContain('href="/c/emp-a/maquinas"');
+  });
+  it("M3: o texto aparece só para leitura, com o link 'Editar em Máquinas' para a mensagem da máquina; sem formulário nem botão de salvar", async () => {
+    h.automations[0] = row("conf-a", A, "confirmacao", NUMERADA);
+    const out = await page();
+    expect(out).toContain("data-confirmacao-text");
+    expect(out).toContain('href="/c/emp-a/maquinas/conf-a#mensagem"');
+    expect(out).toContain("Editar em Máquinas");
+    const section = out.split('data-auto-reply="confirmacao"')[1].split("</section>")[0];
+    expect(section).not.toContain("<form");
+    expect(section).not.toContain("<textarea");
+    expect(out).toContain("data-email-request-field"); // o pedido de e-mail continua editável aqui
   });
   it("sem personalização (texto automático antigo) mostra o texto padrão, o mesmo que o cliente recebe", async () => {
     const out = await page();
