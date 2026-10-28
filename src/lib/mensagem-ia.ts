@@ -75,7 +75,7 @@ async function processOne(db: Db, task: Task): Promise<Outcome> {
     }
   }
 
-  const sent = await deliverToChannel(task.client_id, conv.id, { text: task.message ?? "", imageUrl: task.media_url }, { author: "sistema" });
+  const sent = await deliverToChannel(task.client_id, conv.id, { text: task.message ?? "", imageUrl: task.media_url }, { author: "sistema", payload: { origem: "radar" } });
   if (!sent) return fail("Canal desconectado ou sem identidade do contato.");
   if (!sent.ok) return fail(sent.error);
 

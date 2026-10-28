@@ -207,6 +207,38 @@ export function startedByUs(first: { direction?: string | null } | null | undefi
   return first?.direction === "out";
 }
 
+// A última mensagem enviada ao contato foi iniciativa nossa (máquina ou equipe), não resposta da Naya a uma pergunta dele? Então a resposta dele ("obrigado") não é um lead novo.
+export function lastOutIsOurInitiative(last: { author?: string | null } | null | undefined): boolean {
+  return last?.author === "sistema" || last?.author === "equipe";
+}
+
+// Telefone só se pede fora do WhatsApp: no WhatsApp o contato já escreve do próprio número.
+export function phoneAskAllowed(channelKind: string): boolean {
+  return !channelKind.startsWith("whatsapp");
+}
+
+// Nota para a IA quando o contato responde a uma mensagem que a academia mandou por iniciativa própria.
+const ORIGEM_TEXT: Record<string, string> = {
+  aniversario: "uma mensagem de feliz aniversário",
+  ativos_sem_passagem: "uma mensagem perguntando se está tudo bem, porque ele não aparece na academia há alguns dias",
+  falta: "uma mensagem sobre uma falta dele no agendamento",
+  falta_deteccao: "uma mensagem sobre uma falta dele no agendamento",
+  reativacao: "uma mensagem para retomar o contato",
+  lead_sem_agendamento: "uma mensagem para retomar a conversa",
+  cobranca_evo: "um aviso de cobrança",
+  nps: "uma pesquisa de satisfação",
+  confirmacao: "uma confirmação de agendamento",
+  lembrete: "um lembrete de agendamento",
+  radar: "uma mensagem sugerida pelo Radar e enviada pela equipe",
+  equipe: "uma mensagem da equipe",
+};
+export function ourInitiativeNote(last: { author?: string | null; payload?: { origem?: unknown } | null } | null | undefined): string | null {
+  if (!lastOutIsOurInitiative(last)) return null;
+  const o = typeof last?.payload?.origem === "string" ? last.payload.origem : last?.author === "equipe" ? "equipe" : "";
+  const what = ORIGEM_TEXT[o] ?? "uma mensagem automática da empresa";
+  return `A última mensagem que a empresa enviou a este cliente foi ${what}, mandada por iniciativa da empresa (ele não perguntou nada antes). Se ele só agradeceu ou comentou, responda curto, caloroso e humano, sem vender nada e sem pedir dados. Se ele fizer uma pergunta, responda normalmente.`;
+}
+
 // Serviços citados na mensagem → etiqueta "interesse: <serviço>". Vale o serviço com mais palavras em comum,
 // com pelo menos metade das palavras do nome e uma palavra longa ("pele" sozinha não decide entre dois serviços).
 const SMALL = new Set(["de", "da", "do", "das", "dos", "com", "para", "sem", "e", "a", "o", "em"]);

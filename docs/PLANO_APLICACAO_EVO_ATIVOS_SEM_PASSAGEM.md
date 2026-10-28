@@ -41,7 +41,8 @@ Repetir a seção 2. Para a 25: a coluna `charge_since` existe (efeito da 21), `
 
 Em ambas: 206 policies e 103 tabelas (nenhuma policy nem tabela nova); migrations 124 (122 hoje + 25 e 26).
 
-- **Conversa aberta por nós (decisão de 28/10/2026):** se a primeira mensagem da conversa é de saída (máquina ou equipe), a Naya **não pede nome, telefone nem e-mail** nessa conversa; o que o contato disser por conta própria continua sendo guardado. Limite: aluno que escreveu primeiro e depois recebeu a mensagem da máquina continua no cadastro normal (a regra olha quem abriu a conversa).
+- **Resposta a mensagem nossa (decisão de 28/10/2026):** se a conversa começou com mensagem de saída, **ou** a última mensagem enviada foi de máquina ou da equipe (não a resposta da Naya a uma pergunta), a Naya **não pede nome, telefone nem e-mail**; o que o contato disser por conta própria continua sendo guardado. **Telefone** só é pedido fora do WhatsApp (Instagram segue como antes até o dono definir a regra do Instagram).
+- **Origem da mensagem:** toda mensagem de máquina grava `payload.origem` (tipo da máquina; `radar` para a fila do Radar; `equipe` quando é da equipe). Quando o contato responde, a IA recebe uma nota dizendo a que ele está respondendo (aniversário, ausência, etc.), com ordem de responder curto e caloroso, sem vender e sem pedir dados.
 
 ## 6. Quando a academia piloto for configurada
 1. Ligar o conector (plano da E-b). A máquina aparece desligada em Máquinas › Relacionamento.

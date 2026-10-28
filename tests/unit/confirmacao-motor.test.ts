@@ -61,7 +61,7 @@ describe("Motor: confirmação leva o payload que o core precisa pra reconhecer 
     const r = await processDueAutomations();
     expect(r.sent).toBe(1);
     expect(delivered).toHaveLength(1);
-    expect(delivered[0].record).toEqual({ author: "sistema", payload: { confirmacao: { appointmentId: "agendamento-1" } } });
+    expect(delivered[0].record).toEqual({ author: "sistema", payload: { confirmacao: { appointmentId: "agendamento-1" }, origem: "confirmacao" } });
   });
 
   it("agendamento cancelado nesse meio-tempo: não manda confirmação nenhuma", async () => {
@@ -120,13 +120,13 @@ describe("Motor: confirmação leva o payload que o core precisa pra reconhecer 
   it("texto com as três opções: o payload leva numbered: true", async () => {
     stepText = NUMERADA;
     await run1();
-    expect(delivered[0].record).toEqual({ author: "sistema", payload: { confirmacao: { appointmentId: "agendamento-1", numbered: true } } });
+    expect(delivered[0].record).toEqual({ author: "sistema", payload: { confirmacao: { appointmentId: "agendamento-1", numbered: true }, origem: "confirmacao" } });
     expect(delivered[0].msg.text).toContain("1. Confirmar agendamento\n2. Reagendar\n3. Cancelar");
   });
   it("texto próprio sem as opções: payload só com o agendamento (as respostas por texto seguem valendo)", async () => {
     stepText = "Oi {primeiro_nome}, confirma {hora}? Responda sim ou não.";
     await run1();
-    expect(delivered[0].record).toEqual({ author: "sistema", payload: { confirmacao: { appointmentId: "agendamento-1" } } });
+    expect(delivered[0].record).toEqual({ author: "sistema", payload: { confirmacao: { appointmentId: "agendamento-1" }, origem: "confirmacao" } });
   });
   it("sem personalização (texto vazio ou o automático antigo): sai o texto padrão com as opções numeradas e o payload numbered", async () => {
     for (const t of [undefined, "", "Oi, {primeiro_nome}! Passando para confirmar seu horário de {servico} hoje às {hora} com {profissional}. Você confirma sua presença?"]) {
@@ -136,7 +136,7 @@ describe("Motor: confirmação leva o payload que o core precisa pra reconhecer 
       expect(delivered[0].msg.text).toContain("Olá, Carla! 💜");
       expect(delivered[0].msg.text).toContain("Seu horário de Avaliação de pele está marcado para 01/10, às 16:00.");
       expect(delivered[0].msg.text).toContain("1. Confirmar agendamento\n2. Reagendar\n3. Cancelar");
-      expect(delivered[0].record).toMatchObject({ payload: { confirmacao: { appointmentId: "agendamento-1", numbered: true } } });
+      expect(delivered[0].record).toMatchObject({ payload: { confirmacao: { appointmentId: "agendamento-1", numbered: true }, origem: "confirmacao" } });
     }
   });
   it("serviço, data e hora são os do agendamento DESTA execução, não os do próximo agendamento do contato", async () => {

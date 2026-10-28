@@ -21,7 +21,7 @@ import { contactVars, renderTemplate } from "@/lib/templates";
 
 type Db = ReturnType<typeof createAdminClient>;
 type Step = { text?: string; after_hours?: number; template_id?: string };
-type Run = { id: string; client_id: string; automation_id: string; contact_id: string; appointment_id: string | null; conversation_id: string | null; step: number; created_at: string; channel: string | null; event_key: string | null; attempts?: number; send_started_at?: string | null };
+type Run = { automation_kind?: string; id: string; client_id: string; automation_id: string; contact_id: string; appointment_id: string | null; conversation_id: string | null; step: number; created_at: string; channel: string | null; event_key: string | null; attempts?: number; send_started_at?: string | null };
 type Outcome = "sent" | "done" | "postponed" | "skipped" | "failed";
 const REENGAGEMENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // falta detectada depois disso: corrige o status, não manda mensagem
 const ENCERRAMENTO_AVISO_WINDOW_MS = 20 * 60 * 1000; // mesma janela do trigger messages_encerramento
@@ -104,7 +104,8 @@ async function sendFromRun(
     }).eq("id", run.id);
     return { sent: false, outcome: "postponed" };
   }
-  const sent = await deliverToChannel(run.client_id, conversationId, msg, record, opts.transactional ? { transactional: true } : undefined);
+  const stamped = run.automation_kind ? { ...record, payload: { ...(record.payload ?? {}), origem: run.automation_kind } } : record; // a origem fica na mensagem: a IA sabe a que o contato está respondendo
+  const sent = await deliverToChannel(run.client_id, conversationId, msg, stamped, opts.transactional ? { transactional: true } : undefined);
   if (!sent) return finish({ status: "falhou", reason: await whyNotDelivered(run.client_id, conversationId) }, "failed"); // nada chegou a sair
   if (sent.ok) return { sent: true, externalId: sent.externalId };
   if (sent.reason === "window") return { sent: false, outcome: await markOutsideWindow(db, run, sent.error) };
@@ -132,6 +133,7 @@ async function processOne(db: Db, run: Run): Promise<Outcome> {
     await db.from("automation_runs").update({ status: "falhou", reason: "Máquina não encontrada." }).eq("id", run.id);
     return "failed";
   }
+  run.automation_kind = automation.kind;
   // Agenda como módulo comercial: com o módulo desligado (enforcement = on) a tarefa que depende dela não roda (nem a que já estava na fila).
   // Fica "cancelado" com o motivo, visível; o envio e a correção de status (falta) não acontecem. Em shadow só registra.
   if (automationNeedsAgenda({ kind: automation.kind, trigger_event: automation.trigger_event as string | null }, run)

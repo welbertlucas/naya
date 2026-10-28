@@ -19,7 +19,7 @@ import { declineAppointment, rescheduleAppointment, rescheduleChat } from "@/lib
 import { type RescheduleAsk, readRescheduleAsk, wantsRescheduleFlow } from "@/lib/reschedule-chat-rules";
 import { parkInbound } from "@/lib/inbound-failures";
 import { askedTimes, conversationStartedByUs, loadEmailRequestText, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
-import { ASK_EMAIL_AGAIN, EMAIL_REQUEST_AGAIN, EMAIL_REQUEST_HANDOFF, EMAIL_REQUEST_MAX_ASKS, EMAIL_REQUEST_REFUSED, emailRequestHandoffSummary, renderEmailRequest, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
+import { ASK_EMAIL_AGAIN, EMAIL_REQUEST_AGAIN, EMAIL_REQUEST_HANDOFF, EMAIL_REQUEST_MAX_ASKS, EMAIL_REQUEST_REFUSED, emailRequestHandoffSummary, renderEmailRequest, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, lastOutIsOurInitiative, ourInitiativeNote, phoneAskAllowed, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
 import { learnFromAi } from "@/lib/learning";
 import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
 import { decideReply, detectLanguage, knownLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
@@ -208,7 +208,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   const [ctx, ai, { data: rows }] = await Promise.all([
     loadReplyContext(client, db as unknown as Db),
     aiRuntime(client.id, db as unknown as Db),
-    db.from("messages").select("direction, body, payload").eq("conversation_id", conv.id).order("created_at", { ascending: false }).limit(13),
+    db.from("messages").select("direction, body, payload, author").eq("conversation_id", conv.id).order("created_at", { ascending: false }).limit(13),
   ]);
   // Áudio: primeiro o Azure Speech (sem IA, cota grátis própria, no idioma da conversa); se falhar e a IA estiver ligada,
   // o Gemini. Sem nenhum dos dois, pede para escrever.
@@ -357,12 +357,14 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   const inCount = ordered.filter((m) => m.direction === "in").length + 1;
   const from = lead.nameAt === "primeira" ? 1 : 2;
   // Conversa que começou com mensagem nossa (máquina ou equipe): o contato não chegou como lead, então nada de pedir nome, telefone ou e-mail.
-  const weStarted = await conversationStartedByUs(db, conv.id);
+  const lastOut = [...ordered].reverse().find((m) => m.direction === "out") as { author?: string; payload?: { origem?: unknown } | null } | undefined;
+  const ourNote = ourInitiativeNote(lastOut);
+  const weStarted = (await conversationStartedByUs(db, conv.id)) || lastOutIsOurInitiative(lastOut);
   if (gates && !weStarted && !named && lead.nameAt !== "nunca" && inCount >= from && (await canAsk("nome"))) {
     await leadAsk(ASK_NAME, "nome", said);
     return "pediu o nome";
   }
-  if (gates && !weStarted && !phoned && lead.phoneAt === "sempre" && inCount >= from && (await canAsk("telefone"))) {
+  if (gates && !weStarted && phoneAskAllowed(channel.kind) && !phoned && lead.phoneAt === "sempre" && inCount >= from && (await canAsk("telefone"))) {
     await leadAsk(`${prefix ? `${prefix} ` : ""}${askPhone("cadastro")}`, "telefone", said);
     return "pediu o telefone";
   }
@@ -443,7 +445,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
     const res = await chat({
       clientId: client.id, chain: ai.chain, conversationId: conv.id,
       instructions: buildInstructions(ctx.knowledge, msgLang,
-        [pickContext(ctx.chunks, said, 14000, docHits(await brainHits())), memoryContext(await contactFacts(db, client.id, contact.id))].filter(Boolean).join("\n\n")),
+        [pickContext(ctx.chunks, said, 14000, docHits(await brainHits())), memoryContext(await contactFacts(db, client.id, contact.id)), ourNote].filter(Boolean).join("\n\n")),
       messages: [...history.slice(-6).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: said }],
     });
     if (res.ok && res.text) {
