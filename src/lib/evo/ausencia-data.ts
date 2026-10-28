@@ -5,20 +5,33 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 
 // Cria, depois de cada leitura do EVO, uma execução (automation_runs) por aluno que ficou ausente: a máquina "Ativos sem passagem" (H5 e H6). O ENVIO é do motor das máquinas
 // (processAusencia em src/lib/automations.ts), que reconfere tudo na hora. Aqui só se decide quem entra e a que horas; nunca se manda nada.
-// Nunca lança: uma falha aqui não derruba a rodada do conector; devolve quantas execuções novas foram criadas (ou -1 se não deu para ler).
+// Só entra o aluno que JÁ FEZ O PRIMEIRO CONTATO (contacts.first_contact_at: escreveu uma vez para a academia); quem nunca escreveu fica de fora e é só contado (sem_contato), para o dono saber quantos a Naya não alcança.
+// Nunca lança: uma falha aqui não derruba a rodada do conector; devolve quantas execuções novas foram criadas e quantos ausentes nunca escreveram (created = -1 se não deu para ler).
 type Db = ReturnType<typeof createAdminClient>;
 
-export async function createAbsenceRuns(db: Db, c: { id: string; client_id: string; absence_since: string | null }, today: string, now: Date, rng: () => number = Math.random): Promise<number> {
+export type AbsenceResult = { created: number; sem_contato: number };
+
+export async function createAbsenceRuns(db: Db, c: { id: string; client_id: string; absence_since: string | null }, today: string, now: Date, rng: () => number = Math.random): Promise<AbsenceResult> {
+  const none: AbsenceResult = { created: 0, sem_contato: 0 };
   try {
     const { data: machine } = await db.from("automations").select("id, active, steps").eq("client_id", c.client_id).eq("kind", "ativos_sem_passagem").eq("managed", true).maybeSingle();
-    if (!machine?.active || !c.absence_since) return 0;
+    if (!machine?.active || !c.absence_since) return none;
     const days = ausenciaDays(machine.steps);
     const { data: rows, error } = await db.from("evo_members").select("contact_id, active, last_access_date, updated_at")
       .eq("connector_id", c.id).eq("client_id", c.client_id).eq("active", true).not("contact_id", "is", null).not("last_access_date", "is", null);
-    if (error) return -1;
+    if (error) return { created: -1, sem_contato: 0 };
     const members: MemberRow[] = (rows ?? []).map((r) => ({ contactId: r.contact_id as string, active: r.active as boolean | null, lastAccess: r.last_access_date as string | null, updatedAt: r.updated_at as string }));
-    const absent = absentToday(members, { today, days, since: c.absence_since, now });
-    if (!absent.length) return 0;
+    const everyone = absentToday(members, { today, days, since: c.absence_since, now });
+    if (!everyone.length) return none;
+    // Só quem já escreveu (primeiro contato registrado).
+    const wrote = new Set<string>();
+    for (const group of chunks(everyone.map((a) => a.contactId), 200)) {
+      const { data } = await db.from("contacts").select("id").eq("client_id", c.client_id).in("id", group).not("first_contact_at", "is", null);
+      for (const r of data ?? []) wrote.add(r.id as string);
+    }
+    const absent = everyone.filter((a) => wrote.has(a.contactId));
+    const sem_contato = everyone.length - absent.length;
+    if (!absent.length) return { created: 0, sem_contato };
 
     // Quem já tem execução desta ausência (a mesma chave) não entra de novo.
     const have = new Set<string>();
@@ -27,7 +40,7 @@ export async function createAbsenceRuns(db: Db, c: { id: string; client_id: stri
       for (const r of data ?? []) have.add(`${r.contact_id}|${r.event_key}`);
     }
     const fresh = absent.filter((a) => !have.has(`${a.contactId}|${a.key}`));
-    if (!fresh.length) return 0;
+    if (!fresh.length) return { created: 0, sem_contato };
 
     // As novas saem depois das que já estão na fila (nunca em rajada): começam no maior horário pendente, ou agora.
     const { data: last } = await db.from("automation_runs").select("due_at").eq("automation_id", machine.id).eq("status", "agendado").order("due_at", { ascending: false }).limit(1).maybeSingle();
@@ -46,8 +59,8 @@ export async function createAbsenceRuns(db: Db, c: { id: string; client_id: stri
         if (!one) created++;
       }
     }
-    return created;
+    return { created, sem_contato };
   } catch {
-    return -1;
+    return { created: -1, sem_contato: 0 };
   }
 }

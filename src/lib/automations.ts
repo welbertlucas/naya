@@ -14,7 +14,7 @@ import { FOLLOW_UP_KIND } from "@/lib/follow-up-rules";
 import { machineStopSkip, STOP_UNREADABLE_REASON } from "@/lib/machine-stop";
 import { isInsideInviteWindow } from "@/lib/invite-window";
 import { AUSENCIA, AUSENCIA_REASON, ausenciaText, daysBetween, lastAccessOfKey } from "@/lib/evo/ausencia";
-import { openWhatsAppConversation } from "@/lib/evo/outbound";
+import { findWhatsAppConversation } from "@/lib/evo/outbound";
 import { dayStart } from "@/lib/period";
 import { automationSurveyGate } from "@/lib/survey-rules";
 import { contactVars, renderTemplate } from "@/lib/templates";
@@ -190,8 +190,9 @@ async function processFaltaDeteccao(db: Db, run: Run): Promise<Outcome> {
 
 // Ativos sem passagem (EVO, H5 e H6): tarefa de sistema (kind='ativos_sem_passagem', uma por empresa com conector, desligada ao nascer). O conector cria uma execução por aluno ausente
 // (src/lib/evo/ausencia-data.ts, uma por ausência, a data da última passagem é a chave); aqui a mensagem sai, depois de reconferir TUDO na hora: a máquina ainda está ligada, o aluno
-// continua ativo e não passou na catraca depois, não pediu para sair, está no horário de funcionamento e fora do silêncio (senão adia) e o teto diário de 100 por dia não acabou (senão adia
-// para o dia seguinte). A conversa é a de WhatsApp que ele já tem ou uma aberta agora no WhatsApp por QR. O modo teste vale como em qualquer envio proativo (deliverToChannel).
+// continua ativo e não passou na catraca depois, JÁ FEZ O PRIMEIRO CONTATO (escreveu uma vez para a academia: é o que vale como permissão), não pediu para sair, está no horário de
+// funcionamento e fora do silêncio (senão adia) e o teto diário de 100 por dia não acabou (senão adia para o dia seguinte). A conversa é a de WhatsApp que ele já tem: a Naya não abre conversa nova.
+// O modo teste vale como em qualquer envio proativo (deliverToChannel).
 async function processAusencia(db: Db, run: Run, automation: { active: boolean; steps: unknown }): Promise<Outcome> {
   const skip = async (reason: string): Promise<Outcome> => {
     await db.from("automation_runs").update({ status: "pulado", reason }).eq("id", run.id);
@@ -208,7 +209,7 @@ async function processAusencia(db: Db, run: Run, automation: { active: boolean; 
 
   const [{ data: members }, { data: contact }, { data: client }, { data: settings }] = await Promise.all([
     db.from("evo_members").select("active, last_access_date").eq("client_id", run.client_id).eq("contact_id", run.contact_id),
-    db.from("contacts").select("opted_out_at").eq("id", run.contact_id).eq("client_id", run.client_id).maybeSingle(),
+    db.from("contacts").select("opted_out_at, first_contact_at").eq("id", run.contact_id).eq("client_id", run.client_id).maybeSingle(),
     db.from("clients").select("timezone").eq("id", run.client_id).maybeSingle(),
     db.from("client_settings").select("quiet_start, quiet_end, booking_days, booking_open, booking_close").eq("client_id", run.client_id).maybeSingle(),
   ]);
@@ -216,6 +217,7 @@ async function processAusencia(db: Db, run: Run, automation: { active: boolean; 
   if (!activeRows.length) return skip(AUSENCIA_REASON.inativo);
   if (activeRows.some((m) => m.last_access_date && (m.last_access_date as string) > lastAccess)) return skip(AUSENCIA_REASON.passou);
   if (contact?.opted_out_at) return skip(AUSENCIA_REASON.optOut);
+  if (!contact?.first_contact_at) return skip(AUSENCIA_REASON.semContato);
 
   const tz = client?.timezone ?? "America/Sao_Paulo";
   const now = new Date();
@@ -236,8 +238,8 @@ async function processAusencia(db: Db, run: Run, automation: { active: boolean; 
     return postponeTo(settings && business ? nextAllowedSend(tomorrow, tz, { start: settings.quiet_start, end: settings.quiet_end }, business) : new Date(tomorrow.getTime() + 9 * 3600000));
   }
 
-  const conv = await openWhatsAppConversation(db, run.client_id, run.contact_id);
-  if (!conv.ok) return skip(conv.reason);
+  const conv = await findWhatsAppConversation(db, run.client_id, run.contact_id);
+  if (!conv) return skip(AUSENCIA_REASON.semConversa);
   const vars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}), dias: String(daysBetween(lastAccess, new Date().toLocaleDateString("en-CA", { timeZone: tz }))) };
   const message = renderTemplate(text, vars);
   if (hasUnfilledVariable(message)) return skip("A mensagem tem uma informação que este aluno não tem.");

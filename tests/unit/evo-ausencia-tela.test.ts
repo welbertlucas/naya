@@ -68,19 +68,40 @@ describe("ações", () => {
 describe("conector e motor", () => {
   it("depois de cada leitura o conector cria as execuções (sem falha da rodada) e registra quantas", () => {
     const d = src("src/lib/evo/data.ts");
-    expect(d).toContain("const ausencias = r.failure ? 0 : await createAbsenceRuns(db, c, t.day, now);");
-    expect(d).toContain("last_result: { ausencias,");
+    expect(d).toContain("const ausencias = r.failure ? { created: 0, sem_contato: 0 } : await createAbsenceRuns(db, c, t.day, now);");
+    expect(d).toContain("last_result: { ausencias: ausencias.created, ausencias_sem_contato: ausencias.sem_contato,");
     expect(d).toContain("absence_since");
   });
   it("o motor trata o tipo novo e reconfere as regras na hora do envio", () => {
     const m = src("src/lib/automations.ts");
     expect(m).toContain('if (automation.kind === "ativos_sem_passagem") return processAusencia(db, run,');
     const fn = m.slice(m.indexOf("async function processAusencia"), m.indexOf("// Encerramento automático de conversa por inatividade:"));
-    for (const piece of ["AUSENCIA_REASON.desligada", "AUSENCIA_REASON.passou", "AUSENCIA_REASON.inativo", "AUSENCIA_REASON.optOut", "isQuietNow(", "isBusinessOpen(", "AUSENCIA.dailyCap", "openWhatsAppConversation(", "hasUnfilledVariable(", "sendFromRun("]) expect(fn, piece).toContain(piece);
+    for (const piece of ["AUSENCIA_REASON.desligada", "AUSENCIA_REASON.passou", "AUSENCIA_REASON.inativo", "AUSENCIA_REASON.optOut", "AUSENCIA_REASON.semContato", "AUSENCIA_REASON.semConversa", "isQuietNow(", "isBusinessOpen(", "AUSENCIA.dailyCap", "findWhatsAppConversation(", "hasUnfilledVariable(", "sendFromRun("]) expect(fn, piece).toContain(piece);
   });
   it("o envio usa o mesmo caminho das outras máquinas (modo teste, janela e tentativas valem) e não manda nada para o navegador decidir", () => {
     const fn = src("src/lib/automations.ts");
     expect(fn).toContain("const out = await sendFromRun(db, run, conv.id, { text: message }, { author: \"sistema\" });");
-    expect(src("src/lib/evo/outbound.ts")).not.toContain("form");
+    const outbound = src("src/lib/evo/outbound.ts");
+    expect(outbound).not.toContain("form");
+    for (const proibido of ['.insert(', 'from("conversations")', 'from("contact_identities")', 'from("channels")']) expect(outbound, proibido).not.toContain(proibido); // não abre conversa, não cria identidade nem escolhe canal
+  });
+});
+
+describe("primeiro contato", () => {
+  it("a máquina só vale para quem já escreveu: o conector filtra por first_contact_at e o motor confere de novo", () => {
+    expect(src("src/lib/evo/ausencia-data.ts")).toContain('.not("first_contact_at", "is", null)');
+    expect(src("src/lib/automations.ts")).toContain("if (!contact?.first_contact_at) return skip(AUSENCIA_REASON.semContato);");
+  });
+  it("a ficha do contato mostra a data e o canal do primeiro contato, ou 'ainda não escreveu'", () => {
+    const page = src("src/app/c/[slug]/contatos/[id]/page.tsx");
+    expect(page).toContain("first_contact_at, first_contact_channel");
+    expect(page).toContain("data-primeiro-contato");
+    expect(page).toContain("ainda não escreveu");
+  });
+  it("a migration registra uma vez, só com mensagem do contato, por gatilho em messages", () => {
+    const up = src("supabase/migrations/20261214000026_primeiro_contato.sql");
+    expect(up).toContain("new.direction = 'in' and new.author = 'contato'");
+    expect(up).toContain("c.first_contact_at is null");
+    expect(up).toContain("create trigger messages_first_contact after insert on public.messages");
   });
 });

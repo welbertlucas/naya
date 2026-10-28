@@ -9,7 +9,8 @@ type Cfg = {
   optedOutAt: string | null;
   settings: { quiet_start: string; quiet_end: string; booking_days: number[]; booking_open: string; booking_close: string } | null;
   sentToday: number;
-  open: { ok: true; id: string; created: boolean } | { ok: false; reason: string };
+  firstContactAt: string | null;
+  conversation: { id: string } | null;
   deliver: unknown;
   runs: unknown[];
 };
@@ -28,7 +29,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       const one = (): unknown => {
         switch (table) {
           case "automations": return { kind: "ativos_sem_passagem", active: cfg.active, steps: cfg.steps, survey_id: null, trigger_event: null, archived_at: null, channels: null, stop_when: null };
-          case "contacts": return { opted_out_at: cfg.optedOutAt };
+          case "contacts": return { opted_out_at: cfg.optedOutAt, first_contact_at: cfg.firstContactAt };
           case "clients": return { timezone: "America/Sao_Paulo" };
           case "client_settings": return cfg.settings;
           default: return null;
@@ -50,7 +51,7 @@ vi.mock("@/lib/core", () => ({
   deliverToChannel: async (_c: string, conv: string, msg: { text: string }) => { delivered.push({ conv, text: msg.text }); return cfg.deliver; },
   whyNotDelivered: async () => "Canal desconectado.",
 }));
-vi.mock("@/lib/evo/outbound", () => ({ openWhatsAppConversation: async (_db: unknown, _c: string, contact: string) => { opened.push(contact); return cfg.open; } }));
+vi.mock("@/lib/evo/outbound", () => ({ findWhatsAppConversation: async (_db: unknown, _c: string, contact: string) => { opened.push(contact); return cfg.conversation; } }));
 vi.mock("@/lib/templates", () => ({
   contactVars: async () => new Map([["aluno-1", { primeiro_nome: "Carla", nome: "Carla Souza", empresa: "Academia Exemplo" }]]),
   renderTemplate: (body: string, vars: Record<string, string>) => body.replace(/\{(\w+)\}/g, (w, k: string) => vars[k] ?? w),
@@ -66,7 +67,8 @@ const base = (): Cfg => ({
   optedOutAt: null,
   settings: { quiet_start: "21:00", quiet_end: "08:00", booking_days: [0, 1, 2, 3, 4, 5, 6], booking_open: "06:00", booking_close: "22:00" },
   sentToday: 0,
-  open: { ok: true, id: "conv-1", created: true },
+  firstContactAt: "2026-09-01T10:00:00Z",
+  conversation: { id: "conv-1" },
   deliver: { ok: true, externalId: "ext-1" },
   runs: [RUN],
 });
@@ -80,7 +82,7 @@ describe("Ativos sem passagem: envio", () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-28T14:00:00-03:00")); });
   afterEach(() => vi.useRealTimers());
 
-  it("aluno ainda ausente, no horário: abre a conversa, manda a mensagem com o nome, a empresa e os dias, e marca como enviada", async () => {
+  it("aluno ainda ausente, no horário, que já escreveu: usa a conversa que ele tem, manda a mensagem com o nome, a empresa e os dias, e marca como enviada", async () => {
     const r = await go();
     expect(r).toEqual({ processed: 1, sent: 1, done: 0, postponed: 0, skipped: 0, failed: 0 });
     expect(opened).toEqual(["aluno-1"]);
@@ -151,13 +153,18 @@ describe("Ativos sem passagem: quando e por onde", () => {
     expect(delivered).toHaveLength(0);
     expect((await go({ sentToday: 99 })).sent).toBe(1);
   });
-  it("sem WhatsApp por QR conectado, sem celular ou número de outro contato: pula com o motivo e não tenta enviar", async () => {
-    for (const reason of ["Nenhum WhatsApp por QR conectado para iniciar a conversa.", "O aluno não tem celular válido cadastrado.", "Esse número já pertence a outro contato."]) {
-      const r = await go({ open: { ok: false, reason } });
-      expect(r.skipped, reason).toBe(1);
-      expect(last("pulado")?.reason).toBe(reason);
-      expect(delivered).toHaveLength(0);
-    }
+  it("aluno que nunca escreveu (sem primeiro contato): pula com o motivo, sem procurar conversa e sem enviar (a Naya não puxa conversa)", async () => {
+    const r = await go({ firstContactAt: null });
+    expect(r.skipped).toBe(1);
+    expect(last("pulado")?.reason).toContain("ainda não fez o primeiro contato");
+    expect(opened).toHaveLength(0);
+    expect(delivered).toHaveLength(0);
+  });
+  it("já escreveu, mas não há conversa de WhatsApp por onde enviar (ex.: só Instagram): pula com o motivo e não envia", async () => {
+    const r = await go({ conversation: null });
+    expect(r.skipped).toBe(1);
+    expect(last("pulado")?.reason).toBe("Não há conversa de WhatsApp com o aluno por onde enviar.");
+    expect(delivered).toHaveLength(0);
   });
   it("falha de envio do canal vira falha com o motivo; envio incerto nunca é reenviado", async () => {
     expect((await go({ deliver: { ok: false, error: "Número inválido no WhatsApp", reason: "permanent" } })).failed).toBe(1);

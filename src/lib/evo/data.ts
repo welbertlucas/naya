@@ -127,12 +127,12 @@ async function runOne(db: Db, c: Row, now: Date): Promise<"rodou" | "falhou" | "
   const r = await runEvo(api, supabaseEvoStore(db, c), { startDate: c.start_date, chargeFrom, fallbackLink: c.fallback_link, today: t.day, mirrorSkip: c.mirror_skip });
 
   // "Ativos sem passagem" (H5 e H6): com o espelho atualizado, as execuções dos alunos que ficaram ausentes (a máquina ligada). Falha aqui não derruba a rodada.
-  const ausencias = r.failure ? 0 : await createAbsenceRuns(db, c, t.day, now);
+  const ausencias = r.failure ? { created: 0, sem_contato: 0 } : await createAbsenceRuns(db, c, t.day, now);
 
   const sameDay = c.req_day_date === t.day, sameMonth = c.req_month === t.month;
   const patch: Record<string, unknown> = {
     req_day_date: t.day, req_day: (sameDay ? c.req_day : 0) + used, req_month: t.month, req_month_count: (sameMonth ? c.req_month_count : 0) + used,
-    mirror_skip: r.mirrorSkip, last_result: { ausencias, novos: r.novos, sem_celular: r.sem_celular, pagos: r.pagos, espelho: r.espelho, contatos: r.contatos, maquina: chargeFrom ? "ligada" : "desligada", requisicoes: used, completa: r.complete },
+    mirror_skip: r.mirrorSkip, last_result: { ausencias: ausencias.created, ausencias_sem_contato: ausencias.sem_contato, novos: r.novos, sem_celular: r.sem_celular, pagos: r.pagos, espelho: r.espelho, contatos: r.contatos, maquina: chargeFrom ? "ligada" : "desligada", requisicoes: used, completa: r.complete },
     last_error: r.failure ? FAILURE_TEXT[r.failure] : null,
   };
   if (r.complete) Object.assign(patch, { last_run_date: t.day, last_ok_at: now.toISOString() });

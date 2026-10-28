@@ -1,7 +1,7 @@
 import { addDays } from "@/lib/evo/rules";
 
 // Máquina "Ativos sem passagem" (docs/DESENHO_CONECTOR_EVO.md, decisões H5 e H6): regras PURAS (sem banco, sem rede, sem relógio global).
-// Quem entra: aluno ATIVO no EVO, com a última passagem na catraca há N dias ou mais. Uma mensagem por ausência: a chave da execução é a data da última passagem, então só volta a
+// Quem entra: aluno ATIVO no EVO que já fez o primeiro contato (escreveu uma vez para a academia; a Naya não abre conversa nova) e está com a última passagem na catraca há N dias ou mais. Uma mensagem por ausência: a chave da execução é a data da última passagem, então só volta a
 // valer depois que o aluno passar de novo (outra data). Ligar a máquina não manda de uma vez a quem já estava ausente: só entra quem completa os N dias depois do dia em que ela foi ligada.
 export const AUSENCIA = {
   minDays: 3, maxDays: 90, defaultDays: 14,
@@ -15,9 +15,8 @@ export const AUSENCIA_REASON = {
   desligada: "Máquina desligada.",
   passou: "O aluno passou na catraca depois: não está mais ausente.",
   inativo: "O aluno não está mais ativo no EVO.",
-  semCelular: "O aluno não tem celular válido cadastrado.",
-  semCanal: "Nenhum WhatsApp por QR conectado para iniciar a conversa.",
-  numeroDeOutro: "Esse número já pertence a outro contato.",
+  semContato: "O aluno ainda não fez o primeiro contato (nunca escreveu para a academia): a Naya não puxa conversa.",
+  semConversa: "Não há conversa de WhatsApp com o aluno por onde enviar.",
   optOut: "Contato optou por sair.",
   semTexto: "Sem texto definido para a mensagem.",
 } as const;
