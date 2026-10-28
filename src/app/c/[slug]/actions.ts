@@ -442,6 +442,16 @@ export async function saveFilter(form: FormData) {
   if (!name) back(client.slug, "radar", "Dê um nome ao filtro.");
   const { data } = await supabase.from("crm_filters")
     .insert({ client_id: client.id, name, conditions, message_template: val(form, "message_template", 2000), created_by_name: await myName(supabase, client.id) }).select("id");
+  // R1: vindo de uma campanha em rascunho, o filtro novo já fica escolhido e a pessoa volta ao passo 3 dela.
+  const campaignId = val(form, "campanha");
+  if (data?.length && campaignId && /^[0-9a-f-]{36}$/.test(campaignId)) {
+    const { data: chosen } = await supabase.from("campaigns").update({ audience: { type: "filtro", filter_id: data[0].id }, updated_at: new Date().toISOString() })
+      .eq("id", campaignId).eq("client_id", client.id).eq("status", "rascunho").select("id");
+    if (chosen?.length) {
+      revalidatePath(`/c/${client.slug}/campanhas/criador`, "layout");
+      redirect(`/c/${client.slug}/campanhas/criador/${campaignId}?passo=3&aviso=${encodeURIComponent("Filtro criado e escolhido para esta campanha.")}`);
+    }
+  }
   back(client.slug, data?.length ? `radar?filtro=${data[0].id}` : "radar", data?.length ? "Filtro criado." : "Não foi possível criar o filtro.");
 }
 
