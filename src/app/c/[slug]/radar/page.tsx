@@ -19,6 +19,7 @@ import {
 const CHANNELS = Object.fromEntries(["whatsapp", "instagram", "telegram"].map((k) => [k, { label: CHANNEL_LABEL[k] }]));
 import { createClient } from "@/lib/supabase/server";
 import { deleteFilter, queueTasks, saveFilter, updateTask } from "../actions";
+import { createCampaignFromList } from "../campanhas/criador/actions";
 
 const TEMP = {
   quente: "bg-bad-soft text-bad",
@@ -54,9 +55,9 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
 
       {tab === "listas" && (
         <Lists
-          slug={slug} clientId={client.id} manager={manager} filters={filters.data ?? []} listKey={get("lista")} filterId={get("filtro")}
+          slug={slug} clientId={client.id} manager={manager} canCampaign={hasPerm(perms, "campanhas")} filters={filters.data ?? []} listKey={get("lista")} filterId={get("filtro")}
           templates={sendable} vars={vars} example={example}
-          replyTo={get("responder")} company={client.name}
+          replyTo={get("responder")} company={client.name} campaignId={/^[0-9a-f-]{36}$/.test(get("campanha") ?? "") ? get("campanha") : undefined}
         />
       )}
       {tab === "funil" && <Pipeline slug={slug} clientId={client.id} perms={perms} />}
@@ -66,15 +67,15 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
 }
 
 async function Lists({
-  slug, clientId, manager, filters, listKey, filterId, templates, vars, example, replyTo, company,
+  slug, clientId, manager, canCampaign, filters, listKey, filterId, templates, vars, example, replyTo, company, campaignId,
 }: {
-  slug: string; clientId: string; manager: boolean;
+  slug: string; clientId: string; manager: boolean; canCampaign: boolean;
   filters: { id: string; name: string; conditions: Conditions; message_template: string | null }[];
   listKey?: string; filterId?: string;
   templates: { id: string; name: string; body: string; image_url: string | null }[];
   vars: { key: string; label: string }[];
   example: Record<string, string>;
-  replyTo?: string; company: string;
+  replyTo?: string; company: string; campaignId?: string;
 }) {
   const q = (apply: (x: unknown) => unknown) => apply;
   const agendaOff = await isModuleOff(clientId, "agenda", "ui:radar");
@@ -192,8 +193,14 @@ async function Lists({
               <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-3 items-end border-t border-line pt-4">
                 <TemplatePicker key={selected.key} clientId={clientId} templates={templates} variables={vars} example={example} defaultValue={selected.template} />
                 <div className="flex flex-wrap gap-2">
-                  <button name="kind" value="mensagem_ia" className={buttonClass}>Colocar na fila da IA</button>
-                  <button name="kind" value="contato_equipe" className={ghostButtonClass}>Lembrete para a equipe</button>
+                  {canCampaign && (
+                    <>
+                      <input type="hidden" name="type" value={custom ? "filtro" : "lista"} />
+                      <input type="hidden" name={custom ? "filter_id" : "list"} value={custom ? custom.id : smart?.key ?? ""} />
+                      <button formAction={createCampaignFromList} className={buttonClass}>Criar campanha com esta lista</button>
+                    </>
+                  )}
+                  <button className={canCampaign ? ghostButtonClass : buttonClass}>Lembrete para a equipe</button>
                 </div>
               </div>
             )}
@@ -208,7 +215,7 @@ async function Lists({
         </Card>
       )}
 
-      {manager && <FilterBuilder slug={slug} clientId={clientId} />}
+      {manager && <FilterBuilder slug={slug} clientId={clientId} campaignId={campaignId} />}
     </div>
   );
 }
@@ -238,7 +245,7 @@ function ListCard({ href, title, why, count, active, custom = false, note }: { h
   );
 }
 
-async function FilterBuilder({ slug, clientId }: { slug: string; clientId: string }) {
+async function FilterBuilder({ slug, clientId, campaignId }: { slug: string; clientId: string; campaignId?: string }) {
   const agendaOff = await isModuleOff(clientId, "agenda", "ui:radar");
   const check = (name: string, value: string, label: string) => (
     <label key={value} className="flex items-center gap-1.5 text-sm">
@@ -246,10 +253,12 @@ async function FilterBuilder({ slug, clientId }: { slug: string; clientId: strin
     </label>
   );
   return (
-    <details className="rounded-xl border border-line bg-surface p-5">
+    <details id="novo-filtro" open={!!campaignId} className="scroll-mt-24 rounded-xl border border-line bg-surface p-5">
       <summary className="cursor-pointer font-display text-lg font-semibold">Criar um filtro próprio</summary>
+      {campaignId && <p className="mt-2 text-sm text-muted">Você está montando o público de uma campanha. Ao criar o filtro, ele já fica escolhido nela e você volta para o passo 3.</p>}
       <form action={saveFilter} className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
         <input type="hidden" name="slug" value={slug} />
+        {campaignId && <input type="hidden" name="campanha" value={campaignId} />}
         <Field label="Nome do filtro" className="md:col-span-2"><input name="name" required placeholder="Ex.: Clientes VIP sem vir há 60 dias" className={inputClass} /></Field>
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1 text-xs text-muted">Etapa</legend>

@@ -33,8 +33,8 @@ Não são repetição, porque é a mesma informação usada em outro lugar:
 | R6 | **Nada é apagado.** Filtros, modelos, tarefas e campanhas continuam como estão no banco. A mudança é de tela e de caminho, sem migration que apague dados. As permissões ficam como estão: quem tem `radar` vê os lembretes e cria filtros; quem tem `campanhas` envia. Se faltar permissão para algum caminho novo, isso fica registrado no PR da fatia. |
 
 ## 4. Fatias sugeridas
-1. **R2 e R3:** "Criar campanha com esta lista" no Radar; tirar "Colocar na fila da IA".
-2. **R1:** o passo 3 da campanha só escolhe, com o link para criar o filtro no Radar e voltar.
+1. **R2 e R3** (mescladas): "Criar campanha com esta lista" no Radar; tirar "Colocar na fila da IA". O servidor do Radar passa a criar só lembretes da equipe.
+2. **R1** (mesclada): o passo 3 da campanha só escolhe, com o link para criar o filtro no Radar e voltar.
 3. **R4** (feita no PR rascunho `feat/modelos-whatsapp-marketing`): Modelos do WhatsApp em Marketing Digital, com o redirecionamento. Editar continua exigindo o acesso ao Radar (a regra do banco não mudou); quem só tem Marketing Digital vê os modelos sem editar.
 4. **R5:** Lembretes da equipe no Radar e Fila de envios em Marketing Digital, com o redirecionamento.
 
