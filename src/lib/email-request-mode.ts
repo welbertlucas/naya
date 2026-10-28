@@ -1,4 +1,4 @@
-// Pedido de e-mail (cartão em Máquinas, camada "Durante a conversa"): três situações a partir das duas opções que já existem em client_settings
+// Cadastro do e-mail do contato (antes "Pedido de e-mail"; cartão em Máquinas, camada "Primeiro atendimento"): três situações a partir das duas opções que já existem em client_settings
 // (lead_email_enabled e lead_email_required). Sem dependência de servidor, para a tela, as ações e os testes.
 //   off    — não pede o e-mail.
 //   inicio — pede logo no início da conversa, só de quem ainda não tem e-mail (o padrão).

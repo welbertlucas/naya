@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_OPTIONAL, BOARD_ORDER, summarizeRuns } from "@/lib/automacoes-board";
+import { AUTOMATION_INFO, BOARD_LAYERS, BOARD_OPTIONAL, BOARD_ORDER, layerHasCards, summarizeRuns } from "@/lib/automacoes-board";
 import { Card, ChannelBadge, NoAccess, Notice, PageHeader, ghostButtonClass } from "@/components/ui";
 import { EMAIL_MACHINE_MODELS, audienceSummary, isSchedule, scheduleLabel } from "@/lib/email-marketing-rules";
 import { MACHINE_TRIGGERS, isMachineTrigger, machineNeedsAgenda, modelsFor } from "@/lib/maquinas-rules";
@@ -18,7 +18,7 @@ type Stat = { automation_id: string; status: string; n: number };
 type Custom = { id: string; name: string; active: boolean; layer: string; trigger_event: string; channels: string[]; steps: unknown[] | null; archived_at: string | null };
 type Email = { id: string; name: string; active: boolean; audience: unknown; schedule: unknown; archived_at: string | null };
 
-const COLS: Record<number, string> = { 1: "xl:grid-cols-1 xl:max-w-xl", 3: "xl:grid-cols-3", 4: "xl:grid-cols-4" };
+const COLS: Record<number, string> = { 1: "xl:grid-cols-1 xl:max-w-xl", 2: "xl:grid-cols-2", 3: "xl:grid-cols-3", 4: "xl:grid-cols-4", 5: "xl:grid-cols-3 2xl:grid-cols-5" };
 // Sem tela de gerenciamento própria (rodam sozinhas): o resto tem uma ação "Editar" que leva para o que dá para mudar.
 // Camadas antigas, sem coluna própria: as máquinas que as usam aparecem em "Relacionamento" (chave depois).
 const LEGACY_LAYERS = new Set(["relacionamento", "integracoes"]);
@@ -42,7 +42,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
     supabase.rpc("automation_stats", { target: client.id, since }),
     supabase.from("automations").select("id, name, active, layer, trigger_event, channels, steps, archived_at").eq("client_id", client.id).eq("kind", "personalizada").order("created_at"),
     supabase.from("automations").select("id, name, active, audience, schedule, archived_at").eq("client_id", client.id).eq("kind", "email_marketing").is("campaign_id", null).order("created_at"), // M1: as máquinas que as campanhas de e-mail criam ficam em Campanhas
-    supabase.from("client_settings").select("lead_email_enabled, lead_email_required").eq("client_id", client.id).maybeSingle(), // Pedido de e-mail (cartão de Durante a conversa)
+    supabase.from("client_settings").select("lead_email_enabled, lead_email_required").eq("client_id", client.id).maybeSingle(), // Cadastro do e-mail do contato (cartão da camada Primeiro atendimento)
   ]);
   const customs = (customRows ?? []) as Custom[];
   const emails = (emailRows ?? []) as Email[];
@@ -120,13 +120,20 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
     stats: statsLine(m.id),
   });
 
-  // Pedido de e-mail: não é uma linha de automations, é a configuração do cadastro do cliente. Aparece no quadro como cartão, com o interruptor que liga e desliga o pedido.
+  // Cadastro do e-mail do contato (o antigo "Pedido de e-mail"): não é uma linha de automations, é a configuração do cadastro do cliente. Aparece no quadro como cartão, com o interruptor que liga e desliga o pedido.
   const emailMode = emailRequestMode(leadRow);
   const pedidoEmailCard = filter === "email" ? null : card({
-    key: "pedido-email", id: "pedido-email", toggle: "pedido_email", href: `${base}/pedido-email`, edit: `${base}/pedido-email#mensagem`, active: emailMode !== "off", name: "Pedido de e-mail",
+    key: "pedido-email", id: "pedido-email", toggle: "pedido_email", href: `${base}/pedido-email`, edit: `${base}/pedido-email#mensagem`, active: emailMode !== "off", name: "Cadastro do e-mail do contato",
     desc: `Pede o e-mail de quem ainda não tem · ${EMAIL_REQUEST_MODES.find((m) => m.key === (emailMode === "off" ? "inicio" : emailMode))!.label.toLowerCase()}`,
     stats: <span className="text-[11px] text-muted">acontece na conversa; o atendimento só continua com um e-mail válido</span>,
   });
+
+  // Camadas sem nenhum cartão (ex.: "Antes do atendimento" sem a Agenda) não aparecem.
+  const shownLayers = layers.filter((l) => layerHasCards(l.key, {
+    visibleKinds: BOARD_ORDER.filter(visibleKind),
+    customLayers: liveCustoms.map((c) => (LEGACY_LAYERS.has(c.layer) ? "depois" : c.layer)),
+    special: pedidoEmailCard ? ["primeiro"] : [],
+  }));
 
   return (
     <div className="flex flex-col gap-5">
@@ -160,8 +167,8 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
           )}
         </>
       ) : (
-        <div className={`grid grid-cols-1 gap-3 md:grid-cols-2 ${COLS[layers.length] ?? "xl:grid-cols-3"}`}>
-          {layers.map((layer) => {
+        <div className={`grid grid-cols-1 gap-3 md:grid-cols-2 ${COLS[shownLayers.length] ?? "xl:grid-cols-3"}`}>
+          {shownLayers.map((layer) => {
             const isEmail = layer.key === "email_marketing";
             return (
               <section key={layer.key} className="flex flex-col gap-2 rounded-2xl bg-ground/70 p-3">
@@ -169,7 +176,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                   <h2 className="font-display text-lg font-semibold">{layer.title}</h2>
                   <p className="text-xs text-muted">{layer.text}</p>
                 </header>
-                {layer.key === "durante" && pedidoEmailCard}
+                {layer.key === "primeiro" && pedidoEmailCard}
                 {BOARD_ORDER.filter((k) => AUTOMATION_INFO[k].layer === layer.key).map((kind) => {
                   const info = AUTOMATION_INFO[kind];
                   const a = byKind.get(kind);

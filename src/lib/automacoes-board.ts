@@ -3,6 +3,8 @@
 // (cada uma com gatilho próprio no banco e processador próprio no código); aqui só ficam os textos e a organização.
 
 export const BOARD_LAYERS = [
+  // Camada só do cartão "Cadastro do e-mail do contato" (não é uma máquina do banco): o primeiro contato, de quem ainda não tem e-mail cadastrado.
+  { key: "primeiro", title: "Primeiro atendimento", text: "No primeiro contato, completa o cadastro de quem ainda não tem e-mail." },
   { key: "antes", title: "Antes do atendimento", text: "Confirma e lembra para o cliente não faltar." },
   { key: "durante", title: "Durante a conversa", text: "Cuida da conversa quando o cliente some." },
   { key: "depois", title: "Relacionamento", text: "Detecta faltas, mede a satisfação e mantém o cliente por perto." },
@@ -86,3 +88,11 @@ export const CHANNEL_DELIVERY: Record<string, ChannelDelivery> = {
   instagram: { level: "nao", note: "Ainda não envia mensagens automáticas." },
   simulado: { level: "nao", note: "Canal de teste: não envia de verdade." },
 };
+
+// Camada com algo para mostrar no quadro: uma máquina de sistema visível, uma máquina criada pela empresa, ou um cartão especial (o "Cadastro do e-mail do contato", na camada "primeiro").
+// Camada sem nada (por exemplo "Antes do atendimento" sem a Agenda) não aparece, para não sobrar só o título e um espaço vazio. A camada de E-mail Marketing fica sempre: é onde
+// se começa uma máquina "para um público".
+export function layerHasCards(layer: BoardLayer, o: { visibleKinds: readonly string[]; customLayers: readonly string[]; special?: readonly BoardLayer[] }): boolean {
+  if (layer === "email_marketing") return true;
+  return !!o.special?.includes(layer) || o.customLayers.includes(layer) || o.visibleKinds.some((k) => AUTOMATION_INFO[k]?.layer === layer);
+}

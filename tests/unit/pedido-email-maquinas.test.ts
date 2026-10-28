@@ -1,4 +1,4 @@
-// Pedido de e-mail como cartão em Máquinas, na camada "Durante a conversa" (antes: opções em Configurações › Atendimento e texto em Conversas).
+// Cadastro do e-mail do contato (antes "Pedido de e-mail"): cartão em Máquinas, na camada "Primeiro atendimento" (antes: opções em Configurações › Atendimento e texto em Conversas).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -38,8 +38,9 @@ describe("modos do pedido de e-mail", () => {
 
 describe("cartão no quadro de Máquinas", () => {
   const board = src("src/app/c/[slug]/maquinas/page.tsx");
-  it("aparece primeiro na camada Durante a conversa, com interruptor, e leva à página própria", () => {
-    expect(board).toContain('{layer.key === "durante" && pedidoEmailCard}');
+  it("aparece na camada Primeiro atendimento, com interruptor, e leva à página própria", () => {
+    expect(board).toContain('{layer.key === "primeiro" && pedidoEmailCard}');
+    expect(board).toContain('name: "Cadastro do e-mail do contato"');
     expect(board).toContain('toggle: "pedido_email"');
     expect(board).toContain("href: `${base}/pedido-email`");
     expect(board).toContain("toggleEmailRequest");
@@ -71,6 +72,7 @@ describe("página do cartão, Conversas e Atendimento", () => {
     expect(page).toContain("EMAIL_REQUEST_MODES.map(");
     expect(page).toContain("<EmailRequestMessageField slug={slug} text={text} />");
     expect(page).toContain("data-email-request-text");
+    expect(page).toContain('title="Cadastro do e-mail do contato"');
   });
   it("Conversas mostra o texto sem editar e Atendimento deixou de ter as opções (e o salvar do Atendimento não mexe mais nelas)", () => {
     expect(src("src/app/c/[slug]/configuracoes/conversas/page.tsx")).toContain("/maquinas/pedido-email#mensagem");
@@ -78,6 +80,7 @@ describe("página do cartão, Conversas e Atendimento", () => {
     expect(att).not.toContain('name="lead_email_enabled"');
     expect(att).not.toContain('name="lead_email_required"');
     expect(att).toContain("/maquinas/pedido-email");
+    expect(att).toContain("Cadastro do e-mail do contato");
     const cfg = src("src/app/c/[slug]/configuracoes/actions.ts");
     expect(cfg).not.toMatch(/lead_email_(enabled|required):/); // o update do Atendimento não grava mais as opções do pedido de e-mail
     expect(cfg).not.toContain('form.get("lead_email_enabled")');

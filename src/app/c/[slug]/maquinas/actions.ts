@@ -108,7 +108,7 @@ export async function saveConfirmacaoText(form: FormData) {
   done(client.slug, r.message, back);
 }
 
-// Pedido de e-mail (cartão "Durante a conversa"): não é uma linha de automations, é a configuração do cadastro do cliente (client_settings). Quem tem acesso às Máquinas vê e abre o cartão,
+// Cadastro do e-mail do contato (cartão "Primeiro atendimento", antes "Pedido de e-mail"): não é uma linha de automations, é a configuração do cadastro do cliente (client_settings). Quem tem acesso às Máquinas vê e abre o cartão,
 // mas gravar exige a permissão de Configurações (a regra do banco): o .select() faz a tela dizer a verdade quando o banco não deixa gravar (0 linhas, sem erro).
 async function writeEmailRequest(form: FormData, resolve: (current: LeadEmailRow) => ReturnType<typeof emailRequestFlags> | null, back: string, okMessage: (on: boolean) => string) {
   const { supabase, client } = await context(form);
@@ -123,12 +123,12 @@ async function writeEmailRequest(form: FormData, resolve: (current: LeadEmailRow
 
 export async function toggleEmailRequest(form: FormData) {
   const on = str(form, "active") === "true";
-  await writeEmailRequest(form, (current) => emailRequestFlags(modeOnToggle(on, current)), "", (enabled) => (enabled ? "Pedido de e-mail ligado." : "Pedido de e-mail desligado."));
+  await writeEmailRequest(form, (current) => emailRequestFlags(modeOnToggle(on, current)), "", (enabled) => (enabled ? "Cadastro do e-mail ligado." : "Cadastro do e-mail desligado."));
 }
 
 export async function saveEmailRequestMode(form: FormData) {
   const mode = str(form, "mode", 10);
-  await writeEmailRequest(form, () => (isEmailRequestMode(mode) ? emailRequestFlags(mode) : null), "/pedido-email", () => "Pedido de e-mail salvo.");
+  await writeEmailRequest(form, () => (isEmailRequestMode(mode) ? emailRequestFlags(mode) : null), "/pedido-email", () => "Cadastro do e-mail salvo.");
 }
 
 // Texto da mensagem que pede o e-mail (o mesmo que antes ficava em Configurações › Conversas), com a mesma validação e o "restaurar o padrão".

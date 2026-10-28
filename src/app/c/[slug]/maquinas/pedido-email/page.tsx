@@ -6,7 +6,7 @@ import { EMAIL_REQUEST_MODES, emailRequestMode } from "@/lib/email-request-mode"
 import { resolveEmailRequestText } from "@/lib/lead-rules";
 import { createClient } from "@/lib/supabase/server";
 
-// Pedido de e-mail: o cartão da camada "Durante a conversa" de Máquinas. Não envia nada pela fila de máquinas: é o primeiro passo da conversa com quem ainda não tem e-mail cadastrado.
+// Cadastro do e-mail do contato (antes "Pedido de e-mail"): o cartão da camada "Primeiro atendimento" de Máquinas. Não envia nada pela fila de máquinas: é o primeiro passo da conversa com quem ainda não tem e-mail cadastrado.
 // Quem tem acesso às Máquinas vê; gravar exige a permissão de Configurações (a regra do banco), então sem ela a tela só mostra.
 export default async function PedidoEmailPage({ params, searchParams }: PageProps<"/c/[slug]/maquinas/pedido-email">) {
   const { slug } = await params;
@@ -23,7 +23,7 @@ export default async function PedidoEmailPage({ params, searchParams }: PageProp
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: "Pedido de e-mail" }]} title="Pedido de e-mail" pill={on ? <Pill tone="ok">Ligado</Pill> : <Pill tone="muted">Desligado</Pill>}
+      <PageHeader crumbs={[{ label: "Máquinas", href: `/c/${slug}/maquinas` }, { label: "Cadastro do e-mail do contato" }]} title="Cadastro do e-mail do contato" pill={on ? <Pill tone="ok">Ligado</Pill> : <Pill tone="muted">Desligado</Pill>}
         actions={canEdit ? (
           <form action={toggleEmailRequest}>
             <input type="hidden" name="slug" value={slug} /><input type="hidden" name="active" value={String(!on)} />
