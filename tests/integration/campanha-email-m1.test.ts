@@ -25,8 +25,8 @@ beforeAll(async () => {
   db = await openDb();
   A = await company(db, "EA");
   B = await company(db, "EB");
-  TA = (await db.query("select id from email_templates where client_id = $1 and is_default", [A.id])).rows[0].id;
-  TB = (await db.query("select id from email_templates where client_id = $1 and is_default", [B.id])).rows[0].id;
+  TA = (await db.query("select id from email_templates where client_id = $1 and is_default", [A.id])).rows[0].id as string;
+  TB = (await db.query("select id from email_templates where client_id = $1 and is_default", [B.id])).rows[0].id as string;
 }, 90000);
 afterAll(async () => db?.close());
 
