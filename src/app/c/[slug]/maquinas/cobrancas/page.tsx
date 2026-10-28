@@ -8,7 +8,7 @@ import { CHARGE_EXAMPLE, CHARGE_VARS, checkChargeText, renderCharge, TEXT_MAX } 
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
 // Cobranças (docs/DESENHO_DISPARO_COBRANCA.md, parte 2a): os avisos de cobrança do sistema do negócio viram uma lista para o dono revisar. NADA é enviado nesta etapa.
-export default async function Charges({ params, searchParams }: PageProps<"/c/[slug]/campanhas/cobrancas">) {
+export default async function Charges({ params, searchParams }: PageProps<"/c/[slug]/maquinas/cobrancas">) {
   const { slug } = await params;
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
@@ -23,6 +23,7 @@ export default async function Charges({ params, searchParams }: PageProps<"/c/[s
 
   return (
     <div className="flex flex-col gap-5">
+      <p className="text-sm"><Link href={`/c/${slug}/maquinas`} className="text-accent hover:underline">← Máquinas</Link></p>
       <Notice message={aviso} />
       <Notice tone="warn">Nesta etapa a Naya só <strong>monta a lista</strong> com os avisos de cobrança do sistema do seu negócio, para você revisar. <strong>Nenhuma mensagem é enviada.</strong> O envio, sempre com a sua aprovação, vem na próxima etapa.</Notice>
 

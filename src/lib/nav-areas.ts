@@ -36,7 +36,6 @@ export const AREAS: Record<AreaKey, { label: string; groups: AreaGroup[] }> = {
       { title: "Envios", items: [
         { href: "/campanhas/criador", label: "Campanhas" },
         { href: "/campanhas/fila", label: "Fila de envios" },
-        { href: "/campanhas/cobrancas", label: "Cobranças" },
         { href: "/campanhas/email-marketing", label: "E-mail Marketing" },
         { href: "/campanhas/indicacoes", label: "Indicações" },
       ] },

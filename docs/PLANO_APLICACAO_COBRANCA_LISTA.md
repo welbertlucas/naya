@@ -12,7 +12,7 @@
 - **Quem fica de fora** por pedir para sair, por estar em atendimento (C10), por cobrança recente (C6), por link fora dos domínios ou por variável faltando **não é gravado**: é calculado na hora, na tela (e, na 2b, no envio).
 - **Código junto:**
   - o recebimento de avisos chama a função depois de registrar um aviso de cobrança de contato conhecido. Se a chamada falhar, o aviso continua registrado e a resposta continua 202;
-  - a tela Marketing Digital > **Cobranças** mostra a mensagem, a lista e quem ficou de fora e por quê, e o dono pode tirar e devolver contatos. **Não há botão de envio**;
+  - a tela Máquinas > **Cobranças** mostra a mensagem, a lista e quem ficou de fora e por quê, e o dono pode tirar e devolver contatos. **Não há botão de envio**;
   - a tela de Integrações ganha o tipo novo.
 - **O código tolera a ausência da migration:**
   - a tela diz "ainda não disponível";
@@ -75,7 +75,7 @@ Uma chamada `apply_migration` com o SQL **exato** do arquivo da `main` (conferid
 > V10 inclui escritas **desfeitas e esperadas como recusadas**; precisa de autorização para o classificador do modo automático não bloquear.
 
 ## 6. Fumaça (precisa do dono; eu não entro com senha)
-1. Abrir Marketing Digital > **Cobranças**: aparece a sugestão de mensagem e a lista vazia. **Salvar a mensagem** (pode ser a sugestão).
+1. Abrir Máquinas > **Cobranças**: aparece a sugestão de mensagem e a lista vazia. **Salvar a mensagem** (pode ser a sugestão).
 2. Em Configurações > Integrações, cadastrar o domínio do link de pagamento numa integração de teste.
 3. Enviar um aviso **assinado** `cobranca.falhou` com o telefone de um contato de teste (o seu): ele aparece em Cobranças como "Receberia", com a mensagem preenchida. Repetir com outro `id`: continua um item só, com "2 avisos".
 4. **Tirar da lista** e **devolver**: o estado muda e volta.
