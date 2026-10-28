@@ -87,8 +87,8 @@ Não são repetição:
 - **Configurações › Conversas:** só o que é da conversa: pedido de e-mail, menu com números, respostas rápidas e motivos de encerramento. A confirmação aparece só para leitura.
 
 ### Fatias, depois das da seção 4
-5. M3 e M5, que são só de tela (feitas no PR rascunho `feat/maquinas-m3-m5`: a mensagem da confirmação passa a ser editada só na página da máquina, com o mesmo editor; o e-mail individual sai só pela ficha do contato).
-6. M4, que muda os modelos.
+5. M3 e M5, que são só de tela (mescladas: a mensagem da confirmação passa a ser editada só na página da máquina, com o mesmo editor; o e-mail individual sai só pela ficha do contato).
+6. M4 (feita no PR rascunho `feat/maquinas-m4`), que muda os modelos.
 7. M2, com a condição nova no Radar.
 8. M1: o canal e-mail em Campanhas. É a maior, porque a campanha passa a escolher o canal e o template de e-mail e respeita o remetente e o descadastro do e-mail.
 
