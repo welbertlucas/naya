@@ -1,5 +1,4 @@
 import { addCloseReason, deleteMenuItem, deleteQuickReply, saveMenuItem, saveMenuSettings, saveQuickReply, toggleCloseReason } from "../actions";
-import { ConfirmacaoMessageField } from "@/components/confirmacao-message-field";
 import { EmailRequestMessageField } from "@/components/email-request-message-field";
 import { ImageField } from "@/components/image-field";
 import { MenuItemsOrder } from "@/components/menu-items-order";
@@ -53,7 +52,8 @@ export default async function ConversationSettings({ params, searchParams }: Pag
               Enviada 24 horas antes do horário pela máquina “Confirmação 24h antes” ({confirmacao.active ? "ligada" : "desligada"}; ligue ou desligue em <a className="underline" href={`/c/${slug}/maquinas`}>Máquinas</a>).
               O cliente responde com o número da opção ou por texto.
             </p>
-            <ConfirmacaoMessageField slug={slug} text={confirmacaoText} />
+            <p data-confirmacao-text className="whitespace-pre-wrap rounded-lg border border-line bg-ground p-3 text-sm">{confirmacaoText}</p>
+            <a className="self-start text-sm text-accent hover:underline" href={`/c/${slug}/maquinas/${confirmacao.id}#mensagem`}>Editar em Máquinas</a>
           </div>
         )}
       </Card>

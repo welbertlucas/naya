@@ -30,10 +30,6 @@ export default async function EmailSettings({ params, searchParams }: PageProps<
   return (
     <div className="flex flex-col gap-5">
       <Notice message={aviso} />
-      <Card title="Envio individual" note="um e-mail para um contato, sem criar máquina"
-        actions={<Link href={`/c/${slug}/campanhas/email-marketing/individual`} className={buttonClass}>Enviar a um contato</Link>}>
-        <p className="text-sm text-muted">Usa o mesmo remetente, os mesmos templates e as mesmas regras de descadastro e limites. Também dá para começar pela ficha do contato.</p>
-      </Card>
       <Card title="Logo no e-mail" note="vale para todos os e-mails de marketing">
         <p className="text-sm text-muted">Escolha qual versão do logo (Configurações → Kit da marca) aparece no cabeçalho do e-mail. Fundo escuro: cabeçalho na cor da marca, com o logo para fundo escuro. Fundo claro: cabeçalho branco, com o logo principal.</p>
         <form action={saveLogoTone} className="flex flex-wrap items-center gap-4 text-sm">
