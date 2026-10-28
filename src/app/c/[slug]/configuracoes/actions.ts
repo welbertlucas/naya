@@ -12,8 +12,6 @@ import { parseAnswerMode, resolveAiMode } from "@/lib/ai-mode-rules";
 import { AI_PROVIDERS, type AiProvider, isProvider, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { validWhatsAppId, validWhatsAppToken, whatsappPhoneInfo, whatsappSubscribe } from "@/lib/channels/whatsapp";
 import { disconnectInstagramChannel } from "@/lib/channels/instagram-connect";
-import { saveEmailRequestMessage as saveEmailRequest } from "@/lib/email-request-config";
-import { EMAIL_REQUEST_MAX_CHARS } from "@/lib/lead-rules";
 import { type ConnectResult, connectGatewayForSession } from "@/lib/gateway/connect";
 import { type DisconnectResult, disconnectGateway } from "@/lib/gateway/disconnect";
 import { type PresenceResult, setGatewayPresence } from "@/lib/gateway/presence-setting";
@@ -98,12 +96,10 @@ export async function saveService(form: FormData) {
   }).eq("client_id", client.id);
   // Cadastro do cliente em separado: se o banco ainda não tiver as colunas, o resto continua salvando.
   const nameAt = str(form, "lead_name_at"), phoneAt = str(form, "lead_phone_at");
-  const emailEnabled = form.get("lead_email_enabled") === "on";
+  // O pedido de e-mail (lead_email_enabled e lead_email_required) mora no cartão de Máquinas e não passa mais por aqui: salvar o Atendimento não mexe nele.
   const lead = error ? null : await supabase.from("client_settings").update({
     lead_name_at: ["primeira", "segunda", "nunca"].includes(nameAt) ? nameAt : "segunda",
     lead_phone_at: ["sempre", "agendar", "nunca"].includes(phoneAt) ? phoneAt : "agendar",
-    lead_email_enabled: emailEnabled,
-    lead_email_required: emailEnabled && form.get("lead_email_required") === "on",
   }).eq("client_id", client.id);
   done(client.slug, "/atendimento", error ? "Não foi possível salvar." : lead?.error ? "Atendimento e agenda salvos. O cadastro do cliente ainda não pode ser salvo (falta atualizar o banco)." : "Atendimento e agenda salvos.");
 }
@@ -530,13 +526,6 @@ export async function rebuildWhatsAppGateway(form: FormData): Promise<ConnectRes
 // (src/lib/gateway/disconnect.ts). Não apaga canal, instância nem credencial.
 export async function disconnectWhatsAppGateway(form: FormData): Promise<DisconnectResult> {
   return disconnectGateway(str(form, "channel_id", 64));
-}
-
-// Mensagem do pedido de e-mail (Configurações → Conversas → Respostas automáticas). Empresa e permissão saem da sessão (context); "restore" volta ao texto padrão.
-export async function saveEmailRequestMessage(form: FormData) {
-  const { supabase, client } = await context(form);
-  const r = await saveEmailRequest(supabase, client.id, { text: str(form, "text", EMAIL_REQUEST_MAX_CHARS + 200), restore: form.get("restore") === "1" });
-  done(client.slug, "/conversas", r.message);
 }
 
 // "Mostrar digitando/gravando antes de responder" (WhatsApp pelo celular): mescla só a chave presence em channels.settings (src/lib/gateway/presence-setting.ts).

@@ -8,7 +8,8 @@ import { isModuleOff } from "@/lib/module-access-data";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { daysAgoIso } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
-import { toggleAutomation } from "./actions";
+import { toggleAutomation, toggleEmailRequest } from "./actions";
+import { EMAIL_REQUEST_MODES, emailRequestMode } from "@/lib/email-request-mode";
 import { toggleEmailMachine } from "./email-marketing/actions";
 import type { ReactNode } from "react";
 
@@ -36,11 +37,12 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   const supabase = await createClient();
   const agendaOff = await isModuleOff(client.id, "agenda", "ui:maquinas"); // M6: sem a Agenda, o que depende dela some ou fica sem botão de ligar
   const since = daysAgoIso(30);
-  const [{ data: rows }, { data: stats }, { data: customRows }, { data: emailRows }] = await Promise.all([
+  const [{ data: rows }, { data: stats }, { data: customRows }, { data: emailRows }, { data: leadRow }] = await Promise.all([
     supabase.from("automations").select("id, kind, active, steps, survey_id").eq("client_id", client.id).eq("managed", true),
     supabase.rpc("automation_stats", { target: client.id, since }),
     supabase.from("automations").select("id, name, active, layer, trigger_event, channels, steps, archived_at").eq("client_id", client.id).eq("kind", "personalizada").order("created_at"),
     supabase.from("automations").select("id, name, active, audience, schedule, archived_at").eq("client_id", client.id).eq("kind", "email_marketing").is("campaign_id", null).order("created_at"), // M1: as máquinas que as campanhas de e-mail criam ficam em Campanhas
+    supabase.from("client_settings").select("lead_email_enabled, lead_email_required").eq("client_id", client.id).maybeSingle(), // Pedido de e-mail (cartão de Durante a conversa)
   ]);
   const customs = (customRows ?? []) as Custom[];
   const emails = (emailRows ?? []) as Email[];
@@ -78,7 +80,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   };
   // Cartão: o corpo todo abre a máquina; "Editar" é um segundo link, no canto, que leva direto ao formulário.
   // O estado (ligada/desligada) e o interruptor ficam no rodapé do cartão, longe do "Editar".
-  const card = (o: { key: string; href: string; edit?: string; toggle?: "system" | "email"; id?: string; active: boolean; status?: string; name: string; desc: string; meta?: ReactNode; stats: ReactNode }) => (
+  const card = (o: { key: string; href: string; edit?: string; toggle?: "system" | "email" | "pedido_email"; id?: string; active: boolean; status?: string; name: string; desc: string; meta?: ReactNode; stats: ReactNode }) => (
     <div key={o.key} className={`relative flex flex-col rounded-xl border bg-surface shadow-sm hover:border-accent ${o.active ? "border-accent/40" : "border-line"}`}>
       <Link href={o.href} className="flex flex-1 flex-col gap-1 px-3 pb-2.5 pt-2.5 text-sm">
         <span className={`font-medium leading-snug ${o.edit ? "pr-12" : ""}`}>{o.name}</span>
@@ -90,7 +92,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
       <div className={`flex items-center justify-between border-t px-3 py-2 ${o.active ? "border-accent/20" : "border-line"}`}>
         {state(o.active, o.status)}
         {o.toggle && o.id && (
-          <form action={o.toggle === "email" ? toggleEmailMachine : toggleAutomation}>
+          <form action={o.toggle === "email" ? toggleEmailMachine : o.toggle === "pedido_email" ? toggleEmailRequest : toggleAutomation}>
             <input type="hidden" name="slug" value={slug} /><input type="hidden" name="id" value={o.id} />
             <input type="hidden" name="active" value={String(!o.active)} />{o.toggle === "email" && <input type="hidden" name="from" value="quadro" />}
             <button type="submit" role="switch" aria-checked={o.active} aria-label={`${o.active ? "Desligar" : "Ligar"} ${o.name}`} title={o.active ? "Desligar" : "Ligar"}
@@ -116,6 +118,14 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
     desc: `Público: ${audienceSummary(m.audience)} · ${isSchedule(m.schedule) ? scheduleLabel(m.schedule, client.timezone) : "—"}`,
     meta: <span className="flex flex-wrap items-center gap-1.5"><ChannelBadge kind="email" /></span>,
     stats: statsLine(m.id),
+  });
+
+  // Pedido de e-mail: não é uma linha de automations, é a configuração do cadastro do cliente. Aparece no quadro como cartão, com o interruptor que liga e desliga o pedido.
+  const emailMode = emailRequestMode(leadRow);
+  const pedidoEmailCard = filter === "email" ? null : card({
+    key: "pedido-email", id: "pedido-email", toggle: "pedido_email", href: `${base}/pedido-email`, edit: `${base}/pedido-email#mensagem`, active: emailMode !== "off", name: "Pedido de e-mail",
+    desc: `Pede o e-mail de quem ainda não tem · ${EMAIL_REQUEST_MODES.find((m) => m.key === (emailMode === "off" ? "inicio" : emailMode))!.label.toLowerCase()}`,
+    stats: <span className="text-[11px] text-muted">acontece na conversa; o atendimento só continua com um e-mail válido</span>,
   });
 
   return (
@@ -159,6 +169,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                   <h2 className="font-display text-lg font-semibold">{layer.title}</h2>
                   <p className="text-xs text-muted">{layer.text}</p>
                 </header>
+                {layer.key === "durante" && pedidoEmailCard}
                 {BOARD_ORDER.filter((k) => AUTOMATION_INFO[k].layer === layer.key).map((kind) => {
                   const info = AUTOMATION_INFO[kind];
                   const a = byKind.get(kind);

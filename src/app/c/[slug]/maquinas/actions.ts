@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { saveConfirmacaoMessage } from "@/lib/confirmacao-config";
+import { saveEmailRequestMessage } from "@/lib/email-request-config";
+import { emailRequestFlags, isEmailRequestMode, type LeadEmailRow, modeOnToggle } from "@/lib/email-request-mode";
+import { EMAIL_REQUEST_MAX_CHARS } from "@/lib/lead-rules";
 import { CONFIRMACAO_MAX_CHARS } from "@/lib/confirmacao-chat-rules";
 import { automationTextError, automationToggleError, ensureNpsLink } from "@/lib/automacoes-rules";
 import { emailServiceProblem, getSender, senderPolicy, senderProblem } from "@/lib/email-marketing";
@@ -103,6 +106,36 @@ export async function saveConfirmacaoText(form: FormData) {
   if (automation.kind !== "confirmacao") done(client.slug, "Só a máquina de confirmação tem esta mensagem.", back);
   const r = await saveConfirmacaoMessage(supabase, client.id, { text: str(form, "text", CONFIRMACAO_MAX_CHARS + 200), restore: form.get("restore") === "1" });
   done(client.slug, r.message, back);
+}
+
+// Pedido de e-mail (cartão "Durante a conversa"): não é uma linha de automations, é a configuração do cadastro do cliente (client_settings). Quem tem acesso às Máquinas vê e abre o cartão,
+// mas gravar exige a permissão de Configurações (a regra do banco): o .select() faz a tela dizer a verdade quando o banco não deixa gravar (0 linhas, sem erro).
+async function writeEmailRequest(form: FormData, resolve: (current: LeadEmailRow) => ReturnType<typeof emailRequestFlags> | null, back: string, okMessage: (on: boolean) => string) {
+  const { supabase, client } = await context(form);
+  const { data: current } = await supabase.from("client_settings").select("lead_email_enabled, lead_email_required").eq("client_id", client.id).maybeSingle();
+  const flags = resolve(current);
+  if (!flags) done(client.slug, "Escolha quando pedir o e-mail.", back);
+  const { data: saved, error } = await supabase.from("client_settings").update(flags).eq("client_id", client.id).select("client_id");
+  if (error) done(client.slug, "Não foi possível salvar (o banco ainda precisa ser atualizado).", back);
+  if (!saved?.length) done(client.slug, "Não foi possível salvar: o seu perfil não tem permissão para alterar estas configurações.", back);
+  done(client.slug, okMessage(flags.lead_email_enabled), back);
+}
+
+export async function toggleEmailRequest(form: FormData) {
+  const on = str(form, "active") === "true";
+  await writeEmailRequest(form, (current) => emailRequestFlags(modeOnToggle(on, current)), "", (enabled) => (enabled ? "Pedido de e-mail ligado." : "Pedido de e-mail desligado."));
+}
+
+export async function saveEmailRequestMode(form: FormData) {
+  const mode = str(form, "mode", 10);
+  await writeEmailRequest(form, () => (isEmailRequestMode(mode) ? emailRequestFlags(mode) : null), "/pedido-email", () => "Pedido de e-mail salvo.");
+}
+
+// Texto da mensagem que pede o e-mail (o mesmo que antes ficava em Configurações › Conversas), com a mesma validação e o "restaurar o padrão".
+export async function saveEmailRequestText(form: FormData) {
+  const { supabase, client } = await context(form);
+  const r = await saveEmailRequestMessage(supabase, client.id, { text: str(form, "text", EMAIL_REQUEST_MAX_CHARS + 200), restore: form.get("restore") === "1" });
+  done(client.slug, r.message, "/pedido-email");
 }
 
 // Qual pesquisa a automação de NPS envia: vazio = NPS Padrão (o NPS tradicional); senão, uma pesquisa personalizada

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { addTouchpoint, saveService, toggleTouchpoint } from "../actions";
 import { CopyButton } from "@/components/copy-button";
 import { Card, Field, Notice, buttonClass, inputClass } from "@/components/ui";
@@ -66,9 +67,9 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
             </select>
           </Field>
           <p className="text-xs text-muted">A pergunta do cliente fica guardada e é respondida assim que ele informa. Se ele não quiser passar o WhatsApp, a Naya segue tirando dúvidas, mas não agenda nem chama a equipe. No WhatsApp o número já vem sozinho.</p>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="lead_email_enabled" defaultChecked={s.lead_email_enabled ?? true} /> Pedir o e-mail logo no início (só de quem ainda não tem)</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="lead_email_required" defaultChecked={s.lead_email_required ?? false} /> Pedir o e-mail só na hora de agendar ou chamar a equipe</label>
-          <p className="text-xs text-muted">Com o pedido ligado, a Naya chama o contato pelo nome e pede o e-mail na mesma mensagem (você personaliza o texto em Conversas → Respostas automáticas). O atendimento só continua depois de um e-mail válido. Quem já tem e-mail cadastrado nunca é perguntado. Marcando a segunda opção, o pedido não vem no início: só aparece quando o cliente quer agendar ou falar com a equipe, e trava só esses dois.</p>
+          <p className="text-sm text-muted" data-pedido-email-aviso>
+            O pedido de e-mail (ligar, quando pedir e o texto) fica em <Link href={`/c/${slug}/maquinas/pedido-email`} className="text-accent hover:underline">Máquinas</Link>, no cartão “Pedido de e-mail”, na camada “Durante a conversa”.
+          </p>
         </Card>
 
       </div>
