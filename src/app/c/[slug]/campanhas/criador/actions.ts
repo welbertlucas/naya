@@ -100,6 +100,8 @@ export async function saveAudience(form: FormData) {
   if (!(await editable(supabase, client.id, id))) go(client.slug, `/${id}`, "Essa campanha já foi disparada e não pode mudar.");
   const audience = audienceFromForm(form, SMART_LISTS.map((l) => l.key));
   if (!audience) go(client.slug, `/${id}?passo=3`, "Escolha para quem vai a campanha.");
+  // R1: quem monta público é o Radar. Campanhas antigas com público "criado agora" seguem valendo, mas não se cria outro assim.
+  if (audience.type === "novo") go(client.slug, `/${id}?passo=3`, "Crie o filtro no Radar e escolha-o aqui.");
   await supabase.from("campaigns").update({ audience, updated_at: new Date().toISOString() }).eq("id", id).eq("client_id", client.id);
   go(client.slug, `/${id}?passo=${str(form, "stay") ? "3" : "4"}`);
 }

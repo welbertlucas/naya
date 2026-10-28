@@ -34,7 +34,7 @@ Não são repetição, porque é a mesma informação usada em outro lugar:
 
 ## 4. Fatias sugeridas
 1. **R2 e R3:** "Criar campanha com esta lista" no Radar; tirar "Colocar na fila da IA".
-2. **R1:** o passo 3 da campanha só escolhe, com o link para criar o filtro no Radar e voltar.
+2. **R1** (feita no PR rascunho `feat/campanha-publico-so-escolhe`): o passo 3 da campanha só escolhe, com o link para criar o filtro no Radar e voltar.
 3. **R4:** Modelos do WhatsApp em Marketing Digital, com o redirecionamento.
 4. **R5:** Lembretes da equipe no Radar e Fila de envios em Marketing Digital, com o redirecionamento.
 
