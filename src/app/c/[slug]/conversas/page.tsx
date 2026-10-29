@@ -357,7 +357,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                   const n = t.n;
                   return (
                     <li key={`n${n.id}`} className="flex min-w-0 max-w-[85%] flex-col gap-1 self-center rounded-xl border border-warn/40 bg-warn-soft px-4 py-2 text-sm">
-                      <span className="flex items-center gap-1 text-xs font-semibold text-warn"><LockIcon size={12} /> Nota interna · {n.author_name ?? "Equipe"} · {formatTime(n.created_at)}</span>
+                      <span className="flex items-center gap-1 text-xs font-semibold text-warn"><LockIcon size={12} /> Nota interna · {n.author_name ?? "Equipe"} · {formatDay(n.created_at)} {formatTime(n.created_at)}</span>
                       <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{n.body}</p>
                       {n.user_id === user.id && <form action={deleteNote.bind(null, slug, n.id)} className="self-end"><button className="text-[11px] text-muted hover:text-bad">apagar</button></form>}
                     </li>
@@ -380,7 +380,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                       ) : m.body.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}
                     </span>
                     {m.translation && <span className="flex max-w-full items-start gap-1.5 whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl border border-dashed border-line bg-white/70 px-3 py-2 text-sm text-muted"><GlobeIcon size={13} /> {m.translation.replace(/^\*([^*\n]{1,80}):\*\n/, "$1:\n")}</span>}
-                    <span className="text-xs text-muted">{m.author === "equipe" ? (nameByUser.get(m.author_user ?? "") ?? "Equipe") : ""} {formatTime(m.created_at)}{m.direction === "out" && <DeliveryMark status={m.delivery_status} error={m.payload?.delivery_error} />}</span>
+                    <span className="text-xs text-muted">{m.author === "equipe" ? (nameByUser.get(m.author_user ?? "") ?? "Equipe") : ""} {formatDay(m.created_at)} {formatTime(m.created_at)}{m.direction === "out" && <DeliveryMark status={m.delivery_status} error={m.payload?.delivery_error} />}</span>
                   </li>
                 );
                 })();
