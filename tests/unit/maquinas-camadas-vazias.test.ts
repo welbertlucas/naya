@@ -37,7 +37,7 @@ describe("quadro", () => {
     expect(page).toContain("COLS[shownLayers.length]");
     expect(page).toContain("{shownLayers.map((layer) => {");
     expect(page).toContain('2: "xl:grid-cols-2"');
-    expect(page).toContain('special: pedidoEmailCard ? ["primeiro"] : []');
+    expect(page).toContain('special: [...(pedidoEmailCard ? ["primeiro" as const] : []), ...(chargesCard ? ["depois" as const] : [])]');
     expect(page).toContain('5: "xl:grid-cols-3 2xl:grid-cols-5"');
   });
 });
