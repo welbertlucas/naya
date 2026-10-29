@@ -36,7 +36,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
   const client = await getClientBySlug(slug);
   const agendaOff = await isModuleOff(client.id, "agenda", "ui:contato"); // Agenda desligada (módulo): sem o card de agendamentos nem o próximo horário
   const supabase = await createClient();
-  const { data: c } = await supabase.from("contacts").select("id, merged_into, merged_at, merged_by_name, needs_review, name, phone, email, cpf, source, tags, consent_at, opted_out_at, created_at, birthday, assigned_to, temperature, pipeline_stage, notes, cep, street, street_number, complement, neighborhood, city").eq("id", id).eq("client_id", client.id).maybeSingle();
+  const { data: c } = await supabase.from("contacts").select("id, merged_into, merged_at, merged_by_name, needs_review, name, phone, email, cpf, source, tags, consent_at, opted_out_at, created_at, birthday, assigned_to, temperature, pipeline_stage, notes, cep, street, street_number, complement, neighborhood, city, first_contact_at, first_contact_channel").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!c) notFound();
   const [s, p, perms, { data: ids }, { data: appts }, { data: convs }, { data: memory }, { data: nps }] = await Promise.all([
     contactSummary(id), contactProfile(id), myPerms(client.id),
@@ -121,6 +121,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
             <dt className="text-muted">Indicado por</dt>
             <dd>{p.referred_by ? <><Link href={`/c/${slug}/contatos/${p.referred_by.contact_id}`} className="text-accent hover:underline">{p.referred_by.name ?? "Sem nome"}</Link> <span className="text-muted">(código {p.referred_by.code}, {formatDay(p.referred_by.at)})</span></> : "Ninguém"}</dd>
             <dt className="text-muted">Chegou em</dt><dd>{formatDay(c.created_at)}</dd>
+            <dt className="text-muted">Primeiro contato</dt><dd data-primeiro-contato>{c.first_contact_at ? `${formatDay(c.first_contact_at)}, quando escreveu pelo ${CHANNEL_LABEL[c.first_contact_channel ?? ""] ?? c.first_contact_channel ?? "canal"}` : "ainda não escreveu"}</dd>
           </dl>
         </Card>
         <Card title="Pessoal" actions={<form action={createNpsInvite.bind(null, slug, id)}><button className="text-xs font-medium text-accent hover:underline">Enviar pesquisa de satisfação</button></form>}>

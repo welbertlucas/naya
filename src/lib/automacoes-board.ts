@@ -56,6 +56,13 @@ export const AUTOMATION_INFO: Record<string, AutomationInfo> = {
     trigger: "Quando a conversa é encerrada ou o agendamento pendente é resolvido", timing: "15 min depois", variables: ["primeiro_nome", "link"], editable: true,
     channel: "Canal da conversa que foi encerrada",
   },
+  // Só existe na empresa que tem conector EVO (nasce com ele, desligada). Manda uma mensagem a cada aluno ATIVO que ficou N dias sem passar na catraca (H5 e H6).
+  ativos_sem_passagem: {
+    layer: "depois", name: "Ativos sem passagem (EVO)",
+    description: "Quando um aluno ativo no EVO fica o número de dias que você escolher sem passar na catraca, a Naya manda uma mensagem de WhatsApp. Uma mensagem por ausência: só volta a valer depois que o aluno passar de novo. Ligar a máquina não manda para quem já estava ausente antes.",
+    trigger: "Quando um aluno ativo fica N dias sem passar na catraca (leitura diária do EVO)", timing: "Uma por ausência, no horário de funcionamento, até 100 por dia", variables: ["primeiro_nome", "nome", "empresa", "dias"], editable: true,
+    channel: "WhatsApp por QR: usa a conversa que o aluno já tem ou abre uma",
+  },
   // Só existe na empresa que tem conector EVO (nasce com ele, desligada). Não envia: monta a lista de Cobranças, que sai com a aprovação do dono (G1 e G2).
   cobranca_evo: {
     layer: "depois", name: "Cobrança recusada (EVO)",
@@ -68,9 +75,9 @@ export const AUTOMATION_INFO: Record<string, AutomationInfo> = {
 // Ordem em que aparecem dentro de cada camada.
 // "falta_deteccao" (Detecção de falta) NÃO tem card: é uma regra de sistema sempre ligada, que não envia mensagem e não tem o que configurar. Ela continua rodando para toda empresa
 // (AUTOMATION_INFO guarda a descrição dela, e a página /maquinas/<id> segue existindo, só que sem link no quadro).
-export const BOARD_ORDER = ["confirmacao", "lembrete", "encerramento", "lead_sem_agendamento", "nps", "cobranca_evo"] as const;
+export const BOARD_ORDER = ["confirmacao", "lembrete", "encerramento", "lead_sem_agendamento", "nps", "cobranca_evo", "ativos_sem_passagem"] as const;
 // Só aparecem no quadro quando existem na empresa (dependem de uma integração): sem ela, nem o cartão "ainda não criada".
-export const BOARD_OPTIONAL = new Set<string>(["cobranca_evo"]);
+export const BOARD_OPTIONAL = new Set<string>(["cobranca_evo", "ativos_sem_passagem"]);
 
 // Ainda não existem: aparecem como "em breve" para a pessoa saber o que vem (sem botão de ligar).
 // Situações de automation_runs agrupadas para o resumo dos últimos 30 dias.

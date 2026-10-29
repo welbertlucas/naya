@@ -48,7 +48,7 @@ describe("Detecção de falta não tem card no quadro", () => {
   const page = readFileSync(join(process.cwd(), "src/app/c/[slug]/maquinas/page.tsx"), "utf8");
   it("fora da ordem do quadro: não aparece como card nem entra na conta de máquinas ligadas", () => {
     expect(BOARD_ORDER as readonly string[]).not.toContain("falta_deteccao");
-    expect(BOARD_ORDER).toEqual(["confirmacao", "lembrete", "encerramento", "lead_sem_agendamento", "nps", "cobranca_evo"]);
+    expect(BOARD_ORDER).toEqual(["confirmacao", "lembrete", "encerramento", "lead_sem_agendamento", "nps", "cobranca_evo", "ativos_sem_passagem"]);
     expect(page).not.toContain("falta_deteccao");
     expect(page).not.toContain("sempre ligada");
     expect(page).toContain("systemShown: BOARD_ORDER.filter(visibleKind).length"); // o total de máquinas não conta a detecção, nem as da Agenda (M6), nem a cobrança do EVO de quem não tem o conector

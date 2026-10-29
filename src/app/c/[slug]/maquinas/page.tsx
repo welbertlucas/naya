@@ -4,6 +4,7 @@ import { Card, ChannelBadge, NoAccess, Notice, PageHeader, ghostButtonClass } fr
 import { EMAIL_MACHINE_MODELS, audienceSummary, isSchedule, scheduleLabel } from "@/lib/email-marketing-rules";
 import { MACHINE_TRIGGERS, isMachineTrigger, machineNeedsAgenda, modelsFor } from "@/lib/maquinas-rules";
 import { conditionsNeedAgenda } from "@/lib/radar";
+import { ausenciaDays } from "@/lib/evo/ausencia";
 import { isModuleOff } from "@/lib/module-access-data";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { daysAgoIso } from "@/lib/period";
@@ -23,7 +24,7 @@ const COLS: Record<number, string> = { 1: "xl:grid-cols-1 xl:max-w-xl", 2: "xl:g
 // Sem tela de gerenciamento própria (rodam sozinhas): o resto tem uma ação "Editar" que leva para o que dá para mudar.
 // Camadas antigas, sem coluna própria: as máquinas que as usam aparecem em "Relacionamento" (chave depois).
 const LEGACY_LAYERS = new Set(["relacionamento", "integracoes"]);
-const EDITABLE_SYSTEM = new Set(["confirmacao", "lembrete", "encerramento", "nps", "lead_sem_agendamento"]);
+const EDITABLE_SYSTEM = new Set(["confirmacao", "lembrete", "encerramento", "nps", "lead_sem_agendamento", "ativos_sem_passagem"]);
 
 // Máquinas, no mesmo desenho do Motriz: as camadas lado a lado, cada máquina num cartão (estado, nome, quando começa, como
 // manda e os números), os modelos prontos da camada logo abaixo das máquinas e, no fim da página, "Criar uma máquina do zero".
@@ -206,7 +207,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                   );
                   return card({
                     key: kind, id: a.id, toggle: "system", href: `${base}/${a.id}`, edit: EDITABLE_SYSTEM.has(kind) ? `${base}/${a.id}#mensagem` : undefined, active: a.active, name: info.name,
-                    desc: `${info.trigger} · ${info.timing}${kind === "nps" ? ` · envia ${a.survey_id ? "pesquisa escolhida" : "NPS Padrão"}` : ""}`,
+                    desc: kind === "ativos_sem_passagem" ? `Aluno ativo sem passar na catraca há ${ausenciaDays(a.steps)} dias · uma mensagem por ausência` : `${info.trigger} · ${info.timing}${kind === "nps" ? ` · envia ${a.survey_id ? "pesquisa escolhida" : "NPS Padrão"}` : ""}`,
                     stats: kind === "cobranca_evo" ? <span className="text-[11px] text-muted">monta a lista de Cobranças; o envio sai com a sua aprovação</span> : statsLine(a.id),
                 });
                 })}

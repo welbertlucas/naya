@@ -188,7 +188,7 @@ O dono sugeriu levar as listas do EVO para o **Radar** e para as **Campanhas** e
 **Ordem sugerida das próximas fatias**, cada uma com PR em rascunho, testes e plano:
 1. Máquina "Cobrança recusada (EVO)" e contatos dos alunos (H3).
 2. Condições do EVO no Radar (H1 e H2) e público das Campanhas (feita no PR rascunho `feat/evo-condicoes-radar-campanhas`, com a migration 24 e o plano em `docs/PLANO_APLICACAO_EVO_CONDICOES_RADAR.md`). Decisão confirmada pelo dono em 28/10/2026: filtro com "Devendo no EVO" não serve de público de campanha nem de máquina de e-mail, porque a cobrança sai só pela tela de Cobranças (G4).
-3. Máquina "Ativos sem passagem" (H5 e H6).
+3. Máquina "Ativos sem passagem" (H5 e H6) (feita no PR rascunho `feat/evo-ativos-sem-passagem`, com a migration 25 e o plano em `docs/PLANO_APLICACAO_EVO_ATIVOS_SEM_PASSAGEM.md`; decisão do dono em 28/10/2026: a Naya não abre conversa nova; só fala com quem já escreveu (o primeiro contato fica registrado em `contacts.first_contact_at`, migration 26). Decisões da implementação, a confirmar: o corte pelo dia em que a máquina foi ligada e o teto de 100 por dia com 20 a 40 s entre mensagens).
 4. Imagem nas máquinas (H7), começando pelo WhatsApp por QR.
 5. Sugestões do Cérebro no Radar (H4).
 

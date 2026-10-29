@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { saveConfirmacaoMessage } from "@/lib/confirmacao-config";
+import { AUSENCIA, validAusenciaDays } from "@/lib/evo/ausencia";
 import { saveEmailRequestMessage } from "@/lib/email-request-config";
 import { emailRequestFlags, isEmailRequestMode, type LeadEmailRow, modeOnToggle } from "@/lib/email-request-mode";
 import { EMAIL_REQUEST_MAX_CHARS } from "@/lib/lead-rules";
@@ -79,7 +80,9 @@ export async function toggleAutomation(form: FormData) {
   const { error } = await supabase.from("automations").update(patch).eq("id", id).eq("client_id", client.id);
   const okMessage = automation.kind === "cobranca_evo"
     ? (active ? "Máquina ligada. Dívidas recusadas no EVO que vencem a partir de hoje entram na lista de Cobranças na próxima leitura." : "Máquina desligada. Ninguém novo entra na lista de Cobranças; quem pagar continua saindo.")
-    : active ? "Máquina ligada." : "Máquina desligada.";
+    : automation.kind === "ativos_sem_passagem"
+      ? (active ? "Máquina ligada. A partir de hoje, o aluno ativo que completar os dias sem passar na catraca recebe uma mensagem (quem já estava ausente antes não recebe)." : "Máquina desligada. Nenhuma mensagem nova sai; as que já estavam na fila são puladas.")
+      : active ? "Máquina ligada." : "Máquina desligada.";
   done(client.slug, error ? dbMessage(error, "Não foi possível atualizar a máquina.") : okMessage, back);
 }
 
@@ -136,6 +139,20 @@ export async function saveEmailRequestText(form: FormData) {
   const { supabase, client } = await context(form);
   const r = await saveEmailRequestMessage(supabase, client.id, { text: str(form, "text", EMAIL_REQUEST_MAX_CHARS + 200), restore: form.get("restore") === "1" });
   done(client.slug, r.message, "/pedido-email");
+}
+
+// Ativos sem passagem (EVO): quantos dias sem passar na catraca disparam a mensagem (de 3 a 90). Só o número muda; o texto tem a própria ação.
+export async function saveAusenciaDias(form: FormData) {
+  const { supabase, client, back } = await context(form);
+  const id = str(form, "id", 40);
+  const days = Number(str(form, "days", 4));
+  if (!validAusenciaDays(days)) done(client.slug, `Escolha de ${AUSENCIA.minDays} a ${AUSENCIA.maxDays} dias.`, back);
+  const { data: automation } = await supabase.from("automations").select("kind, steps").eq("id", id).eq("client_id", client.id).maybeSingle();
+  if (!automation) done(client.slug, "Máquina não encontrada.", back);
+  if (automation.kind !== "ativos_sem_passagem") done(client.slug, "Só a máquina Ativos sem passagem tem esta configuração.", back);
+  const prevStep = (automation.steps as Record<string, unknown>[] | null)?.[0] ?? {};
+  const { data: saved, error } = await supabase.from("automations").update({ steps: [{ ...prevStep, days }] }).eq("id", id).eq("client_id", client.id).select("id");
+  done(client.slug, error ? dbMessage(error, "Não foi possível salvar.") : !saved?.length ? "Não foi possível salvar: o seu perfil não tem permissão para alterar as máquinas." : `Pronto: a mensagem sai para quem ficar ${days} dias sem passar na catraca.`, back);
 }
 
 // Qual pesquisa a automação de NPS envia: vazio = NPS Padrão (o NPS tradicional); senão, uma pesquisa personalizada
