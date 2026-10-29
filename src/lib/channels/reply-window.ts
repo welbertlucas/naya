@@ -5,6 +5,10 @@ export type ReplyWindowLimits = { standardMs: number; humanMs: number };
 export const HOUR_MS = 3600 * 1000;
 export const INSTAGRAM_WINDOW: ReplyWindowLimits = { standardMs: 24 * HOUR_MS, humanMs: 7 * 24 * HOUR_MS };
 
+// CHAVE: a Meta só entrega a resposta de atendente entre 24 h e 7 dias (recurso Human Agent) depois de aprovar o app no App Review.
+// Enquanto estiver false, a tela AVISA que a mensagem pode não ser entregue (o envio NÃO é bloqueado: a Meta é quem decide). Quando a Meta aprovar, troque para true.
+export const INSTAGRAM_HUMAN_AGENT_APPROVED = false;
+
 // padrao = dentro das 24 h (IA, automação e atendente); humano = entre 24 h e 7 dias (SÓ atendente, com a tag); fechada = sem como responder.
 export type ReplyWindowState = {
   state: "padrao" | "humano" | "fechada";
@@ -37,8 +41,11 @@ export function decideWindowSend(w: ReplyWindowState, human: boolean): WindowDec
 }
 
 // Texto do aviso na tela da conversa (null = nada a avisar). `fmt` formata o instante para o atendente (fuso de Brasília na tela).
-export function windowNotice(w: ReplyWindowState, fmt: (iso: string) => string): { tone: "info" | "warn" | "block"; text: string } | null {
+export function windowNotice(w: ReplyWindowState, fmt: (iso: string) => string, humanAgentApproved: boolean = INSTAGRAM_HUMAN_AGENT_APPROVED): { tone: "info" | "warn" | "block"; text: string } | null {
   if (w.state === "padrao") return w.standardEndsAt ? { tone: "info", text: `Janela de resposta do Instagram aberta até ${fmt(w.standardEndsAt)}.` } : null;
+  if (w.state === "humano" && !humanAgentApproved) {
+    return { tone: "warn", text: "Passaram 24 horas da última mensagem do cliente. O Instagram ainda não liberou para a Naya a resposta de atendente depois desse prazo, então a mensagem pode não ser entregue. A Naya e as automações não enviam mais. Se precisar falar com este cliente, combine por outro canal ou espere ele escrever de novo." };
+  }
   if (w.state === "humano") return { tone: "warn", text: `Passaram 24 horas da última mensagem do cliente. Você ainda pode responder como atendente até ${fmt(w.humanEndsAt!)}; a Naya e as automações não enviam mais. Só atendimento: nada de promoções ou ofertas.` };
   const d = decideWindowSend(w, true);
   return { tone: "block", text: d.ok ? "" : d.error };
