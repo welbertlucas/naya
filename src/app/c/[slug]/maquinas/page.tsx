@@ -7,6 +7,7 @@ import { conditionsNeedAgenda } from "@/lib/radar";
 import { isModuleOff } from "@/lib/module-access-data";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { daysAgoIso } from "@/lib/period";
+import { loadChargeList } from "@/lib/dispatch-data";
 import { createClient } from "@/lib/supabase/server";
 import { toggleAutomation, toggleEmailRequest } from "./actions";
 import { EMAIL_REQUEST_MODES, emailRequestMode } from "@/lib/email-request-mode";
@@ -133,17 +134,27 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
     stats: <span className="text-[11px] text-muted">acontece na conversa; o atendimento só continua com um e-mail válido</span>,
   });
 
+  // Cobranças: a lista de avisos de cobrança para o dono revisar (a tela fica em Máquinas > Cobranças). Não é uma linha de automations nem liga/desliga, então não entra no contador.
+  // Só para quem tem permissão de campanhas (a lista traz dados de cobrança); a máquina "Cobrança recusada (EVO)", quando existe, é o cartão ao lado que alimenta esta lista.
+  const charges = filter === "email" || filter === "arquivadas" || !hasPerm(perms, "campanhas") ? null : await loadChargeList(client);
+  const chargesCard = !charges ? null : card({
+    key: "cobrancas", href: `${base}/cobrancas`, active: charges.available && charges.entries.length > 0, name: "Cobranças",
+    status: !charges.available ? "indisponível" : charges.entries.length ? `${charges.entries.length} na lista` : "lista vazia",
+    desc: "Os avisos de cobrança do sistema do seu negócio viram uma lista para você revisar. O envio sai com a sua aprovação.",
+    stats: <span className="text-[11px] text-muted">{charges.available && charges.entries.length ? `${charges.ready} receberiam · ${charges.out} fora da lista` : "nenhuma mensagem é enviada sem a sua aprovação"}</span>,
+  });
+
   // Camadas sem nenhum cartão (ex.: "Antes do atendimento" sem a Agenda) não aparecem.
   const shownLayers = layers.filter((l) => layerHasCards(l.key, {
     visibleKinds: BOARD_ORDER.filter(visibleKind),
     customLayers: liveCustoms.map((c) => (LEGACY_LAYERS.has(c.layer) ? "depois" : c.layer)),
-    special: pedidoEmailCard ? ["primeiro"] : [],
+    special: [...(pedidoEmailCard ? ["primeiro" as const] : []), ...(chargesCard ? ["depois" as const] : [])],
   }));
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader eyebrow={client.name} title="Máquinas" subtitle="Rotinas que a Naya executa sozinha: quando algo acontece ou para um público que você escolhe."
-        actions={<div className="flex flex-wrap gap-2">{hasPerm(perms, "campanhas") && <Link href={`/c/${slug}/maquinas/cobrancas`} className={ghostButtonClass}>Cobranças</Link>}<Link href={`/c/${slug}/campanhas/email-marketing`} className={ghostButtonClass}>Templates e remetente</Link></div>} />
+        actions={<Link href={`/c/${slug}/campanhas/email-marketing`} className={ghostButtonClass}>Templates e remetente</Link>} />
       <Notice message={typeof aviso === "string" ? aviso : undefined} />
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -182,6 +193,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
                   <p className="text-xs text-muted">{layer.text}</p>
                 </header>
                 {layer.key === "primeiro" && pedidoEmailCard}
+                {layer.key === "depois" && chargesCard}
                 {BOARD_ORDER.filter((k) => AUTOMATION_INFO[k].layer === layer.key).map((kind) => {
                   const info = AUTOMATION_INFO[kind];
                   const a = byKind.get(kind);
