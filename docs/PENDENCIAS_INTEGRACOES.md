@@ -12,7 +12,7 @@
 - A lista de devedores vem do sistema do cliente; a Naya não calcula quem deve.
 - Quem pediu para sair fica fora. Mensagem respeitosa, sem ameaça, com caminho para a equipe.
 - Pesa no desenho: WhatsApp em massa (janela de 24h, modelos aprovados pela Meta, limites de volume), limite por minuto, registro do que foi enviado.
-- Próximo passo: escrever o desenho (sem código nem migration) para revisão.
+- Desenho escrito em `docs/DESENHO_DISPARO_COBRANCA.md` (26/10/2026, rascunho): partes 2a (lista e revisão, sem envio), 2b (aprovar e enviar por WhatsApp por QR e e-mail) e 2c (modelos da Meta). Decisões C1 a C10 aprovadas pelo dono em 26/10/2026 (todas como recomendado); parte 2a em preparo.
 
 ## 3. Quais dados do ERP integrar (ordem de retorno)
 Princípio: integrar pelo que a Naya consegue usar, não "tudo". Cada dado a mais é risco de privacidade (LGPD) e manutenção.
