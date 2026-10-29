@@ -20,14 +20,14 @@ const SECTIONS: { id?: string; title: string; body: string[] }[] = [
   {
     title: "Quais dados usamos",
     body: [
-      "Nome e foto de perfil que o aplicativo de mensagens informa, seu número de telefone ou identificador no canal, as mensagens, áudios e imagens que você envia, e os agendamentos que você faz.",
+      "Nome e foto de perfil que o aplicativo de mensagens informa, seu número de telefone ou identificador no canal, as mensagens, áudios e imagens que você envia, e o seu pedido para falar com a equipe da empresa.",
       "Não pedimos nem guardamos dados de saúde na memória do cliente. Não vendemos seus dados e não usamos suas conversas para anúncios.",
     ],
   },
   {
     title: "Para que usamos",
     body: [
-      "Responder suas perguntas, mostrar serviços, preços e horários, marcar e lembrar agendamentos, e passar a conversa para a equipe da empresa quando preciso.",
+      "Responder suas perguntas, mostrar serviços, preços e horários, fazer follow-up com você, e passar a conversa para a equipe da empresa quando você quiser combinar um horário ou quando preciso.",
       "Para entender e responder, partes da conversa podem ser processadas por provedores de inteligência artificial, tradução e voz (por exemplo Anthropic, OpenAI, Google e Microsoft Azure), só durante o atendimento.",
     ],
   },
