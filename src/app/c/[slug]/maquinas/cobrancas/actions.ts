@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 // Lista de cobrança (parte 2a): mudar o texto e tirar ou devolver alguém da lista. Só o dono (C7; a equipe Naya também, como em todo o painel), conferido aqui a cada chamada
 // pela permissão REAL (não pelo "ver como"). A RLS deixa só LER, então a gravação usa a conexão do servidor, sempre presa à empresa e à lista EM ABERTO. Nada aqui envia mensagem.
 const str = (f: FormData, k: string, max = 120) => String(f.get(k) ?? "").trim().slice(0, max);
-const page = (slug: string) => `/c/${slug}/campanhas/cobrancas`;
+const page = (slug: string) => `/c/${slug}/maquinas/cobrancas`;
 const back = (slug: string, message: string): never => { revalidatePath(page(slug)); redirect(`${page(slug)}?aviso=${encodeURIComponent(message)}`); };
 
 async function ownerContext(slug: string): Promise<{ admin: ReturnType<typeof createAdminClient>; clientId: string; userId: string } | { error: string }> {

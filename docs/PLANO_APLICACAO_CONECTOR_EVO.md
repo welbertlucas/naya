@@ -80,7 +80,7 @@ Uma chamada `apply_migration` com o SQL **exato** do arquivo da `main` (conferid
 3. A primeira leitura acontece no **dia seguinte, às 7h**. Como a data de início é hoje, entram só as dívidas que vencerem a partir de hoje. Se nenhuma vencer, a lista continua vazia, e isso é o esperado.
 4. Depois da primeira leitura, conferir:
    - em Integrações, o resumo: dívidas novas, sem celular, pagas, alunos atualizados e requisições usadas, no máximo 10;
-   - em Marketing Digital > **Cobranças**, os nomes, valores, vencimentos e links contra o relatório de Inadimplência do EVO;
+   - em Máquinas > **Cobranças**, os nomes, valores, vencimentos e links contra o relatório de Inadimplência do EVO;
    - que as tentativas e o motivo da recusa só aparecem para o dono.
 5. Conferir que **nenhuma mensagem** saiu: a parte 2b, de envio, não existe ainda.
 6. Para desligar a qualquer momento: "Desligar e remover o conector", que apaga o DNS, o token e os avisos que vieram do EVO.

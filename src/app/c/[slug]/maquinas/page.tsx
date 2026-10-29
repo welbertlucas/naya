@@ -33,7 +33,8 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   const { aviso, filtro } = await searchParams;
   const filter = filtro === "email" || filtro === "jornada" || filtro === "arquivadas" ? filtro : "todas";
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" />;
+  const perms = await myPerms(client.id);
+  if (!hasPerm(perms, "automacoes")) return <NoAccess area="Máquinas" />;
   const supabase = await createClient();
   const agendaOff = await isModuleOff(client.id, "agenda", "ui:maquinas"); // M6: sem a Agenda, o que depende dela some ou fica sem botão de ligar
   const since = daysAgoIso(30);
@@ -142,7 +143,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   return (
     <div className="flex flex-col gap-5">
       <PageHeader eyebrow={client.name} title="Máquinas" subtitle="Rotinas que a Naya executa sozinha: quando algo acontece ou para um público que você escolhe."
-        actions={<Link href={`/c/${slug}/campanhas/email-marketing`} className={ghostButtonClass}>Templates e remetente</Link>} />
+        actions={<div className="flex flex-wrap gap-2">{hasPerm(perms, "campanhas") && <Link href={`/c/${slug}/maquinas/cobrancas`} className={ghostButtonClass}>Cobranças</Link>}<Link href={`/c/${slug}/campanhas/email-marketing`} className={ghostButtonClass}>Templates e remetente</Link></div>} />
       <Notice message={typeof aviso === "string" ? aviso : undefined} />
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">

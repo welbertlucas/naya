@@ -143,7 +143,7 @@ export default async function Integrations({ params, searchParams }: PageProps<"
   "contato": { "telefone": "+5527999999999", "nome": "Carla" },
   "dados": { "valor": "129,90", "vencimento": "2026-10-30", "plano": "Mensal", "link": "https://pagamentos.suaempresa.com.br/abc" }
 }`}</pre>
-        <p className="text-xs text-muted">Tipos: <code>cobranca.falhou</code> (o contato entra na lista de Marketing Digital &gt; Cobranças), <code>cobranca.paga</code> (o contato sai da lista), <code>checkout.abandonado</code>, <code>aviso.personalizado</code>. Se o telefone não for de um contato da empresa, o aviso é registrado como “Contato desconhecido” e nada é enviado.</p>
+        <p className="text-xs text-muted">Tipos: <code>cobranca.falhou</code> (o contato entra na lista de Máquinas &gt; Cobranças), <code>cobranca.paga</code> (o contato sai da lista), <code>checkout.abandonado</code>, <code>aviso.personalizado</code>. Se o telefone não for de um contato da empresa, o aviso é registrado como “Contato desconhecido” e nada é enviado.</p>
       </Card>
     </div>
   );
