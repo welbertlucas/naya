@@ -76,6 +76,7 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
       price: o.promo_price !== null && o.price !== null ? `de ${brl(Number(o.price))} por ${brl(Number(o.promo_price))}` : o.price === null ? "sob consulta" : Number(o.price) === 0 ? "gratuito" : brl(Number(o.price)),
     })),
     bookingUrl: bookingUrlFor(cs?.booking_enabled, agendaOn, site, client.slug),
+    agendaOff: !agendaOn,
     menuItems: (items ?? []) as { id: string; label: string; answer: string }[],
   };
   if (spendError) console.error("ai_spend_today falhou:", spendError.code); // só o código, sem dados da empresa

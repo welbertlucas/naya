@@ -7,6 +7,7 @@ import { aiRuntime } from "@/lib/reply-data";
 import type { TipGroup } from "@/lib/report-builder";
 import type { ReportPeriod } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
+import { moduleAllowed } from "@/lib/module-access-data";
 
 // Sugestões do Cérebro da IA para o relatório (último slide, sem edição). Saem dos números do período,
 // calculados pelo banco. Com "Sugestões escritas pela IA" ligado (Configurações → IA), a IA reescreve e completa
@@ -16,7 +17,7 @@ const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%
 
 export async function reportSuggestions(clientId: string, p: ReportPeriod, clientName = "a empresa"): Promise<{ groups: TipGroup[]; source: string }> {
   const supabase = await createClient();
-  const [s, nps, brain, { data: pros }, { data: cust }, { data: settings }, { count: birthdays }] = await Promise.all([
+  const [s, nps, brain, { data: pros }, { data: cust }, { data: settings }, { count: birthdays }, agendaOn] = await Promise.all([
     panelSummary(clientId, p.from, p.to),
     npsReport(clientId, p.from, p.to),
     brainMaturity(clientId),
@@ -24,6 +25,7 @@ export async function reportSuggestions(clientId: string, p: ReportPeriod, clien
     supabase.rpc("report_customers", { target: clientId, date_from: p.from, date_to: p.to }),
     supabase.from("client_settings").select("google_review_url").eq("client_id", clientId).maybeSingle(),
     supabase.from("contact_crm").select("id", { count: "exact", head: true }).eq("client_id", clientId).gte("days_to_birthday", 0).lte("days_to_birthday", 30),
+    moduleAllowed(clientId, "agenda", "advisor:agenda"), // agenda desligada: sem sugestões nem números de agenda
   ]);
 
   const service: string[] = [];
@@ -52,7 +54,7 @@ export async function reportSuggestions(clientId: string, p: ReportPeriod, clien
 
   const groups: TipGroup[] = [
     { title: "Atendimento", items: service },
-    { title: "Agenda", items: agenda },
+    { title: "Agenda", items: agendaOn ? agenda : [] },
     { title: "Satisfação", items: satisfaction },
     { title: "Retenção", items: retention },
     { title: "Cérebro da IA", items: brainTips },
@@ -64,9 +66,9 @@ export async function reportSuggestions(clientId: string, p: ReportPeriod, clien
   const facts = [
     `Período: ${p.label}.`,
     `Conversas: ${s.conversations}; resolvidas só pela IA: ${pct(s.ai_only_rate)}; transferidas para a equipe: ${s.handoffs}.`,
-    `Agendamentos: ${s.booked}; atendidos: ${s.attended}; faltas: ${s.no_show}; comparecimento: ${pct(s.attendance_rate)}; contatos novos: ${s.new_contacts}.`,
+    agendaOn ? `Agendamentos: ${s.booked}; atendidos: ${s.attended}; faltas: ${s.no_show}; comparecimento: ${pct(s.attendance_rate)}; contatos novos: ${s.new_contacts}.` : `Contatos novos: ${s.new_contacts}. A agenda está desligada: não sugira nada sobre agendamentos, confirmações ou faltas.`,
     `NPS: ${nps.nps ?? "—"}; promotores: ${nps.promoters ?? 0}; insatisfeitos sem resposta: ${nps.unanswered_detractors ?? 0}; link de avaliação no Google: ${settings?.google_review_url ? "sim" : "não"}.`,
-    `Faltas por profissional: ${((pros ?? []) as { name: string; total: number; no_show_rate: number | null }[]).filter((r) => Number(r.total) > 0).map((r) => `${r.name} ${pct(r.no_show_rate === null ? null : Number(r.no_show_rate))} de ${r.total}`).join("; ") || "—"}.`,
+    agendaOn ? `Faltas por profissional: ${((pros ?? []) as { name: string; total: number; no_show_rate: number | null }[]).filter((r) => Number(r.total) > 0).map((r) => `${r.name} ${pct(r.no_show_rate === null ? null : Number(r.no_show_rate))} de ${r.total}`).join("; ") || "—"}.` : "",
     `Clientes que sumiram (mais de 90 dias): ${c?.gone ?? 0}; aniversários nos próximos 30 dias: ${birthdays ?? 0}.`,
     `Cérebro: ${brain.score}% completo; perguntas sem resposta: ${brain.pending}; próximos passos: ${brain.next_steps.slice(0, 3).join("; ") || "—"}.`,
     "",

@@ -4,7 +4,7 @@
 // O que vale: acesso efetivo = membro + permissão da área + módulo habilitado. Só `enforcement = 'on'` bloqueia; 'off' e 'shadow'
 // deixam tudo como está ('shadow' apenas registra o bloqueio hipotético, no servidor).
 import { PERMISSIONS } from "@/lib/profiles";
-import { isModuleKey, MODULES, type ModuleKey } from "@/lib/modules";
+import { isModuleKey, MODULES, PLATFORM_OFF, type ModuleKey } from "@/lib/modules";
 
 // Texto único para quando uma ação ou página é negada por causa do módulo (e não do perfil da pessoa).
 export const MODULE_OFF_MESSAGE = "Este módulo não está ativo para a sua empresa. Para ativar, fale com a equipe Naya.";
@@ -14,6 +14,14 @@ export type ModuleAccess = { enforcement: Enforcement; disabled: ModuleKey[] };
 
 // Sem restrição nenhuma: é o que vale quando o estado não pode ser lido (migração ainda não aplicada, erro de leitura).
 export const OPEN_ACCESS: ModuleAccess = { enforcement: "off", disabled: [] };
+
+// Aplica o desligamento da plataforma (modules.ts, PLATFORM_OFF) ao estado lido do banco: os módulos dessa lista ficam bloqueados para
+// toda empresa, como se estivessem desligados com enforcement 'on'. Sem nada na lista, devolve o MESMO estado.
+export function platformAccess(access: ModuleAccess, off: readonly ModuleKey[] = PLATFORM_OFF): ModuleAccess {
+  if (!off.length) return access;
+  return { enforcement: "on", disabled: [...new Set([...off, ...blockedModules(access)])] };
+}
+export const platformOff = (key: ModuleKey, off: readonly ModuleKey[] = PLATFORM_OFF) => off.includes(key);
 
 export const parseEnforcement = (value: unknown): Enforcement => (value === "on" || value === "shadow" ? value : "off");
 

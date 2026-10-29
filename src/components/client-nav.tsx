@@ -81,7 +81,7 @@ const PAGES: { href: string; label: string; parent: string; words?: string; perm
   { href: "/radar", label: "Visão geral do Radar", parent: "Radar", perm: "radar", words: "com quem falar crm listas aniversariantes sumiram faltaram detratores promotores mais frequentes leads quentes filtro cerebro" },
   { href: "/radar?aba=funil", label: "Funil (Kanban)", parent: "Radar", perm: "radar", words: "funil pipeline etapas novos qualificados agendados" },
   { href: "/radar?aba=fila", label: "Lembretes da equipe", parent: "Radar", perm: "radar", words: "tarefas lembretes ligar chamar cliente fila de mensagens" },
-  { href: "/agenda", label: "Agenda", parent: "Agenda", words: "horarios agendamentos marcar remarcar desmarcar confirmar faltas profissionais calendario semana mes grade quem esta livre" },
+  { href: "/agenda", label: "Agenda", parent: "Agenda", perm: "agenda", words: "horarios agendamentos marcar remarcar desmarcar confirmar faltas profissionais calendario semana mes grade quem esta livre" },
   { href: "/contatos", label: "Contatos", parent: "Radar", perm: "clientes", words: "clientes leads pacientes alunos memoria perfil" },
   { href: "/contatos/etiquetas", label: "Etiquetas", parent: "Radar", perm: "clientes", words: "tag marcar segmentar segmentacao grupo filtro renomear juntar apagar organizar vip interessado" },
   { href: "/campanhas/criador", label: "Campanhas", parent: "Marketing Digital", words: "campanha disparo envio em massa mensagem lista público etiqueta agendar envio" },

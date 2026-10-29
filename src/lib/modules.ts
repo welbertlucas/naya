@@ -1,10 +1,15 @@
 // Catálogo dos módulos comerciais (direito de uso por empresa). O estado de cada empresa fica no banco (client_modules);
 // aqui ficam só o que o código precisa saber de cada módulo: nome, dependências e as permissões de usuário que ele governa.
-// Fundação: nada no app consulta este catálogo ainda, e nenhum comportamento muda por causa dele.
 // Serviços, profissionais, Contatos, Configurações e Equipe são núcleo compartilhado e não entram aqui.
 
 export const MODULE_KEYS = ["agenda"] as const;
 export type ModuleKey = (typeof MODULE_KEYS)[number];
+
+// Módulos DESLIGADOS NA PLATAFORMA INTEIRA, para toda empresa, independentemente do que está no banco (client_modules e
+// module_enforcement). Decisão do dono em 29/10/2026: a Naya não agenda por enquanto, em nenhum canal. Com a chave aqui, o módulo
+// conta como bloqueado em todo ponto que consulta módulos (telas, ações, máquinas, chat, MCP, resumo diário). Para religar, basta
+// tirar a chave desta lista: nada é apagado (agendamentos, máquinas e configurações continuam no banco).
+export const PLATFORM_OFF: readonly ModuleKey[] = ["agenda"];
 
 export type ModuleInfo = {
   key: ModuleKey;

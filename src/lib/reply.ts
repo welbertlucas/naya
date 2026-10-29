@@ -32,6 +32,9 @@ export type Knowledge = {
   classesStale?: boolean; // a grade de aulas nunca foi confirmada ou a confirmação passou de 30 dias: a Naya acrescenta "confirme na recepção"
   hoursText?: string; // horário de funcionamento montado do quadro de horários por dia (só existe se a empresa o preencheu); vale mais que o texto livre do Cérebro
   bookingUrl: string | null;
+  // Agenda desligada (módulo "agenda" bloqueado: hoje na plataforma inteira, ver modules.ts PLATFORM_OFF). A Naya não oferece
+  // "Agendar um horário", não convida a agendar e, se o cliente pedir horário, passa para a equipe combinar.
+  agendaOff?: boolean;
   menuItems?: MenuItem[]; // opções próprias do menu com números
   // Busca por significado da mensagem atual: parecença (0 a 1) de cada pergunta aprovada achada.
   // Ausente = sem vetores (sem a chave ou ainda gerando): vale só a busca por palavras.
@@ -148,7 +151,7 @@ export function wantsSemantic(text: string) {
 export function menuKeys(k: Knowledge, s: ReplySettings): MenuKey[] {
   const own = (k.menuItems ?? []).map((m) => `c:${m.id}` as MenuKey);
   const ready = s.options.length || own.length ? s.options : (Object.keys(MENU_OPTIONS) as MenuOption[]);
-  return [...ready, ...own].slice(0, 9);
+  return [...ready.filter((o) => !(k.agendaOff && o === "agendar")), ...own].slice(0, 9);
 }
 const menuLabel = (o: MenuKey, k: Knowledge, labels: Record<MenuOption, string> = MENU_OPTIONS) =>
   o.startsWith("c:") ? (k.menuItems ?? []).find((m) => `c:${m.id}` === o)?.label ?? "" : labels[o as MenuOption];
@@ -166,8 +169,11 @@ function prices(k: Knowledge, text: string) {
   const top = Math.max(0, ...scored.map((x) => x.n));
   const hit = top ? scored.filter((x) => x.n === top).map((x) => x.o) : [];
   const list = hit.length ? hit : k.offerings.slice(0, 10);
-  return `${hit.length ? "" : "Nossos serviços:\n"}${list.map((o) => `• ${o.name}: ${o.price}`).join("\n")}${k.bookingUrl ? `\n\nPara agendar: ${k.bookingUrl}` : "\n\nQuer agendar? É só me dizer o dia."}`;
+  return `${hit.length ? "" : "Nossos serviços:\n"}${list.map((o) => `• ${o.name}: ${o.price}`).join("\n")}${k.agendaOff ? "" : k.bookingUrl ? `\n\nPara agendar: ${k.bookingUrl}` : "\n\nQuer agendar? É só me dizer o dia."}`;
 }
+// Agenda desligada: pedido de horário vai para a equipe (passa a conversa, com o cadastro de nome e telefone de antes, como "falar com a equipe").
+export const NO_AGENDA_TEXT = "Por enquanto, quem combina os horários é a nossa equipe. Vou avisar alguém para falar com você e marcar. 😊";
+const noAgenda = (): Reply => ({ layer: "equipe", text: NO_AGENDA_TEXT, source: "Horários: equipe", handoff: true });
 function booking(k: Knowledge) {
   const how = k.topics.como_agendar?.trim();
   if (!k.bookingUrl && !how) return null;
@@ -181,7 +187,7 @@ function option(o: MenuKey, k: Knowledge): Reply | null {
     return item ? { layer: "cerebro", text: item.answer, source: `Menu: ${item.label}` } : null;
   }
   if (o === "equipe") return handoff();
-  if (o === "agendar") { const t = booking(k); return t ? { layer: "dados", text: t, source: "Agenda" } : null; }
+  if (o === "agendar") { if (k.agendaOff) return noAgenda(); const t = booking(k); return t ? { layer: "dados", text: t, source: "Agenda" } : null; }
   if (o === "precos") { const t = prices(k, ""); return t ? { layer: "dados", text: t, source: "Catálogo de serviços" } : null; }
   if (o === "endereco") {
     const h = hoursAnswer(k);
@@ -248,7 +254,7 @@ function topicReply(text: string, k: Knowledge): Reply | null {
   for (const r of RULES) {
     if (!r.re.test(t)) continue;
     if (r.topic === "precos") { const p = prices(k, text); if (p) return { layer: "dados", text: p, source: "Catálogo de serviços" }; continue; }
-    if (r.topic === "agendar") { const b = booking(k); if (b) return { layer: "dados", text: b, source: "Agenda" }; continue; }
+    if (r.topic === "agendar") { if (k.agendaOff) return noAgenda(); const b = booking(k); if (b) return { layer: "dados", text: b, source: "Agenda" }; continue; }
     if (r.topic === "modalidades") { const l = modalitiesList(k, text); if (l) return { layer: "dados", text: l, source: "Modalidades" }; continue; }
     // "como funciona o HIIT?" casa com "funciona" (palavra fraca de horário): com uma modalidade citada e sem palavra clara de horário, quem responde é a modalidade.
     // Citou uma modalidade que tem horários na grade e perguntou de dia ou horário: responde a grade dela (e não o horário de funcionamento).
@@ -319,7 +325,9 @@ function foreignReply(lang: Exclude<Lang, "pt">, text: string, history: Turn[], 
   // Sem IA: o assunto é respondido pelo Cérebro, avisando que a informação está em português.
   if (!GREETING.test(t)) {
     if (!faq) { const f = confidentFaq(text, k); if (f) return { layer: "cerebro", text: f.answer, source: `Cérebro: “${f.question}”`, language: lang }; }
-    const r = topicReply(text, k); if (r) return { ...r, text: `${L.ptNote}\n\n${r.text}`, language: lang };
+    const r = topicReply(text, k);
+    if (r?.handoff) return { layer: "equipe", text: L.handoff, handoff: true, language: lang }; // ex.: pedido de horário com a agenda desligada
+    if (r) return { ...r, text: `${L.ptNote}\n\n${r.text}`, language: lang };
   }
   const opts = menuKeys(k, s);
   if (s.menu && !last?.menu?.length) {

@@ -33,6 +33,8 @@ import { isDirectTransactionalClient, testModeFromEnv } from "@/lib/test-mode";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { createClient } from "@/lib/supabase/server";
 import { moduleAllowed } from "@/lib/module-access-data";
+import { instagramToWhatsapp, instagramToWhatsappText } from "@/lib/instagram-whatsapp";
+import { loadCompanyWhatsappLink } from "@/lib/instagram-whatsapp-data";
 
 // Núcleo da Naya, independente de canal: recebe a mensagem no formato único, encontra (ou cria) o contato e a conversa,
 // grava sem repetir, decide a resposta (Cérebro → IA → menu, igual ao simulador) e responde pelo adaptador do canal.
@@ -407,6 +409,15 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   // com quem fala antes de mostrar o link da agenda ou chamar a equipe, mesmo na primeira mensagem da conversa.
   // O e-mail só entra nessa trava se a empresa marcar como obrigatório; senão ele é pedido antes, sem travar nada.
   const why = gates ? needsLeadFor(r) : null;
+  // Instagram leva para o WhatsApp: pedido de equipe (ou de horário, que hoje é a equipe quem combina) no Instagram responde com o link do
+  // WhatsApp do negócio, sem pedir telefone nem passar a conversa. Sem WhatsApp conectado, segue o fluxo de sempre.
+  if (instagramToWhatsapp(channel.kind, r)) {
+    const link = await loadCompanyWhatsappLink(db, client.id);
+    if (link) {
+      await reply(`${prefix ? `${prefix} ` : ""}${instagramToWhatsappText(link)}`, { layer: "dados", source: "WhatsApp da empresa" });
+      return "instagram: levou para o WhatsApp";
+    }
+  }
   if (why) {
     if (!named && lead.nameAt !== "nunca" && (await canAsk("nome"))) {
       await leadAsk(`${prefix ? `${prefix} ` : ""}${askNameFor(why)}`, "nome", said);
