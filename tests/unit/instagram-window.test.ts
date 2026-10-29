@@ -33,7 +33,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 vi.mock("@/lib/secrets", () => ({ decrypt: (v?: string | null) => v ?? null }));
 
-import { decideWindowSend, HOUR_MS, INSTAGRAM_WINDOW, replyWindowState, windowNotice } from "@/lib/channels/reply-window";
+import { decideWindowSend, HOUR_MS, INSTAGRAM_HUMAN_AGENT_APPROVED, INSTAGRAM_WINDOW, replyWindowState, windowNotice } from "@/lib/channels/reply-window";
 import { HUMAN_AGENT_FIELDS, instagram } from "@/lib/channels/instagram";
 const { deliverToChannel } = await import("@/lib/core");
 
@@ -85,12 +85,25 @@ describe("decideWindowSend", () => {
   it("avisos da tela: info, aviso com prazo (e sem promoção) e bloqueio", () => {
     const fmt = (iso: string) => `<${iso.slice(0, 10)}>`;
     expect(windowNotice(w(H), fmt)?.tone).toBe("info");
-    const warn = windowNotice(w(2 * D), fmt)!;
+    const warn = windowNotice(w(2 * D), fmt, true)!; // recurso aprovado pela Meta
     expect(warn.tone).toBe("warn");
     expect(warn.text).toContain("<2026-10-16>");
     expect(warn.text).toContain("promoções");
     expect(windowNotice(w(9 * D), fmt)).toMatchObject({ tone: "block", text: expect.stringContaining("nova mensagem") });
     expect(windowNotice(w(null), fmt)?.tone).toBe("block");
+  });
+  it("aviso do Human Agent: enquanto a Meta não aprova, só avisa (não bloqueia); a chave começa desligada e o envio continua liberado", () => {
+    const fmt = (iso: string) => iso;
+    expect(INSTAGRAM_HUMAN_AGENT_APPROVED).toBe(false);
+    const aviso = windowNotice(w(2 * D), fmt)!; // padrão da chave: ainda não aprovado
+    expect(aviso.tone).toBe("warn");
+    expect(aviso.text).toContain("ainda não liberou");
+    expect(aviso.text).not.toBe(windowNotice(w(2 * D), fmt, true)!.text);
+    // dentro das 24 h e depois de 7 dias o aviso não muda com a chave
+    expect(windowNotice(w(H), fmt, false)).toEqual(windowNotice(w(H), fmt, true));
+    expect(windowNotice(w(9 * D), fmt, false)).toEqual(windowNotice(w(9 * D), fmt, true));
+    // o envio do atendente nesta faixa segue permitido (a Meta decide)
+    expect(decideWindowSend(w(2 * D), true)).toEqual({ ok: true, humanAgent: true });
   });
 });
 
