@@ -130,7 +130,7 @@ export const askPhone = (why: "agendar" | "equipe" | "cadastro") => why === "age
     ? "Claro! Para a equipe conseguir te retornar, me passa seu WhatsApp com DDD? 📱 (Ex.: 11 98765-4321)"
     : "Para a gente continuar em contato, me passa seu WhatsApp com DDD? 📱 (Ex.: 11 98765-4321)";
 export const ASK_PHONE_AGAIN = "Não consegui entender o número. Pode mandar o WhatsApp com DDD? (Ex.: 11 98765-4321)";
-export const PHONE_REFUSED = "Tudo bem! Sem o seu WhatsApp eu não consigo agendar nem chamar a equipe, mas sigo tirando suas dúvidas por aqui. 😊";
+export const PHONE_REFUSED = "Tudo bem! Sem o seu WhatsApp eu não consigo chamar a equipe, mas sigo tirando suas dúvidas por aqui. 😊";
 export const greetName = (name: string) => `Prazer, ${name.split(" ")[0]}! 😊`;
 export const PHONE_THANKS = "Anotado, obrigada! 😊";
 

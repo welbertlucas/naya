@@ -12,7 +12,7 @@ export default defineConfig({
   test: {
     include: ["tests/integration/**/*.test.ts"],
     environment: "node",
-    setupFiles: ["tests/support/clock-offset.ts"],
+    setupFiles: ["tests/support/clock-offset.ts", "tests/support/plataforma-sem-desligados.ts"],
     testTimeout: 30000,
     fileParallelism: false,
     // Mesmo fuso do GitHub Actions e do Supabase (UTC); sem isso o PGlite herda o fuso do computador.

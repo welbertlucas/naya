@@ -140,6 +140,12 @@ Pela documentação oficial citada na análise de 04/10, o tratamento dos dados 
 - **Licença da Evolution API:** Apache 2.0 com condições adicionais (manter logo e direito autoral dos componentes de frontend; exibir aviso claro, dentro do sistema, de que a Evolution é usada). Pendências de licença em `FALTA.md` (F48).
 - Nunca instalar pacotes "anti-ban" nem de origem duvidosa.
 
+## Decisões de 29/10/2026 (agenda e Instagram)
+
+- **Sem agenda por enquanto, em nenhum canal.** A Naya não oferece, não marca, não confirma nem sugere horários; quem combina é a equipe. Feito pelo interruptor da plataforma (`src/lib/modules.ts`, `PLATFORM_OFF = ["agenda"]`), que bloqueia o módulo "agenda" para toda empresa por cima do que está no banco: telas, link público, máquinas de agenda, resumo diário, MCP, conselhos do relatório e chat (menu sem "Agendar um horário", preços sem convite, pedido de horário passa para a equipe, IA instruída). Nada foi apagado: para religar, basta tirar a chave da lista.
+- **Instagram leva para o WhatsApp.** No Instagram a Naya tira dúvidas; quando o cliente pede a equipe (ou horário), em vez de pedir telefone e passar a conversa, manda o link do WhatsApp do negócio (canal oficial: número gravado no nome do canal; gateway: número perguntado ao gateway na hora). Sem WhatsApp conectado, o Instagram segue como antes. Regras em `src/lib/instagram-whatsapp.ts`.
+- Fora desta decisão: o site (www.naya.ia.br) ainda fala em agendar; os dados de agendamentos existentes ficam intactos.
+
 ## Em aberto
 
 - **Motriz:** titularidade do código (D14).
