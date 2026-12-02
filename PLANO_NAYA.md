@@ -9,7 +9,7 @@
 |---|---|
 | Nome | **Naya.ia** (marca e identidade visual próprias, separadas do Motriz.ia) |
 | Domínio | **naya.ia.br** (registrado em 03/10/2026 no Registro.br, válido até 03/10/2028; o app fica em `app.naya.ia.br` e o e-mail de envio sai pelo subdomínio `envio.naya.ia.br`). O `nayaia.ai`, cogitado no início, não é usado: não responde no DNS (conferido em 19/10/2026) |
-| Pasta / repositório | `~/Segundo Cérebro/Projetos/naya` / GitHub `naya` (privado) |
+| Pasta / repositório | `~/Segundo Cérebro/Projetos/naya` / GitHub `naya` (público) |
 | Nomes no banco e no código | Em inglês, como no Motriz (`clients`, `contacts`, `conversations`...). Tela sempre em português |
 | Reaproveitar o Motriz | Liberado (o Motriz é só do dono) |
 | Resumo diário do dono | **E-mail às 8h** (Resend), já com "Com quem falar hoje" |
@@ -193,7 +193,7 @@ Ideia para o futuro: o item P0.2 do Motriz (WhatsApp + caixa de entrada) pode us
 Cada etapa termina com lint + testes, lista de arquivos e **parada para aprovação**.
 
 ### Fase 0 — Fundação (grátis, ~1–2 semanas)
-- **Etapa 0 — CLAUDE.md e repositório:** pasta, GitHub privado, CLAUDE.md com as regras deste plano.
+- **Etapa 0 — CLAUDE.md e repositório:** pasta, GitHub (público), CLAUDE.md com as regras deste plano.
 - **Etapa 1 — Contas (uma por vez, esperando confirmação):**
   - Eu faço: repositório no GitHub, ligação com a Vercel (região São Paulo), chave de criptografia.
   - Você faz:
