@@ -9,7 +9,7 @@
 |---|---|
 | Nome | **Naya.ia** (marca e identidade visual próprias, separadas do Motriz.ia) |
 | Domínio | **naya.ia.br** (registrado em 03/10/2026 no Registro.br, válido até 03/10/2028; o app fica em `app.naya.ia.br` e o e-mail de envio sai pelo subdomínio `envio.naya.ia.br`). O `nayaia.ai`, cogitado no início, não é usado: não responde no DNS (conferido em 19/10/2026) |
-| Pasta / repositório | `~/naya` / GitHub `naya` (privado) |
+| Pasta / repositório | `~/Segundo Cérebro/Projetos/naya` / GitHub `naya` (privado) |
 | Nomes no banco e no código | Em inglês, como no Motriz (`clients`, `contacts`, `conversations`...). Tela sempre em português |
 | Reaproveitar o Motriz | Liberado (o Motriz é só do dono) |
 | Resumo diário do dono | **E-mail às 8h** (Resend), já com "Com quem falar hoje" |
