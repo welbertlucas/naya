@@ -35,12 +35,6 @@ export const PERM_GROUPS: { title: string; keys: string[] }[] = [
   { title: "Gestão", keys: ["cerebro", "conectores", "catalogo", "automacoes", "configuracoes", "equipe", "exportar_dados", "excluir_contatos"] },
 ];
 
-export const SEGMENTS: { key: string; label: string }[] = [
-  { key: "estetica", label: "Estética e beleza" },
-  { key: "clinica", label: "Clínica (médica, odontológica, terapias)" },
-  { key: "academia", label: "Academia ou estúdio" },
-  { key: "salao", label: "Salão e barbearia" },
-  { key: "pousada", label: "Hotel e pousada" },
-  { key: "escola", label: "Escola e cursos" },
-  { key: "outro", label: "Outro" },
-];
+// Desde 03/12/2026 a Naya é só para academias e estúdios (pilates, funcional, crossfit): o segmento é sempre "academia".
+// A coluna `clients.segment` continua no banco (padrão "academia") para não mexer nas funções que a leem.
+export const SEGMENT = "academia";

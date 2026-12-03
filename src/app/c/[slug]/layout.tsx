@@ -39,7 +39,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
   const weatherOn = settings?.weather_enabled ?? true;
   const weather = (mode?: "bar" | "top") => (
     <Suspense fallback={mode && weatherOn && client.city ? <div aria-hidden className={`${mode === "top" ? "w-12" : "w-[4.75rem]"} shrink-0 animate-pulse rounded-xl bg-side-hover`} /> : null}>
-      <WeatherSlot slug={slug} city={client.city} segment={client.segment} enabled={weatherOn} compact={mode === "bar"} top={mode === "top"} />
+      <WeatherSlot slug={slug} city={client.city} enabled={weatherOn} compact={mode === "bar"} top={mode === "top"} />
     </Suspense>
   );
   const meta = (user.user_metadata ?? {}) as { full_name?: string; avatar_url?: string };

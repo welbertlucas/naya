@@ -63,7 +63,7 @@ export async function saveCompany(form: FormData) {
   const { error } = await supabase.rpc("update_client_details", {
     target: client.id,
     data: {
-      name: str(form, "name", 80), segment: str(form, "segment", 30), timezone: str(form, "timezone", 40), city: str(form, "city", 80),
+      name: str(form, "name", 80), timezone: str(form, "timezone", 40), city: str(form, "city", 80),
       cnpj, cep, street: str(form, "street", 120), street_number: str(form, "street_number", 20), complement: str(form, "complement", 80),
       neighborhood: str(form, "neighborhood", 80), phone, email, opened_on: /^\d{4}-\d{2}-\d{2}$/.test(opened) ? opened : "",
     },

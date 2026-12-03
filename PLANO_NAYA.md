@@ -27,7 +27,7 @@
 
 Um atendente de IA que **vende, agenda e cobra retorno, e presta contas ao dono todo dia por e-mail**.
 
-Público: academias, estúdios, clínicas, estéticas, salões, pousadas, escolas. Ou seja, qualquer negócio que atende, agenda e vende por mensagem.
+Público: academias e estúdios (pilates, funcional, crossfit e parecidos). Decisão do dono em 03/12/2026: a Naya é só para academias; clínicas, estéticas, salões, pousadas e escolas foram descartados. O site continua neutro, sem citar segmento.
 
 Diferenciais:
 1. **O dono não precisa abrir painel:** e-mail das 8h com conversas, agendamentos, vendas, quem espera resposta e qual anúncio trouxe mais contatos.

@@ -20,7 +20,7 @@ const W: Weather = {
 };
 const chip = (compact?: boolean) => renderToStaticMarkup(createElement(WeatherChip, { w: W, today: "2026-10-20", compact }));
 const slot = async (props: { city: string | null; enabled: boolean; compact?: boolean }) => {
-  const out = await WeatherSlot({ slug: "emp-a", segment: "estetica", ...props });
+  const out = await WeatherSlot({ slug: "emp-a", ...props });
   return out === null ? null : renderToStaticMarkup(out);
 };
 
@@ -74,7 +74,7 @@ describe("WeatherSlot", () => {
   it("com previsão: repassa o modo compacto ao botão", async () => {
     expect(await slot({ city: "São Paulo", enabled: true, compact: true })).toContain('aria-label="Previsão do tempo em São Paulo');
     expect(await slot({ city: "São Paulo", enabled: true })).not.toContain("aria-label=");
-    expect(h.calls[0]).toEqual(["São Paulo", "estetica"]);
+    expect(h.calls[0]).toEqual(["São Paulo"]);
   });
   it("sem cidade: um link para definir a cidade, em tom escuro no celular e claro no computador", async () => {
     h.weather = null;
