@@ -1,5 +1,5 @@
 // Horários livres do dia por profissional (equipe): combina o que daySlots já calcula, sem regra nova de disponibilidade.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 type Slot = { time: string; professionalId: string | null; held: boolean };
@@ -21,7 +21,10 @@ const cfg = (links: Record<string, string[]> = {}) => ({
 }) as never;
 const ok = (time: string, p: string): Slot => ({ time, professionalId: p, held: false });
 
-beforeEach(() => { free = {}; calls.length = 0; });
+// "Hoje" é 09/11/2026 (todayIso acima) e o relógio fica parado no mesmo dia: a antecedência mínima usa Date.now(), e com o relógio
+// de verdade os dias do teste (10/11/2026) passam a ficar no passado e o motivo vira "antecedência" em vez de "agenda cheia".
+beforeEach(() => { free = {}; calls.length = 0; vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-09T12:00:00-03:00")); });
+afterEach(() => { vi.useRealTimers(); });
 
 describe("dayAvailability", () => {
   it("todos os serviços e todos os profissionais: uma linha por profissional, com os serviços que cabem em cada horário", async () => {
