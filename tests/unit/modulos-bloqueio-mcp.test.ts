@@ -61,6 +61,11 @@ describe("MCP e módulos desligados", () => {
     await Promise.resolve();
     expect(h.shadow).toContainEqual(["module_gate", "agenda", "mcp:tools"]);
   });
+  it("'on' com o módulo Naya via MCP desligado: o endereço para de funcionar, até para o Dono", async () => {
+    h.tables.clients = { data: { module_enforcement: "on" } };
+    h.tables.client_modules = { data: [{ module_key: "mcp", status: "disabled", valid_until: null }] };
+    expect(await authorize(TOKEN)).toBeNull();
+  });
   it("não conseguir ler o estado dos módulos não derruba o conector", async () => {
     h.tables.clients = { data: null, error: { message: "column clients.module_enforcement does not exist" } };
     expect(await names()).toEqual(["agendar", "buscar_contato", "resumo", "ver_agenda"]);

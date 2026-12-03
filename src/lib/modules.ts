@@ -2,14 +2,16 @@
 // aqui ficam só o que o código precisa saber de cada módulo: nome, dependências e as permissões de usuário que ele governa.
 // Serviços, profissionais, Contatos, Configurações e Equipe são núcleo compartilhado e não entram aqui.
 
-export const MODULE_KEYS = ["agenda"] as const;
+export const MODULE_KEYS = ["agenda", "marketing", "maquinas", "satisfacao", "questionarios", "relatorios", "mcp", "radar"] as const;
 export type ModuleKey = (typeof MODULE_KEYS)[number];
 
 // Módulos DESLIGADOS NA PLATAFORMA INTEIRA, para toda empresa, independentemente do que está no banco (client_modules e
 // module_enforcement). Decisão do dono em 29/10/2026: a Naya não agenda por enquanto, em nenhum canal. Com a chave aqui, o módulo
 // conta como bloqueado em todo ponto que consulta módulos (telas, ações, máquinas, chat, MCP, resumo diário). Para religar, basta
 // tirar a chave desta lista: nada é apagado (agendamentos, máquinas e configurações continuam no banco).
-export const PLATFORM_OFF: readonly ModuleKey[] = ["agenda"];
+// Decisão do dono em 03/12/2026 (núcleo do piloto): a Naya começa simples, só com Conversas e IA, Cérebro, Contatos, canais e configurações
+// básicas. Marketing Digital, Máquinas, Satisfação, Questionários, Relatórios, Naya via MCP e Radar ficam desligados do mesmo jeito.
+export const PLATFORM_OFF: readonly ModuleKey[] = ["agenda", "marketing", "maquinas", "satisfacao", "questionarios", "relatorios", "mcp", "radar"];
 
 export type ModuleInfo = {
   key: ModuleKey;
@@ -28,6 +30,55 @@ export const MODULES: Record<ModuleKey, ModuleInfo> = {
     description: "Agenda de atendimentos, lembretes e confirmações, e agendamento online.",
     dependsOn: [],
     permissions: ["agenda"],
+  },
+  marketing: {
+    key: "marketing",
+    name: "Marketing Digital",
+    description: "Campanhas, fila de envios, indicações, criador de artes, textos, modelos do WhatsApp e e-mail marketing.",
+    dependsOn: [],
+    permissions: ["campanhas"],
+  },
+  maquinas: {
+    key: "maquinas",
+    name: "Máquinas",
+    description: "Envios automáticos: follow-up, cobranças e ativos sem passagem do EVO, aniversário, pedido de e-mail.",
+    dependsOn: [],
+    permissions: ["automacoes"],
+  },
+  satisfacao: {
+    key: "satisfacao",
+    name: "Satisfação",
+    description: "Pesquisas de NPS, respostas e visão geral da satisfação.",
+    dependsOn: [],
+    permissions: ["nps"],
+  },
+  questionarios: {
+    key: "questionarios",
+    name: "Questionários",
+    description: "Modelos de questionário, respostas e pendências.",
+    dependsOn: [],
+    permissions: ["questionarios", "questionarios_respostas"],
+  },
+  relatorios: {
+    key: "relatorios",
+    name: "Relatórios",
+    description: "Relatórios gerados, histórico e atas.",
+    dependsOn: [],
+    permissions: ["relatorios"],
+  },
+  mcp: {
+    key: "mcp",
+    name: "Naya via MCP",
+    description: "Conector para consultar a empresa pelo Claude ou pelo ChatGPT.",
+    dependsOn: [],
+    permissions: ["conectores"],
+  },
+  radar: {
+    key: "radar",
+    name: "Radar",
+    description: "Visão geral do Radar, funil (Kanban) e lembretes da equipe. Contatos e etiquetas ficam no núcleo.",
+    dependsOn: [],
+    permissions: ["radar"],
   },
 };
 

@@ -43,6 +43,7 @@ vi.mock("@/lib/data", () => ({ getClientBySlug: async () => ({ id: "emp-a", slug
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => fakeSupabase }));
 vi.mock("@/app/c/[slug]/configuracoes/actions", () => ({
   addCloseReason: h.noop, deleteMenuItem: h.noop, deleteQuickReply: h.noop, saveMenuItem: h.noop, saveMenuSettings: h.noop, saveQuickReply: h.noop, toggleCloseReason: h.noop,
+  saveEmailRequestModeConversas: h.noop, saveEmailRequestTextConversas: h.noop, saveEncerramentoText: h.noop, toggleEncerramento: h.noop,
 }));
 vi.mock("@/app/c/[slug]/maquinas/actions", () => ({ saveConfirmacaoText: h.noop }));
 
@@ -189,8 +190,8 @@ describe("a página Configurações → Conversas", () => {
     const section = out.split('data-auto-reply="confirmacao"')[1].split("</section>")[0];
     expect(section).not.toContain("<form");
     expect(section).not.toContain("<textarea");
-    expect(out).not.toContain("data-email-request-field"); // o pedido de e-mail também passou a ser editado só em Máquinas (cartão "Durante a conversa")
-    expect(out).toContain("data-email-request-text");
+    expect(out).toContain("data-email-request-field"); // o cadastro do e-mail voltou a ser editado aqui (núcleo do piloto, 03/12/2026: Máquinas fora)
+    expect(out).toContain("data-email-request-mode");
   });
   it("sem personalização (texto automático antigo) mostra o texto padrão, o mesmo que o cliente recebe", async () => {
     const out = await page();

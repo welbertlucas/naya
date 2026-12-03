@@ -21,6 +21,8 @@ import { contactVars, renderTemplate } from "@/lib/templates";
 
 type Db = ReturnType<typeof createAdminClient>;
 type Step = { text?: string; after_hours?: number; template_id?: string };
+// Tarefa de sistema que pertence às Conversas, não ao módulo Máquinas.
+const CONVERSATION_KIND = "encerramento";
 type Run = { automation_kind?: string; id: string; client_id: string; automation_id: string; contact_id: string; appointment_id: string | null; conversation_id: string | null; step: number; created_at: string; channel: string | null; event_key: string | null; attempts?: number; send_started_at?: string | null };
 type Outcome = "sent" | "done" | "postponed" | "skipped" | "failed";
 const REENGAGEMENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000; // falta detectada depois disso: corrige o status, não manda mensagem
@@ -138,6 +140,13 @@ async function processOne(db: Db, run: Run): Promise<Outcome> {
   // Fica "cancelado" com o motivo, visível; o envio e a correção de status (falta) não acontecem. Em shadow só registra.
   if (automationNeedsAgenda({ kind: automation.kind, trigger_event: automation.trigger_event as string | null }, run)
     && !(await moduleAllowed(run.client_id, "agenda", `worker:${automation.kind}`))) {
+    await db.from("automation_runs").update({ status: "cancelado", reason: MODULE_OFF_RUN_REASON }).eq("id", run.id);
+    return "skipped";
+  }
+  // Máquinas como módulo (núcleo do piloto, 03/12/2026): desligado, nenhuma tarefa de máquina sai, nem a que já estava na fila.
+  // Hoje vale na plataforma inteira (modules.ts, PLATFORM_OFF), sem consultar o banco. Ao religar, as canceladas não voltam sozinhas.
+  // O encerramento por inatividade é parte das Conversas (decisão do dono, 03/12/2026): segue valendo e se liga em Configurações › Conversas.
+  if (automation.kind !== CONVERSATION_KIND && !(await moduleAllowed(run.client_id, "maquinas", `worker:${automation.kind}`))) {
     await db.from("automation_runs").update({ status: "cancelado", reason: MODULE_OFF_RUN_REASON }).eq("id", run.id);
     return "skipped";
   }

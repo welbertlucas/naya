@@ -10,7 +10,11 @@ export type Step = { key: string; title: string; text: string; done: boolean; hr
 
 export async function getOnboarding(client: Client) {
   const supabase = await createClient();
-  const agendaOff = await isModuleOff(client.id, "agenda", "ui:onboarding");
+  const [agendaOff, marketingOff, satisfacaoOff] = await Promise.all([
+    isModuleOff(client.id, "agenda", "ui:onboarding"),
+    isModuleOff(client.id, "marketing", "ui:onboarding"),
+    isModuleOff(client.id, "satisfacao", "ui:onboarding"),
+  ]);
   const count = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
   const [m, offerings, professionals, emails, members, { data: s }, { data: ai }, connected, { data: kit }] = await Promise.all([
     brainMaturity(client.id),
@@ -37,7 +41,10 @@ export async function getOnboarding(client: Client) {
     { key: "ia", title: "Escolher a inteligência artificial", text: "Sem IA a Naya responde pelo Cérebro; com IA, conversa livremente. O passo a passo está na tela.", done: !!ai && ai.chat_provider !== "sistema", href: `${b}/configuracoes/ia` },
     { key: "canal", title: "Conectar um canal", text: "WhatsApp (Instagram vem na próxima fase), para a Naya atender de verdade.", done: connected > 0 && !client.demo, href: `${b}/configuracoes/canais` },
   ];
-  const visible = agendaOff ? steps.filter((x) => x.key !== "agendamento") : steps; // Agenda desligada (módulo): sem o passo do agendamento online
+  // Passos de módulo desligado somem: Agenda (agendamento online), Marketing Digital (kit da marca, usado nas artes) e Satisfação
+  // (link de avaliação no Google, oferecido a quem dá nota alta no NPS).
+  const hidden = new Set([...(agendaOff ? ["agendamento"] : []), ...(marketingOff ? ["marca"] : []), ...(satisfacaoOff ? ["google"] : [])]);
+  const visible = steps.filter((x) => !hidden.has(x.key));
   const counted = visible.filter((x) => !x.soon);
   return { steps: visible, done: counted.filter((x) => x.done).length, total: counted.length };
 }

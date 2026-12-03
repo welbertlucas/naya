@@ -1,7 +1,7 @@
 // Interruptor de módulos no Painel Naya: regras puras (estado exibido, ligar/desligar com dependências, vencimento, aviso).
 import { describe, expect, it } from "vitest";
 import { checkEnforcementChange, checkToggle, disableWarning, ENFORCEMENT_MODES, EVENT_LABEL, isEnforcement, moduleViews, parseValidUntil, validUntilDay } from "@/lib/module-admin";
-import type { ModuleKey } from "@/lib/modules";
+import { MODULE_KEYS, type ModuleKey } from "@/lib/modules";
 
 const NOW = Date.parse("2026-10-22T12:00:00Z");
 const on = new Set<ModuleKey>(["agenda"]);
@@ -21,7 +21,7 @@ describe("moduleViews", () => {
     expect(moduleViews([{ module_key: "agenda", status: "enabled", valid_until: "2026-10-22T12:00:01Z" }], NOW)[0].effective).toBe("ativo");
   });
   it("ignora linhas de módulos que o código não conhece", () => {
-    expect(moduleViews([{ module_key: "outro", status: "disabled", valid_until: null }], NOW).map((v) => v.key)).toEqual(["agenda"]);
+    expect(moduleViews([{ module_key: "outro", status: "disabled", valid_until: null }], NOW).map((v) => v.key)).toEqual([...MODULE_KEYS]);
   });
 });
 

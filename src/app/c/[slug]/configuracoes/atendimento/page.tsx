@@ -68,7 +68,7 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
           </Field>
           <p className="text-xs text-muted">A pergunta do cliente fica guardada e é respondida assim que ele informa. Se ele não quiser passar o WhatsApp, a Naya segue tirando dúvidas, mas não agenda nem chama a equipe. No WhatsApp o número já vem sozinho.</p>
           <p className="text-sm text-muted" data-pedido-email-aviso>
-            O cadastro do e-mail do contato (ligar, quando pedir e o texto) fica em <Link href={`/c/${slug}/maquinas/pedido-email`} className="text-accent hover:underline">Máquinas</Link>, no cartão “Cadastro do e-mail do contato”, na camada “Primeiro atendimento”.
+            O cadastro do e-mail do contato (ligar, quando pedir e o texto) fica em <Link href={`/c/${slug}/configuracoes/conversas`} className="text-accent hover:underline">Conversas</Link>, em “Respostas automáticas” → “Cadastro do e-mail do contato”.
           </p>
         </Card>
 

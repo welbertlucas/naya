@@ -74,17 +74,17 @@ describe("página do cartão, Conversas e Atendimento", () => {
     expect(page).toContain("data-email-request-text");
     expect(page).toContain('title="Cadastro do e-mail do contato"');
   });
-  it("Conversas mostra o texto sem editar e Atendimento deixou de ter as opções (e o salvar do Atendimento não mexe mais nelas)", () => {
-    expect(src("src/app/c/[slug]/configuracoes/conversas/page.tsx")).toContain("/maquinas/pedido-email#mensagem");
+  it("Conversas edita o cadastro do e-mail (núcleo do piloto, 03/12/2026) e Atendimento deixou de ter as opções (e o salvar do Atendimento não mexe mais nelas)", () => {
+    expect(src("src/app/c/[slug]/configuracoes/conversas/page.tsx")).toContain("saveEmailRequestModeConversas");
     const att = src("src/app/c/[slug]/configuracoes/atendimento/page.tsx");
     expect(att).not.toContain('name="lead_email_enabled"');
     expect(att).not.toContain('name="lead_email_required"');
-    expect(att).toContain("/maquinas/pedido-email");
+    expect(att).toContain("/configuracoes/conversas");
     expect(att).toContain("Cadastro do e-mail do contato");
     const cfg = src("src/app/c/[slug]/configuracoes/actions.ts");
     expect(cfg).not.toMatch(/lead_email_(enabled|required):/); // o update do Atendimento não grava mais as opções do pedido de e-mail
     expect(cfg).not.toContain('form.get("lead_email_enabled")');
-    expect(cfg).not.toContain("saveEmailRequestMessage");
+    expect(cfg).toContain("export async function saveEmailRequestTextConversas"); // a mensagem se edita em Conversas, pelo mesmo saveEmailRequestMessage de Máquinas
     expect(src("src/components/email-request-message-field.tsx")).toContain("saveEmailRequestText");
   });
 });

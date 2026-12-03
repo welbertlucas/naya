@@ -129,7 +129,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
         />
         <div className="mt-4 grid grid-cols-1 gap-x-6 gap-y-1.5 border-t border-line pt-3 text-sm sm:grid-cols-2">
           <p>1ª resposta: <b>{formatDuration(d.avg_first_response_ai_s)}</b> (IA) × <b>{formatDuration(d.avg_first_response_team_s)}</b> (equipe)</p>
-          <p>NPS: <b>{d.nps_ai ?? "—"}</b> (IA, {formatInt(d.nps_ai_responses ?? 0)} resp.) × <b>{d.nps_team ?? "—"}</b> (equipe, {formatInt(d.nps_team_responses ?? 0)} resp.)</p>
+          {canNps && <p>NPS: <b>{d.nps_ai ?? "—"}</b> (IA, {formatInt(d.nps_ai_responses ?? 0)} resp.) × <b>{d.nps_team ?? "—"}</b> (equipe, {formatInt(d.nps_team_responses ?? 0)} resp.)</p>}
         </div>
       </Card>
 
