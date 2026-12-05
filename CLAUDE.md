@@ -5,7 +5,7 @@
 Plano completo, fases e decisões: `PLANO_NAYA.md`. `PLANO_NAYA.md` e `NAYA_CONNECT.md` (124 KB) são grandes: nunca leia inteiros; leia só a seção necessária (grep pelo título).
 
 ## Produto
-Atendente de IA omnicanal (WhatsApp, Instagram; depois Messenger) para negócios de serviço (academias, estúdios, clínicas, estéticas, salões, pousadas). Vende, agenda, faz follow-up e presta contas ao dono por e-mail. Marca própria **Naya.ia** (não usar a marca Motriz.ia). Domínio futuro: nayaia.ai.
+Atendente de IA omnicanal (WhatsApp, Instagram; depois Messenger) para academias e estúdios (pilates, funcional, crossfit e parecidos). Desde 03/12/2026 a Naya é só para academias; os outros segmentos foram descartados. Vende, agenda, faz follow-up e presta contas ao dono por e-mail. Marca própria **Naya.ia** (não usar a marca Motriz.ia). Domínio futuro: nayaia.ai.
 
 ## Stack
 - Next.js (App Router) na Vercel, região São Paulo. Esta versão do Next.js pode diferir do que você conhece: consulte `node_modules/next/dist/docs/` antes de escrever código.

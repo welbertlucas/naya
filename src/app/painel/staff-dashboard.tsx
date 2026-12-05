@@ -5,11 +5,9 @@ import { ColumnChart } from "@/components/charts";
 import { Card, Field, Kpi, Notice, Pill, buttonClass, inputClass } from "@/components/ui";
 import { formatDay, formatInt, formatPct } from "@/lib/format";
 import type { StaffClientRow, StaffOverview } from "@/lib/metrics";
-import { SEGMENTS } from "@/lib/profiles";
 
 const PLAN: Record<string, { label: string; tone: "muted" | "brand" | "ok" }> = { teste: { label: "Teste", tone: "muted" }, essencial: { label: "Essencial", tone: "brand" }, completo: { label: "Completo", tone: "ok" } };
 const usd = (micros: number) => `US$ ${(micros / 1e6).toFixed(2).replace(".", ",")}`; // custo de IA em dólar, como em Configurações → IA
-const segment = (k: string) => SEGMENTS.find((s) => s.key === k)?.label.split(" (")[0] ?? k;
 const daysAgo = (iso: string | null, nowMs: number) => (iso ? Math.floor((nowMs - Date.parse(iso)) / 86400000) : null);
 
 // O que precisa de atenção em cada empresa (sem contar as de exemplo).
@@ -81,7 +79,7 @@ export function StaffDashboard({ data, period, nowMs, aviso }: { data: StaffOver
                 <tr key={c.id} className="hover:bg-ground">
                   <td className="px-2 py-2.5">
                     <span className="block font-medium">{c.name}</span>
-                    <span className="text-xs text-muted">{segment(c.segment)} · desde {formatDay(c.created_at)} · {c.members} usuário(s)</span>
+                    <span className="text-xs text-muted">Desde {formatDay(c.created_at)} · {c.members} usuário(s)</span>
                   </td>
                   <td className="px-2">{c.demo ? <Pill>Exemplo</Pill> : <Pill tone={PLAN[c.plan]?.tone ?? "muted"}>{PLAN[c.plan]?.label ?? c.plan}</Pill>}</td>
                   <td className="px-2">{c.channels_on}{c.channels_error ? <span className="ml-1 text-bad">· {c.channels_error} erro</span> : null}</td>
@@ -108,9 +106,8 @@ export function StaffDashboard({ data, period, nowMs, aviso }: { data: StaffOver
       </Card>
 
       <Card title="Nova empresa">
-        <form action={createCompany} className="grid gap-3 sm:grid-cols-[1fr_220px_160px_auto] sm:items-end">
-          <Field label="Nome da empresa"><input name="name" required maxLength={120} placeholder="Ex.: Clínica Bem Estar" className={inputClass} /></Field>
-          <Field label="Segmento"><select name="segment" className={inputClass}>{SEGMENTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</select></Field>
+        <form action={createCompany} className="grid gap-3 sm:grid-cols-[1fr_160px_auto] sm:items-end">
+          <Field label="Nome da academia"><input name="name" required maxLength={120} placeholder="Ex.: Academia Movimento" className={inputClass} /></Field>
           <Field label="Plano"><select name="plan" className={inputClass}>{Object.entries(PLAN).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></Field>
           <button className={buttonClass}>Criar e configurar</button>
         </form>

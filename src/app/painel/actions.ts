@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { isStaff } from "@/lib/data";
-import { SEGMENTS } from "@/lib/profiles";
+import { SEGMENT } from "@/lib/profiles";
 import { createClient } from "@/lib/supabase/server";
 
 const str = (form: FormData, key: string, max = 120) => String(form.get(key) ?? "").trim().slice(0, max);
@@ -14,7 +14,7 @@ export async function createCompany(form: FormData) {
   if (!(await isStaff())) redirect("/painel?aviso=" + encodeURIComponent("Só a equipe Naya cria empresas."));
   const name = str(form, "name");
   if (!name) redirect("/painel?aviso=" + encodeURIComponent("Escreva o nome da empresa."));
-  const segment = SEGMENTS.some((s) => s.key === str(form, "segment")) ? str(form, "segment") : "outro";
+  const segment = SEGMENT;
   const plan = ["teste", "essencial", "completo"].includes(str(form, "plan")) ? str(form, "plan") : "teste";
   const supabase = await createClient();
   const base = slugify(name);

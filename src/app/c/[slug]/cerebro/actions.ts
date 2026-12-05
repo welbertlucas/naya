@@ -436,7 +436,7 @@ export async function runBrainExam(input: { slug: string; provider?: string }): 
   const { data: offers } = await supabase.from("offerings").select("name, price, promo_price").eq("client_id", client.id).eq("active", true).order("sort");
   const topics = new Set((items ?? []).filter((i) => (i.answer ?? "").trim().length >= 3).map((i) => i.key as string));
   const prices = (offers ?? []).flatMap((o) => [o.price, o.promo_price]).filter((p) => p !== null).map((p) => Math.round(Number(p) * 100));
-  const questions = examFor(info?.segment ?? "outro", offers?.[0]?.name?.toLowerCase() ?? null);
+  const questions = examFor(info?.segment ?? "academia", offers?.[0]?.name?.toLowerCase() ?? null);
   const since = new Date().toISOString();
 
   // Poucas ao mesmo tempo, para não estourar o limite do provedor.
@@ -455,7 +455,7 @@ export async function runBrainExam(input: { slug: string; provider?: string }): 
   const { data: spent } = await createAdminClient().from("ai_usage").select("cost_micros").eq("client_id", client.id).eq("cost_owner", "company").gte("created_at", since);
   const sc = examScore(results);
   const { data: saved } = await createAdminClient().from("brain_exams").insert({
-    client_id: client.id, provider: chain[0].provider, model: chain[0].model, segment: info?.segment ?? "outro",
+    client_id: client.id, provider: chain[0].provider, model: chain[0].model, segment: info?.segment ?? "academia",
     total: sc.total, ok: sc.ok, gaps: sc.gaps, errors: sc.errors, score: sc.score, results,
     cost_micros: (spent ?? []).reduce((a, r) => a + Number(r.cost_micros ?? 0), 0),
     run_by: (await supabase.auth.getUser()).data.user?.id ?? null, run_by_name: (me as string | null) ?? null,

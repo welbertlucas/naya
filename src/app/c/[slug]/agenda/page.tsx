@@ -57,7 +57,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
   const perms = await myPerms(client.id);
   if (!hasPerm(perms, "agenda")) return <NoAccess area="Agenda" />;
   const canExport = hasPerm(perms, "exportar_dados");
-  const stays = false; // hospedagem (reserva por datas) fica para o pacote de pousadas
+  const stays = false; // hospedagem (reserva por datas): o pacote de pousadas foi descartado em 03/12/2026 (Naya só para academias); este ramo pode sair numa limpeza da agenda
   const supabase = await createClient();
 
   // Visualização: a escolhida no botão, ou a padrão das Configurações.
