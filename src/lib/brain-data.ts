@@ -26,12 +26,15 @@ export async function loadBrain(clientId: string, db?: Awaited<ReturnType<typeof
   ]);
   const answers = new Map<string, BrainAnswer>();
   const faqs: BrainFaq[] = [];
+  // Tom de voz, palavras proibidas e limites são instruções para a IA, não respostas: nunca vão ao cliente como resposta direta.
+  const instructionIds: string[] = [];
   for (const i of items ?? []) {
+    if (i.layer === "voice" || i.layer === "limit") instructionIds.push(i.id);
     if (i.layer === "faq") faqs.push({ id: i.id, question: i.question ?? "", answer: i.answer, approved: i.approved, source: i.source, updated_at: i.updated_at });
     else if (i.key) answers.set(i.key, { id: i.id, key: i.key, answer: i.answer, updated_at: i.updated_at });
   }
   return {
-    answers, faqs, documents: (docs ?? []) as BrainDoc[], offerings: (offerings ?? []) as Offering[], professionals: pros ?? [],
+    answers, faqs, instructionIds, documents: (docs ?? []) as BrainDoc[], offerings: (offerings ?? []) as Offering[], professionals: pros ?? [],
     log: (log ?? []) as BrainLog[], pending: pending ?? [],
   };
 }

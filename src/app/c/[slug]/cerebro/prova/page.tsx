@@ -31,6 +31,7 @@ export default async function BrainExamPage({ params, searchParams }: PageProps<
   const current = (runs ?? []).find((r) => r.id === rodada) ?? runs?.[0] ?? null;
   const { data: detail } = current ? await supabase.from("brain_exams").select("results").eq("id", current.id).single() : { data: null };
   const results = (detail?.results ?? []) as ExamResult[];
+  const aiFailed = results.filter((r) => r.aiError);
   // Última rodada de cada IA, para comparar.
   const best = (runs ?? []).filter((r, i, a) => a.findIndex((x) => x.provider === r.provider && x.model === r.model) === i);
 
@@ -63,6 +64,11 @@ export default async function BrainExamPage({ params, searchParams }: PageProps<
           <p className="flex flex-wrap gap-2 text-sm">
             <Pill tone="ok">{current.ok} acertos</Pill><Pill tone="warn">{current.gaps} faltas no Cérebro</Pill><Pill tone="bad">{current.errors} erros</Pill>
           </p>
+          {aiFailed.length > 0 && (
+            <p className="rounded-md border border-line p-3 text-sm" role="alert">
+              <b>A IA não respondeu em {aiFailed.length} {aiFailed.length === 1 ? "pergunta" : "perguntas"}.</b> Motivo: {[...new Set(aiFailed.map((r) => r.aiError))].join(" ")} Essas respostas vieram do texto de reserva e contam como erro.
+            </p>
+          )}
           {current.gaps > 0 && <p className="text-sm text-muted">As faltas se resolvem ensinando: responda a <Link href={`/c/${slug}/cerebro/entrevista`} className="text-accent hover:underline">Entrevista</Link> ou cadastre em <Link href={`/c/${slug}/cerebro/perguntas`} className="text-accent hover:underline">Perguntas e respostas</Link>.</p>}
           <ol className="flex flex-col divide-y divide-line">
             {[...results].sort((a, b) => ["erro", "falta", "ok"].indexOf(a.verdict) - ["erro", "falta", "ok"].indexOf(b.verdict)).map((r) => (

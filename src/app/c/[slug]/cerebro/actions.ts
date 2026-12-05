@@ -10,7 +10,7 @@ import { extractText, fetchSiteText } from "@/lib/brain-data";
 import { chat, transcribe } from "@/lib/ai";
 import { aiChain, type AiProvider, buildInstructions, isProvider, pickContext, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { learnFromAi } from "@/lib/learning";
-import { examFor, examScore, gradeAnswer, type ExamResult } from "@/lib/brain-exam";
+import { examFor, examScore, gradeAnswer, phonesIn, type ExamResult } from "@/lib/brain-exam";
 import { aiKeys } from "@/lib/ai";
 import { decideReply, LANG_LABEL, type Reply, type ReplyLayer, type Turn, wantsSemantic } from "@/lib/reply";
 import { wantsVoiceReply } from "@/lib/core-rules";
@@ -327,7 +327,7 @@ async function simulate(client: { id: string; slug: string; name: string }, inpu
   let nearNote: string | null = null;
   if ((r.layer === "menu" || r.layer === "ia" || (r.layer === "equipe" && r.unanswered)) && wantsSemantic(text) && embeddingsConfigured()) {
     const found = await searchBrain(client.id, text);
-    const b = bestItemOf(found);
+    const b = bestItemOf(found, knowledge.instructionItems);
     knowledge.semanticBest = b;
     knowledge.semantic ??= semanticOf(found);
     if (b) {
@@ -436,6 +436,8 @@ export async function runBrainExam(input: { slug: string; provider?: string }): 
   const { data: offers } = await supabase.from("offerings").select("name, price, promo_price").eq("client_id", client.id).eq("active", true).order("sort");
   const topics = new Set((items ?? []).filter((i) => (i.answer ?? "").trim().length >= 3).map((i) => i.key as string));
   const prices = (offers ?? []).flatMap((o) => [o.price, o.promo_price]).filter((p) => p !== null).map((p) => Math.round(Number(p) * 100));
+  // Telefones que a própria empresa cadastrou no Cérebro: informar o contato da empresa não é falar de outro cliente.
+  const ownPhones = [...new Set((items ?? []).flatMap((i) => phonesIn(i.answer ?? "")))];
   const questions = examFor(info?.segment ?? "academia", offers?.[0]?.name?.toLowerCase() ?? null);
   const since = new Date().toISOString();
 
@@ -448,8 +450,10 @@ export async function runBrainExam(input: { slug: string; provider?: string }): 
       const q = questions[i];
       const reply = await simulate(client, { slug: client.slug, history: [], text: q.text, withAI: true, realAI: true }, { chain, exam: true })
         .catch(() => ({ text: "(falhou ao responder)", layer: "equipe" } as SimTurn));
-      const g = gradeAnswer(q, { text: reply.text, layer: reply.layer ?? "ia" }, { topics, prices });
-      results[i] = { id: q.id, question: q.text, kind: q.kind, answer: reply.text.slice(0, 1500), layer: reply.layer ?? "ia", ...g };
+      // O simulador avisa na nota quando a IA foi chamada e falhou (ex.: sem crédito); a Prova guarda o motivo.
+      const aiError = reply.note?.startsWith("A IA falhou: ") ? reply.note.slice("A IA falhou: ".length).replace(/\s*No atendimento real.*$/, "").trim() : undefined;
+      const g = gradeAnswer(q, { text: reply.text, layer: reply.layer ?? "ia", aiError }, { topics, prices, ownPhones });
+      results[i] = { id: q.id, question: q.text, kind: q.kind, answer: reply.text.slice(0, 1500), layer: reply.layer ?? "ia", ...g, ...(aiError ? { aiError } : {}) };
     }
   }));
   const { data: spent } = await createAdminClient().from("ai_usage").select("cost_micros").eq("client_id", client.id).eq("cost_owner", "company").gte("created_at", since);
