@@ -84,7 +84,10 @@ export async function chat(input: {
       await log({ ok: false });
       const msg = e instanceof Error ? e.message : String(e);
       if (!backup && overloaded(msg)) skipBackupOf = provider; // tenta o modelo reserva do mesmo provedor
-      failed.push(overloaded(msg) ? `${PROVIDER_LABEL[provider]} (${model}): sobrecarregado.` : explain(provider, model, msg));
+      const why = overloaded(msg) ? `${PROVIDER_LABEL[provider]} (${model}): sobrecarregado.` : explain(provider, model, msg);
+      failed.push(why);
+      // Motivo nos logs do servidor: só o texto explicado (nunca a mensagem crua do provedor, que pode trazer parte da chave).
+      console.warn("ia: falhou", JSON.stringify({ client: input.clientId, task: input.task ?? "chat", provider, model, motivo: why }));
     }
   }
   return { ok: false, error: failed.join(" "), failed };

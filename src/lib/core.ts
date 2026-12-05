@@ -389,7 +389,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   // As palavras não acharam: tenta a resposta direta por significado (sem IA), antes do menu ou da IA.
   if ((r.layer === "menu" || r.layer === "ia" || (r.layer === "equipe" && r.unanswered)) && wantsSemantic(said) && embeddingsConfigured()) {
     const found = await brainHits();
-    ctx.knowledge.semanticBest = bestItemOf(found);
+    ctx.knowledge.semanticBest = bestItemOf(found, ctx.knowledge.instructionItems);
     ctx.knowledge.semantic ??= semanticOf(found);
     const b = ctx.knowledge.semanticBest;
     if (b) console.info("naya: significado", JSON.stringify({ client: client.id, item: b.title, sim: Number(b.similarity.toFixed(3)), margin: Number(b.margin.toFixed(3)) }));

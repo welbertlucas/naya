@@ -85,8 +85,9 @@ export function semanticOf(hits: BrainHit[]): Record<string, number> | undefined
 
 // Item do Cérebro (pergunta aprovada ou resposta do questionário) mais parecido com a mensagem, e a vantagem sobre o segundo.
 // O trecho de um item é "pergunta: resposta"; a resposta é o que vem depois do título.
-export function bestItemOf(hits: BrainHit[]): SemanticBest | undefined {
-  const items = hits.filter((h) => h.item_id && h.title && h.similarity !== null).sort((a, b) => Number(b.similarity) - Number(a.similarity));
+// Itens que são instruções para a IA (tom de voz, palavras proibidas, limites) ficam de fora: não são resposta para o cliente.
+export function bestItemOf(hits: BrainHit[], skip: readonly string[] = []): SemanticBest | undefined {
+  const items = hits.filter((h) => h.item_id && h.title && h.similarity !== null && !skip.includes(h.item_id)).sort((a, b) => Number(b.similarity) - Number(a.similarity));
   const best = items[0];
   if (!best) return undefined;
   const second = items.find((h) => h.item_id !== best.item_id);

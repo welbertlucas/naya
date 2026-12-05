@@ -78,6 +78,7 @@ export async function loadReplyContext(client: { id: string; slug: string; name:
     bookingUrl: bookingUrlFor(cs?.booking_enabled, agendaOn, site, client.slug),
     agendaOff: !agendaOn,
     menuItems: (items ?? []) as { id: string; label: string; answer: string }[],
+    instructionItems: brain.instructionIds,
   };
   if (spendError) console.error("ai_spend_today falhou:", spendError.code); // só o código, sem dados da empresa
   const underBudget = budgetBlock(spend as Spend | null, !!spendError) === null;

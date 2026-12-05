@@ -40,6 +40,7 @@ export type Knowledge = {
   // Ausente = sem vetores (sem a chave ou ainda gerando): vale só a busca por palavras.
   semantic?: Record<string, number>;
   semanticBest?: SemanticBest; // item do Cérebro mais parecido com a mensagem (resposta direta por significado)
+  instructionItems?: string[]; // ids dos itens que são instruções para a IA (tom, palavras proibidas, limites): nunca resposta direta
 };
 export type Lang = "pt" | "en" | "es";
 export const LANG_LABEL: Record<Lang, string> = { pt: "português", en: "inglês", es: "espanhol" };
