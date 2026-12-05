@@ -49,7 +49,7 @@ Mapeado direto do código (não do que a documentação diz que deveria existir 
 | Métricas | Fonte única de verdade: funções/views no banco (`panel_summary`, `ads_return`, `referral_stats`, `contact_crm`…); painel, e-mail e MCP só chamam e formatam. Documentado e testado (`tests/integration/metricas.test.ts`) | `docs/METRICAS.md`, `src/lib/metrics.ts` |
 | **Atribuição de receita — já existe, 2x** | `ads_return`: contato → agendou → vendeu → faturamento, por anúncio. `referral_stats`/`referral_summary`: indicação → agendou → atendeu → conversão → prêmio. Ambos no banco, ambos testados | `docs/METRICAS.md` |
 | CRM / Radar | View `contact_crm` calcula tudo (temperatura, etapa do funil, dias sem contato, NPS, próximo horário); campanhas (`campaigns.ts`) reaproveitam as **mesmas** listas inteligentes do Radar para decidir o público | `src/lib/radar.ts`, `src/lib/campaigns.ts` |
-| Segmento por empresa | Já existe: `clients.segment ∈ {estetica, clinica, academia, salao, pousada, escola, outro}` — a Naya já não presume "academia" no schema | `src/lib/profiles.ts` (`SEGMENTS`) |
+| Segmento por empresa | Desde 03/12/2026 a Naya é só para academias e estúdios: `clients.segment` continua no banco, mas toda empresa é `academia` (padrão do banco e única opção em `SEGMENTS`) | `src/lib/profiles.ts` (`SEGMENTS`) |
 
 ### O que existe no schema mas está morto (não confundir "documentado" com "existe")
 

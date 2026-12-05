@@ -4,9 +4,9 @@ import { getWeather } from "@/lib/weather";
 
 // Previsão da cidade da empresa (Open-Meteo, grátis). Sem cidade, mostra onde configurar.
 // `compact`: a versão da barra escura do celular (ver WeatherChip), com o link "definir cidade" também em tom escuro.
-export async function WeatherSlot({ slug, city, segment, enabled, compact = false, top = false }: { slug: string; city: string | null; segment: string; enabled: boolean; compact?: boolean; top?: boolean }) {
+export async function WeatherSlot({ slug, city, enabled, compact = false, top = false }: { slug: string; city: string | null; enabled: boolean; compact?: boolean; top?: boolean }) {
   if (!enabled) return null;
-  const w = city ? await getWeather(city, segment) : null;
+  const w = city ? await getWeather(city) : null;
   if (!w) {
     const hint = city ? `Não encontrei a previsão para “${city}”` : "Informe a cidade para ver a previsão do tempo";
     return (
