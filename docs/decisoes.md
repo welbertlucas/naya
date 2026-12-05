@@ -134,7 +134,7 @@ Pela documentação oficial citada na análise de 04/10, o tratamento dos dados 
 - **Modelos aprovados da Meta** (templates) para mensagens fora da janela de 24h: NÃO submeter agora; pendência por decisão do dono (F05). Fora da janela, o código só adia ou falha.
 - **Custo da Meta:** desde 01/10/2026, respostas livres e modelos de utilidade dentro da janela passam a ser cobrados por mensagem, com franquia mensal por número (valores a confirmar na página oficial). A conta do WhatsApp é do CLIENTE.
 - **Conexão NÃO oficial** (QR code, via gateway) = opção do cliente e via do piloto (F44). Reverte a regra antiga "nenhuma API não oficial". O dono conhece os riscos (banimento do número, violação dos termos do WhatsApp, instabilidade, sem suporte).
-- **Ativação** pelo próprio cliente, na tela, sem aprovação da equipe. Aceite obrigatório e registrado (quem, quando, versão do texto). A equipe mantém botão de desligar para emergências. Em saúde e estética: aviso reforçado e confirmação digitada ("ENTENDI"). Chip dedicado, nunca o número principal de um negócio.
+- **Ativação** pelo próprio cliente, na tela, sem aprovação da equipe. Aceite obrigatório e registrado (quem, quando, versão do texto). A equipe mantém botão de desligar para emergências. Em saúde e estética: aviso reforçado e confirmação digitada ("ENTENDI"). Chip dedicado, nunca o número principal de um negócio (mudado em 03/12/2026, ver abaixo).
 - **Gateway:** Evolution API é a primeira candidata (não uma certeza). A Naya hospeda um gateway multi-instância (uma instância por empresa), servidor pequeno pago e compartilhado a partir do 1º cliente externo; custo fixo embutido na mensalidade (custo da plataforma, exceção da D0). "Traga seu gateway" é opção avançada futura.
 - **Desenho com driver intercambiável:** a Evolution fica atrás de uma interface da Naya; nada do formato dela vaza para o núcleo nem para o banco; histórico de conversas só no banco da Naya; testes de contrato.
 - **Licença da Evolution API:** Apache 2.0 com condições adicionais (manter logo e direito autoral dos componentes de frontend; exibir aviso claro, dentro do sistema, de que a Evolution é usada). Pendências de licença em `FALTA.md` (F48).
@@ -153,3 +153,9 @@ Pela documentação oficial citada na análise de 04/10, o tratamento dos dados 
 - **Cobrança automática:** meio de pagamento e faturas depois do 1º cliente pagante (D9).
 - **D10:** confirmar por escrito se o dono reabriu a D10 para o envio avulso de e-mail marketing (F24, já concluída em 05/10/2026).
 - **Custo da plataforma escondido do dono da empresa:** `speech_usage`, `translation_usage` e `ai_usage` hoje são legíveis pela empresa; decisão adiada (registrada em 16/10/2026, fora da lista original do dono).
+
+## Decisões de 03/12/2026 (WhatsApp do piloto)
+
+- **Número principal pelo QR Code é permitido.** O piloto vai atender pelo número que a academia já usa, conectado pelo QR Code (via não oficial, F44). Muda a regra de 05/10/2026 ("chip dedicado, nunca o número principal de um negócio"). Chip dedicado continua sendo o recomendado.
+- **Riscos conhecidos pelo dono:** se o WhatsApp banir o número, a academia perde o canal principal com os alunos, não só a Naya; a recepção usa o mesmo número. Enquanto o gateway roda no Mac (hospedagem da Fatia 1), a Naya para de responder quando ele está desligado ou sem internet; o celular da academia continua recebendo tudo.
+- **Condições:** aceite por escrito do responsável pela academia, que é quem corre o risco; começar com volume baixo; nenhum envio em massa (Máquinas e Marketing ficam desligados no piloto); cópia dos contatos e das conversas antes de conectar. Quando a equipe responde pelo celular, a Naya pausa a conversa por 120 minutos (já existe).
