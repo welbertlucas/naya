@@ -1,8 +1,10 @@
-import { addCloseReason, deleteMenuItem, deleteQuickReply, saveMenuItem, saveMenuSettings, saveQuickReply, toggleCloseReason } from "../actions";
+import { addCloseReason, deleteMenuItem, deleteQuickReply, saveEmailRequestModeConversas, saveEmailRequestTextConversas, saveEncerramentoText, saveMenuItem, saveMenuSettings, saveQuickReply, toggleCloseReason, toggleEncerramento } from "../actions";
+import { EmailRequestMessageField } from "@/components/email-request-message-field";
+import { EMAIL_REQUEST_MODES, emailRequestMode } from "@/lib/email-request-mode";
 import { ImageField } from "@/components/image-field";
 import { MenuItemsOrder } from "@/components/menu-items-order";
 import { MenuOptionsOrder } from "@/components/menu-options-order";
-import { Card, DragHandleIcon, Field, Notice, buttonClass, inputClass } from "@/components/ui";
+import { Card, DragHandleIcon, Field, Notice, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { resolveConfirmacaoText } from "@/lib/confirmacao-chat-rules";
 import { getClientBySlug } from "@/lib/data";
 import { resolveEmailRequestText } from "@/lib/lead-rules";
@@ -16,16 +18,19 @@ export default async function ConversationSettings({ params, searchParams }: Pag
   const { aviso, editar } = await searchParams;
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
-  const [{ data: quick }, { data: reasons }, { data: ai }, { data: items }, { data: confirmacao }, { data: leadMsg }] = await Promise.all([
+  const [{ data: quick }, { data: reasons }, { data: ai }, { data: items }, { data: confirmacao }, { data: leadMsg }, { data: encerramento }] = await Promise.all([
     supabase.from("quick_replies").select("id, shortcut, title, body, category, image_url, created_by_name").eq("client_id", client.id).order("category").order("shortcut"),
     supabase.from("close_reasons").select("id, name, active").eq("client_id", client.id).order("sort"),
     supabase.from("ai_settings").select("menu_enabled, menu_options, menu_greeting").eq("client_id", client.id).maybeSingle(),
     supabase.from("menu_items").select("id, label, answer").eq("client_id", client.id).order("sort").order("created_at"),
     supabase.from("automations").select("id, active, steps").eq("client_id", client.id).eq("kind", "confirmacao").order("created_at").limit(1).maybeSingle(),
     // Coluna nova: se o banco ainda não a tiver, a consulta devolve erro e vale o texto padrão.
-    supabase.from("client_settings").select("lead_email_message").eq("client_id", client.id).maybeSingle(),
+    supabase.from("client_settings").select("lead_email_message, lead_email_enabled, lead_email_required").eq("client_id", client.id).maybeSingle(),
+    supabase.from("automations").select("id, active, steps").eq("client_id", client.id).eq("kind", "encerramento").order("created_at").limit(1).maybeSingle(),
   ]);
   const emailRequestText = resolveEmailRequestText((leadMsg as { lead_email_message?: string | null } | null)?.lead_email_message);
+  const emailMode = emailRequestMode(leadMsg as { lead_email_enabled?: boolean | null; lead_email_required?: boolean | null } | null);
+  const encerramentoText = String((encerramento?.steps as { text?: string }[] | null)?.[0]?.text ?? "");
   // O que o cliente recebe: o texto salvo da máquina "Confirmação 24h antes" (ou o padrão, se nunca foi personalizado). A mesma mensagem que a tela de Máquinas edita.
   const agendaOff = await isModuleOff(client.id, "agenda", "ui:conversas"); // M6: sem a Agenda, a confirmação de agendamento não aparece
   const confirmacaoText = resolveConfirmacaoText((confirmacao?.steps as { text?: string }[] | null)?.[0]?.text);
@@ -39,12 +44,41 @@ export default async function ConversationSettings({ params, searchParams }: Pag
         <div data-auto-reply="pedido-email" className="flex flex-col gap-3">
           <h3 className="font-display text-base font-semibold">Cadastro do e-mail do contato</h3>
           <p className="text-sm text-muted">
-            Enviada só para quem ainda não tem e-mail cadastrado, depois que a Naya sabe o nome. O atendimento só continua com um e-mail válido; a pergunta do cliente é respondida assim que ele informa.
-            Ligue, desligue e escolha quando pedir em <a className="underline" href={`/c/${slug}/maquinas/pedido-email`}>Máquinas</a> (camada “Primeiro atendimento”).
+            A Naya pede o e-mail de quem ainda não tem e-mail cadastrado, depois de saber o nome. Quem já tem nunca é perguntado. Sem um e-mail válido o atendimento não continua; a pergunta do cliente fica guardada e é respondida assim que ele informa.
           </p>
-          <p data-email-request-text className="whitespace-pre-wrap rounded-lg border border-line bg-ground p-3 text-sm">{emailRequestText}</p>
-          <a className="self-start text-sm text-accent hover:underline" href={`/c/${slug}/maquinas/pedido-email#mensagem`}>Editar em Máquinas</a>
+          <form action={saveEmailRequestModeConversas} className="flex flex-col gap-2" data-email-request-mode>
+            {hidden}
+            {EMAIL_REQUEST_MODES.map((m) => (
+              <label key={m.key} className="flex items-start gap-2 text-sm">
+                <input type="radio" name="mode" value={m.key} defaultChecked={emailMode === m.key} className="mt-1" />
+                <span><b className="font-medium">{m.label}</b><span className="block text-xs text-muted">{m.hint}</span></span>
+              </label>
+            ))}
+            <button className={`${buttonClass} self-start`}>Salvar</button>
+          </form>
+          <EmailRequestMessageField slug={slug} text={emailRequestText} action={saveEmailRequestTextConversas} />
         </div>
+        {encerramento && (
+          <div data-auto-reply="encerramento" className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-base font-semibold">Encerramento por inatividade ({encerramento.active ? "ligado" : "desligado"})</h3>
+              <form action={toggleEncerramento}>
+                {hidden}<input type="hidden" name="active" value={String(!encerramento.active)} />
+                <button className={encerramento.active ? ghostButtonClass : buttonClass}>{encerramento.active ? "Desligar" : "Ligar"}</button>
+              </form>
+            </div>
+            <p className="text-sm text-muted">
+              Só nas conversas que estão com a IA, nunca quando alguém da equipe está atendendo. Se o cliente fica 20 minutos sem responder, a Naya manda o aviso abaixo; 15 minutos depois, sem resposta, a conversa é encerrada (sem outra mensagem). Se o cliente voltar a escrever, a contagem recomeça. Desligado, as conversas só fecham pela equipe.
+            </p>
+            <form action={saveEncerramentoText} className="flex flex-col gap-2" data-encerramento-text>
+              {hidden}
+              <label className="flex flex-col gap-1 text-xs text-muted">Mensagem do aviso
+                <textarea name="text" rows={4} required maxLength={2000} defaultValue={encerramentoText} className={inputClass} />
+              </label>
+              <button className={`${buttonClass} self-start`}>Salvar mensagem</button>
+            </form>
+          </div>
+        )}
         {confirmacao && !agendaOff && (
           <div data-auto-reply="confirmacao" className="flex flex-col gap-3">
             <h3 className="font-display text-base font-semibold">Confirmação de agendamento</h3>

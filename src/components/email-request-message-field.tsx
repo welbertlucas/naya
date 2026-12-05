@@ -7,7 +7,8 @@ import { EMAIL_REQUEST_MAX_CHARS, EMAIL_REQUEST_VARS, renderEmailRequest } from 
 
 // Mensagem que pede o e-mail ao contato que ainda não tem e-mail cadastrado: botões para inserir o nome sem digitar chaves, prévia com dados de exemplo e "Restaurar texto padrão".
 // Editada só no cartão "Cadastro do e-mail do contato" de Máquinas (Primeiro atendimento). A empresa não vai no formulário: a ação a decide pela sessão.
-export function EmailRequestMessageField({ slug, text }: { slug: string; text: string }) {
+// "action": por padrão a de Máquinas; Configurações › Conversas passa a sua (volta para a mesma tela).
+export function EmailRequestMessageField({ slug, text, action = saveEmailRequestText }: { slug: string; text: string; action?: (form: FormData) => Promise<void> }) {
   const [value, setValue] = useState(text);
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -21,7 +22,7 @@ export function EmailRequestMessageField({ slug, text }: { slug: string; text: s
   const mentionsEmail = /e-?mail/i.test(value);
 
   return (
-    <form action={saveEmailRequestText} className="flex flex-col gap-3" data-email-request-field>
+    <form action={action} className="flex flex-col gap-3" data-email-request-field>
       <input type="hidden" name="slug" value={slug} />
       <label className="flex flex-col gap-1 text-xs text-muted">Mensagem
         <textarea ref={ref} name="text" rows={7} required maxLength={EMAIL_REQUEST_MAX_CHARS} value={value} onChange={(e) => setValue(e.target.value)} className={inputClass} />
