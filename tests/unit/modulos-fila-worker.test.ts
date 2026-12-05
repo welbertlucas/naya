@@ -3,10 +3,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
-type Cfg = { kind: string; trigger_event: string | null; moduleAllowed: boolean; gateError?: boolean; run: Record<string, unknown> };
+type Cfg = { kind: string; trigger_event: string | null; moduleAllowed: boolean; maquinasAllowed?: boolean; gateError?: boolean; run: Record<string, unknown> };
 let cfg: Cfg;
 const updates: { table: string; patch: Record<string, unknown>; id: unknown }[] = [];
-const gates: unknown[][] = [];
+const gates: unknown[][] = []; // só as consultas ao módulo Agenda
+const maquinasGates: unknown[][] = []; // as consultas ao módulo Máquinas (todas as tarefas passam por ela)
 const appointmentWrites: unknown[] = [];
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -27,6 +28,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       },
       rpc: async (fn: string, args: Record<string, unknown>) => {
         if (fn === "claim_automation_runs") return { data: [cfg.run], error: null };
+        if (fn === "module_gate" && args.key === "maquinas") { maquinasGates.push([args.target, args.key, args.context]); return { data: cfg.maquinasAllowed ?? true, error: null }; }
         if (fn === "module_gate") { gates.push([args.target, args.key, args.context]); return cfg.gateError ? { data: null, error: { message: "function module_gate does not exist" } } : { data: cfg.moduleAllowed, error: null }; }
         return { data: null, error: null };
       },
@@ -41,7 +43,7 @@ import { processDueAutomations } from "@/lib/automations";
 const run = (over: Record<string, unknown> = {}) => ({ id: "r1", client_id: "c1", automation_id: "a1", contact_id: "ct1", appointment_id: null, conversation_id: null, step: 0, created_at: "2026-10-01T00:00:00Z", channel: null, event_key: null, ...over });
 const setup = (kind: string, over: Partial<Cfg> = {}, runOver: Record<string, unknown> = {}) => { cfg = { kind, trigger_event: null, moduleAllowed: false, run: run(runOver), ...over }; };
 const cancelled = () => updates.filter((u) => u.patch.status === "cancelado" && u.patch.reason === "modulo_desligado");
-beforeEach(() => { updates.length = 0; gates.length = 0; appointmentWrites.length = 0; delivered.length = 0; });
+beforeEach(() => { updates.length = 0; gates.length = 0; maquinasGates.length = 0; appointmentWrites.length = 0; delivered.length = 0; });
 
 describe("processDueAutomations com a Agenda desligada", () => {
   it("lembrete, confirmação, falta (detecção e reengajamento) e follow-up 'sem agendamento': cancelados com o motivo, sem enviar e sem mexer em agendamento", async () => {
@@ -99,5 +101,31 @@ describe("processDueAutomations com a Agenda desligada", () => {
     await processDueAutomations(5);
     expect(gates).toHaveLength(1);
     expect(cancelled()).toEqual([]);
+  });
+});
+
+describe("processDueAutomations com as Máquinas desligadas (núcleo do piloto, 03/12/2026)", () => {
+  it("qualquer tarefa de máquina é cancelada com o motivo, sem enviar: NPS, follow-up, aniversário, ativos sem passagem e personalizada", async () => {
+    for (const kind of ["nps", "lead_sem_agendamento", "aniversario", "ativos_sem_passagem", "personalizada"]) {
+      updates.length = 0; gates.length = 0; maquinasGates.length = 0; delivered.length = 0;
+      setup(kind, { moduleAllowed: true, maquinasAllowed: false });
+      const r = await processDueAutomations(5);
+      expect(r.skipped, kind).toBe(1);
+      expect(cancelled(), kind).toHaveLength(1);
+      expect(delivered, kind).toEqual([]);
+      expect(maquinasGates[0], kind).toEqual(["c1", "maquinas", `worker:${kind}`]);
+    }
+  });
+  it("o encerramento por inatividade é das Conversas: segue mesmo com as Máquinas desligadas, sem consultar o módulo", async () => {
+    setup("encerramento", { moduleAllowed: true, maquinasAllowed: false });
+    await processDueAutomations(5);
+    expect(maquinasGates).toHaveLength(0);
+    expect(cancelled()).toHaveLength(0);
+  });
+  it("com as Máquinas ligadas, a consulta acontece e a tarefa segue o caminho de sempre", async () => {
+    setup("aniversario", { moduleAllowed: true, maquinasAllowed: true });
+    await processDueAutomations(5);
+    expect(maquinasGates).toHaveLength(1);
+    expect(cancelled()).toHaveLength(0);
   });
 });

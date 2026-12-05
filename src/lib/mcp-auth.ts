@@ -32,13 +32,15 @@ export async function authorize(token: string) {
   const can = (perm: string | null) => perm === null || all || (role?.perms ?? []).includes(perm);
   if (!can("conectores")) return null; // sem a permissão "Naya via MCP", o endereço para de funcionar
 
-  await admin.from("mcp_tokens").update({ last_used_at: new Date().toISOString() }).eq("id", row.id);
-  const ctx: Ctx = { supabase: admin as unknown as Ctx["supabase"], client };
-  const requester = { userId: row.user_id, name: row.user_name };
   // Módulo comercial desligado (enforcement = on): as ferramentas da área somem, mesmo para o Dono. Lido com a chave do servidor (o MCP não tem sessão).
   const access = await getModuleAccessAdmin(client.id);
   noteShadow(client.id, access, "mcp:tools");
   const blocked = blockedPermissions(access);
+  if (blocked.includes("conectores")) return null; // módulo "Naya via MCP" desligado (hoje na plataforma inteira): o endereço para de funcionar, até para o Dono
+
+  await admin.from("mcp_tokens").update({ last_used_at: new Date().toISOString() }).eq("id", row.id);
+  const ctx: Ctx = { supabase: admin as unknown as Ctx["supabase"], client };
+  const requester = { userId: row.user_id, name: row.user_name };
   const tools = Object.fromEntries(Object.entries(toolSpecs(ctx, "mcp", [], requester)).filter(([, t]) => can(t.perm) && !(staffOnly && t.write) && !(t.perm && blocked.includes(t.perm))));
   return { client, tools };
 }

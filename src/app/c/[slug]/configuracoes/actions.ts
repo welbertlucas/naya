@@ -17,6 +17,9 @@ import { type DisconnectResult, disconnectGateway } from "@/lib/gateway/disconne
 import { type PresenceResult, setGatewayPresence } from "@/lib/gateway/presence-setting";
 import { rebuildGatewayForSession } from "@/lib/gateway/rebuild";
 import { ownMediaUrl } from "@/lib/media";
+import { saveEmailRequestMessage } from "@/lib/email-request-config";
+import { emailRequestFlags, isEmailRequestMode } from "@/lib/email-request-mode";
+import { EMAIL_REQUEST_MAX_CHARS } from "@/lib/lead-rules";
 import { MENU_OPTIONS } from "@/lib/reply";
 import { encrypt } from "@/lib/secrets";
 import { speechConfigured, synthesize } from "@/lib/speech";
@@ -406,6 +409,48 @@ export async function saveProfessional(form: FormData) {
     if (chosen.length) await supabase.from("professional_offerings").insert(chosen.map((o) => ({ client_id: client.id, professional_id: data.id, offering_id: o })));
   }
   done(client.slug, "/cadastros", error ? "Não foi possível salvar o profissional." : `${name} salvo(a).`);
+}
+
+// Conversas: encerramento por inatividade e cadastro do e-mail (núcleo do piloto, 03/12/2026) --------------------------
+// Com a tela de Máquinas fora do piloto, os dois se ajustam aqui. O encerramento é a linha de sistema kind='encerramento' da própria
+// empresa: o id nunca vem do formulário. O banco ainda exige a permissão de Máquinas para gravar em automations (Dono e Gerente têm);
+// o .select() faz a tela dizer a verdade quando a regra do banco deixa gravar 0 linhas, sem erro.
+const ENCERRAMENTO_MAX_TEXT = 2000; // o mesmo limite da tela de Máquinas
+const NO_DB_PERM = "Não foi possível salvar: o seu perfil não tem permissão para alterar esta configuração.";
+const dbError = (error: { code?: string; message: string }, fallback: string) => (error.code === "P0001" ? error.message : fallback);
+
+export async function toggleEncerramento(form: FormData) {
+  const { supabase, client } = await context(form);
+  const active = str(form, "active") === "true";
+  const { data, error } = await supabase.from("automations").update({ active }).eq("client_id", client.id).eq("kind", "encerramento").select("id");
+  done(client.slug, "/conversas", error ? dbError(error, "Não foi possível atualizar o encerramento automático.") : !data?.length ? NO_DB_PERM
+    : active ? "Encerramento automático ligado. Vale para as próximas mensagens dos clientes." : "Encerramento automático desligado. As conversas só fecham pela equipe.");
+}
+
+export async function saveEncerramentoText(form: FormData) {
+  const { supabase, client } = await context(form);
+  const text = str(form, "text", ENCERRAMENTO_MAX_TEXT + 200);
+  if (!text) done(client.slug, "/conversas", "Escreva a mensagem do aviso.");
+  if (text.length > ENCERRAMENTO_MAX_TEXT) done(client.slug, "/conversas", `A mensagem pode ter até ${ENCERRAMENTO_MAX_TEXT} caracteres.`);
+  const { data: automation } = await supabase.from("automations").select("id, steps").eq("client_id", client.id).eq("kind", "encerramento").limit(1).maybeSingle();
+  if (!automation) done(client.slug, "/conversas", "O encerramento automático ainda não existe para esta empresa.");
+  const prevStep = (automation.steps as Record<string, unknown>[] | null)?.[0] ?? {};
+  const { data, error } = await supabase.from("automations").update({ steps: [{ ...prevStep, text }] }).eq("id", automation.id).eq("client_id", client.id).select("id");
+  done(client.slug, "/conversas", error ? dbError(error, "Não foi possível salvar a mensagem.") : !data?.length ? NO_DB_PERM : "Mensagem do aviso salva.");
+}
+
+export async function saveEmailRequestModeConversas(form: FormData) {
+  const { supabase, client } = await context(form);
+  const mode = str(form, "mode", 10);
+  if (!isEmailRequestMode(mode)) done(client.slug, "/conversas", "Escolha quando pedir o e-mail.");
+  const { data, error } = await supabase.from("client_settings").update(emailRequestFlags(mode)).eq("client_id", client.id).select("client_id");
+  done(client.slug, "/conversas", error ? "Não foi possível salvar (o banco ainda precisa ser atualizado)." : !data?.length ? NO_DB_PERM : "Cadastro do e-mail salvo.");
+}
+
+export async function saveEmailRequestTextConversas(form: FormData) {
+  const { supabase, client } = await context(form);
+  const r = await saveEmailRequestMessage(supabase, client.id, { text: str(form, "text", EMAIL_REQUEST_MAX_CHARS + 200), restore: form.get("restore") === "1" });
+  done(client.slug, "/conversas", r.message);
 }
 
 // Conversas: respostas rápidas e motivos de encerramento ---------------------------------

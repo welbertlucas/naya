@@ -2,10 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
-const h = vi.hoisted(() => ({ agendaOn: true, off: false, gates: [] as unknown[][] }));
+const h = vi.hoisted(() => ({ agendaOn: true, off: false, offKeys: [] as string[], gates: [] as unknown[][] })); // off = Agenda; offKeys = outros módulos
 vi.mock("@/lib/module-access-data", () => ({
   moduleAllowed: async (...a: unknown[]) => { h.gates.push(a); return h.agendaOn; },
-  isModuleOff: async (...a: unknown[]) => { h.gates.push(a); return h.off; },
+  isModuleOff: async (...a: unknown[]) => { h.gates.push(a); return a[1] === "agenda" ? h.off : h.offKeys.includes(String(a[1])); },
 }));
 vi.mock("@/lib/metrics", () => ({
   panelSummary: async () => ({ conversations: 1, booked: 2, new_contacts: 3, ai_only_rate: null }),
@@ -29,7 +29,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-beforeEach(() => { h.agendaOn = true; h.off = false; h.gates = []; });
+beforeEach(() => { h.agendaOn = true; h.off = false; h.offKeys = []; h.gates = []; });
 
 describe("dailySummary", () => {
   it("com a Agenda ligada traz todos os motivos e agenda = true", async () => {
@@ -64,5 +64,17 @@ describe("getOnboarding", () => {
     expect(off.total).toBe(on.total - 1);
     expect(off.steps.length).toBe(on.steps.length - 1);
     expect(h.gates).toContainEqual(["c1", "agenda", "ui:onboarding"]);
+  });
+  it("com Marketing Digital e Satisfação desligados somem o kit da marca e o link de avaliação no Google", async () => {
+    const { getOnboarding } = await import("@/lib/onboarding");
+    const on = await getOnboarding(client);
+    expect(on.steps.map((s) => s.key)).toEqual(expect.arrayContaining(["marca", "google"]));
+    h.offKeys = ["marketing", "satisfacao"];
+    const off = await getOnboarding(client);
+    expect(off.steps.map((s) => s.key)).not.toContain("marca");
+    expect(off.steps.map((s) => s.key)).not.toContain("google");
+    expect(off.total).toBe(on.total - 2);
+    expect(h.gates).toContainEqual(["c1", "marketing", "ui:onboarding"]);
+    expect(h.gates).toContainEqual(["c1", "satisfacao", "ui:onboarding"]);
   });
 });
