@@ -10,11 +10,15 @@ export const STALE_AFTER_IDLE_POLLS = 3; // desconectado 3 vezes seguidas com QR
 
 export const MSG_QR_RENEW = "Não foi possível gerar um novo código agora. Aguarde alguns minutos e tente novamente.";
 export const MSG_QR_FIRST = "Não foi possível obter o código agora. Tente de novo em instantes.";
+export const MSG_CODE = "Não foi possível gerar o código agora. Tente de novo em instantes.";
 
 export type FlowView =
   | { kind: "provisionando" }
   | { kind: "preparando" }
   | { kind: "qr"; qr: string; count: number | null; stale: boolean; notice: string | null; busy: boolean }
+  // Conectar com número de telefone (sem QR): "numero" pede o número; "codigo" mostra o código de 8 letras, que o gateway troca de tempos em tempos.
+  | { kind: "numero"; notice: string | null; busy: boolean }
+  | { kind: "codigo"; code: string; stale: boolean; notice: string | null; busy: boolean }
   | { kind: "conectado" }
   | { kind: "erro"; message: string };
 
@@ -29,7 +33,7 @@ export type FlowDeps = {
   onConnected: () => void; // a tela atualiza o card
 };
 
-type Json = { status?: unknown; qr?: unknown; count?: unknown; error?: unknown };
+type Json = { status?: unknown; qr?: unknown; count?: unknown; error?: unknown; code?: unknown };
 
 export function createConnectFlow(d: FlowDeps) {
   let view: FlowView = { kind: "provisionando" };
@@ -44,28 +48,48 @@ export function createConnectFlow(d: FlowDeps) {
     const res = await d.fetch(`/api/gateway/${channelId}/${path}`, { cache: "no-store", credentials: "same-origin", signal: abort.signal });
     return { ok: res.ok, status: res.status, body: (await res.json().catch(() => ({}))) as Json };
   };
+  // Código de pareamento: POST com { phone } começa; sem corpo, só lê o código atual.
+  const pair = async (phone?: string) => {
+    const res = await d.fetch(`/api/gateway/${channelId}/codigo`, { method: "POST", cache: "no-store", credentials: "same-origin", signal: abort.signal, headers: { "content-type": "application/json" }, body: JSON.stringify(phone === undefined ? {} : { phone }) });
+    return { ok: res.ok, status: res.status, body: (await res.json().catch(() => ({}))) as Json };
+  };
+  const watching = () => view.kind === "qr" || view.kind === "codigo";
   const connected = () => { clearTimer(); set({ kind: "conectado" }); d.onConnected(); };
 
   // Um timer só: toda agenda limpa a anterior. Só agenda com QR na tela e aba visível.
   const schedule = () => {
     clearTimer();
-    if (closed || view.kind !== "qr" || !d.isVisible()) return;
+    if (closed || !watching() || !d.isVisible()) return;
     const delay = failures ? Math.min(STATUS_INTERVAL_MS * 2 ** failures, STATUS_MAX_INTERVAL_MS) : STATUS_INTERVAL_MS;
     timer = d.setTimeout(() => { timer = null; void poll(); }, delay);
   };
 
   async function poll() {
-    if (closed || polling || view.kind !== "qr" || !d.isVisible()) return;
+    if (closed || polling || !watching() || !d.isVisible()) return;
     polling = true;
     try {
-      const r = await get("status");
-      if (closed) return;
-      if (r.ok && r.body.status === "conectado") return connected();
-      if (r.ok) {
-        failures = 0;
-        idle = r.body.status === "desconectado" ? idle + 1 : 0;
-        if (view.kind === "qr" && !view.stale && idle >= STALE_AFTER_IDLE_POLLS) set({ ...view, stale: true });
-      } else failures++;
+      if (view.kind === "codigo") {
+        // No modo código, a mesma consulta traz o estado e o código atual (o gateway troca o código a cada renovação).
+        const r = await pair();
+        if (closed) return;
+        if (r.ok && r.body.status === "conectado") return connected();
+        if (r.ok && r.body.status === "aguardando_codigo" && typeof r.body.code === "string") {
+          failures = 0; idle = 0;
+          if (view.kind === "codigo") set({ ...view, code: r.body.code, stale: false });
+        } else if (r.ok) {
+          failures = 0; idle++;
+          if (view.kind === "codigo" && !view.stale && idle >= STALE_AFTER_IDLE_POLLS) set({ ...view, stale: true });
+        } else failures++;
+      } else {
+        const r = await get("status");
+        if (closed) return;
+        if (r.ok && r.body.status === "conectado") return connected();
+        if (r.ok) {
+          failures = 0;
+          idle = r.body.status === "desconectado" ? idle + 1 : 0;
+          if (view.kind === "qr" && !view.stale && idle >= STALE_AFTER_IDLE_POLLS) set({ ...view, stale: true });
+        } else failures++;
+      }
     } catch { if (closed) return; failures++; } finally { polling = false; }
     schedule();
   }
@@ -112,12 +136,38 @@ export function createConnectFlow(d: FlowDeps) {
       if (!removeListener) {
         removeListener = d.onVisibilityChange(() => {
           if (!d.isVisible()) return clearTimer();   // aba oculta: pausa
-          if (view.kind === "qr" && timer === null) void poll(); // voltou: confere já e retoma
+          if (watching() && timer === null) void poll(); // voltou: confere já e retoma
         });
       }
       await requestQr(false);
     },
     renew: () => requestQr(true),
+    // "Conectar com número de telefone": para o QR e pede o número (nada é enviado ao gateway até a pessoa pedir o código).
+    askPhone() { if (closed || !channelId) return; clearTimer(); set({ kind: "numero", notice: null, busy: false }); },
+    backToQr() { if (closed || !channelId) return; clearTimer(); set({ kind: "preparando" }); return requestQr(true); },
+    async requestCode(phone: string) {
+      if (closed || !channelId || qrBusy) return;
+      qrBusy = true;
+      const before = view.kind === "numero" || view.kind === "codigo" ? view : null;
+      clearTimer();
+      if (before) set({ ...before, busy: true, notice: null });
+      try {
+        const r = await pair(phone);
+        if (closed) return;
+        if (r.ok && r.body.status === "conectado") return connected();
+        if (r.ok && r.body.status === "aguardando_codigo" && typeof r.body.code === "string" && r.body.code) {
+          idle = 0; failures = 0;
+          set({ kind: "codigo", code: r.body.code, stale: false, notice: null, busy: false });
+          schedule();
+          return;
+        }
+        const text = (r.status === 400 || r.status === 429 || r.status === 401 || r.status === 403 || r.status === 404) && typeof r.body.error === "string" ? r.body.error : MSG_CODE;
+        set(before ? { ...before, busy: false, notice: text } : { kind: "numero", notice: text, busy: false });
+      } catch {
+        if (closed) return;
+        set(before ? { ...before, busy: false, notice: MSG_CODE } : { kind: "numero", notice: MSG_CODE, busy: false });
+      } finally { qrBusy = false; }
+    },
     // "Tentar de novo" depois de um erro
     retry() { return channelId ? requestQr(false) : this.start(); },
     close() {

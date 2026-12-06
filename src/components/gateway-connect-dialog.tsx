@@ -9,6 +9,10 @@ import type { ConnectResult } from "@/lib/gateway/connect";
 // "Conectar WhatsApp" pelo celular (F44). O QR fica só no estado React: sem storage, sem log, sem analytics.
 export const RISK_NOTICE = "Esta conexão usa o WhatsApp pelo celular e não é a integração oficial da Meta. O WhatsApp pode limitar ou bloquear a conta. Recomendamos usar um número dedicado.";
 export const STEPS = ["Abra o WhatsApp no celular.", "Vá em “Aparelhos conectados”.", "Toque em “Conectar aparelho”.", "Escaneie o QR Code."];
+export const PHONE_STEPS = ["No celular com este número, abra o WhatsApp.", "Vá em “Aparelhos conectados” e toque em “Conectar aparelho”.", "Toque em “Conectar com número de telefone”.", "Digite o código abaixo."];
+export const PHONE_HELP = "Use quando não der para escanear o QR Code: por exemplo, longe do computador ou com o número no mesmo celular em que você vê esta tela.";
+// Código de 8 letras em dois blocos de 4, como o WhatsApp mostra.
+export const formatPairingCode = (code: string) => (code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code);
 
 // A Evolution gera o QR em verde (QRCODE_COLOR padrão). Só na apresentação: cinza + contraste forte levam o escuro a preto e mantêm o fundo branco; o PNG recebido não muda.
 export const QR_BLACK = { filter: "grayscale(1) contrast(10)" } as const;
@@ -16,7 +20,10 @@ export const QR_BLACK = { filter: "grayscale(1) contrast(10)" } as const;
 export type ConnectAction = (form: FormData) => Promise<ConnectResult>;
 
 // Parte visual pura (sem hooks): recebe o estado e devolve a tela.
-export function GatewayConnectView({ view, onClose, onRenew, onRetry }: { view: FlowView; onClose: () => void; onRenew: () => void; onRetry: () => void }) {
+export type PhoneActions = { onAskPhone: () => void; onBackToQr: () => void; onRequestCode: (phone: string) => void };
+const noPhone: PhoneActions = { onAskPhone: () => undefined, onBackToQr: () => undefined, onRequestCode: () => undefined };
+
+export function GatewayConnectView({ view, onClose, onRenew, onRetry, phone = noPhone }: { view: FlowView; onClose: () => void; onRenew: () => void; onRetry: () => void; phone?: PhoneActions }) {
   return (
     <div role="dialog" aria-modal="true" aria-label="Conectar WhatsApp" className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/40 p-4">
       <div className="my-8 w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-2xl">
@@ -66,6 +73,49 @@ export function GatewayConnectView({ view, onClose, onRenew, onRetry }: { view: 
               <button type="button" onClick={onRenew} disabled={view.busy} className={ghostButtonClass}>Gerar novo QR</button>
               <button type="button" onClick={onClose} className={ghostButtonClass}>Fechar</button>
             </div>
+            <button type="button" onClick={phone.onAskPhone} className="self-start text-sm text-accent underline">Conectar com número de telefone</button>
+          </div>
+        )}
+        {view.kind === "numero" && (
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => { e.preventDefault(); phone.onRequestCode(String(new FormData(e.currentTarget).get("phone") ?? "")); }}
+          >
+            <p className="text-sm font-medium">Conectar com número de telefone</p>
+            <p className="text-xs text-muted">{PHONE_HELP}</p>
+            <label className="flex flex-col gap-1 text-sm">
+              Número do WhatsApp que será conectado
+              <input name="phone" type="tel" inputMode="tel" autoComplete="off" required maxLength={40} placeholder="(61) 99999-9999" className="rounded-lg border border-line bg-ground px-3 py-2" />
+            </label>
+            {view.notice && <p role="alert" className="text-sm text-bad">{view.notice}</p>}
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" disabled={view.busy} className={buttonClass}>{view.busy ? "Gerando…" : "Gerar código"}</button>
+              <button type="button" onClick={phone.onBackToQr} className={ghostButtonClass}>Voltar ao QR Code</button>
+            </div>
+          </form>
+        )}
+        {view.kind === "codigo" && (
+          <div className="flex flex-col gap-3">
+            {view.stale ? (
+              <>
+                <p role="status" className="text-sm font-medium">Código expirado</p>
+                <p className="text-xs text-muted">Este código não vale mais. Peça outro e digite de novo.</p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-medium">Digite o código no WhatsApp</p>
+                <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">{PHONE_STEPS.map((s) => <li key={s}>{s}</li>)}</ol>
+                <p aria-label="Código de conexão" className="text-center font-mono text-3xl font-semibold tracking-widest">{formatPairingCode(view.code)}</p>
+                <p role="status" className="text-center text-sm">Aguardando conexão…</p>
+                <p className="text-center text-xs text-muted">O código muda de tempos em tempos; digite o que está na tela.</p>
+              </>
+            )}
+            {view.notice && <p role="alert" className="text-sm text-bad">{view.notice}</p>}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={phone.onAskPhone} disabled={view.busy} className={view.stale ? buttonClass : ghostButtonClass}>Pedir outro código</button>
+              <button type="button" onClick={phone.onBackToQr} className={ghostButtonClass}>Voltar ao QR Code</button>
+              <button type="button" onClick={onClose} className={ghostButtonClass}>Fechar</button>
+            </div>
           </div>
         )}
       </div>
@@ -92,7 +142,12 @@ function Dialog({ slug, connect, onClose }: { slug: string; connect: ConnectActi
     return () => { f.close(); flow.current = null; };
   }, [slug, router]);
   const close = () => { flow.current?.close(); onClose(); router.refresh(); };
-  return <GatewayConnectView view={view} onClose={close} onRenew={() => void flow.current?.renew()} onRetry={() => void flow.current?.retry()} />;
+  const phone: PhoneActions = {
+    onAskPhone: () => flow.current?.askPhone(),
+    onBackToQr: () => void flow.current?.backToQr(),
+    onRequestCode: (p) => void flow.current?.requestCode(p),
+  };
+  return <GatewayConnectView view={view} onClose={close} onRenew={() => void flow.current?.renew()} onRetry={() => void flow.current?.retry()} phone={phone} />;
 }
 
 // Botão do card: abre o modal. A action vem da página (server action passada como prop), sem lógica de provisionamento aqui.

@@ -1,7 +1,7 @@
 // Driver da Evolution API (F44): único lugar que conhece as rotas, o cabeçalho e o formato de resposta/webhook dela.
 // O QR é segredo: vive só na memória da requisição, nunca entra em log, erro, banco nem analytics. Erros trazem só um motivo curto ou o código HTTP
 // (nunca URL, chave, token nem corpo da resposta).
-import { type DriverResult, type Fetch, type GatewayAccess, type GatewayAdmin, type GatewayConnectionInfo, type GatewayDriver, type GatewayWebhook, type GatewayWebhookConfig } from "@/lib/gateway/driver";
+import { type DriverResult, type Fetch, type GatewayAccess, type GatewayAdmin, type GatewayConnectionInfo, type GatewayDriver, type GatewayWebhook, type GatewayWebhookConfig, type PairingResult } from "@/lib/gateway/driver";
 import { parseEvolutionMessage } from "@/lib/gateway/evolution-parser";
 
 const NAME = /^[A-Za-z0-9_-]{1,64}$/;
@@ -170,6 +170,43 @@ export const evolutionDriver: GatewayDriver = {
     }
     if (obj(r.data.instance)?.state === "open") return { ok: true, data: { status: "connected" } };
     return { ok: false, error: "O gateway ainda não gerou o QR. Tente de novo em instantes" };
+  },
+
+  // Pareamento por código (Evolution 2.3.7, conferido no código da versão fixada): o número só é usado quando a instância está "close"; com um QR em andamento
+  // ("connecting") ela ignora o número e devolve o QR. Por isso, antes de começar, um pareamento por QR em andamento é encerrado (logout), sem tentar de novo sozinho.
+  // O código chega um pouco depois do primeiro QR (a Evolution espera 1 s) e é renovado a cada QR novo: lê de novo, no máximo 3 vezes, e devolve o atual.
+  async pairingCode(a, phone, f = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+    if (!validAccess(a)) return { ok: false, error: "Credencial do gateway inválida" };
+    if (phone !== null && !/^\d{10,15}$/.test(phone)) return { ok: false, error: "Número de telefone inválido" };
+    const read = async (number: string | null): Promise<DriverResult<PairingResult | null>> => {
+      const r = await http(f, "GET", `${base(a.baseUrl)}/instance/connect/${a.instance}${number ? `?number=${number}` : ""}`, a.token, undefined, { strict: true });
+      if (!r.ok) return r;
+      if (r.data.error === true) return { ok: false, error: "O gateway do WhatsApp recusou o pedido de conexão" };
+      if (obj(r.data.instance)?.state === "open") return { ok: true, data: { status: "connected" } };
+      const raw = r.data.pairingCode ?? obj(r.data.qrcode)?.pairingCode;
+      const code = typeof raw === "string" ? raw.replace(/[^A-Za-z0-9]/g, "").toUpperCase() : "";
+      return { ok: true, data: /^[A-Z0-9]{8}$/.test(code) ? { status: "waiting_code", code } : null };
+    };
+    const s = await stateOf(f, a);
+    if (!s.ok) return s;
+    if (s.data.state === "conectado") return { ok: true, data: { status: "connected" } };
+    if (phone === null) {
+      if (s.data.state !== "conectando") return { ok: false, error: "Nenhum pareamento em andamento" };
+      const r = await read(null);
+      if (!r.ok) return r;
+      return r.data ? { ok: true, data: r.data } : { ok: false, error: "O gateway ainda não gerou o código. Tente de novo em instantes" };
+    }
+    if (s.data.state === "conectando") {
+      await http(f, "DELETE", `${base(a.baseUrl)}/instance/logout/${a.instance}`, a.token);
+      const again = await stateOf(f, a);
+      if (!again.ok) return again;
+      if (again.data.state === "conectado") return { ok: true, data: { status: "connected" } };
+      if (again.data.state !== "desconectado") return { ok: false, error: "Um QR Code ainda está ativo. Aguarde alguns minutos e tente de novo" };
+    }
+    let r = await read(phone);
+    for (let i = 0; i < 3 && r.ok && r.data === null; i++) { await wait(1500); r = await read(null); }
+    if (!r.ok) return r;
+    return r.data ? { ok: true, data: r.data } : { ok: false, error: "O gateway ainda não gerou o código. Tente de novo em instantes" };
   },
 
   // Cria a instância (sem QR na resposta: o QR é pedido à parte, por connect) com o token da instância escolhido pela Naya.
