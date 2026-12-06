@@ -4,19 +4,22 @@ import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-// Cadastro pelo link de convite (portado do Motriz): cria o acesso (ou usa o login atual), com o perfil do convite, e entra.
+// Cadastro pelo link reserva (quando o e-mail automático não sai): só a pessoa cadastrada entra. O convite é preso ao e-mail que
+// quem tem a permissão "equipe" cadastrou (decisão do dono de 06/12/2026); links abertos, sem e-mail, não valem mais.
 async function validInvite(token: string) {
   if (!/^[a-f0-9]{32}$/.test(token)) return null;
   const admin = createAdminClient();
-  const { data: inv } = await admin.from("invites").select("id, client_id, role_id, max_uses, uses, expires_at, active, clients:clients!invites_client_id_fkey(slug)").eq("token", token).maybeSingle();
-  if (!inv || !inv.active || (inv.expires_at && inv.expires_at < new Date().toISOString()) || (inv.max_uses && inv.uses >= inv.max_uses)) return null;
-  return { ...inv, slug: (inv.clients as unknown as { slug: string }).slug };
+  const { data: inv } = await admin.from("invites").select("id, client_id, role_id, email, max_uses, uses, expires_at, active, clients:clients!invites_client_id_fkey(slug)").eq("token", token).maybeSingle();
+  if (!inv || !inv.active || !inv.email || (inv.expires_at && inv.expires_at < new Date().toISOString()) || (inv.max_uses && inv.uses >= inv.max_uses)) return null;
+  return { ...inv, email: inv.email as string, slug: (inv.clients as unknown as { slug: string }).slug };
 }
 
 async function join(inv: NonNullable<Awaited<ReturnType<typeof validInvite>>>, userId: string, name: string, email: string) {
   const admin = createAdminClient();
+  // F65: marca o uso de uma vez só no banco (dois acessos ao mesmo tempo não usam o mesmo convite duas vezes).
+  const { data: used } = await admin.rpc("use_invite", { p_invite: inv.id });
+  if (used !== true) return false;
   const { error } = await admin.from("members").insert({ user_id: userId, client_id: inv.client_id, role_id: inv.role_id, name, email });
-  if (!error) await admin.from("invites").update({ uses: inv.uses + 1 }).eq("id", inv.id);
   return !error;
 }
 
@@ -26,7 +29,7 @@ export async function signUpWithInvite(form: FormData) {
   const inv = await validInvite(token);
   if (!inv) back("link");
   const name = String(form.get("nome") ?? "").trim().slice(0, 80);
-  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  const email = inv!.email; // o e-mail é o que foi cadastrado, nunca o digitado
   const password = String(form.get("senha") ?? "");
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) back("dados");
   if (password.length < 8) back("senha");
@@ -50,6 +53,7 @@ export async function acceptInvite(form: FormData) {
   if (!data.user) redirect(`/convite/${token}`);
   const meta = (data.user!.user_metadata ?? {}) as { full_name?: string };
   const { data: already } = await createAdminClient().from("members").select("user_id").eq("client_id", inv!.client_id).eq("user_id", data.user!.id).maybeSingle();
+  if (data.user!.email?.toLowerCase() !== inv!.email) redirect(`/convite/${token}?erro=outro`);
   if (!already && !(await join(inv!, data.user!.id, meta.full_name ?? data.user!.email!.split("@")[0], data.user!.email!))) redirect(`/convite/${token}?erro=falha`);
   redirect(`/c/${inv!.slug}`);
 }

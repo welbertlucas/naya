@@ -114,7 +114,7 @@ export async function inviteByEmail(form: FormData) {
 
   // O e-mail não saiu (o envio grátis tem limite por hora): cria um link de acesso só para essa pessoa, para mandar pelo WhatsApp.
   const { data: inv } = await supabase.from("invites").insert({
-    client_id: client.id, role_id: role!.id, label: name ? `${name} (${email})` : email, max_uses: 1,
+    client_id: client.id, role_id: role!.id, email, label: name ? `${name} (${email})` : email, max_uses: 1,
     expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), created_by_name: who,
   }).select("token").single();
   if (!inv) done(client.slug, "Não foi possível criar o acesso.");
@@ -134,24 +134,11 @@ export async function removeUser(form: FormData) {
   done(client.slug, error ? "Não foi possível remover o acesso." : "Acesso removido.");
 }
 
-// Links de convite (a pessoa faz o próprio cadastro) ------------------------------
-export async function createInvite(form: FormData) {
-  const { supabase, client, who, isOwner } = await context(form);
-  const days = Number(str(form, "days")) || 0;
-  const max = Number(str(form, "max_uses")) || null;
-  const profile = str(form, "profile");
-  if (profile && !isOwner && (await pickRole(supabase, client.id, profile))?.is_owner) done(client.slug, OWNER_ONLY);
-  const { error } = await supabase.from("invites").insert({
-    client_id: client.id, role_id: profile || null, label: str(form, "label", 80) || null, max_uses: max && max > 0 ? max : null,
-    expires_at: days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null, created_by_name: who,
-  });
-  done(client.slug, error ? "Não foi possível criar o link." : "Link de convite criado. Copie e mande para a pessoa.");
-}
-
+// Acessos reservas (link preso ao e-mail, criado quando o e-mail automático não sai) ------------
 export async function disableInvite(form: FormData) {
   const { supabase, client } = await context(form);
   await supabase.from("invites").update({ active: false }).eq("id", str(form, "id")).eq("client_id", client.id);
-  done(client.slug, "Link desativado.");
+  done(client.slug, "Acesso pendente cancelado.");
 }
 
 // Setores (departamentos) ------------------------------------------------------------

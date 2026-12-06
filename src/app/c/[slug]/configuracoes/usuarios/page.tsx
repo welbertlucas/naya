@@ -1,4 +1,4 @@
-import { addSuggestedProfiles, createDepartment, createInvite, createProfile, deleteDepartment, deleteProfile, disableInvite, inviteByEmail, removeUser, sendMemberPasswordLink, updateMember, saveProfile, setUserDepartment, setUserProfile } from "./actions";
+import { addSuggestedProfiles, createDepartment, createProfile, deleteDepartment, deleteProfile, disableInvite, inviteByEmail, removeUser, sendMemberPasswordLink, updateMember, saveProfile, setUserDepartment, setUserProfile } from "./actions";
 import { CopyButton } from "@/components/copy-button";
 import { Card, NoAccess, Notice } from "@/components/ui";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
@@ -9,7 +9,8 @@ const input = "rounded-lg border border-line bg-ground px-3 py-2 text-sm";
 const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 const LABEL = new Map<string, string>(PERMISSIONS.map((p) => [p.key, p.label]));
 
-// Usuários e permissões: quem acessa, com qual perfil, o que cada perfil vê e os links de convite.
+// Usuários e permissões: quem acessa, com qual perfil e o que cada perfil vê. Acesso só por cadastro (nome, e-mail e perfil), feito por quem
+// tem a permissão "equipe"; não há link de convite aberto (decisão do dono de 06/12/2026).
 export default async function UsersPage({ params, searchParams }: PageProps<"/c/[slug]/configuracoes/usuarios">) {
   const { slug } = await params;
   const { aviso, link, para } = await searchParams;
@@ -116,7 +117,7 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
           <input name="name" placeholder="Nome" className={input} />
           <input name="email" type="email" required placeholder="E-mail" className={input} />
           <select name="profile" defaultValue={editable[0]?.id ?? ""} className={input}>{profileOptions}</select>
-          <button className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink">Convidar por e-mail</button>
+          <button className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink">Cadastrar usuário</button>
         </form>
       </Card>
 
@@ -137,32 +138,23 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
         </form>
       </Card>
 
-      <Card title="Link de convite" note="a pessoa faz o próprio cadastro">
-        <form action={createInvite} className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto_auto_auto]">
-          {hidden}
-          <input name="label" placeholder="Para quem (ex.: equipe da recepção)" className={input} />
-          <select name="profile" defaultValue={editable[0]?.id ?? ""} className={input} aria-label="Perfil">{editable.map((r) => <option key={r.id} value={r.id}>Entra como: {r.name}</option>)}</select>
-          <select name="days" defaultValue="7" className={input} aria-label="Validade"><option value="1">Vale 1 dia</option><option value="7">Vale 7 dias</option><option value="30">Vale 30 dias</option><option value="0">Sem prazo</option></select>
-          <select name="max_uses" defaultValue="1" className={input} aria-label="Usos"><option value="1">1 pessoa</option><option value="5">até 5</option><option value="20">até 20</option><option value="0">sem limite</option></select>
-          <button className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink">Criar link</button>
-        </form>
-        {(invites ?? []).length > 0 && (
+      {(invites ?? []).length > 0 && (
+        <Card title="Acessos aguardando a pessoa" note="link reserva, só para o e-mail cadastrado">
           <ul className="flex flex-col divide-y divide-line text-sm">
             {(invites ?? []).map((i) => {
               const expired = i.expires_at !== null && i.expires_at < nowIso;
               const full = i.max_uses && i.uses >= i.max_uses;
               return (
                 <li key={i.id} className="flex flex-wrap items-center gap-3 py-2">
-                  <span className="min-w-0 flex-1"><b>{i.label ?? "Convite"}</b> <span className="text-xs text-muted">· entra como {roleName(i.role_id) ?? "Equipe"} · {i.uses}{i.max_uses ? `/${i.max_uses}` : ""} cadastro(s){i.expires_at ? ` · até ${day(i.expires_at)}` : ""}{i.created_by_name ? ` · criado por ${i.created_by_name}` : ""}</span></span>
+                  <span className="min-w-0 flex-1"><b>{i.label ?? "Acesso"}</b> <span className="text-xs text-muted">· entra como {roleName(i.role_id) ?? "Equipe"}{i.expires_at ? ` · até ${day(i.expires_at)}` : ""}{i.created_by_name ? ` · criado por ${i.created_by_name}` : ""}</span></span>
                   {expired || full ? <span className="text-xs text-muted">{full ? "usado" : "vencido"}</span> : <CopyButton text={`${site}/convite/${i.token}`} />}
-                  <form action={disableInvite}>{hidden}<input type="hidden" name="id" value={i.id} /><button className="text-xs text-muted hover:text-bad">Desativar</button></form>
+                  <form action={disableInvite}>{hidden}<input type="hidden" name="id" value={i.id} /><button className="text-xs text-muted hover:text-bad">Cancelar</button></form>
                 </li>
               );
             })}
           </ul>
-        )}
-        <p className="text-xs text-muted">Quem abre o link cria o próprio acesso (nome, e-mail e senha) e já entra com o perfil escolhido.</p>
-      </Card>
+        </Card>
+      )}
 
       <Card title="Perfis e o que cada um vê">
         {presetsMissing > 0 && (

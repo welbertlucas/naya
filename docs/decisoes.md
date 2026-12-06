@@ -188,3 +188,9 @@ Pela documentação oficial citada na análise de 04/10, o tratamento dos dados 
 - Ouvem todos com acesso a Conversas, mesmo quem desligou o som de mensagem nova.
 - O alerta para quando alguém da equipe responde na conversa ou a devolve para a Naya.
 - Limites: só toca com o painel aberto e depois do primeiro clique ou tecla na página (regra dos navegadores).
+
+## Decisões de 06/12/2026 (usuários só por cadastro)
+- Quem tem a permissão "equipe" cadastra o usuário com nome, e-mail e perfil. Não existe mais link de convite aberto, que qualquer pessoa com o link usava para entrar.
+- A senha continua sendo criada pela própria pessoa, pelo link do e-mail. Quem cadastra nunca vê nem define a senha de ninguém.
+- Quando o e-mail automático não sai (limite do envio grátis), a Naya cria um link reserva para mandar pelo WhatsApp. Esse link vale só para o e-mail cadastrado, uma vez, por 7 dias.
+- Os links abertos que já existiam foram desativados.
