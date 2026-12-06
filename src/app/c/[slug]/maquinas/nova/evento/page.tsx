@@ -18,7 +18,7 @@ export default async function NovaMaquinaPage({ params, searchParams }: PageProp
   const model = picked && !(agendaOff && isAgendaTrigger(picked.trigger)) ? picked : null; // M6: modelo de agendamento não abre sem a Agenda
   const supabase = await createClient();
   const [{ data: channels }, { data: templates }] = await Promise.all([
-    supabase.from("channels").select("kind, status").eq("client_id", client.id),
+    supabase.from("channels").select("kind, status, settings").eq("client_id", client.id),
     supabase.from("email_templates").select("id, name, active").eq("client_id", client.id).is("archived_at", null).order("is_default", { ascending: false }).order("name"),
   ]);
   // M4: o modelo pode sugerir um passo de e-mail. Só entra com o e-mail pronto e um template ativo; a pessoa remove o passo se não quiser.

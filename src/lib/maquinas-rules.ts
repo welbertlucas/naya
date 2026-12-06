@@ -23,6 +23,12 @@ export const STEP_CHANNELS = ["whatsapp", "email"] as const;
 export type StepChannel = (typeof STEP_CHANNELS)[number];
 export const isStepChannel = (v: string): v is StepChannel => (STEP_CHANNELS as readonly string[]).includes(v);
 export const isChatChannel = (v: string): v is MachineChannel => isMachineChannel(v);
+// F52: tipos de canal (channels.kind) que atendem cada canal de máquina. "whatsapp" = o WhatsApp da empresa, o oficial (API da Meta)
+// ou o por QR Code (gateway). O canal gravado na máquina e na fila continua "whatsapp"; a regra de cada um vale na hora do envio.
+export const MACHINE_CHANNEL_KINDS: Record<MachineChannel, readonly string[]> = { whatsapp: ["whatsapp", "whatsapp_gateway"] };
+export const machineChannelKinds = (ch: string): string[] => (isMachineChannel(ch) ? [...MACHINE_CHANNEL_KINDS[ch]] : [ch]);
+// Canal de ensaio do gateway (F44, settings.f44_ensaio): aponta para o gateway local de teste e nunca conta para as máquinas.
+export const isEnsaioChannel = (settings: unknown): boolean => !!settings && typeof settings === "object" && !Array.isArray(settings) && (settings as Record<string, unknown>).f44_ensaio === true;
 
 export const MACHINE_LAYERS = ["antes", "durante", "depois", "relacionamento", "integracoes"] as const;
 export type MachineLayer = (typeof MACHINE_LAYERS)[number];
@@ -252,16 +258,17 @@ export function machineWarnings(steps: { delay_minutes: number; channels: string
   const out: string[] = [];
   if (steps.some((st) => st.channels.length > 1)) out.push("Num passo com mais de um canal, quem estiver em todos eles recebe a mensagem em cada um.");
   if (steps.some((st) => st.channels.includes("whatsapp") && st.delay_minutes > 24 * 60)) {
-    out.push("No WhatsApp, a mensagem só sai até 24h depois da última mensagem do cliente (regra da Meta). Com atraso maior que 24h, ela pode falhar com esse motivo.");
+    out.push("No WhatsApp oficial (API da Meta), a mensagem só sai até 24h depois da última mensagem do cliente. Com atraso maior que 24h, ela pode não sair por esse motivo. No WhatsApp por QR Code essa regra não existe.");
   }
   if (steps.some((st) => st.channels.includes("email"))) out.push("O e-mail sai com o remetente e o template escolhidos em Marketing Digital → E-mail Marketing, só para quem não se descadastrou, e só quando o serviço de e-mail estiver ligado.");
   out.push("Alterar atraso, gatilho ou canais vale só para os próximos eventos; o que já está na fila não muda. O texto vale também para a fila.");
   return out;
 }
 
-// Canal pronto para enviar? (existe e está conectado.)
-export function channelReady(channels: { kind: string; status: string }[], kind: string): boolean {
-  return channels.some((c) => c.kind === kind && c.status === "conectado");
+// Canal pronto para enviar? (existe, está conectado e não é o de ensaio.) "whatsapp" fica pronto com o oficial OU o por QR Code (F52).
+export function channelReady(channels: { kind: string; status: string; settings?: unknown }[], kind: string): boolean {
+  const kinds = machineChannelKinds(kind);
+  return channels.some((c) => kinds.includes(c.kind) && c.status === "conectado" && !isEnsaioChannel(c.settings));
 }
 
 // Agenda desligada na tela (M6): os gatilhos e os modelos de agendamento somem; o que já existe aparece com o aviso, sem botão de ligar.

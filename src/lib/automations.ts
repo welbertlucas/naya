@@ -7,7 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureNpsLink } from "@/lib/automacoes-rules";
 import { hasNumberedOptions, resolveConfirmacaoText } from "@/lib/confirmacao-chat-rules";
 import { CHANNEL_LABEL } from "@/lib/channels";
-import { automationNeedsAgenda, dailyCapReached, hasUnfilledVariable, isMachineTrigger, MODULE_OFF_RUN_REASON, retryDelayMinutes, triggerStillHolds, type MachineTrigger, windowClosedReason, whatsappWindowOpen } from "@/lib/maquinas-rules";
+import { automationNeedsAgenda, dailyCapReached, hasUnfilledVariable, isMachineTrigger, MODULE_OFF_RUN_REASON, retryDelayMinutes, isEnsaioChannel, machineChannelKinds, triggerStillHolds, type MachineTrigger, windowClosedReason, whatsappWindowOpen } from "@/lib/maquinas-rules";
 import { moduleAllowed } from "@/lib/module-access-data";
 import type { Outbound } from "@/lib/channels/adapter";
 import { FOLLOW_UP_KIND } from "@/lib/follow-up-rules";
@@ -687,13 +687,19 @@ async function processCustom(
   }
 
   // Alcance no canal: o cliente precisa ter conta e conversa naquele canal (a Naya não cria conversa por conta própria).
-  const { data: ident } = await db.from("contact_identities").select("id").eq("client_id", run.client_id).eq("contact_id", run.contact_id).eq("channel_kind", channel).limit(1).maybeSingle();
+  // F52: "whatsapp" alcança o oficial e o por QR Code; vale a conversa mais recente do cliente, e a regra do canal DELA (a janela de 24h só no oficial).
+  // Nunca desvia: se a conversa mais recente é do oficial e a janela fechou, a mensagem NÃO vai pelo QR (o QR não substitui o oficial).
+  const kinds = machineChannelKinds(channel);
+  const { data: ident } = await db.from("contact_identities").select("id").eq("client_id", run.client_id).eq("contact_id", run.contact_id).in("channel_kind", kinds).limit(1).maybeSingle();
   if (!ident) return skip(`Cliente sem conta no ${label}.`);
   const { data: conv } = await db.from("conversations")
-    .select("id, channels:channels!conversations_channel_id_fkey!inner(kind)")
-    .eq("client_id", run.client_id).eq("contact_id", run.contact_id).eq("channels.kind", channel)
+    .select("id, channels:channels!conversations_channel_id_fkey!inner(kind, settings)")
+    .eq("client_id", run.client_id).eq("contact_id", run.contact_id).in("channels.kind", kinds)
     .order("last_message_at", { ascending: false }).limit(1).maybeSingle();
   if (!conv) return skip(`Cliente ainda não conversou pelo ${label}.`);
+  const convChannel = conv.channels as unknown as { kind: string; settings: unknown } | null;
+  if (isEnsaioChannel(convChannel?.settings)) return skip("A conversa mais recente do cliente é do WhatsApp de ensaio, que não envia mensagens automáticas.");
+  const convKind = convChannel?.kind ?? channel;
 
   // Teto diário por contato e canal, no fuso da empresa (conta o que as máquinas já enviaram hoje).
   const { count: sentToday } = await db.from("automation_runs").select("id", { count: "exact", head: true })
@@ -702,7 +708,7 @@ async function processCustom(
   if (dailyCapReached(sentToday ?? 0)) return skip(`Limite diário de mensagens para este cliente no ${label} atingido.`);
 
   // WhatsApp: texto livre só dentro de 24h da última mensagem do cliente (modelo aprovado da Meta é etapa própria).
-  if (channel === "whatsapp" && (await whatsappWindowClosed(db, conv.id))) return markOutsideWindow(db, run);
+  if (convKind === "whatsapp" && (await whatsappWindowClosed(db, conv.id))) return markOutsideWindow(db, run);
 
   // Dados do cliente; nas máquinas de agendamento, os do atendimento que disparou (não o "próximo" do cliente).
   const vars = { ...((await contactVars(run.client_id, [run.contact_id])).get(run.contact_id) ?? {}) };

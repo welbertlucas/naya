@@ -92,6 +92,7 @@ export function summarizeRuns(rows: { status: string; n: number | string }[]) {
 export type ChannelDelivery = { level: "sim" | "parcial" | "nao"; note: string };
 export const CHANNEL_DELIVERY: Record<string, ChannelDelivery> = {
   whatsapp: { level: "sim", note: "Envia pela API do WhatsApp. Fora de 24h depois da última mensagem do cliente, a Meta exige um modelo de mensagem aprovado." },
+  whatsapp_gateway: { level: "sim", note: "Envia pelo WhatsApp conectado por QR Code, na conversa que o cliente já tem com a empresa. Não tem a regra de 24h da Meta." },
   instagram: { level: "nao", note: "Ainda não envia mensagens automáticas." },
   simulado: { level: "nao", note: "Canal de teste: não envia de verdade." },
 };

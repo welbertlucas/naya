@@ -257,3 +257,23 @@ describe("modelos prontos de máquina por evento (C.4)", () => {
     expect(machineModel(undefined)).toBeNull();
   });
 });
+
+describe("F52: WhatsApp por QR Code nas máquinas", () => {
+  it("\"whatsapp\" fica pronto com o oficial OU o por QR; o de ensaio e o desconectado não contam", async () => {
+    const { channelReady, machineChannelKinds } = await import("@/lib/maquinas-rules");
+    expect(machineChannelKinds("whatsapp")).toEqual(["whatsapp", "whatsapp_gateway"]);
+    expect(machineChannelKinds("email")).toEqual(["email"]);
+    expect(channelReady([{ kind: "whatsapp_gateway", status: "conectado", settings: {} }], "whatsapp")).toBe(true);
+    expect(channelReady([{ kind: "whatsapp_gateway", status: "conectado", settings: { f44_ensaio: true } }], "whatsapp")).toBe(false);
+    expect(channelReady([{ kind: "whatsapp_gateway", status: "desconectado" }], "whatsapp")).toBe(false);
+    expect(channelReady([{ kind: "whatsapp_gateway", status: "conectado", settings: { f44_ensaio: true } }, { kind: "whatsapp", status: "conectado" }], "whatsapp")).toBe(true);
+  });
+  it("a tela mostra por qual WhatsApp a mensagem sai", async () => {
+    const { machineChannelStates } = await import("@/lib/maquinas-ui");
+    const wa = (ch: { kind: string; status: string; settings?: unknown }[]) => machineChannelStates(ch).find((c) => c.kind === "whatsapp")!;
+    expect(wa([{ kind: "whatsapp_gateway", status: "conectado" }])).toMatchObject({ ready: true, note: expect.stringMatching(/QR Code/) });
+    expect(wa([{ kind: "whatsapp", status: "conectado" }]).note).toMatch(/API do WhatsApp/);
+    expect(wa([{ kind: "whatsapp", status: "conectado" }, { kind: "whatsapp_gateway", status: "conectado" }]).note).toMatch(/conversou por último/);
+    expect(wa([{ kind: "whatsapp_gateway", status: "conectado", settings: { f44_ensaio: true } }])).toMatchObject({ ready: false });
+  });
+});

@@ -65,7 +65,7 @@ export async function toggleAutomation(form: FormData) {
   if (automation.kind === "personalizada") {
     if (active) {
       if (automation.archived_at) done(client.slug, "Restaure a máquina antes de ligar.", back);
-      const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id);
+      const { data: channels } = await supabase.from("channels").select("kind, status, settings").eq("client_id", client.id);
       const machineChannels = (automation.channels as string[] | null) ?? [];
       const notReady = machineChannels.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
       if (notReady.length) done(client.slug, `Conecte o canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} em Configurações → Canais, ou retire-o da máquina, antes de ligar.`, back);
@@ -220,7 +220,7 @@ export async function createMachine(_prev: MachineFormState, form: FormData): Pr
   if (!parsed.ok) return { error: parsed.error };
   const v = parsed.value;
   if (isAgendaTrigger(v.trigger) && (await isModuleOff(client.id, "agenda", "action:maquinas"))) return { error: `${AGENDA_OFF_MESSAGE} Escolha outro “Quando começa”.` };
-  const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id);
+  const { data: channels } = await supabase.from("channels").select("kind, status, settings").eq("client_id", client.id);
   const notReady = v.channels.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
   if (notReady.length) return { error: `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações → Canais ou desmarque.` };
   const emailProblem = await emailStepsProblem(supabase, client.id, v.steps, v.trigger);
@@ -249,7 +249,7 @@ export async function saveMachine(_prev: MachineFormState, form: FormData): Prom
   if (v.trigger !== current.trigger_event && isAgendaTrigger(v.trigger) && (await isModuleOff(client.id, "agenda", "action:maquinas"))) return { error: `${AGENDA_OFF_MESSAGE} Escolha outro “Quando começa”.` };
   // Canal novo precisa estar conectado (os que já estavam marcados ficam como estão).
   const added = v.channels.filter((k) => !((current.channels as string[] | null) ?? []).includes(k));
-  const { data: channels } = await supabase.from("channels").select("kind, status").eq("client_id", client.id);
+  const { data: channels } = await supabase.from("channels").select("kind, status, settings").eq("client_id", client.id);
   const notReady = added.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
   if (notReady.length) return { error: `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações → Canais ou desmarque.` };
   const emailProblem = await emailStepsProblem(supabase, client.id, v.steps, v.trigger);
