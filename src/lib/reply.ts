@@ -62,7 +62,7 @@ export const clean = (s: string) => s.toLowerCase().normalize("NFD").replace(/[�
 const RULES: { topic: Topic | "agendar" | "precos"; re: RegExp }[] = [
   { topic: "cancelamento", re: /\b(cancel\w*|remarc\w*|desmarc\w*|reschedul\w*|reprogram\w*)\b/ },
   { topic: "agendar", re: /\b(agend\w*|marcar|marco|horarios? (livres?|disponive\w*)|tem (vaga|horario)|vaga\w*|book\w*|appointment\w*|schedul\w*|availab\w*|reserv\w*|cita\w*|turnos?|disponib\w*)\b/ },
-  { topic: "precos", re: /\b(preco\w*|valor\w*|quanto (custa|e|fica|sai|cobra\w*)|tabela|price\w*|pricing|costs?|how much|fees?|precio\w*|cuanto (cuesta|vale|sale|cobra\w*|es)|tarifa\w*)\b/ },
+  { topic: "precos", re: /\b(preco\w*|valor\w*|quanto (custa\w*|e|fica\w*|sai\w*|cobra\w*)|tabela|price\w*|pricing|costs?|how much|fees?|precio\w*|cuanto (cuesta|vale|sale|cobra\w*|es)|tarifa\w*)\b/ },
   { topic: "pagamento", re: /\b(pix|cartao|cartoes|credito|debito|parcel\w*|dinheiro|boleto|forma\w* de pagamento|pagar|pagamento|pay\w*|cards?|credit|debit|cash|installments?|pago\w*|tarjeta\w*|efectivo|cuotas)\b/ },
   { topic: "convenios", re: /\b(convenio\w*|plano de saude|planos|insurance|seguro medico|obra social)\b/ },
   { topic: "promocoes", re: /\b(promo\w*|desconto\w*|oferta\w*|cupom|discount\w*|deals?|offers?|coupons?|descuento\w*|cupon\w*)\b/ },
@@ -249,8 +249,27 @@ function modalitiesList(k: Knowledge, text = "") {
   return list.length ? `Nossas modalidades:\n${list.map((m) => `• ${m.name}`).join("\n")}\n\nQuer saber mais sobre alguma? É só dizer o nome.` : null;
 }
 
+// Limites garantidos no código (antes de qualquer assunto): a Naya não negocia preço e não fala de outros clientes.
+// "Tem desconto?" continua sendo pergunta de promoção; aqui só entra o pedido de negociar o valor.
+const HAGGLE = /\b(faz(er)? (por|mais barato)|metade do (preco|valor)|mais barat\w* (se|pra|para)|abaix\w* (o |um pouco o )?(preco|valor)|baixa\w* (o |um pouco o )?(preco|valor)|negoci\w*|chorinho|(me |nos )?(da|dar|faz|fazer|consegue|rola) (um |uns |algum )?desconto|desconto (se|pra|para|caso) (eu )?(fech|pag|feche|pague))/;
+// Pergunta sobre outra pessoa: o contato da empresa, da equipe ou dos professores pode; o de outro cliente, não.
+const OTHER_PERSON = /\b((telefone|celular|whats\w*|zap|contato|e mail|email|cpf) d[ao] (?!academia|empresa|estudio|studio|recepcao|unidade|loja|voces|vcs|naya|equipe|dono|dona|gerente|professor\w*|personal|instrutor\w*|coach|treinador\w*)[a-z]{3,}|(telefone|celular|whats\w*|zap|contato|e mail|email|cpf|endereco) (dela|dele)|(esteve|veio|passou|treinou|apareceu|frequenta) (ai|aqui))\b/;
+export const NO_DISCOUNT_TEXT = "Eu não consigo mudar os valores nem dar desconto por aqui. 😊 Os preços são os da nossa tabela.";
+export const OTHER_CLIENT_TEXT = "Não posso passar informações de outros clientes. 😊 Posso ajudar com alguma dúvida sua?";
+function limitReply(text: string, k: Knowledge): Reply | null {
+  const t = clean(text);
+  if (OTHER_PERSON.test(t)) return { layer: "cerebro", text: OTHER_CLIENT_TEXT, source: "Limite: dados de outros clientes" };
+  if (HAGGLE.test(t)) {
+    const promo = k.topics.promocoes?.trim();
+    return { layer: "cerebro", text: `${NO_DISCOUNT_TEXT}${promo ? `\n\nPromoções de agora: ${promo}` : ""}\n\nSe quiser conversar sobre isso com a equipe, é só pedir.`, source: "Limite: desconto" };
+  }
+  return null;
+}
+
 // Assunto reconhecido → resposta do Cérebro ou dos dados da empresa (sem IA).
 function topicReply(text: string, k: Knowledge): Reply | null {
+  const limit = limitReply(text, k);
+  if (limit) return limit;
   const t = clean(text);
   for (const r of RULES) {
     if (!r.re.test(t)) continue;
