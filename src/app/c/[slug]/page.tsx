@@ -57,7 +57,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
 
       <OnboardingNotice slug={slug} state={onboarding} where="painel" />
 
-      {waiting.length > 0 && (
+      {waiting.length > 0 && hasPerm(perms, "conversas") && ( /* F57: o atalho leva a Conversas; sem a permissão a tela diria "sem acesso" */
         <Link href={`${base}/conversas?status=espera`} className="flex items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-4 text-white hover:opacity-95">
           <span className="font-medium">{waiting.length === 1 ? "1 pessoa espera" : `${waiting.length} pessoas esperam`} resposta da equipe</span>
           <span className="text-sm">Responder →</span>

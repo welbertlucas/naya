@@ -55,6 +55,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
   const client = await getClientBySlug(slug);
   if (isModuleBlocked(await getModuleAccess(client.id), "agenda")) return <NoAccess area="Agenda" moduleOff />;
   const perms = await myPerms(client.id);
+  const canChat = hasPerm(perms, "conversas"); // F57: "Entrar em contato" só para quem abre Conversas
   if (!hasPerm(perms, "agenda")) return <NoAccess area="Agenda" />;
   const canExport = hasPerm(perms, "exportar_dados");
   const stays = false; // hospedagem (reserva por datas): o pacote de pousadas foi descartado em 03/12/2026 (Naya só para academias); este ramo pode sair numa limpeza da agenda
@@ -279,7 +280,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
                               <details className="group">
                                 <summary className="inline cursor-pointer list-none"><strong className="group-hover:text-accent">{a.contacts?.name ?? "Sem contato"}</strong></summary>
                                 <span className="mt-1 flex flex-wrap gap-2 text-xs">
-                                  {convByContact.has(a.contact_id) && (
+                                  {canChat && convByContact.has(a.contact_id) && (
                                     <a href={`/c/${slug}/conversas?c=${convByContact.get(a.contact_id)}`} className="flex items-center gap-1 text-ok hover:underline"><ChatIcon size={12} /> Entrar em contato</a>
                                   )}
                                   <a href={`/c/${slug}/contatos/${a.contact_id}`} className="text-accent hover:underline">Abrir cadastro completo →</a>
