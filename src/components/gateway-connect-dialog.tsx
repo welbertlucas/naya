@@ -10,6 +10,8 @@ import type { ConnectResult } from "@/lib/gateway/connect";
 export const RISK_NOTICE = "Esta conexão usa o WhatsApp pelo celular e não é a integração oficial da Meta. O WhatsApp pode limitar ou bloquear a conta. Recomendamos usar um número dedicado.";
 export const STEPS = ["Abra o WhatsApp no celular.", "Vá em “Aparelhos conectados”.", "Toque em “Conectar aparelho”.", "Escaneie o QR Code."];
 export const PHONE_STEPS = ["No celular com este número, abra o WhatsApp.", "Vá em “Aparelhos conectados” e toque em “Conectar aparelho”.", "Toque em “Conectar com número de telefone”.", "Digite o código abaixo."];
+// F44 (06/12/2026): o código de 8 letras falhou no teste real com a Evolution 2.3.7 (ver docs/FALTA.md). Fica escondido até haver correção; o fluxo continua no código.
+export const PAIRING_CODE_ENABLED = false;
 export const PHONE_HELP = "Use quando não der para escanear o QR Code: por exemplo, longe do computador ou com o número no mesmo celular em que você vê esta tela.";
 // Código de 8 letras em dois blocos de 4, como o WhatsApp mostra.
 export const formatPairingCode = (code: string) => (code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code);
@@ -73,7 +75,7 @@ export function GatewayConnectView({ view, onClose, onRenew, onRetry, phone = no
               <button type="button" onClick={onRenew} disabled={view.busy} className={ghostButtonClass}>Gerar novo QR</button>
               <button type="button" onClick={onClose} className={ghostButtonClass}>Fechar</button>
             </div>
-            <button type="button" onClick={phone.onAskPhone} className="self-start text-sm text-accent underline">Conectar com número de telefone</button>
+            {PAIRING_CODE_ENABLED && <button type="button" onClick={phone.onAskPhone} className="self-start text-sm text-accent underline">Conectar com número de telefone</button>}
           </div>
         )}
         {view.kind === "numero" && (
