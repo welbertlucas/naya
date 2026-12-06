@@ -174,3 +174,11 @@ Pela documentação oficial citada na análise de 04/10, o tratamento dos dados 
 - Vale por padrão em todo número QR. O número oficial da Meta e o Instagram não mudam.
 - Efeito conhecido: a primeira resposta passa a levar uns 10 a 20 segundos.
 - O "digitando" continua opcional por número (Configurações › Canais); ligado, aparece durante a espera.
+
+## Decisões de 06/12/2026 (preço, desconto e "grátis" na resposta da IA, F62)
+- A resposta livre da IA só pode citar valor em dinheiro, desconto em % ou "grátis" que esteja no que ela recebeu (catálogo de serviços, Cérebro e respostas anteriores da Naya). A conferência é no código, antes de enviar.
+- Valor fora disso: a resposta não sai. O cliente recebe "Vou confirmar esse valor com a equipe e já te respondo por aqui. 😊", a conversa passa para a equipe com os valores encontrados no resumo, e a resposta não vira aprendizado.
+- "Grátis" / "sem custo" também é barrado quando o catálogo e o Cérebro não falam em grátis (decisão do dono).
+- Porcentagem só conta quando a resposta fala em desconto ou promoção ("100% focado em você" passa).
+- Valor que só o cliente disse (memória do contato) não conta como fonte. No Cérebro, preço sem "R$" perto de palavra de preço ("Mensal: 150", "150/mês") ou com centavos conta.
+- Limites conhecidos: na resposta, valor por extenso, valor sem moeda e porcentagem sem palavra de desconto passam sem conferência; frases negativas ("não é grátis") também são seguradas; a mensagem segura é só em português.
