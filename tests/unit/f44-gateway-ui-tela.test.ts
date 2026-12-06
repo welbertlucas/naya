@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import { GatewayChannelCard, connectedSince, pickGatewayCard } from "@/components/gateway-channel-card";
 import { GatewayDisconnectView } from "@/components/gateway-disconnect-button";
 import type { DisconnectView } from "@/lib/gateway/disconnect-flow";
-import { GatewayConnectView, RISK_NOTICE, STEPS } from "@/components/gateway-connect-dialog";
+import { GatewayConnectView, PAIRING_CODE_ENABLED, RISK_NOTICE, STEPS } from "@/components/gateway-connect-dialog";
 import type { FlowView } from "@/lib/gateway/connect-flow";
 
 const connect = vi.fn(async () => { throw new Error("a action real não deve rodar na renderização"); });
@@ -116,6 +116,7 @@ describe("modal Conectar WhatsApp", () => {
       for (const s of STEPS) expect(text(html)).toContain(s);
       expect(text(html)).toContain("O código muda de tempos em tempos");
       expect(html).not.toMatch(/count|data-qr/i); // o count não vai para a tela
+      expect(PAIRING_CODE_ENABLED).toBe(false); expect(text(html)).not.toContain("Conectar com número de telefone"); // código de 8 letras escondido (falhou no teste real de 06/12)
     }
     expect(STEPS).toEqual(["Abra o WhatsApp no celular.", "Vá em “Aparelhos conectados”.", "Toque em “Conectar aparelho”.", "Escaneie o QR Code."]);
   });
