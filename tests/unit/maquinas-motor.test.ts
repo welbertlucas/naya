@@ -21,7 +21,10 @@ type Cfg = {
   apptCreatedSince?: boolean; // 'parar quando': o contato agendou depois do evento
   stopError?: "conversas" | "mensagens" | "agendamentos"; // 'parar quando': a leitura dessa tabela falha
   noConversations?: boolean; // o contato não tem nenhuma conversa
+  ensaio?: string[]; // canais (kind) cuja conversa é do WhatsApp de ensaio (settings.f44_ensaio)
 };
+// Filtro por um tipo (eq) ou por uma lista (in): devolve a lista de tipos pedida.
+const kindsOf = (f: Filters, k: string): string[] => (f[k] !== undefined ? [String(f[k])] : ((f[`in:${k}`] as string[] | undefined) ?? []));
 let cfg: Cfg;
 const updates: { id: unknown; patch: Record<string, unknown> }[] = [];
 const delivered: { conversationId: string; text: string }[] = [];
@@ -33,11 +36,14 @@ vi.mock("@/lib/supabase/admin", () => ({
         case "automations": return cfg.automation;
         case "appointments": return f.id ? cfg.appointment : (cfg.apptCreatedSince ? { id: "ag-novo" } : null); // sem id = busca do "parar quando" (agendou depois do evento)
         case "conversations": return f.id ? (cfg.conversationStatus ? { status: cfg.conversationStatus } : null)
-          : cfg.conversations.includes(String(f["channels.kind"])) ? { id: `conv-${f["channels.kind"]}` } : null;
+          : (() => { // cfg.conversations em ordem de recência: a primeira de um tipo pedido é a mais recente
+            const k = cfg.conversations.find((c) => kindsOf(f, "channels.kind").includes(c));
+            return k ? { id: `conv-${k}`, channels: { kind: k, settings: cfg.ensaio?.includes(k) ? { f44_ensaio: true } : {} } } : null;
+          })();
         case "contacts": return { opted_out_at: cfg.optedOut ? "2026-01-01T00:00:00Z" : null };
         case "clients": return { timezone: "America/Sao_Paulo" };
         case "client_settings": return { quiet_start: cfg.quiet ? "00:00" : "03:00", quiet_end: cfg.quiet ? "23:59" : "03:01" };
-        case "contact_identities": return cfg.identities.includes(String(f.channel_kind)) ? { id: "ident" } : null;
+        case "contact_identities": return cfg.identities.some((k) => kindsOf(f, "channel_kind").includes(k)) ? { id: "ident" } : null;
         case "messages": if (f["in:conversation_id"]) return cfg.repliedSince ? { id: 1 } : null; // busca do "parar quando" (qualquer canal, nas conversas do contato)
           return cfg.lastInboundAt ? { created_at: cfg.lastInboundAt } : null;
         default: return null;
@@ -294,6 +300,49 @@ describe("Motor: máquinas personalizadas", () => {
     cfg = base({ runs: [conv], conversationStatus: "encerrada", appointment: null });
     cfg.automation = { ...cfg.automation, trigger_event: "conversa_encerrada", steps: [{ delay_minutes: 0, text: "Obrigada, {primeiro_nome}!" }] };
     expect((await processDueAutomations()).sent).toBe(1);
+  });
+});
+
+describe("Motor: F52, máquina no WhatsApp por QR Code", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-01T15:00:00-03:00")); updates.length = 0; delivered.length = 0; });
+  afterEach(() => vi.useRealTimers());
+  const onlyWa = (over: Partial<Cfg> = {}) => base({ automation: { ...base().automation, channels: ["whatsapp"] }, runs: [run("r-wa", "whatsapp")], ...over });
+
+  it("empresa só com o WhatsApp por QR: a máquina \"whatsapp\" envia na conversa do QR", async () => {
+    cfg = onlyWa({ identities: ["whatsapp_gateway"], conversations: ["whatsapp_gateway"] });
+    const r = await processDueAutomations();
+    expect(r.sent).toBe(1);
+    expect(delivered.map((d) => d.conversationId)).toEqual(["conv-whatsapp_gateway"]);
+    expect(statusOf("r-wa")?.status).toBe("enviado");
+  });
+  it("no QR não existe a janela de 24h: cliente que não escreve há dias ainda recebe", async () => {
+    cfg = onlyWa({ identities: ["whatsapp_gateway"], conversations: ["whatsapp_gateway"], lastInboundAt: "2026-09-20T10:00:00-03:00" });
+    const r = await processDueAutomations();
+    expect(r.sent).toBe(1);
+    expect(statusOf("r-wa")?.status).toBe("enviado");
+  });
+  it("no oficial a janela continua valendo, e a mensagem NUNCA é desviada para o QR (mesmo com conversa no QR)", async () => {
+    cfg = onlyWa({ identities: ["whatsapp", "whatsapp_gateway"], conversations: ["whatsapp", "whatsapp_gateway"], lastInboundAt: "2026-09-29T10:00:00-03:00" });
+    const r = await processDueAutomations();
+    expect(r.sent).toBe(0);
+    expect(statusOf("r-wa")).toMatchObject({ status: "fora_da_janela" });
+    expect(delivered).toHaveLength(0);
+  });
+  it("com os dois conectados, vale a conversa mais recente do cliente", async () => {
+    cfg = onlyWa({ identities: ["whatsapp", "whatsapp_gateway"], conversations: ["whatsapp_gateway", "whatsapp"], lastInboundAt: "2026-09-29T10:00:00-03:00" });
+    await processDueAutomations();
+    expect(delivered.map((d) => d.conversationId)).toEqual(["conv-whatsapp_gateway"]);
+  });
+  it("conversa do WhatsApp de ensaio nunca recebe mensagem de máquina", async () => {
+    cfg = onlyWa({ identities: ["whatsapp_gateway"], conversations: ["whatsapp_gateway"], ensaio: ["whatsapp_gateway"] });
+    await processDueAutomations();
+    expect(statusOf("r-wa")).toMatchObject({ status: "pulado", reason: expect.stringMatching(/ensaio/) });
+    expect(delivered).toHaveLength(0);
+  });
+  it("cliente sem conta em nenhum WhatsApp: pulado como antes", async () => {
+    cfg = onlyWa({ identities: [], conversations: [] });
+    await processDueAutomations();
+    expect(statusOf("r-wa")).toEqual({ status: "pulado", reason: "Cliente sem conta no WhatsApp." });
   });
 });
 

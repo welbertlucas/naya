@@ -22,7 +22,7 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
   const supabase = await createClient();
   const [{ data: a }, { data: channels }, { data: templates }, { data: stats }, { data: runs }] = await Promise.all([
     supabase.from("automations").select("id, name, description, layer, trigger_event, channels, steps, stop_when, cooldown_days, active, archived_at, archived_by_name, created_by_name, updated_by_name, updated_at").eq("id", id).eq("client_id", clientId).eq("kind", "personalizada").maybeSingle(),
-    supabase.from("channels").select("kind, status").eq("client_id", clientId),
+    supabase.from("channels").select("kind, status, settings").eq("client_id", clientId),
     supabase.from("email_templates").select("id, name, active, archived_at").eq("client_id", clientId).order("is_default", { ascending: false }).order("name"),
     supabase.rpc("automation_stats", { target: clientId, since: daysAgoIso(30) }),
     supabase.from("automation_runs").select("id, status, due_at, sent_at, reason, channel, step, contacts:contacts!automation_runs_contact_id_fkey(name)").eq("automation_id", id).eq("client_id", clientId).order("created_at", { ascending: false }).limit(40),
