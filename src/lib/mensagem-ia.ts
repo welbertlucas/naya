@@ -5,6 +5,7 @@ import { loadBusinessHours } from "@/lib/business-hours";
 import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from "@/lib/core-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { retryOnceOnFutureJwt } from "@/lib/transient-auth";
+import { BULK_PER_RUN, isBulkGuarded } from "@/lib/bulk-send-rules";
 
 type Db = ReturnType<typeof createAdminClient>;
 type Task = { id: string; client_id: string; contact_id: string; message: string | null; media_url: string | null };
@@ -30,11 +31,14 @@ export async function processDueMensagemIa(batch = 20): Promise<ProcessResult> {
     throw new Error("claim_crm_tasks falhou");
   }
   const result: ProcessResult = { processed: tasks?.length ?? 0, sent: 0, canceled: 0, postponed: 0, failed: 0 };
+  // F60: quantas mensagens cada número de WhatsApp por QR já mandou nesta rodada (ritmo: até BULK_PER_RUN por número).
+  const pace = new Map<string, number>();
   for (const task of (tasks ?? []) as Task[]) {
     // Uma exceção não tratada aqui nunca pode abortar o resto do lote — sem isto, as tarefas seguintes ficariam
     // presas em "processando" até o reclaim de 10min do claim, mesmo tendo sido reivindicadas sem problema.
-    const outcome = await processOne(db, task).catch(async (e) => {
+    const outcome = await processOne(db, task, pace).catch(async (e) => {
       await db.from("crm_tasks").update({ status: "falhou", last_error: String((e as Error)?.message ?? e) }).eq("id", task.id);
+      await db.from("bulk_send_slots").delete().eq("crm_task_id", task.id).eq("client_id", task.client_id); // F60: envio que quebrou devolve a vaga do dia
       return "failed" as Outcome;
     });
     result[outcome]++;
@@ -42,7 +46,7 @@ export async function processDueMensagemIa(batch = 20): Promise<ProcessResult> {
   return result;
 }
 
-async function processOne(db: Db, task: Task): Promise<Outcome> {
+async function processOne(db: Db, task: Task, pace: Map<string, number>): Promise<Outcome> {
   const cancel = async (reason: string): Promise<Outcome> => {
     await db.from("crm_tasks").update({ status: "cancelada", last_error: reason, done_at: new Date().toISOString(), done_by_name: "Naya" }).eq("id", task.id);
     return "canceled";
@@ -65,8 +69,9 @@ async function processOne(db: Db, task: Task): Promise<Outcome> {
   if (contact?.opted_out_at) return cancel("Contato pediu para não receber mensagens.");
   if (!conv) return fail("Contato sem conversa existente.");
 
+  let business: BusinessHours | null = null;
   if (client && settings) {
-    const business: BusinessHours = await loadBusinessHours(db, task.client_id, settings);
+    business = await loadBusinessHours(db, task.client_id, settings);
     const outOfHours = isQuietNow(new Date(), client.timezone, settings.quiet_start, settings.quiet_end) || !isBusinessOpen(new Date(), client.timezone, business);
     if (outOfHours) {
       const send_after = nextAllowedSend(new Date(), client.timezone, { start: settings.quiet_start, end: settings.quiet_end }, business).toISOString();
@@ -75,9 +80,39 @@ async function processOne(db: Db, task: Task): Promise<Outcome> {
     }
   }
 
+  // F60: no WhatsApp por QR, ritmo por rodada e limite por dia em cada número (a vaga do dia é reservada por último, depois do horário).
+  let reservedSlot = false;
+  if (isBulkGuarded(conv.kind)) {
+    const { data: cv } = await db.from("conversations").select("channel_id").eq("id", conv.id).eq("client_id", task.client_id).maybeSingle();
+    const channelId = (cv?.channel_id as string | undefined) ?? null;
+    if (!channelId) return fail("Conversa sem número.");
+    const done = pace.get(channelId) ?? 0;
+    if (done >= BULK_PER_RUN) {
+      await db.from("crm_tasks").update({ status: "fila", claimed_at: null }).eq("id", task.id);
+      return "postponed";
+    }
+    const { data: retryAt, error } = await db.rpc("reserve_bulk_send", { p_client: task.client_id, p_channel: channelId, p_task: task.id });
+    if (error) {
+      console.error(`mensagem-ia: falha ao reservar envio em massa (reserve_bulk_send): ${String(error.message).slice(0, 200)}`);
+      await db.from("crm_tasks").update({ status: "fila", claimed_at: null }).eq("id", task.id);
+      return "postponed";
+    }
+    if (retryAt) {
+      // Limite do dia acabou neste número: volta para a fila e sai no dia seguinte, dentro do horário permitido.
+      const next = new Date(String(retryAt));
+      const send_after = (client && settings ? nextAllowedSend(next, client.timezone, { start: settings.quiet_start, end: settings.quiet_end }, business) : next).toISOString();
+      await db.from("crm_tasks").update({ status: "fila", claimed_at: null, send_after }).eq("id", task.id);
+      return "postponed";
+    }
+    pace.set(channelId, done + 1);
+    reservedSlot = true;
+  }
+  // Envio que não saiu devolve a vaga do dia (modo teste, canal desconectado, erro do canal).
+  const releaseSlot = async () => { if (reservedSlot) await db.from("bulk_send_slots").delete().eq("crm_task_id", task.id).eq("client_id", task.client_id); };
+
   const sent = await deliverToChannel(task.client_id, conv.id, { text: task.message ?? "", imageUrl: task.media_url }, { author: "sistema", payload: { origem: "radar" } });
-  if (!sent) return fail("Canal desconectado ou sem identidade do contato.");
-  if (!sent.ok) return fail(sent.error);
+  if (!sent) { await releaseSlot(); return fail("Canal desconectado ou sem identidade do contato."); }
+  if (!sent.ok) { await releaseSlot(); return fail(sent.error); }
 
   await db.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", conv.id);
   await db.from("crm_tasks").update({ status: "enviada", done_at: new Date().toISOString(), done_by_name: "IA" }).eq("id", task.id);

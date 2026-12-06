@@ -135,6 +135,11 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   }
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
+  // F60 (20261214000030): limite de envio em massa do número e uma vaga do dia já usada.
+  if ((await db.query("select to_regclass('public.bulk_send_slots') as t")).rows[0].t) {
+    await db.query("insert into channel_bulk_limits (channel_id, client_id, daily_limit, updated_by_name) values ($1, $2, 150, 'Equipe Naya')", [ids.channel, c]);
+    await db.query("insert into bulk_send_slots (client_id, channel_id, crm_task_id, local_day) select $1, $2, id, current_date from crm_tasks where client_id = $1 and kind = 'mensagem_ia' limit 1", [c, ids.channel]);
+  }
   await db.query("insert into reports (client_id, title, period_label, date_from, date_to, doc, slides, created_by) values ($1, 'Relatório', 'Setembro', '2026-09-01', '2026-09-30', '{}', '[]', $2)", [c, owner]);
   await db.query("insert into meeting_minutes (client_id, title, content, created_by, created_by_name) values ($1, 'Reunião de setembro', 'Discutimos metas do próximo mês.', $2, 'Dona')", [c, owner]);
   await add("program", "insert into referral_programs (client_id, name, reward_type, reward_value, trigger) values ($1, 'Indique e ganhe', 'desconto_pct', 10, 'compareceu') returning id");

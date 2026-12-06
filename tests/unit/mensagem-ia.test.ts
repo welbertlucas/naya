@@ -27,6 +27,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       for (const m of ["select", "eq", "in", "order", "limit"]) c[m] = () => c;
       c.maybeSingle = async () => ({ data, error: null });
       c.update = () => ({ eq: async () => ({ data: null, error: null }) }); // ex.: conversations.last_message_at
+      c.delete = () => c; // F60: devolver a vaga do dia (bulk_send_slots)
       return c;
     };
     const listChain = (data: unknown[]) => {
