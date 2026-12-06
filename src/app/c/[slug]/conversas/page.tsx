@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import Link from "next/link";
-import { addNote, assumeConversation, closeConversation, deleteNote, replyAsStaff, returnToAi, sendStaffAudio, translateConversation } from "../actions";
+import { addNote, assumeConversation, closeConversation, deleteNote, replyAsStaff, returnToAi, sendStaffAudio, suggestReply, translateConversation } from "../actions";
 import { ConversationComposer } from "@/components/conversation-composer";
 import { ConversationTags } from "@/components/conversation-tags";
 import { TemperatureSelect } from "@/components/temperature-select";
@@ -395,7 +395,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
             {windowMsg?.tone === "info" && conv.status !== "encerrada" && <p className="px-4 pb-1 text-[11px] text-muted">{windowMsg.text}</p>}
             {conv.contact_id && canReply && conv.status !== "encerrada" && !isLegacyChannel(conv.channels?.kind) && windowInfo?.state !== "fechada" && (
               <ConversationComposer
-                reply={replyAsStaff.bind(null, slug, conv.id)} note={addNote.bind(null, slug, conv.id)}
+                reply={replyAsStaff.bind(null, slug, conv.id)} note={addNote.bind(null, slug, conv.id)} suggest={suggestReply.bind(null, slug, conv.id)}
                 audio={sendStaffAudio.bind(null, slug, conv.id)} clientId={client.id} conversationId={conv.id}
                 quick={(quick ?? []) as { shortcut: string; title: string; body: string }[]}
                 vars={{ primeiro_nome: (conv.contacts?.name ?? "").split(" ")[0] ?? "", nome: conv.contacts?.name ?? "", atendente: myName, empresa: client.name }}
