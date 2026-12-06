@@ -16,20 +16,24 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
   const client = await getClientBySlug(slug);
   if (!hasPerm(await myPerms(client.id), "equipe")) return <NoAccess area="Usuários e permissões" />;
   const supabase = await createClient();
-  const [{ data: members }, { data: roles }, { data: invites }, me, { data: depts }] = await Promise.all([
+  const [{ data: members }, { data: roles }, { data: invites }, me, { data: depts }, { data: owner }] = await Promise.all([
     supabase.from("members").select("user_id, role_id, name, email, created_at, department_id").eq("client_id", client.id).order("created_at"),
     supabase.from("roles").select("id, name, description, perms, is_owner").eq("client_id", client.id).order("is_owner", { ascending: false }).order("name"),
     supabase.from("invites").select("id, token, label, role_id, max_uses, uses, expires_at, created_at, created_by_name").eq("client_id", client.id).eq("active", true).order("created_at", { ascending: false }),
     getUser(),
     supabase.from("departments").select("id, name").eq("client_id", client.id).order("name"),
+    supabase.rpc("can_manage_owner", { target: client.id }),
   ]);
+  // F58: só o dono (ou a equipe Naya) vê a opção "Dono" e mexe no perfil ou no acesso de quem é dono.
+  const isOwner = owner === true;
+  const ownerRole = new Set((roles ?? []).filter((r) => r.is_owner).map((r) => r.id));
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
   const nowIso = new Date(new Date().setSeconds(0, 0)).toISOString();
   const roleName = (id: string | null) => (roles ?? []).find((r) => r.id === id)?.name;
   const inUse = (id: string) => (members ?? []).filter((m) => m.role_id === id).length;
   const editable = (roles ?? []).filter((r) => !r.is_owner);
   const presetsMissing = PROFILE_PRESETS.filter((p) => !(roles ?? []).some((r) => r.name.toLowerCase() === p.name.toLowerCase())).length;
-  const profileOptions = (roles ?? []).map((r) => <option key={r.id} value={r.id}>{r.is_owner ? "Dono (acesso total)" : r.name}</option>);
+  const profileOptions = (roles ?? []).filter((r) => isOwner || !r.is_owner).map((r) => <option key={r.id} value={r.id}>{r.is_owner ? "Dono (acesso total)" : r.name}</option>);
   const hidden = <input type="hidden" name="slug" value={slug} />;
 
   return (
@@ -59,6 +63,7 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
             <tbody>
               {(members ?? []).map((m) => {
                 const mine = m.user_id === me.id;
+                const locked = !isOwner && !!m.role_id && ownerRole.has(m.role_id); // dono, visto por quem não é dono: sem trocar perfil nem remover
                 return (
                   <tr key={m.user_id} className="border-t border-line">
                     <td className="py-2 pr-3">
@@ -83,7 +88,7 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
                       </details>
                     </td>
                     <td className="py-2 pr-3">
-                      {mine ? <span className="text-muted">{roleName(m.role_id) ?? "Equipe"}</span> : (
+                      {mine || locked ? <span className="text-muted">{locked ? "Dono (acesso total)" : roleName(m.role_id) ?? "Equipe"}</span> : (
                         <form action={setUserProfile} className="flex gap-2">
                           {hidden}<input type="hidden" name="user_id" value={m.user_id} />
                           <select name="profile" defaultValue={m.role_id ?? ""} className={input}>{profileOptions}</select>
@@ -99,7 +104,7 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
                       </form>
                     </td>
                     <td className="py-2 pr-3 text-muted">{day(m.created_at)}</td>
-                    <td className="py-2 text-right">{!mine && <form action={removeUser}>{hidden}<input type="hidden" name="user_id" value={m.user_id} /><button className="text-xs text-bad hover:underline">Remover</button></form>}</td>
+                    <td className="py-2 text-right">{!mine && !locked && <form action={removeUser}>{hidden}<input type="hidden" name="user_id" value={m.user_id} /><button className="text-xs text-bad hover:underline">Remover</button></form>}</td>
                   </tr>
                 );
               })}
