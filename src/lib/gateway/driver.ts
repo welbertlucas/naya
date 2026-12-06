@@ -17,7 +17,8 @@ export type QrResult = { status: "connected" } | { status: "waiting_qr"; qr: str
 export type PairingResult = { status: "connected" } | { status: "waiting_code"; code: string };
 
 // fromMe: a conta do WhatsApp enviou (equipe pelo celular); sentAt: horário da mensagem no WhatsApp (ISO), quando informado.
-export type GatewayMessage = { instance: string; msg: Inbound; fromMe: boolean; sentAt: string | null };
+export type GatewayMessage = { instance: string; msg: Inbound; fromMe: boolean; fromPhone?: boolean; sentAt: string | null };
+// fromPhone (só em fromMe): a mensagem da própria conta saiu de um aparelho da equipe (celular ou app de computador), não do gateway nem do WhatsApp Web.
 // instance: nome da instância que o gateway informa (não validado); event "message" = nova mensagem; message = null quando não há o que atender
 // (grupo, status, reação, apagada, sem conteúdo útil...).
 // event "connection" = mudança de conexão (connection.update): state é só um SINAL (quem confirma é connectionState); reason é o código de motivo do gateway (ex.: 401 = saiu do aparelho).

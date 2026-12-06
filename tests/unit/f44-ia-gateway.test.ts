@@ -197,6 +197,36 @@ describe("T8: fromMe com a flag ligada (eco da Naya x mensagem da equipe)", () =
     expect(msgs()).toHaveLength(1);
     expect(msgs()[0]).toMatchObject({ direction: "out", author: "equipe", payload: { origin: "celular" } });
   });
+  it("F55: resposta da equipe pelo celular passa a conversa para humano (só a da própria empresa e só se estava com a IA)", async () => {
+    seed({ ai_reply: true }); vi.useFakeTimers();
+    const outra = { id: "conv-b", client_id: B, contact_id: "contato-existente", channel_id: CH_B, status: "ia" };
+    h.tables.set("conversations", [{ id: "conv-a", client_id: A, contact_id: "contato-existente", channel_id: CH_A, status: "ia" }, outra]);
+    const body = fx("enviada-por-nos"); body.data.key.id = "2A" + "F".repeat(18); // formato real de celular visto em produção
+    await callWithGrace(req(body));
+    const conv = h.tables.get("conversations")!.find((r) => r.id === "conv-a")!;
+    expect(conv).toMatchObject({ status: "humano", summary: "A equipe respondeu pelo celular." });
+    expect(conv.handoff_at).toEqual(expect.any(String));
+    expect(h.tables.get("conversations")!.find((r) => r.id === "conv-b")).toMatchObject({ status: "ia" }); // outra empresa intacta
+    expect(h.tables.get("conversations")!.find((r) => r.id === "conv-b")).not.toHaveProperty("summary");
+  });
+  it("F55: eco da Naya (mesmo formato do WhatsApp Web) não tira a conversa da IA", async () => {
+    for (const id of ["3EB0" + "E".repeat(18), "3E" + "A".repeat(20)]) {
+      seed({ ai_reply: true }); vi.useFakeTimers();
+      h.tables.set("conversations", [{ id: "conv-a", client_id: A, contact_id: "contato-existente", channel_id: CH_A, status: "ia" }]);
+      const body = fx("enviada-por-nos"); body.data.key.id = id;
+      await callWithGrace(req(body));
+      expect(h.tables.get("conversations")![0]).toMatchObject({ status: "ia" });
+      vi.useRealTimers();
+    }
+  });
+  it("F55: conversa já com humano não é regravada (não muda o horário do repasse nem o resumo)", async () => {
+    const { takeOverFromPhone } = await import("@/lib/gateway/reply");
+    seed({ ai_reply: true });
+    h.tables.set("conversations", [{ id: "conv-a", client_id: A, channel_id: CH_A, status: "humano", handoff_at: "antes", summary: "resumo antigo" }]);
+    expect(await takeOverFromPhone({ id: CH_A, client_id: A }, "conv-a")).toBe(false);
+    expect(h.tables.get("conversations")![0]).toMatchObject({ status: "humano", handoff_at: "antes", summary: "resumo antigo" });
+    expect(await takeOverFromPhone({ id: CH_B, client_id: B }, "conv-a")).toBe(false); // canal/empresa de outra conta
+  });
   it("a espera é curta e fica num ponto só", async () => {
     const { ECHO_GRACE_MS } = await import("@/lib/gateway/reply");
     expect(ECHO_GRACE_MS).toBeLessThanOrEqual(3000);

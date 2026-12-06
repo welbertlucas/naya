@@ -21,7 +21,7 @@ vi.mock("@/lib/gateway/provision", () => ({ gatewayProvisionConfig: () => ({ ok:
 vi.mock("@/lib/channels/whatsapp", () => ({ whatsappVerifyToken: () => "token-de-verificacao" }));
 vi.mock("@/lib/channels/instagram", () => ({ instagramConfig: () => null, instagramVerifyToken: () => "token-ig" }));
 vi.mock("@/app/c/[slug]/configuracoes/actions", () => ({
-  connectWhatsApp: h.noop, disconnectInstagram: h.noop, connectWhatsAppGateway: h.noop, disconnectWhatsAppGateway: h.noop, disconnectWhatsApp: h.noop, rebuildWhatsAppGateway: h.noop, setWhatsAppGatewayPresence: h.noop,
+  connectWhatsApp: h.noop, disconnectInstagram: h.noop, connectWhatsAppGateway: h.noop, disconnectWhatsAppGateway: h.noop, disconnectWhatsApp: h.noop, rebuildWhatsAppGateway: h.noop, setWhatsAppGatewayPresence: h.noop, setWhatsAppGatewayAiReply: h.noop,
 }));
 
 import ChannelSettings from "@/app/c/[slug]/configuracoes/canais/page";

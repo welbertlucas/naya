@@ -1,6 +1,6 @@
 import { GatewayConnectButton, GatewayRebuildButton, RISK_NOTICE, type ConnectAction } from "@/components/gateway-connect-dialog";
 import { GatewayDisconnectButton, type DisconnectAction } from "@/components/gateway-disconnect-button";
-import { GatewayPresenceToggle, type PresenceAction } from "@/components/gateway-presence-toggle";
+import { AI_REPLY_TEXT, GatewayPresenceToggle, type PresenceAction } from "@/components/gateway-presence-toggle";
 import { ChannelBadge, Pill } from "@/components/ui";
 
 // Card "WhatsApp API não oficial" (F44; o nome técnico segue sendo gateway), separado do WhatsApp oficial. Mostra só o estado e a ação; nada de credencial, segredo ou endereço do gateway.
@@ -33,9 +33,10 @@ export function connectedSince(iso: string | null, now = Date.now()): string | n
   return `Conectado desde ${d}`;
 }
 
-export function GatewayChannelCard({ slug, card, phone = null, connect, disconnect, now, credentialUnavailable = false, rebuild, rebuildAvailable = true, presence }: {
+export function GatewayChannelCard({ slug, card, phone = null, connect, disconnect, now, credentialUnavailable = false, rebuild, rebuildAvailable = true, presence, aiReply }: {
   slug: string; card: GatewayCardData | null; phone?: string | null; connect: ConnectAction; disconnect: DisconnectAction; now?: number;
   credentialUnavailable?: boolean; rebuild?: ConnectAction; rebuildAvailable?: boolean; // rebuildAvailable: o servidor tem o gateway configurado (só um sim/não; nenhum valor sai do servidor)
+  aiReply?: { enabled: boolean; action: PresenceAction }; // F55 (a): "A Naya responde neste WhatsApp" (valor do banco); sem ela, o card não mostra o controle
   presence?: { enabled: boolean; action: PresenceAction }; // opção "Mostrar digitando/gravando antes de responder" (valor do banco); sem ela, o card não mostra o controle
   // credencial ausente/ilegível: no lugar de Conectar/Desconectar (que não conseguem funcionar sem ela), "Refazer conexão"
 }) {
@@ -74,6 +75,7 @@ export function GatewayChannelCard({ slug, card, phone = null, connect, disconne
           <GatewayConnectButton slug={slug} connect={connect} label={status === "aguardando_qr" ? "Mostrar QR Code" : status === "erro" ? "Reconectar" : "Conectar WhatsApp"} />
         </div>
       )}
+      {card && aiReply && <GatewayPresenceToggle channelId={card.id} enabled={aiReply.enabled} action={aiReply.action} text={AI_REPLY_TEXT} kind="ai-reply" />}
       {card && presence && <GatewayPresenceToggle channelId={card.id} enabled={presence.enabled} action={presence.action} />}
     </details>
   );

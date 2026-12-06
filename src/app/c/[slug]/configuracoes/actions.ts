@@ -14,7 +14,7 @@ import { validWhatsAppId, validWhatsAppToken, whatsappPhoneInfo, whatsappSubscri
 import { disconnectInstagramChannel } from "@/lib/channels/instagram-connect";
 import { type ConnectResult, connectGatewayForSession } from "@/lib/gateway/connect";
 import { type DisconnectResult, disconnectGateway } from "@/lib/gateway/disconnect";
-import { type PresenceResult, setGatewayPresence } from "@/lib/gateway/presence-setting";
+import { type PresenceResult, setGatewayAiReply, setGatewayPresence } from "@/lib/gateway/presence-setting";
 import { rebuildGatewayForSession } from "@/lib/gateway/rebuild";
 import { ownMediaUrl } from "@/lib/media";
 import { saveEmailRequestMessage } from "@/lib/email-request-config";
@@ -577,6 +577,11 @@ export async function disconnectWhatsAppGateway(form: FormData): Promise<Disconn
 // Só o id do canal e ligado/desligado entram; empresa e permissão saem da sessão e do banco. Devolve o valor realmente gravado.
 export async function setWhatsAppGatewayPresence(form: FormData): Promise<PresenceResult> {
   return setGatewayPresence(str(form, "channel_id", 64), form.get("enabled") === "true");
+}
+
+// F55 (a) "A Naya responde neste WhatsApp" (WhatsApp pelo celular): mescla só a chave ai_reply em channels.settings, com as mesmas regras do "digitando".
+export async function setWhatsAppGatewayAiReply(form: FormData): Promise<PresenceResult> {
+  return setGatewayAiReply(str(form, "channel_id", 64), form.get("enabled") === "true");
 }
 
 // Opções próprias do menu com números -----------------------------------------------------

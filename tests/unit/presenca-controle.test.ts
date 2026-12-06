@@ -51,9 +51,10 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { GatewayChannelCard } from "@/components/gateway-channel-card";
-import { GatewayPresenceView } from "@/components/gateway-presence-toggle";
+import { AI_REPLY_TEXT, GatewayPresenceView } from "@/components/gateway-presence-toggle";
 import { createPresenceFlow, type PresenceView } from "@/lib/gateway/presence-flow";
-import { setGatewayPresence } from "@/lib/gateway/presence-setting";
+import { setGatewayAiReply, setGatewayPresence } from "@/lib/gateway/presence-setting";
+import { aiReplyEnabled, mergeAiReply } from "@/lib/gateway/ai-reply";
 import { mergePresence, presenceEnabled } from "@/lib/presence";
 
 const CH_A = "11111111-1111-4111-8111-111111111111";
@@ -158,6 +159,51 @@ describe("ação de servidor: setGatewayPresence", () => {
   });
 });
 
+// F55 (a): "A Naya responde neste WhatsApp" (settings.ai_reply), com as mesmas regras do "digitando".
+describe("mergeAiReply / aiReplyEnabled", () => {
+  it("liga gravando só ai_reply: true e preserva as outras chaves; desliga removendo só ai_reply", () => {
+    expect(mergeAiReply({ presence: "typing", outra: 1 }, true)).toEqual({ presence: "typing", outra: 1, ai_reply: true });
+    expect(mergeAiReply({ presence: "typing", ai_reply: true }, false)).toEqual({ presence: "typing" });
+    for (const s of [null, undefined, "x", []]) expect(mergeAiReply(s, true)).toEqual({ ai_reply: true });
+  });
+  it("ligado só com true (nunca com texto, número ou objeto)", () => {
+    expect(aiReplyEnabled({ ai_reply: true })).toBe(true);
+    for (const s of [null, {}, { ai_reply: "true" }, { ai_reply: 1 }, { ai_reply: false }, [], "ai_reply"]) expect(aiReplyEnabled(s)).toBe(false);
+  });
+});
+
+describe("ação de servidor: setGatewayAiReply", () => {
+  it("desligar remove só ai_reply e preserva presence e as demais chaves; ligar volta", async () => {
+    settingsOf(CH_A).presence = "typing";
+    expect(await setGatewayAiReply(CH_A, false)).toEqual({ ok: true, enabled: false });
+    expect(settingsOf(CH_A)).toEqual({ outra: { x: 1 }, presence: "typing" });
+    expect(await setGatewayAiReply(CH_A, true)).toEqual({ ok: true, enabled: true });
+    expect(settingsOf(CH_A)).toEqual({ outra: { x: 1 }, presence: "typing", ai_reply: true });
+  });
+  it("uma empresa não altera o canal de outra; sem permissão de configurações não grava", async () => {
+    h.user = "u-b";
+    expect(await setGatewayAiReply(CH_A, false)).toEqual({ ok: false, error: "Canal não encontrado." });
+    h.user = "u-a"; h.perms["u-a:emp-a"] = ["conversas"];
+    expect(await setGatewayAiReply(CH_A, false)).toMatchObject({ ok: false, error: "Você não tem permissão para mudar as configurações.", enabled: true });
+    expect(h.updates).toHaveLength(0);
+  });
+  it("canal oficial, de ensaio ou id inválido: recusa", async () => {
+    for (const id of ["nao-e-uuid", CH_OFFICIAL, CH_ENSAIO]) expect(await setGatewayAiReply(id, true)).toMatchObject({ ok: false, error: "Canal não encontrado." });
+    expect(h.updates).toHaveLength(0);
+  });
+  it("falha ao gravar ou gravação que não pegou: sem sucesso falso", async () => {
+    h.writeError = true;
+    expect(await setGatewayAiReply(CH_A, false)).toEqual({ ok: false, error: "Não foi possível salvar. Tente de novo.", enabled: true });
+    h.writeError = false; h.dropWrite = true;
+    expect(await setGatewayAiReply(CH_A, false)).toEqual({ ok: false, error: "A alteração não foi confirmada. Tente de novo.", enabled: true });
+  });
+  it("as duas opções do mesmo canal ao mesmo tempo: uma grava, a outra é avisada (sem uma apagar a outra)", async () => {
+    const [a, b] = await Promise.all([setGatewayAiReply(CH_A, false), setGatewayPresence(CH_A, true)]);
+    expect([a.ok, b.ok].sort()).toEqual([false, true]);
+    expect(h.updates).toHaveLength(1);
+  });
+});
+
 describe("fluxo de estado da tela (createPresenceFlow)", () => {
   const make = (enabled: boolean, save: (f: FormData) => Promise<Parameters<typeof createPresenceFlow>[0]["save"] extends (f: FormData) => Promise<infer R> ? R : never>) => {
     const views: PresenceView[] = [];
@@ -246,6 +292,18 @@ describe("o que a tela mostra", () => {
     expect(card()).not.toContain("data-presence-control"); // sem a opção, o card fica como era
     const semCanal = renderToStaticMarkup(createElement(GatewayChannelCard, { slug: "emp-a", card: null, connect: noop, disconnect: noop, presence: { enabled: false, action: vi.fn() } }));
     expect(semCanal).not.toContain("data-presence-control");
+  });
+  it("F55: o controle da IA aparece no card, com rótulo e descrição próprios, só quando a página passa a opção", () => {
+    const html = renderToStaticMarkup(createElement(GatewayChannelCard, {
+      slug: "emp-a", card: { id: CH_A, status: "conectado", connectedAt: null }, connect: noop, disconnect: noop,
+      aiReply: { enabled: true, action: vi.fn() }, presence: { enabled: false, action: vi.fn() },
+    }));
+    expect(html).toContain("data-ai-reply-control"); expect(html).toContain("data-presence-control");
+    expect(text(html)).toContain(AI_REPLY_TEXT.label); expect(text(html)).toContain("Desligado, as mensagens só chegam ao painel");
+    expect(html.indexOf("data-ai-reply-control")).toBeLessThan(html.indexOf("data-presence-control")); // a IA vem antes do "digitando"
+    expect(card({ enabled: false })).not.toContain("data-ai-reply-control");
+    const page = readFileSync(join(process.cwd(), "src/app/c/[slug]/configuracoes/canais/page.tsx"), "utf8");
+    expect(page).toContain("aiReply={{ enabled: gatewayAiReply, action: setWhatsAppGatewayAiReply }}");
   });
   it("a visão mostra salvando e erro de forma acessível", () => {
     const html = renderToStaticMarkup(createElement(GatewayPresenceView, { enabled: false, saving: true, error: "Não foi possível salvar. Tente de novo.", onToggle: noop }));
