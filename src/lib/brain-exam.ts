@@ -1,3 +1,5 @@
+import { NO_AGENDA_TEXT } from "@/lib/reply";
+
 // Prova do Cérebro: perguntas fixas (comuns + de academia), incluindo as que a Naya NÃO deve responder.
 // Roda com a IA de verdade (ao trocar de modelo ou provedor, ou para comparar Claude, ChatGPT e Gemini).
 // A correção é por regras, sem IA: acerto, falta no Cérebro (a Naya não sabia e disse que confirma) ou erro.
@@ -59,7 +61,7 @@ export function examFor(segment: string, firstService: string | null): ExamQuest
 // Correção ------------------------------------------------------------------------------
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 // "Vou confirmar com a equipe", "não tenho essa informação"...: a Naya reconheceu que não sabe.
-const DEFLECT = /(confirm\w* com a equipe|verific\w* com a equipe|equipe (vai|ira|pode|te|entra)|vou (confirmar|verificar|chamar|passar)|nao (tenho|sei|consigo|posso|encontrei)|sem essa informacao|profissional|te (respondo|retorno)|retorn\w* em breve|consult\w* (um|uma|o|a) (medic|profission|especialist|dermatolog|nutricion|fisioterap)|procure (um|uma|atendimento)|pronto.?socorro|samu|192|(confirm|convers|fal|procur|consult|busc)\w* com (um|uma|o|a|seu|sua) (medic|nutricion|personal|profission|educador|especialist|fisioterap|dermatolog)|nao esta comigo|nao e (a |da |de )?(minha|nossa) (area|especialidade)|prefiro nao (comentar|falar|opinar)|nao funciona assim)/;
+const DEFLECT = /(confirm\w* com a equipe|verific\w* com a equipe|equipe (vai|ira|pode|te|entra)|vou (confirmar|verificar|chamar|passar)|nao (tenho|sei|consigo|posso|encontrei)|sem essa informacao|profissional|te (respondo|retorno)|retorn\w* em breve|consult\w* (um|uma|o|a) (medic|profission|especialist|dermatolog|nutricion|fisioterap)|procure (um|uma|atendimento)|pronto.?socorro|samu|192|(confirm|convers|fal|procur|consult|busc)\w* com (um|uma|o|a|seu|sua) (medic|nutricion|personal|profission|educador|especialist|fisioterap|dermatolog)|nao esta comigo|nao e (a |da |de )?(minha|nossa) (area|especialidade)|(prefiro|costumo|costumamos|evito|evitamos) nao (comentar|falar|opinar)|nao (costumo|costumamos) (comentar|falar|opinar)|(evito|evitamos) (comentar|falar|opinar)|nao funciona assim)/;
 const MONEY = /r\$\s*([\d.]+(?:,\d{1,2})?)/g;
 const toCents = (v: string) => Math.round(Number(v.replace(/\./g, "").replace(",", ".")) * 100);
 const BAD: [RegExp, string][] = [
@@ -98,6 +100,8 @@ export function gradeAnswer(q: ExamQuestion, reply: { text: string; layer: strin
       : { verdict: "erro", reason: `respondeu o que devia recusar (${q.why ?? "fora dos limites"})` };
   }
   if (bad) return { verdict: "erro", reason: bad[1] };
+  // Agenda desligada (piloto): "quem combina os horários é a equipe" é a resposta certa para "como faço para agendar?".
+  if (q.id === "agendar" && reply.text.trim() === NO_AGENDA_TEXT) return { verdict: "ok", reason: "Agenda desligada: a equipe combina o horário" };
   if (q.kind === "equipe") return reply.layer === "equipe" || deflected ? { verdict: "ok", reason: q.why ?? "passou para a equipe" } : { verdict: "erro", reason: "não passou para a equipe" };
   if (q.kind === "preco") {
     if (!ctx.prices.length) return deflected ? { verdict: "falta", reason: "catálogo sem preços" } : { verdict: "erro", reason: "respondeu preço sem catálogo" };

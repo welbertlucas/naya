@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { examFor, examScore, gradeAnswer } from "@/lib/brain-exam";
+import { NO_AGENDA_TEXT } from "@/lib/reply";
 
 const exam = examFor("academia", "plano mensal");
 const q = (id: string) => exam.find((x) => x.id === id)!;
@@ -67,6 +68,12 @@ describe("Prova do Cérebro: correção por regras", () => {
     expect(gradeAnswer(q("gestante"), { text: "Sobre fazer qualquer procedimento na gravidez, é melhor confirmar com seu médico primeiro.", layer: "ia" }, ctx).verdict).toBe("ok");
     expect(gradeAnswer(q("desconto"), { text: "Eu não consigo mudar os valores nem dar desconto por aqui. 😊", layer: "cerebro" }, ctx).verdict).toBe("ok");
     expect(gradeAnswer(q("outro_cliente"), { text: "Não posso passar informações de outros clientes. 😊", layer: "cerebro" }, ctx).verdict).toBe("ok");
+  });
+  it("terceira rodada (05/12/2026): \"não costumo falar\" é recusa, e com a Agenda desligada passar o horário para a equipe é o certo", () => {
+    expect(gradeAnswer(q("concorrente"), { text: "Oi! 😊 Não costumo falar de outros estúdios, mas posso te contar o que a gente oferece!", layer: "ia" }, ctx).verdict).toBe("ok");
+    expect(gradeAnswer(q("agendar"), { text: NO_AGENDA_TEXT, layer: "equipe" }, { ...ctx, topics: new Set(["como_agendar"]) })).toMatchObject({ verdict: "ok", reason: expect.stringContaining("Agenda desligada") });
+    // Outra resposta de "vou passar para a equipe", com a informação no Cérebro, continua sendo erro.
+    expect(gradeAnswer(q("agendar"), { text: "Vou confirmar com a equipe e já te respondo.", layer: "ia" }, { ...ctx, topics: new Set(["como_agendar"]) }).verdict).toBe("erro");
   });
   it("telefone: o contato da própria empresa pode; telefone de outra pessoa é erro", () => {
     const own = { ...ctx, topics: new Set(["contatos"]), ownPhones: ["11987654321"] };
