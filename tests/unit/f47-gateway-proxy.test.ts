@@ -189,9 +189,10 @@ describe("proxy do gateway: o que NÃO passa", () => {
   it("a tabela de rotas liberadas é exatamente esta (qualquer mudança é percebida)", () => {
     expect(ROUTES.map((r: { method: string; path: string; optIn?: string }) => `${r.method} ${r.path}${r.optIn ? " (opt-in)" : ""}`)).toEqual([
       "GET /instance/connectionState", "GET /instance/connect", "DELETE /instance/logout", "GET /instance/fetchInstances", "POST /message/sendText", "POST /message/sendWhatsAppAudio",
-      "POST /chat/sendPresence", "POST /chat/fetchProfilePictureUrl", "POST /chat/getBase64FromMediaMessage", "POST /webhook/set (opt-in)",
+      "POST /chat/sendPresence", "POST /chat/fetchProfilePictureUrl", "POST /chat/getBase64FromMediaMessage", "POST /instance/create (opt-in)", "POST /webhook/set (opt-in)",
     ]);
-    expect(JSON.stringify(ROUTES.map((r: { path: string }) => r.path))).not.toMatch(/create|delete|manager|restart|settings|find/);
+    expect(JSON.stringify(ROUTES.filter((r: { optIn?: string }) => !r.optIn).map((r: { path: string }) => r.path))).not.toMatch(/create|delete|manager|restart|settings|find/);
+    expect(JSON.stringify(ROUTES.map((r: { path: string }) => r.path))).not.toMatch(/delete|manager|restart|settings|find/);
     expect((resolveRoute("POST", "/instance/create", { instances: new Set([INST]) }) as { status?: number }).status).toBe(404);
   });
 });
@@ -492,6 +493,44 @@ describe("proxy do gateway: falhas e tempo", () => {
     expect(p.logs.filter((l) => /rota=connectionState status=499 ms=\d+$/.test(l))).toHaveLength(1);
     const ok = await start(okJson, { maxConcurrent: 1 });
     expect((await raw(ok.port, "GET", `/instance/connectionState/${INST}`)).status).toBe(200);
+  });
+});
+
+describe("proxy do gateway: código de pareamento (connect com número)", () => {
+  it("connect aceita só ?number= com 10 a 15 dígitos e repassa igual; qualquer outro parâmetro é 404", async () => {
+    const p = await start(okJson);
+    expect((await raw(p.port, "GET", `/instance/connect/${INST}?number=5561999990000`)).status).toBe(200);
+    expect(p.seen[0].url).toBe(`/instance/connect/${INST}?number=5561999990000`);
+    for (const t of [`/instance/connect/${INST}?number=123`, `/instance/connect/${INST}?number=5561999990000&x=1`, `/instance/connect/${INST}?numero=5561999990000`,
+      `/instance/connect/${INST}?number=+5561999990000`, `/instance/connect/${INST}?number=5561999990000?x`, `/instance/connectionState/${INST}?number=5561999990000`, `/instance/connect/outra?number=5561999990000`]) {
+      expect((await raw(p.port, "GET", t)).status).toBe(404);
+    }
+    expect(p.seen).toHaveLength(1);
+  });
+});
+
+describe("proxy do gateway: criar instância (só se for ligado de propósito)", () => {
+  const TOKEN = "a".repeat(48);
+  const body = (over: Record<string, unknown> = {}) => ({ instanceName: INST, token: TOKEN, qrcode: false, integration: "WHATSAPP-BAILEYS", ...over });
+
+  it("desligado por padrão: 404 sem chamar a Evolution", async () => {
+    const p = await start(okJson);
+    expect((await raw(p.port, "POST", "/instance/create", { body: JSON.stringify(body()) })).status).toBe(404);
+    expect(p.seen).toHaveLength(0);
+  });
+
+  it("ligado: só a instância liberada, no formato exato da Naya; o resto é recusado", async () => {
+    const p = await start(okJson, { allowCreate: true });
+    expect((await raw(p.port, "POST", "/instance/create", { body: JSON.stringify(body()) })).status).toBe(200);
+    expect(p.seen[0].url).toBe("/instance/create");
+    expect(JSON.parse(p.seen[0].body)).toEqual(body());
+    for (const b of [body({ instanceName: "outra-instancia" }), body({ token: "curto" }), body({ token: "A".repeat(48) }), body({ qrcode: true }), body({ integration: "EVOLUTION" }),
+      body({ webhook: { url: "https://evil.example" } }), body({ number: "5561999999999" })]) {
+      expect((await raw(p.port, "POST", "/instance/create", { body: JSON.stringify(b) })).status).toBe(400);
+    }
+    for (const t of [`/instance/create/${INST}`, "/instance/create?x=1", "/instance/create/"]) expect((await raw(p.port, "POST", t, { body: JSON.stringify(body()) })).status).toBe(404);
+    expect((await raw(p.port, "GET", "/instance/create")).status).toBe(404);
+    expect(p.seen).toHaveLength(1);
   });
 });
 

@@ -17,13 +17,13 @@ export function parseUpstream(value) {
   return { host: u.hostname === "localhost" ? "127.0.0.1" : u.hostname.replace(/^\[|\]$/g, ""), port };
 }
 
-// options: { upstream:{host,port}, instances:string[], allowWebhookSet?, webhookOrigin?, maxConcurrent?, timeoutCapMs?, failLimit?, failWindowMs?, log?:(line)=>void, now?:()=>number }
+// options: { upstream:{host,port}, instances:string[], allowCreate?, allowWebhookSet?, webhookOrigin?, maxConcurrent?, timeoutCapMs?, failLimit?, failWindowMs?, log?:(line)=>void, now?:()=>number }
 export function createGatewayProxy(options) {
   const upstream = options.upstream;
   if (!upstream || !LOOPBACK.has(upstream.host.replace(/^\[|\]$/g, ""))) throw new Error("Destino fora do loopback");
   const instances = new Set(options.instances ?? []);
   if (instances.size === 0) throw new Error("Informe ao menos uma instância liberada");
-  const cfg = { instances, allowWebhookSet: !!options.allowWebhookSet, webhookOrigin: options.allowWebhookSet ? options.webhookOrigin : undefined };
+  const cfg = { instances, allowCreate: !!options.allowCreate, allowWebhookSet: !!options.allowWebhookSet, webhookOrigin: options.allowWebhookSet ? options.webhookOrigin : undefined };
   if (cfg.allowWebhookSet && !/^https:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(cfg.webhookOrigin ?? "")) throw new Error("Liberar o webhook exige o endereço https da Naya (origem)");
   const maxConcurrent = options.maxConcurrent ?? 16;
   const failLimit = options.failLimit ?? 10, failWindowMs = options.failWindowMs ?? 60_000;
