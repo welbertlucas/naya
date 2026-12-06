@@ -37,7 +37,7 @@ Atendente de IA omnicanal (WhatsApp, Instagram; depois Messenger) para academias
 - Trabalhar por etapas (seção 6 do plano) e parar para aprovação ao fim de cada uma.
 - Visual: igual ao Motriz (reaproveitar telas e componentes de `~/motriz`), destaque violeta e logo de cérebro.
 - Vendas ficam fora do sistema por enquanto: nenhuma tela mostra faturamento, ticket ou vendas.
-- Depois de publicar, conferir os erros do servidor com `npx vercel logs --level error`.
+- Depois de publicar, conferir os erros do servidor com `npx vercel logs --since 30m --query 'level:error'` (o `--level error` foi removido do CLI da Vercel; atualizado em 06/12/2026).
 - Ao terminar: rode lint + testes, liste arquivos alterados e o próximo passo.
 
 ## Regras de bolso
