@@ -12,6 +12,7 @@ import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, se
 import { refreshContactPhoto } from "@/lib/contact-photo";
 import { bookingChat } from "@/lib/booking-chat";
 import { type PresenceHandle, startPresence } from "@/lib/presence";
+import { checkPrices, PRICE_GUARD_REPLY } from "@/lib/price-guard";
 import { isPaced, JOIN_WAIT_MS, pacingClock, REPLY_CAP_PER_MINUTE, remainingDelayMs, waitForReplySlot } from "@/lib/reply-pacing";
 import { type BookingAsk, isConfirm, isDecline, readBookingAsk } from "@/lib/booking-chat-rules";
 import { type ConfirmacaoAsk, confirmedReply, numberedChoice, readConfirmacaoAsk } from "@/lib/confirmacao-chat-rules";
@@ -474,6 +475,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   }
 
   let text = r.text, layer: ReplyLayer = r.layer, handoff = !!r.handoff, unanswered = !!r.unanswered, aiFailed = false;
+  let priceProblems: string[] | null = null; // F62: valores que a IA ia citar e não estão no que ela recebeu
   // Ordem da IA: idioma da MENSAGEM atual (tradutor, ou palavras típicas de pt/en/es); null = a IA acompanha o cliente. NÃO herda o idioma da conversa:
   // r.language pode vir da última resposta da Naya (regra de "3", "ok" em decideReply), e uma frase em francês depois de respostas em inglês não é inglês.
   const onlyPt = !settings.languages?.some((l) => l !== "pt"); // só português marcado em Idiomas: mensagem sem pista de idioma ("Em áudio") nunca puxa a IA para outro idioma
@@ -481,13 +483,22 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   // Voz: segue a conversa (r.language herdado vale para "ok", "3"); sem nada, a detecção de sempre.
   const voiceLang = r.langCode ?? r.language ?? detectLanguage(said);
   if (r.layer === "ia") {
+    const brainCtx = pickContext(ctx.chunks, said, 14000, docHits(await brainHits()));
+    const instructions = buildInstructions(ctx.knowledge, msgLang, [brainCtx, memoryContext(await contactFacts(db, client.id, contact.id)), ourNote].filter(Boolean).join("\n\n"));
+    const turns = history.slice(-6);
     const res = await chat({
-      clientId: client.id, chain: ai.chain, conversationId: conv.id,
-      instructions: buildInstructions(ctx.knowledge, msgLang,
-        [pickContext(ctx.chunks, said, 14000, docHits(await brainHits())), memoryContext(await contactFacts(db, client.id, contact.id)), ourNote].filter(Boolean).join("\n\n")),
-      messages: [...history.slice(-6).map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: said }],
+      clientId: client.id, chain: ai.chain, conversationId: conv.id, instructions,
+      messages: [...turns.map((h) => ({ role: h.from === "naya" ? "assistant" as const : "user" as const, content: h.text })), { role: "user", content: said }],
     });
-    if (res.ok && res.text) {
+    // F62: preço, desconto ou "grátis" só se estiver no que a empresa informou (instruções com o Cérebro, catálogo e respostas anteriores da Naya).
+    // Sem a memória do contato: ela vem do que o cliente disse, e valor dito pelo cliente não vale como fonte.
+    const companyOnly = buildInstructions(ctx.knowledge, msgLang, [brainCtx, ourNote].filter(Boolean).join("\n\n"));
+    const check = res.ok && res.text ? checkPrices(res.text, [companyOnly, ...ctx.knowledge.offerings.map((o) => `${o.name}: ${o.price}`), ...turns.filter((h) => h.from === "naya").map((h) => h.text)]) : null;
+    if (check && !check.ok) {
+      priceProblems = check.problems;
+      text = PRICE_GUARD_REPLY; layer = "equipe"; handoff = true;
+      console.warn("ia: resposta segurada por valor fora do catálogo", { cliente: client.id, conversa: conv.id, quantos: check.problems.length }); // sem texto nem valores
+    } else if (res.ok && res.text) {
       text = res.text;
       await learnFromAi({ clientId: client.id, question: said, answer: text, faqs: ctx.knowledge.faqs, conversationId: conv.id });
     } else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; aiFailed = true; }
@@ -496,15 +507,16 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   await reply(prefix ? `${prefix}\n\n${text}` : text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) }, layer === "ia" ? null : r.ptAnswer ?? null, voice);
   if (handoff) {
     // Nível 3: vai para a equipe com um resumo (pela IA quando disponível; senão, as últimas mensagens do cliente).
-    const reason: HandoffReason = aiFailed ? "ia_falhou" : unanswered ? "sem_resposta" : "pedido";
+    const reason: HandoffReason = aiFailed ? "ia_falhou" : priceProblems ? "valor_fora" : unanswered ? "sem_resposta" : "pedido";
     const clientSaid = [...ordered.filter((m) => m.direction === "in").map((m) => m.body), said];
     let summary = handoffSummary(reason, clientSaid);
+    if (priceProblems) summary = `${summary.trim()} Valores que a IA ia citar: ${priceProblems.join(", ")}.`;
     if (ai.chain.length && ai.underBudget && !aiFailed) {
       const res = await chat({
         clientId: client.id, chain: ai.chain, task: "summary", conversationId: conv.id, instructions: summaryInstructions(client.name),
         messages: [{ role: "user", content: [...ordered.map((m) => `${m.direction === "in" ? "Cliente" : "Naya"}: ${m.body}`), `Cliente: ${said}`].join("\n").slice(-6000) }],
       });
-      if (res.ok && res.text.trim()) summary = `${handoffSummary(reason, []).trim()} ${res.text.trim().slice(0, 600)}`;
+      if (res.ok && res.text.trim()) summary = `${handoffSummary(reason, []).trim()}${priceProblems ? ` Valores que a IA ia citar: ${priceProblems.join(", ")}.` : ""} ${res.text.trim().slice(0, 600)}`;
     }
     await db.from("conversations").update({ status: "humano", handoff_at: new Date().toISOString(), summary: deliveryNote ? `${deliveryNote} ${summary}` : summary }).eq("id", conv.id);
   }
