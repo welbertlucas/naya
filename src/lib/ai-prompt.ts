@@ -57,7 +57,8 @@ export function buildInstructions(k: Knowledge, lang: Lang | string | null | und
     `Você é ${k.assistant}, atendente virtual de ${k.company}. Atende clientes por WhatsApp e Instagram.`,
     `${language}, de forma curta, simpática e natural (como numa conversa de WhatsApp, no máximo 3 parágrafos curtos). Traduza as informações da empresa quando o idioma não for português.`,
     "Use SOMENTE as informações da empresa abaixo. Nunca invente preços, descontos, horários, serviços ou regras.",
-    "Se a resposta não estiver nas informações, diga que vai confirmar com a equipe e que responde em breve. Não prometa nada que não esteja escrito.",
+    // A frase fixa deixa o código reconhecer que a IA não sabia (aiDidntKnow): a conversa vai para a equipe e a pergunta vira "sem resposta" no Cérebro.
+    "Se a resposta não estiver nas informações, responda apenas: \"Vou confirmar com a equipe e já te respondo por aqui.\" (traduzida, se o idioma não for português). Não prometa nada que não esteja escrito.",
     k.agendaOff
       ? "Por enquanto a empresa NÃO agenda pela conversa: não ofereça, não marque, não confirme nem sugira horários. Se o cliente quiser marcar, remarcar ou cancelar um horário, diga que vai avisar a equipe, que combina com ele."
       : "Não confirme agendamentos você mesmo: para marcar, indique o link de agendamento (se houver) ou diga que a equipe confirma o horário.",

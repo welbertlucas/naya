@@ -94,13 +94,13 @@ beforeEach(() => {
 });
 
 describe("F44 6.5.4: pergunta que o Cérebro não responde, com a IA de chat ligada", () => {
-  it("o núcleo chama a IA, entrega a resposta e registra a pendência 'sem_resposta' (a IA disse que vai confirmar com a equipe)", async () => {
+  it("o núcleo chama a IA, entrega a resposta, registra a pendência 'sem_resposta' e passa a conversa para a equipe (a IA disse que vai confirmar com a equipe)", async () => {
     seed("openai");
     h.generateText.mockResolvedValue({ text: IDK, totalUsage: { inputTokens: 10, outputTokens: 5 } });
     const result = await handleInbound(CHANNEL, adapter, { token: "t", account: "sim-1" }, inbound(QUESTION));
 
     expect(result).toBe("respondeu (ia)");
-    expect(h.generateText).toHaveBeenCalledTimes(1);
+    expect(h.generateText).toHaveBeenCalledTimes(2); // a resposta e o resumo para a equipe (F76)
     const call = h.generateText.mock.calls[0][0] as { messages: { role: string; content: string }[] };
     expect(call.messages.at(-1)).toEqual({ role: "user", content: QUESTION });
 
@@ -115,10 +115,11 @@ describe("F44 6.5.4: pergunta que o Cérebro não responde, com a IA de chat lig
     // Regra existente (learning-rules): IA que "confirma com a equipe" = não sabia → pendência sem_resposta, sem resposta sugerida.
     const pending = table("brain_pending");
     expect(pending).toHaveLength(1);
-    expect(pending[0]).toMatchObject({ client_id: CLIENT, kind: "sem_resposta", question: QUESTION, suggested_answer: null });
-    // A conversa continua com a IA (não foi para a equipe) e o uso foi registrado.
-    expect(table("conversations")[0].status).toBe("ia");
-    expect(table("ai_usage")).toEqual([expect.objectContaining({ client_id: CLIENT, task: "chat", provider: "openai", ok: true })]);
+    expect(pending[0]).toMatchObject({ client_id: CLIENT, kind: "sem_resposta", question: QUESTION });
+    expect(pending[0].suggested_answer ?? null).toBeNull(); // sem resposta sugerida (no banco real a coluna fica nula)
+    // F76 (06/12/2026): a IA prometeu que a equipe confirma, então a conversa vai para a equipe; o uso foi registrado (resposta + resumo).
+    expect(table("conversations")[0].status).toBe("humano");
+    expect(table("ai_usage")).toContainEqual(expect.objectContaining({ client_id: CLIENT, task: "chat", provider: "openai", ok: true }));
   });
 
   it("nada da chave nem do texto cifrado aparece na resposta ou no que foi gravado", async () => {
