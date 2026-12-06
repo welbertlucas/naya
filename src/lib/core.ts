@@ -23,6 +23,7 @@ import { parkInbound } from "@/lib/inbound-failures";
 import { askedTimes, conversationStartedByUs, loadEmailRequestText, loadLeadSettings, loadPerson, saveLead } from "@/lib/lead";
 import { ASK_EMAIL_AGAIN, EMAIL_REQUEST_AGAIN, EMAIL_REQUEST_HANDOFF, EMAIL_REQUEST_MAX_ASKS, EMAIL_REQUEST_REFUSED, emailRequestHandoffSummary, renderEmailRequest, ASK_NAME, ASK_NAME_AGAIN, ASK_PHONE_AGAIN, askEmail, askNameFor, askPhone, EMAIL_REFUSED, EMAIL_THANKS, emailFrom, greetName, hasRealName, interestsIn, interestTag, looksLikeName, MAX_ASKS, nameFrom, needsLeadFor, lastOutIsOurInitiative, ourInitiativeNote, phoneAskAllowed, PHONE_REFUSED, PHONE_THANKS, phoneFrom, readAsk, refusesEmail, refusesPhone } from "@/lib/lead-rules";
 import { learnFromAi } from "@/lib/learning";
+import { aiDidntKnow, aiPromisedTeam } from "@/lib/learning-rules";
 import { MEMORY_EVERY, MEMORY_MAX_FACTS, memoryContext, memoryInstructions, parseFacts } from "@/lib/memory-rules";
 import { decideReply, detectLanguage, knownLanguage, type Reply, type ReplyLayer, wantsSemantic } from "@/lib/reply";
 import { aiRuntime, loadReplyContext } from "@/lib/reply-data";
@@ -475,6 +476,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   }
 
   let text = r.text, layer: ReplyLayer = r.layer, handoff = !!r.handoff, unanswered = !!r.unanswered, aiFailed = false;
+  let teamPromised = false; // a IA disse ao cliente que a equipe vai cuidar do assunto
   let priceProblems: string[] | null = null; // F62: valores que a IA ia citar e não estão no que ela recebeu
   // Ordem da IA: idioma da MENSAGEM atual (tradutor, ou palavras típicas de pt/en/es); null = a IA acompanha o cliente. NÃO herda o idioma da conversa:
   // r.language pode vir da última resposta da Naya (regra de "3", "ok" em decideReply), e uma frase em francês depois de respostas em inglês não é inglês.
@@ -498,8 +500,13 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
       priceProblems = check.problems;
       text = PRICE_GUARD_REPLY; layer = "equipe"; handoff = true;
       console.warn("ia: resposta segurada por valor fora do catálogo", { cliente: client.id, conversa: conv.id, quantos: check.problems.length }); // sem texto nem valores
+    } else if (res.ok && res.text && aiDidntKnow(res.text)) {
+      // A IA disse que vai confirmar com a equipe: sem isso ninguém era avisado e o cliente ficava esperando (06/12/2026).
+      // A conversa vai para a equipe e a pergunta vira "sem resposta" no Cérebro (abaixo, por unanswered); não vira sugestão.
+      text = res.text; handoff = true; unanswered = true;
     } else if (res.ok && res.text) {
       text = res.text;
+      if (aiPromisedTeam(res.text)) { handoff = true; teamPromised = true; } // "vou avisar a equipe": a equipe precisa saber
       await learnFromAi({ clientId: client.id, question: said, answer: text, faqs: ctx.knowledge.faqs, conversationId: conv.id });
     } else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; aiFailed = true; }
   }
@@ -507,7 +514,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   await reply(prefix ? `${prefix}\n\n${text}` : text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) }, layer === "ia" ? null : r.ptAnswer ?? null, voice);
   if (handoff) {
     // Nível 3: vai para a equipe com um resumo (pela IA quando disponível; senão, as últimas mensagens do cliente).
-    const reason: HandoffReason = aiFailed ? "ia_falhou" : priceProblems ? "valor_fora" : unanswered ? "sem_resposta" : "pedido";
+    const reason: HandoffReason = aiFailed ? "ia_falhou" : priceProblems ? "valor_fora" : unanswered ? "sem_resposta" : teamPromised ? "equipe_prometida" : "pedido";
     const clientSaid = [...ordered.filter((m) => m.direction === "in").map((m) => m.body), said];
     let summary = handoffSummary(reason, clientSaid);
     if (priceProblems) summary = `${summary.trim()} Valores que a IA ia citar: ${priceProblems.join(", ")}.`;

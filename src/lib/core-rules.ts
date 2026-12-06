@@ -124,11 +124,12 @@ export function nextDeliveryStatus(current: string, incoming: DeliveryStatus): D
 }
 
 // Nível 3: a conversa vai para a equipe com um resumo curto (sem IA, quando ela não está disponível).
-export type HandoffReason = "pedido" | "sem_resposta" | "ia_falhou" | "valor_fora";
+export type HandoffReason = "pedido" | "sem_resposta" | "ia_falhou" | "valor_fora" | "equipe_prometida";
 const REASON: Record<HandoffReason, string> = {
   pedido: "O cliente pediu para falar com uma pessoa.",
   sem_resposta: "A Naya não achou a resposta no Cérebro.",
   ia_falhou: "A IA não conseguiu responder agora.",
+  equipe_prometida: "A Naya disse ao cliente que a equipe vai cuidar deste assunto.",
   valor_fora: "A IA ia citar um valor que não está no catálogo nem no Cérebro; a Naya segurou a resposta. Confirme o valor com o cliente.",
 };
 export function handoffSummary(reason: HandoffReason, clientMessages: string[]) {
