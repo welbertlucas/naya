@@ -112,6 +112,14 @@ const bodies = {
     }
     return { message };
   },
+  // Só existe se a pessoa ligar de propósito (allowCreate): cria SÓ uma instância da lista liberada, no formato exato que a Naya usa (provision.ts/evolution.ts).
+  create(b, cfg) {
+    if (!exactKeys(b, ["instanceName", "token", "qrcode", "integration"])) return null;
+    if (typeof b.instanceName !== "string" || !NAME.test(b.instanceName) || !cfg.instances.has(b.instanceName)) return null;
+    if (typeof b.token !== "string" || !/^[0-9a-f]{48}$/.test(b.token)) return null;
+    if (b.qrcode !== false || b.integration !== "WHATSAPP-BAILEYS") return null;
+    return { instanceName: b.instanceName, token: b.token, qrcode: false, integration: "WHATSAPP-BAILEYS" };
+  },
   // Só existe se a pessoa ligar de propósito (allowWebhookSet): o destino fica preso ao endereço da Naya e ao segredo no cabeçalho.
   webhook(b, cfg) {
     if (!cfg.webhookOrigin || !exactKeys(b, ["webhook"]) || !isObj(b.webhook)) return null;
@@ -138,6 +146,8 @@ export const ROUTES = [
   { name: "sendPresence", method: "POST", path: "/chat/sendPresence", body: bodies.presence, maxBody: LIMITS.small, timeoutMs: (b) => b.delay + 12_000, maxResponse: LIMITS.small },
   { name: "profilePicture", method: "POST", path: "/chat/fetchProfilePictureUrl", body: bodies.profile, maxBody: LIMITS.small, timeoutMs: 20_000, maxResponse: LIMITS.small },
   { name: "downloadMedia", method: "POST", path: "/chat/getBase64FromMediaMessage", body: bodies.media, maxBody: LIMITS.small, timeoutMs: 30_000, maxResponse: LIMITS.mediaResponse },
+  // noInstance: a instância não vai no caminho; o corpo (create) só aceita as instâncias liberadas.
+  { name: "createInstance", method: "POST", path: "/instance/create", body: bodies.create, maxBody: LIMITS.small, timeoutMs: 20_000, maxResponse: LIMITS.jsonResponse, optIn: "allowCreate", noInstance: true },
   { name: "setWebhook", method: "POST", path: "/webhook/set", body: bodies.webhook, maxBody: LIMITS.small, timeoutMs: 20_000, maxResponse: LIMITS.small, optIn: "allowWebhookSet" },
 ];
 
@@ -154,6 +164,11 @@ export function resolveRoute(method, target, cfg) {
   for (const route of ROUTES) {
     if (route.optIn && !cfg[route.optIn]) continue;
     const want = route.path.split("/").slice(1);
+    if (route.noInstance) {
+      if (segs.length !== want.length || want.some((w, i) => segs[i] !== w)) continue;
+      if (query !== undefined || route.method !== method) return no;
+      return { route, instance: null, upstreamPath: route.path };
+    }
     if (route.query) {
       if (segs.length !== want.length || want.some((w, i) => segs[i] !== w)) continue;
       const m = /^instanceName=([A-Za-z0-9_-]{1,64})$/.exec(query ?? "");

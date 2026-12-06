@@ -17,9 +17,10 @@ A Vercel precisa chamar a Evolution (Docker no Mac, `127.0.0.1:8080`). Um túnel
 | `POST /chat/sendPresence/<instância>` | "digitando"/"gravando" |
 | `POST /chat/fetchProfilePictureUrl/<instância>` | foto do contato |
 | `POST /chat/getBase64FromMediaMessage/<instância>` | baixar áudio recebido |
+| `POST /instance/create` | **desligada por padrão** (só com `GATEWAY_PROXY_ALLOW_CREATE=1`; cria apenas uma instância da lista, no formato exato da Naya). Ligue só para conectar um número novo e reinicie o proxy sem ela |
 | `POST /webhook/set/<instância>` | **desligada por padrão** (só com `GATEWAY_PROXY_ALLOW_WEBHOOK_SET=1`; aceita apenas o endereço da Naya) |
 
-Tudo o mais responde 404: raiz, `/manager`, `/instance/create`, listar instâncias, apagar, reiniciar, configurações, grupos, enviar mídia etc.
+Tudo o mais responde 404: raiz, `/manager`, `/instance/create` (sem a liberação), listar instâncias, apagar, reiniciar, configurações, grupos, enviar mídia etc.
 
 ## Garantias
 - Escuta só em `127.0.0.1`; o destino é fixo e só pode ser loopback. O cliente não escolhe host, porta nem caminho.
