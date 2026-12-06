@@ -31,7 +31,9 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
 
   const ids: Record<string, string> = {};
   const add = async (key: string, sql: string, params: unknown[] = []) => (ids[key] = await one(db, sql, [c, ...params]));
-  await db.query("insert into invites (client_id, role_id) values ($1, $2)", [c, await role("Atendente")]);
+  // Convite com e-mail quando a coluna existe (migração 20261214000032); antes dela, como era (testes que aplicam só parte das migrações).
+  const hasInviteEmail = (await db.query("select 1 from information_schema.columns where table_schema = 'public' and table_name = 'invites' and column_name = 'email'")).rows.length > 0;
+  await db.query(`insert into invites (client_id, role_id${hasInviteEmail ? ", email" : ""}) values ($1, $2${hasInviteEmail ? ", 'convidado@exemplo.com'" : ""})`, [c, await role("Atendente")]);
   await add("channel", "insert into channels (client_id, kind, name, external_id) values ($1, 'simulado', 'Simulador', $2) returning id", [`sim-${s}`]);
   await db.query("insert into secrets (client_id, owner_kind, owner_id, name, value_enc) values ($1, 'channel', $2, 'token', 'v1.x.y.z')", [c, ids.channel]);
   await db.query("insert into gateway_instances (client_id, channel_id, instance_name) values ($1, $2, $3)", [c, ids.channel, `inst-${s}`]);

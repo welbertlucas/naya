@@ -69,10 +69,10 @@ describe("F58: quem tem 'equipe' sem ser dono", () => {
     expect(await message(actions.removeUser(form({ user_id: "u-dono" })))).toMatch(/Só o dono da empresa pode remover um dono/);
     expect(writes()).toEqual([]);
   });
-  it("não convida como Dono, nem por e-mail (inclusive quem já tem login, gravado com a chave do servidor) nem por link", async () => {
+  it("não cadastra como Dono (inclusive quem já tem login, gravado com a chave do servidor); link de convite aberto não existe mais", async () => {
     expect(await message(actions.inviteByEmail(form({ email: "ja@teste.naya", name: "Ja", profile: "r-dono" })))).toMatch(/Só o dono da empresa/);
     expect(adminOps).toEqual([]);
-    expect(await message(actions.createInvite(form({ profile: "r-dono" })))).toMatch(/Só o dono da empresa/);
+    expect("createInvite" in actions).toBe(false);
     expect(writes()).toEqual([]);
   });
   it("continua trocando perfis comuns e removendo quem não é dono", async () => {
