@@ -60,6 +60,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
   const canEdit = hasPerm(perms, "clientes") && !merged;
   const canDelete = hasPerm(perms, "excluir_contatos") && !merged; // só pelo cadastro ativo: o mesclado é excluído junto com ele // cadastro mesclado fica só para consulta (histórico preservado)
   const canEmail = hasPerm(perms, "automacoes") && !merged;
+  const canChat = hasPerm(perms, "conversas"); // F57: sem a permissão, a lista de atendimentos aparece sem link (a tela de Conversas mostraria "sem acesso")
   const { data: emailSends } = canEmail
     ? await supabase.from("email_individual_sends").select("id, to_email, subject, status, error, created_at, sent_by_name").eq("contact_id", id).eq("kind", "individual").order("created_at", { ascending: false }).limit(10)
     : { data: [] };
@@ -78,7 +79,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
           <>
             {canEdit && <Link href={`/c/${slug}/contatos/mesclar?a=${id}`} className={ghostButtonClass}>Mesclar com outro contato</Link>}
             {canEmail && <Link href={`/c/${slug}/campanhas/email-marketing/individual?contato=${id}`} className={ghostButtonClass}>✉️ Enviar E-mail</Link>}
-            {convs?.[0] && !merged && <Link href={`/c/${slug}/conversas?c=${convs[0].id}`} className={ghostButtonClass}>💬 Entrar em contato</Link>}
+            {convs?.[0] && !merged && canChat && <Link href={`/c/${slug}/conversas?c=${convs[0].id}`} className={ghostButtonClass}>💬 Entrar em contato</Link>}
           </>
         }
       />
@@ -190,10 +191,17 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
           <ul className="flex flex-col divide-y divide-line">
             {(convs ?? []).map((v) => (
               <li key={v.id} className="py-2">
-                <Link href={`/c/${slug}/conversas?c=${v.id}`} className="flex items-center justify-between gap-3 text-sm hover:text-accent">
-                  <ChannelBadge kind={(v.channels as unknown as { kind: string } | null)?.kind ?? ""} />
-                  <span className="text-muted">{CONVERSATION_STATUS[v.status]} · {formatDay(v.last_message_at)}</span>
-                </Link>
+                {canChat ? (
+                  <Link href={`/c/${slug}/conversas?c=${v.id}`} className="flex items-center justify-between gap-3 text-sm hover:text-accent">
+                    <ChannelBadge kind={(v.channels as unknown as { kind: string } | null)?.kind ?? ""} />
+                    <span className="text-muted">{CONVERSATION_STATUS[v.status]} · {formatDay(v.last_message_at)}</span>
+                  </Link>
+                ) : (
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <ChannelBadge kind={(v.channels as unknown as { kind: string } | null)?.kind ?? ""} />
+                    <span className="text-muted">{CONVERSATION_STATUS[v.status]} · {formatDay(v.last_message_at)}</span>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

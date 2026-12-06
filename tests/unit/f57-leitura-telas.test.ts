@@ -65,3 +65,20 @@ describe("F57 fase 1: menu e telas usam a mesma regra", () => {
     expect(page).toMatch(/const canNps = hasPerm\(perms, "nps"\)/); expect(page).toMatch(/\{canNps && <Card title="Satisfação \(NPS\)"/);
   });
 });
+
+// F57, fase 3 (telas): o endereço /conversas não mostra mais as conversas a quem não tem a permissão "conversas" (antes só o menu escondia).
+describe("F57 fase 3: Conversas só com a permissão", () => {
+  const layout = src("src/app/c/[slug]/conversas/layout.tsx");
+  it("o layout de Conversas bloqueia quem não tem \"conversas\"", () => {
+    expect(layout).toMatch(/if \(!hasPerm\(await myPerms\(client\.id\), "conversas"\)\) return <NoAccess area="Conversas" \/>/);
+  });
+  it.each(["Profissional", "Marketing"])("o perfil %s não tem \"conversas\" (vê \"sem acesso\")", (nome) => {
+    expect(preset(nome).includes("conversas")).toBe(false);
+  });
+  it("ficha do contato, Agenda e Dashboard só mostram o atalho para Conversas a quem pode abrir", () => {
+    expect(src("src/app/c/[slug]/contatos/[id]/page.tsx")).toMatch(/const canChat = hasPerm\(perms, "conversas"\)/);
+    expect(src("src/app/c/[slug]/contatos/[id]/page.tsx")).toMatch(/!merged && canChat && <Link/);
+    expect(src("src/app/c/[slug]/agenda/page.tsx")).toMatch(/\{canChat && convByContact\.has/);
+    expect(src("src/app/c/[slug]/page.tsx")).toMatch(/waiting\.length > 0 && hasPerm\(perms, "conversas"\)/);
+  });
+});
