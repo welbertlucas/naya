@@ -167,3 +167,10 @@ Pela documentação oficial citada na análise de 04/10, o tratamento dos dados 
 - **Fora da trava:** respostas de atendimento, lembretes, confirmações, Máquinas e pesquisas. O número oficial da Meta e o Instagram seguem sem essa trava.
 - **Não muda as condições do piloto de 03/12/2026:** lá, Máquinas e Marketing ficam desligados no número principal da academia. A trava protege o número quando o envio em massa for usado; não libera envio em massa no piloto.
 - Alternativa avaliada e não escolhida agora: campanha pelo número oficial com modelo de marketing aprovado (R$ 0,3217 por mensagem entregue, pago pela empresa, F45).
+
+## Decisões de 06/12/2026 (ritmo das respostas no WhatsApp por QR)
+
+- Para não arriscar o número numa inauguração com muitas mensagens, as respostas da Naya pelo WhatsApp por QR (`whatsapp_gateway`) seguem um ritmo: **juntar mensagens seguidas por 6 segundos**, **atraso variável de 3 a 8 segundos** (contado do início do preparo, então não soma ao tempo da IA) e **teto de 20 respostas por minuto em cada número**. Passou do teto, a resposta espera até 15 segundos pela vez e depois sai do mesmo jeito: nenhuma resposta se perde.
+- Vale por padrão em todo número QR. O número oficial da Meta e o Instagram não mudam.
+- Efeito conhecido: a primeira resposta passa a levar uns 10 a 20 segundos.
+- O "digitando" continua opcional por número (Configurações › Canais); ligado, aparece durante a espera.

@@ -135,6 +135,10 @@ export async function company(db: TestDb, tag: string): Promise<Company> {
   }
   await db.query("insert into crm_filters (client_id, name, conditions) values ($1, 'VIP', '{\"purchases_gte\": 1}')", [c]);
   await db.query("insert into crm_tasks (client_id, contact_id, kind, reason, message) values ($1, $2, 'mensagem_ia', 'Aniversariantes', 'Parabéns!')", [c, ids.contact]);
+  // Ritmo das respostas no QR (20261214000031): uma vez de resposta usada no número.
+  if ((await db.query("select to_regclass('public.reply_send_slots') as t")).rows[0].t) {
+    await db.query("insert into reply_send_slots (client_id, channel_id) values ($1, $2)", [c, ids.channel]);
+  }
   // F60 (20261214000030): limite de envio em massa do número e uma vaga do dia já usada.
   if ((await db.query("select to_regclass('public.bulk_send_slots') as t")).rows[0].t) {
     await db.query("insert into channel_bulk_limits (channel_id, client_id, daily_limit, updated_by_name) values ($1, $2, 150, 'Equipe Naya')", [ids.channel, c]);

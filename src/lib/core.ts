@@ -12,6 +12,7 @@ import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, se
 import { refreshContactPhoto } from "@/lib/contact-photo";
 import { bookingChat } from "@/lib/booking-chat";
 import { type PresenceHandle, startPresence } from "@/lib/presence";
+import { isPaced, JOIN_WAIT_MS, pacingClock, REPLY_CAP_PER_MINUTE, remainingDelayMs, waitForReplySlot } from "@/lib/reply-pacing";
 import { type BookingAsk, isConfirm, isDecline, readBookingAsk } from "@/lib/booking-chat-rules";
 import { type ConfirmacaoAsk, confirmedReply, numberedChoice, readConfirmacaoAsk } from "@/lib/confirmacao-chat-rules";
 import { confirmAppointment, confirmWhileHuman } from "@/lib/confirmacao-chat";
@@ -167,6 +168,9 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   // "voice": só quando a mensagem ATUAL pede resposta em áudio (wantsVoiceReply) e a empresa liberou voz: vai mensagem de voz com o texto na legenda.
   // Receber áudio não liga a voz, e o pedido não persiste para as próximas mensagens.
   let deliveryNote: string | null = null; // resumo da falha de entrega, para o resumo do repasse à equipe mais abaixo não apagá-lo
+  // Ritmo das respostas no WhatsApp por QR (reply-pacing.ts): a primeira resposta desta mensagem espera o atraso variável e a vez no teto do número.
+  const paced = isPaced(channel.kind);
+  const pace = { start: pacingClock.now(), done: false };
   const reply = async (text: string, extra: { layer?: ReplyLayer; menu?: unknown; language?: string; source?: string; lang_code?: string; ask?: "nome" | "telefone" | "email"; pending?: string; booking?: BookingAsk; reschedule?: RescheduleAsk } = {}, translation: string | null = null,
     voice: { lang: string | null; gender: string } | null = null) => {
     const out = contact.isNew ? `${privacyNotice(client.name)}\n\n${text}` : text;
@@ -178,6 +182,16 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
     }
     // Resposta a quem acabou de escrever (decisão do dono de 11/10/2026, que substitui o F17): volta ao remetente da mensagem recebida, pelo mesmo canal, sem modo teste
     // e sem destino fixo. O modo teste continua valendo para todo envio proativo (deliverToChannel). O destino é sempre o chatId da mensagem recebida, nunca do navegador.
+    if (paced && !pace.done) {
+      pace.done = true;
+      const wait = remainingDelayMs(pacingClock.random(), pacingClock.now() - pace.start);
+      if (wait) await pacingClock.sleep(wait);
+      const slot = await waitForReplySlot(async () => {
+        const { data, error } = await db.rpc("reserve_reply_slot", { p_client: client.id, p_channel: channel.id, p_limit: REPLY_CAP_PER_MINUTE });
+        return error || typeof data !== "boolean" ? null : data;
+      });
+      if (slot === "sem_vez") console.warn("respostas: teto por minuto do número QR cheio; a resposta saiu assim mesmo", channel.id); // só o id do canal
+    }
     const sent = await sendReplyWithRetry(() => sendReply(db, adapter, auth, null,
       { clientId: client.id, conversationId: conv!.id, channel: { id: channel.id, kind: channel.kind }, to: msg.chatId, reactive: true },
       out, spoken ? { data: spoken, mime: "audio/ogg", filename: "naya.ogg" } : null, out.length <= 1024)); // falha temporária: até 2 novas tentativas (reply-send.ts)
@@ -201,6 +215,20 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
     // A equipe está atendendo: a Naya não responde, não chama a IA e não muda o status. Única exceção, sem mensagem: o "confirmo" curto à pergunta de confirmação do agendador.
     if (msg.kind === "texto" && (await confirmWhileHuman(db, { clientId: client.id, conversationId: conv.id, contactId: contact.id, text: body }).catch(() => false))) return "com a equipe: presença confirmada";
     return "com a equipe";
+  }
+  // Juntar mensagens seguidas no WhatsApp por QR: espera um pouco; se a pessoa mandou outra nesse tempo, quem responde é o processamento da última
+  // (a IA lê esta no histórico). Se a equipe assumiu durante a espera, a Naya não responde. Falha na conferência nunca impede a resposta.
+  if (paced) {
+    await pacingClock.sleep(JOIN_WAIT_MS);
+    try {
+      const [{ data: newer, error: newerError }, { data: still }] = await Promise.all([
+        db.from("messages").select("id").eq("conversation_id", conv.id).eq("direction", "in").gt("created_at", now).limit(1),
+        db.from("conversations").select("status").eq("id", conv.id).eq("client_id", client.id).maybeSingle(),
+      ]);
+      if (!newerError && Array.isArray(newer) && newer.length > 0) return "juntada com a próxima mensagem";
+      if ((still as { status?: string } | null)?.status === "humano") return "com a equipe";
+    } catch { /* segue para a resposta */ }
+    pace.start = pacingClock.now();
   }
   const { count } = await db.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", conv.id).eq("direction", "in").gte("created_at", new Date(Date.now() - 60000).toISOString());
   if (rateLimited(count ?? 0)) return "limite por minuto";
