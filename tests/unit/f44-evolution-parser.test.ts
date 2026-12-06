@@ -117,3 +117,25 @@ describe("Evolution → formato único: fromMe (equipe pelo celular)", () => {
     for (const n of ["grupo", "status"]) expect(parseEvolutionMessage(fx(n), { includeFromMe: true })).toBeNull();
   });
 });
+
+describe("F55: mensagem enviada pelo celular da equipe x pela Naya/WhatsApp Web", () => {
+  const IOS = "3A" + "B".repeat(18), ANDROID21 = "A".repeat(21), ANDROID32 = "C".repeat(32), WEB = "3EB0" + "D".repeat(18);
+  it("ids de aparelho da equipe contam (inclusive o formato real 2A visto em produção); o formato da Naya e do WhatsApp Web, não", async () => {
+    const { sentFromPhone } = await import("@/lib/gateway/evolution-parser");
+    expect(sentFromPhone(IOS)).toBe(true);
+    expect(sentFromPhone(ANDROID21)).toBe(true);
+    expect(sentFromPhone(ANDROID32)).toBe(true);
+    expect(sentFromPhone(WEB)).toBe(false);
+    expect(sentFromPhone("2A" + "E".repeat(18))).toBe(true); // formato da resposta real de celular no Break Glass (06/12/2026)
+    expect(sentFromPhone("3EB0" + "1".repeat(18))).toBe(false); // id gerado pelo Baileys para o que a Naya envia
+    expect(sentFromPhone("")).toBe(false);
+  });
+  it("fromPhone só aparece em mensagem nossa (fromMe); mensagem do cliente não leva a marca", () => {
+    const ours = fx("enviada-por-nos"); ours.data.key.id = IOS;
+    expect(parseEvolutionMessage(ours, { includeFromMe: true })).toMatchObject({ fromMe: true, fromPhone: true });
+    const web = fx("enviada-por-nos"); web.data.key.id = WEB;
+    expect(parseEvolutionMessage(web, { includeFromMe: true })).toMatchObject({ fromMe: true, fromPhone: false });
+    const theirs = fx("texto"); theirs.data.key.id = IOS;
+    expect(parseEvolutionMessage(theirs, { includeFromMe: true })).not.toHaveProperty("fromPhone");
+  });
+});

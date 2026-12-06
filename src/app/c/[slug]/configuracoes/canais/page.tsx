@@ -1,4 +1,4 @@
-import { connectWhatsApp, disconnectInstagram, connectWhatsAppGateway, disconnectWhatsAppGateway, disconnectWhatsApp, rebuildWhatsAppGateway, setWhatsAppGatewayPresence } from "../actions";
+import { connectWhatsApp, disconnectInstagram, connectWhatsAppGateway, disconnectWhatsAppGateway, disconnectWhatsApp, rebuildWhatsAppGateway, setWhatsAppGatewayAiReply, setWhatsAppGatewayPresence } from "../actions";
 import { GatewayChannelCard, pickGatewayCard } from "@/components/gateway-channel-card";
 import { CopyButton } from "@/components/copy-button";
 import { ChannelBadge, Field, Notice, OfficialApiBadge, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
@@ -6,6 +6,7 @@ import { CHANNEL_LABEL } from "@/lib/channels";
 import { instagramConfig, instagramVerifyToken } from "@/lib/channels/instagram";
 import { whatsappVerifyToken } from "@/lib/channels/whatsapp";
 import { getClientBySlug } from "@/lib/data";
+import { aiReplyEnabled } from "@/lib/gateway/ai-reply";
 import { presenceEnabled } from "@/lib/presence";
 import { gatewayCredentialState } from "@/lib/gateway/connection";
 import { loadGatewayPhone } from "@/lib/gateway/phone";
@@ -55,6 +56,7 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
   const gatewayCredentialUnavailable = gatewayCard ? (await gatewayCredentialState(createAdminClient(), { clientId: client.id, channelId: gatewayCard.id })).status !== "ok" : false;
   // Valor da opção "digitando/gravando": lido do banco, ligado só com presence === "typing".
   const gatewayPresence = gatewayCard ? presenceEnabled((data ?? []).find((c) => c.id === gatewayCard.id)?.settings) : false;
+  const gatewayAiReply = gatewayCard ? aiReplyEnabled((data ?? []).find((c) => c.id === gatewayCard.id)?.settings) : false;
   const hidden = <input type="hidden" name="slug" value={slug} />;
   // WhatsApp de verdade (Phone Number ID da Meta, só dígitos), e não o canal de exemplo.
   const wa = (data ?? []).filter((c) => c.kind === "whatsapp" && /^\d+$/.test(c.external_id ?? "")).at(-1) ?? null;
@@ -158,7 +160,7 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
             </details>
           );
         })}
-        <GatewayChannelCard slug={slug} card={gatewayCard} phone={gatewayPhone} connect={connectWhatsAppGateway} disconnect={disconnectWhatsAppGateway} credentialUnavailable={gatewayCredentialUnavailable} rebuild={rebuildWhatsAppGateway} presence={{ enabled: gatewayPresence, action: setWhatsAppGatewayPresence }} rebuildAvailable={gatewayProvisionConfig().ok} />
+        <GatewayChannelCard slug={slug} card={gatewayCard} phone={gatewayPhone} connect={connectWhatsAppGateway} disconnect={disconnectWhatsAppGateway} credentialUnavailable={gatewayCredentialUnavailable} rebuild={rebuildWhatsAppGateway} aiReply={{ enabled: gatewayAiReply, action: setWhatsAppGatewayAiReply }} presence={{ enabled: gatewayPresence, action: setWhatsAppGatewayPresence }} rebuildAvailable={gatewayProvisionConfig().ok} />
       </div>
     </div>
   );

@@ -4,10 +4,7 @@ import type { GatewayMessage } from "@/lib/gateway/driver";
 import { type IngestResult, recordGatewayMessage } from "@/lib/gateway/ingest";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-// F44 T8: a IA responde pelo gateway só nos canais com channels.settings.ai_reply === true (desligado por padrão; sem migração).
-// Flag desligada: a rota só grava, como antes.
-export const aiReplyEnabled = (settings: unknown): boolean =>
-  !!settings && typeof settings === "object" && !Array.isArray(settings) && (settings as Record<string, unknown>).ai_reply === true;
+export { aiReplyEnabled } from "@/lib/gateway/ai-reply"; // regra pura em ai-reply.ts (sem server-only), usada também pela tela de Canais
 
 // Eco da própria Naya: a Evolution devolve o que enviamos como messages.upsert com fromMe=true e o MESMO id externo. O núcleo só grava a linha
 // da IA (out/ia) DEPOIS que o envio responde; se o eco ganhar essa corrida, ele entraria como mensagem da equipe e a linha da IA bateria no 23505.
@@ -24,5 +21,16 @@ export async function ingestTeamMessage(channel: Channel, parsed: GatewayMessage
   };
   if (await known()) return "eco"; // eco depois da persistência (ou reentrega): já está no histórico
   await sleep(ECHO_GRACE_MS);
-  return (await recordGatewayMessage(channel, parsed)).result; // se a linha da IA entrou nesse intervalo, o 23505 vira "repetida"
+  const { result, conversationId } = await recordGatewayMessage(channel, parsed); // se a linha da IA entrou nesse intervalo, o 23505 vira "repetida"
+  if (result === "gravada" && conversationId && parsed.fromPhone === true) await takeOverFromPhone(channel, conversationId); // eco da Naya e WhatsApp Web não contam
+  return result;
+}
+
+// F55 (b): a equipe respondeu direto pelo celular (iPhone/Android, ver sentFromPhone). A conversa passa para atendimento humano, senão a IA responderia em cima da equipe na
+// próxima mensagem do cliente. Atômico e só a partir de 'ia' (conversa já com a equipe ou encerrada fica como está); client_id do canal.
+export const PHONE_TAKEOVER_SUMMARY = "A equipe respondeu pelo celular.";
+export async function takeOverFromPhone(channel: Pick<Channel, "id" | "client_id">, conversationId: string): Promise<boolean> {
+  const { data } = await createAdminClient().from("conversations").update({ status: "humano", handoff_at: new Date().toISOString(), summary: PHONE_TAKEOVER_SUMMARY })
+    .eq("id", conversationId).eq("client_id", channel.client_id).eq("channel_id", channel.id).eq("status", "ia").select("id").maybeSingle();
+  return !!data;
 }

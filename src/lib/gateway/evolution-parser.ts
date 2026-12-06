@@ -85,5 +85,14 @@ export function parseEvolutionMessage(body: unknown, opts: { includeFromMe?: boo
   const name = fromMe ? null : str(data.pushName)?.trim() || null;
   const ts = Number(data.messageTimestamp);
   const sentAt = Number.isFinite(ts) && ts > 0 ? new Date((ts > 1e12 ? ts : ts * 1000)).toISOString() : null;
-  return { instance, fromMe, sentAt, msg: { externalId: `evolution:${id}`, from: { id: fromId, name, phone }, chatId, kind, text: text.slice(0, 4000), ...(media ? { media } : {}) } };
+  return { instance, fromMe, ...(fromMe ? { fromPhone: sentFromPhone(id) } : {}), sentAt, msg: { externalId: `evolution:${id}`, from: { id: fromId, name, phone }, chatId, kind, text: text.slice(0, 4000), ...(media ? { media } : {}) } };
+}
+
+// F55 (b): a mensagem da própria conta saiu de um aparelho da equipe (celular, app de computador) ou do gateway? Decide pelo formato do id.
+// Tudo o que a Naya envia pelo gateway sai com id "3EB0…" de 22 caracteres (generateMessageID do Baileys 7; conferido no pacote e nas mensagens
+// da Naya em produção em 06/12/2026). A regra de aparelho do Baileys (getDevice) não cobre o formato atual do celular: uma resposta real de
+// celular chegou com id "2A" + 18 caracteres, que ela chama de "desconhecido". Por isso a regra é a inversa: só o formato da Naya ("3E" + 20,
+// que é também o do WhatsApp Web) fica de fora; qualquer outro id conta como resposta da equipe. Limite: resposta pelo WhatsApp Web não conta.
+export function sentFromPhone(id: string): boolean {
+  return id.length > 0 && !/^3E.{20}$/.test(id);
 }
