@@ -11,7 +11,7 @@ let staff: string;
 let tables: string[];
 
 // Só o servidor lê. Nem o dono enxerga. (inbound_failures: fila da F10, RLS ligada e nenhuma política; só service_role.)
-const SERVER_ONLY = ["secrets", "inbound_failures"];
+const SERVER_ONLY = ["secrets", "inbound_failures", "reply_send_slots"];
 // Leitura restrita a quem tem a permissão de configurações ou de equipe.
 const RESTRICTED = ["gateway_instances", "contact_deletion_log", "ai_usage", "translation_usage", "speech_usage", "ai_settings", "invites", "notification_targets", "crm_tasks", "referral_programs", "referrers", "referrals", "referral_rewards", "content_arts", "content_copies", "campaigns", "client_module_events", "bulk_send_slots"];
 

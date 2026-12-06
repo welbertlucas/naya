@@ -5331,6 +5331,68 @@
    "d": "ERR"
   }
  },
+ "reply_send_slots": {
+  "dono A → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "dono A → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "recepção A → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "recepção A → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "sem permissões A → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "sem permissões A → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "dono B → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "dono B → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "equipe Naya → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "equipe Naya → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "visitante → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "visitante → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  }
+ },
  "reports": {
   "dono A → empresa A": {
    "s": 1,
