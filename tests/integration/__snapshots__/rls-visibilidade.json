@@ -991,6 +991,68 @@
    "d": "ERR"
   }
  },
+ "bulk_send_slots": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "recepção A → empresa A": {
+   "s": 0,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "sem permissões A → empresa A": {
+   "s": 0,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "visitante → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "visitante → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  }
+ },
  "business_exceptions": {
   "dono A → empresa A": {
    "s": 1,
@@ -1155,6 +1217,68 @@
    "s": 1,
    "u": 1,
    "d": 1
+  },
+  "equipe Naya → empresa A": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "equipe Naya → empresa B": {
+   "s": 1,
+   "u": 1,
+   "d": 1
+  },
+  "visitante → empresa A": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  },
+  "visitante → empresa B": {
+   "s": "ERR",
+   "u": "ERR",
+   "d": "ERR"
+  }
+ },
+ "channel_bulk_limits": {
+  "dono A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "dono A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "recepção A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa A": {
+   "s": 1,
+   "u": 0,
+   "d": 0
+  },
+  "sem permissões A → empresa B": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa A": {
+   "s": 0,
+   "u": 0,
+   "d": 0
+  },
+  "dono B → empresa B": {
+   "s": 1,
+   "u": 0,
+   "d": 0
   },
   "equipe Naya → empresa A": {
    "s": 1,

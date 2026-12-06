@@ -95,6 +95,7 @@ export function StaffDashboard({ data, period, nowMs, aviso }: { data: StaffOver
                   <td className="px-2 text-right">
                     <span className="flex items-center justify-end gap-2">
                       <Link href={`/painel/empresa/${c.slug}/modulos`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">Módulos</Link>
+                      <Link href={`/painel/empresa/${c.slug}/whatsapp-qr`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">WhatsApp por QR</Link>
                       <Link href={`/c/${c.slug}`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">Entrar →</Link>
                     </span>
                   </td>

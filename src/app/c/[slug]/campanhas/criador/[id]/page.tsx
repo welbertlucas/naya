@@ -5,6 +5,7 @@ import { ArtPromptForm } from "@/components/art-prompt-form";
 import { AttachIcon, Card, Field, Notice, Pill, SparkleIcon, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { isAudience } from "@/lib/campaign-audience";
 import { audienceRows, CAMPAIGN_STATUS, tagsInUse } from "@/lib/campaigns";
+import { BULK_DAILY_DEFAULT, qrCampaignNotice } from "@/lib/bulk-send-rules";
 import { generateCopies, OBJECTIVES, type Objective, TONES, type Tone } from "@/lib/copies";
 import { getClientBySlug } from "@/lib/data";
 import { countList, describeConditions, type Conditions, smartListsFor } from "@/lib/radar";
@@ -19,7 +20,7 @@ const TZ = "America/Sao_Paulo";
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const STEPS = ["Legenda e copy", "Arte", "Para quem", "Disparo"];
 const EMAIL_STEPS: [number, string][] = [[1, "Template do e-mail"], [3, "Para quem"], [4, "Disparo"]]; // M1: a campanha de e-mail não tem arte (o e-mail vem do template)
-const CHANNEL_LABEL: Record<string, string> = { whatsapp: "WhatsApp", instagram: "Instagram", email: "E-mail" };
+const CHANNEL_LABEL: Record<string, string> = { whatsapp: "WhatsApp", whatsapp_gateway: "WhatsApp por QR", instagram: "Instagram", email: "E-mail" };
 const pick = <T extends string>(v: unknown, list: Record<string, unknown>, fallback: T) => (typeof v === "string" && v in list ? (v as T) : fallback);
 const TASK_LABEL: Record<string, string> = { fila: "Na fila", enviada: "Enviadas", feita: "Feitas", cancelada: "Canceladas" };
 
@@ -372,10 +373,16 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
   // Passo 4 ---------------------------------------------------------------------------------------
   async function StepDispatch() {
     if (isEmail) return <StepEmailDispatch />;
-    const [preview, { data: tasks }] = await Promise.all([
+    const [preview, { data: tasks }, { data: qrChannels }, { data: qrLimits }] = await Promise.all([
       draft ? audienceRows(client.id, audience, 2000) : Promise.resolve(null),
       draft ? Promise.resolve({ data: [] as { status: string }[] }) : supabase.from("crm_tasks").select("status").eq("client_id", client.id).eq("campaign_id", id),
+      supabase.from("channels").select("id").eq("client_id", client.id).eq("kind", "whatsapp_gateway").eq("status", "conectado"),
+      supabase.from("channel_bulk_limits").select("channel_id, daily_limit").eq("client_id", client.id),
     ]);
+    // F60: aviso do ritmo no WhatsApp por QR (estimativa pelo canal de cada contato; com mais de um número, vale o menor limite).
+    const qrIds = (qrChannels ?? []).map((x) => x.id as string);
+    const qrLimit = qrIds.length ? Math.min(...qrIds.map((cid) => (qrLimits ?? []).find((l) => l.channel_id === cid)?.daily_limit ?? BULK_DAILY_DEFAULT)) : BULK_DAILY_DEFAULT;
+    const qrNotice = preview ? qrCampaignNotice(preview.rows.filter((r) => r.channel === "whatsapp_gateway").length, qrLimit) : null;
     const byStatus = new Map<string, number>();
     for (const t of tasks ?? []) byStatus.set(t.status, (byStatus.get(t.status) ?? 0) + 1);
     const missing = [!c!.message && "a mensagem (passo 1)", !audience && "o público (passo 3)"].filter(Boolean);
@@ -402,6 +409,7 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
                       .sort((a, b) => b[1] - a[1]).map(([k, n]) => `${CHANNEL_LABEL[k] ?? k} (${n})`).join(" · ")}
                   </p>
                 )}
+                {qrNotice && <p className="rounded-lg bg-warn-soft p-2 text-sm text-warn">{qrNotice}</p>}
                 <label className="flex items-center gap-2 text-sm"><input type="radio" name="when" value="agora" defaultChecked /> Enviar agora</label>
                 <label className="flex flex-wrap items-center gap-2 text-sm"><input type="radio" name="when" value="agendar" /> Agendar para <input type="datetime-local" name="scheduled_for" className={inputClass} /></label>
                 <p className="text-xs text-muted">Cada contato recebe pelo canal em que fala com a empresa, com o próprio nome. A Naya respeita o horário silencioso e quem pediu para não receber.</p>

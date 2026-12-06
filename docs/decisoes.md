@@ -159,3 +159,11 @@ Pela documentação oficial citada na análise de 04/10, o tratamento dos dados 
 - **Número principal pelo QR Code é permitido.** O piloto vai atender pelo número que a academia já usa, conectado pelo QR Code (via não oficial, F44). Muda a regra de 05/10/2026 ("chip dedicado, nunca o número principal de um negócio"). Chip dedicado continua sendo o recomendado.
 - **Riscos conhecidos pelo dono:** se o WhatsApp banir o número, a academia perde o canal principal com os alunos, não só a Naya; a recepção usa o mesmo número. Enquanto o gateway roda no Mac (hospedagem da Fatia 1), a Naya para de responder quando ele está desligado ou sem internet; o celular da academia continua recebendo tudo.
 - **Condições:** aceite por escrito do responsável pela academia, que é quem corre o risco; começar com volume baixo; nenhum envio em massa (Máquinas e Marketing ficam desligados no piloto); cópia dos contatos e das conversas antes de conectar. Quando a equipe responde pelo celular, a Naya pausa a conversa por 120 minutos (já existe).
+
+## Decisões de 06/12/2026 (envio em massa pelo WhatsApp por QR)
+
+- **Trava no QR em vez de via oficial.** Campanhas e mensagens do Radar (fila `crm_tasks`, `mensagem_ia`) que saem por um número de WhatsApp por QR (`whatsapp_gateway`) têm limite de **150 por dia em cada número** (dia no fuso da empresa) e ritmo de **até 5 a cada 5 minutos** por número. O que passa do limite volta para a fila e sai no dia seguinte, sem falhar. A conta fica no banco (`reserve_bulk_send`, `bulk_send_slots`). Migration `20261214000030_f60_trava_qr.sql`.
+- **Só a equipe Naya muda o limite** de cada número (tabela `channel_bulk_limits`, Painel Naya › empresa › WhatsApp por QR); a empresa vê, não aumenta. Zero pausa o envio em massa do número.
+- **Fora da trava:** respostas de atendimento, lembretes, confirmações, Máquinas e pesquisas. O número oficial da Meta e o Instagram seguem sem essa trava.
+- **Não muda as condições do piloto de 03/12/2026:** lá, Máquinas e Marketing ficam desligados no número principal da academia. A trava protege o número quando o envio em massa for usado; não libera envio em massa no piloto.
+- Alternativa avaliada e não escolhida agora: campanha pelo número oficial com modelo de marketing aprovado (R$ 0,3217 por mensagem entregue, pago pela empresa, F45).
