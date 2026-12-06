@@ -50,3 +50,26 @@ export function qrRateLimit(channelId: string, now = Date.now()): number {
   if (lastQr.size > 1000) for (const [k, t] of lastQr) if (now - t >= QR_MIN_INTERVAL_MS) lastQr.delete(k);
   return 0;
 }
+
+// Limite por canal para o código de pareamento (rota /codigo). Começar (com número): 1 a cada 60 s, porque cada pedido novo encerra o anterior e o WhatsApp
+// bloqueia por um tempo quem tenta parear muitas vezes. Ler o código atual: 1 a cada 3 s. Em memória do processo, como o do QR.
+const PAIR_START_MS = 60_000, PAIR_READ_MS = 3000;
+const lastPair = new Map<string, number>();
+export const resetPairingRateLimit = () => lastPair.clear(); // só para os testes
+export function pairingRateLimit(channelId: string, starting: boolean, now = Date.now()): number {
+  const key = `${starting ? "start" : "read"}:${channelId}`;
+  const min = starting ? PAIR_START_MS : PAIR_READ_MS;
+  const last = lastPair.get(key);
+  if (last !== undefined && now - last < min) return Math.ceil((min - (now - last)) / 1000);
+  lastPair.set(key, now);
+  if (lastPair.size > 2000) for (const [k, t] of lastPair) if (now - t >= PAIR_START_MS) lastPair.delete(k);
+  return 0;
+}
+
+// Número digitado na tela -> só dígitos com DDI. 10 ou 11 dígitos = número brasileiro sem DDI (DDD + número): ganha o 55.
+export function normalizePhone(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > 40) return null;
+  const d = raw.replace(/\D/g, "");
+  const full = d.length === 10 || d.length === 11 ? `55${d}` : d;
+  return /^\d{12,15}$/.test(full) ? full : null;
+}

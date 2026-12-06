@@ -12,6 +12,9 @@ export type Fetch = typeof fetch;
 // Resultado de connect, igual para qualquer gateway: já conectado, ou aguardando a leitura do QR. count (quando o gateway informa) cresce a cada QR novo:
 // quem consulta compara com o último para saber se o QR mudou. O QR (data URL png) vive só na memória da requisição.
 export type QrResult = { status: "connected" } | { status: "waiting_qr"; qr: string; count?: number };
+// Código de pareamento (conectar com número de telefone, sem QR): 8 letras/números que a pessoa digita no WhatsApp do número. É uma senha de login como o QR:
+// vive só na memória da requisição. Ele MUDA sempre que o gateway renova o pareamento, então quem mostra deve pedir o atual de tempos em tempos.
+export type PairingResult = { status: "connected" } | { status: "waiting_code"; code: string };
 
 // fromMe: a conta do WhatsApp enviou (equipe pelo celular); sentAt: horário da mensagem no WhatsApp (ISO), quando informado.
 export type GatewayMessage = { instance: string; msg: Inbound; fromMe: boolean; sentAt: string | null };
@@ -36,6 +39,8 @@ export type GatewayDriver = {
   sendPresence(a: GatewayAccess, chatId: string, presence: "composing" | "recording" | "paused", durationMs: number, f?: Fetch): Promise<DriverResult<Record<string, never>>>;
   downloadMedia(a: GatewayAccess, fileId: string, media?: Inbound["media"], f?: Fetch): Promise<{ data: Uint8Array; mime: string } | null>;
   connect(a: GatewayAccess, f?: Fetch): Promise<DriverResult<QrResult>>;
+  // phone (só dígitos, com DDI) começa um pareamento por código; phone null só lê o código atual de um pareamento em andamento (não começa nada).
+  pairingCode(a: GatewayAccess, phone: string | null, f?: Fetch, wait?: (ms: number) => Promise<void>): Promise<DriverResult<PairingResult>>;
   connectionState(a: GatewayAccess, f?: Fetch): Promise<DriverResult<{ state: ConnectionState }>>;
   // Só servidor. Idempotente: se a instância já existe E o token da instância confere, devolve created:false (reaproveita); nome em uso por outra instância é erro.
   createInstance(a: GatewayAdmin, f?: Fetch): Promise<DriverResult<{ instance: string; created: boolean }>>;
