@@ -182,3 +182,9 @@ Pela documentação oficial citada na análise de 04/10, o tratamento dos dados 
 - Porcentagem só conta quando a resposta fala em desconto ou promoção ("100% focado em você" passa).
 - Valor que só o cliente disse (memória do contato) não conta como fonte. No Cérebro, preço sem "R$" perto de palavra de preço ("Mensal: 150", "150/mês") ou com centavos conta.
 - Limites conhecidos: na resposta, valor por extenso, valor sem moeda e porcentagem sem palavra de desconto passam sem conferência; frases negativas ("não é grátis") também são seguradas; a mensagem segura é só em português.
+
+## Decisões de 06/12/2026 (aviso de cliente esperando a equipe, F56)
+- Não há e-mail urgente. Enquanto houver cliente esperando a equipe, o painel toca um alerta a cada 1 minuto, marca a aba com "(!)" e mostra uma faixa com o link da conversa.
+- Ouvem todos com acesso a Conversas, mesmo quem desligou o som de mensagem nova.
+- O alerta para quando alguém da equipe responde na conversa ou a devolve para a Naya.
+- Limites: só toca com o painel aberto e depois do primeiro clique ou tecla na página (regra dos navegadores).

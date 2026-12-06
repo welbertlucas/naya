@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ClientNav, DesktopSidebar, MobileMenu } from "@/components/client-nav";
 import { NewMessageSound } from "@/components/new-message-sound";
+import { WaitingAlert } from "@/components/waiting-alert";
 import { ProfileMenu } from "@/components/profile-menu";
 import { setViewAs } from "./view-as-actions";
 import { EyeIcon, LogoDark } from "@/components/ui";
@@ -85,6 +86,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
     <>
     {viewBar}
     {hasPerm(perms, "conversas") && <NewMessageSound slug={slug} />}
+    {hasPerm(perms, "conversas") && <WaitingAlert slug={slug} />}
     <div className="flex min-h-screen flex-col lg:flex-row">
       {/* Celular e tablet: barra no topo com menu recolhido */}
       <header className="side-scope sticky top-0 z-30 flex flex-col gap-3 border-b border-side-line bg-side px-4 py-3 text-side-text lg:hidden">

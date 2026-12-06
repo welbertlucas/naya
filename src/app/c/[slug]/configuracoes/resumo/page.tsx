@@ -11,7 +11,7 @@ export default async function SummarySettings({ params, searchParams }: PageProp
   const supabase = await createClient();
   const [{ data: s }, { data: targets }] = await Promise.all([
     supabase.from("client_settings").select("summary_hour").eq("client_id", client.id).maybeSingle(),
-    supabase.from("notification_targets").select("id, address, urgent").eq("client_id", client.id).eq("kind", "email").order("created_at"),
+    supabase.from("notification_targets").select("id, address").eq("client_id", client.id).eq("kind", "email").order("created_at"),
   ]);
   const hidden = <input type="hidden" name="slug" value={slug} />;
 
@@ -37,7 +37,7 @@ export default async function SummarySettings({ params, searchParams }: PageProp
               <ul className="flex flex-col divide-y divide-line text-sm">
                 {targets.map((t) => (
                   <li key={t.id} className="flex items-center justify-between gap-3 py-2">
-                    <span>{t.address}{t.urgent && <span className="ml-2 text-xs text-muted">· também recebe avisos urgentes</span>}</span>
+                    <span>{t.address}</span>
                     <form action={removeSummaryEmail}>{hidden}<input type="hidden" name="id" value={t.id} /><button className="text-xs text-muted hover:text-bad">Remover</button></form>
                   </li>
                 ))}
@@ -46,10 +46,9 @@ export default async function SummarySettings({ params, searchParams }: PageProp
             <form action={addSummaryEmail} className="flex flex-col gap-2 sm:flex-row sm:items-end">
               {hidden}
               <Field label="E-mail" className="flex-1"><input name="email" type="email" required defaultValue={targets?.length ? "" : user.email ?? ""} className={inputClass} /></Field>
-              <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="urgent" defaultChecked /> Avisos urgentes</label>
               <button className={buttonClass}>Adicionar</button>
             </form>
-            <p className="text-xs text-muted">Avisos urgentes: cliente pedindo atendente humano ou nota baixa na pesquisa.</p>
+            <p className="text-xs text-muted">Cliente esperando a equipe não gera e-mail: o painel toca um alerta a cada minuto até alguém responder ou devolver a conversa para a Naya (com o painel aberto).</p>
           </Card>
           <Notice tone="warn">O envio automático começa quando ligarmos o serviço de e-mail. Por enquanto, veja ao lado como ele fica.</Notice>
         </div>
