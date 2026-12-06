@@ -178,7 +178,7 @@ export async function addSummaryEmail(form: FormData) {
   const email = str(form, "email", 120).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) done(client.slug, "/resumo", "Digite um e-mail válido.");
   const { data: auth } = await supabase.auth.getUser();
-  const { error } = await supabase.from("notification_targets").insert({ client_id: client.id, user_id: auth.user?.id ?? null, kind: "email", address: email, daily_summary: true, urgent: form.get("urgent") === "on" });
+  const { error } = await supabase.from("notification_targets").insert({ client_id: client.id, user_id: auth.user?.id ?? null, kind: "email", address: email, daily_summary: true, urgent: false }); // F56: cliente esperando avisa por alerta no painel, não por e-mail
   done(client.slug, "/resumo", error ? "Não foi possível adicionar." : `${email} vai receber o resumo.`);
 }
 
