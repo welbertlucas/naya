@@ -136,24 +136,49 @@ describe("Trigger de conversations: transições ia<->humano", () => {
     expect((await taskFor(A.id, conv, 1))[0].status).toBe("cancelado");
   });
 
-  it("humano -> ia: recria o Step 0 a partir do tempo REAL da última mensagem do cliente, não de agora", async () => {
+  // Decisão do dono (06/12/2026): o prazo conta a partir da devolução, não da última mensagem do cliente. Antes, uma conversa
+  // antiga devolvida para a IA disparava "vou encerrar" na hora (visto no Instagram, cliente parado havia 41 dias).
+  const within20min = (due: string, before: number, after: number) => {
+    const t = new Date(due).getTime();
+    expect(t).toBeGreaterThanOrEqual(before + 20 * 60 * 1000 - 1000);
+    expect(t).toBeLessThanOrEqual(after + 20 * 60 * 1000 + 1000);
+  };
+
+  it("humano -> ia com o cliente escrevendo nas últimas 24 h: o aviso vence 20 min depois da devolução", async () => {
     const conv = await createConv(A.id, A.ids.contact, A.ids.channel);
-    await sendIn(A.id, conv, A.ids.channel, "2026-01-01 10:00:00-03");
+    await sendIn(A.id, conv, A.ids.channel, new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString());
     await db.query("update conversations set status = 'humano' where id = $1", [conv]);
+    const before = Date.now();
     await db.query("update conversations set status = 'ia' where id = $1", [conv]);
+    const after = Date.now();
     const [task] = await taskFor(A.id, conv, 0);
     expect(task.status).toBe("agendado");
-    expect(new Date(task.due_at as string).toISOString()).toBe(new Date("2026-01-01T13:20:00.000Z").toISOString());
+    within20min(task.due_at as string, before, after);
+    expect(await taskFor(A.id, conv, 1)).toHaveLength(0);
   });
 
-  it("humano -> ia depois de mais de 20min de silêncio real: a tarefa já nasce vencida", async () => {
+  it("humano -> ia com mais de 24 h de silêncio: nenhum aviso, só o fechamento silencioso 20 min depois", async () => {
     const conv = await createConv(A.id, A.ids.contact, A.ids.channel);
-    const old = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-    await sendIn(A.id, conv, A.ids.channel, old);
+    await sendIn(A.id, conv, A.ids.channel, new Date(Date.now() - 41 * 24 * 60 * 60 * 1000).toISOString());
+    expect((await taskFor(A.id, conv, 0))[0].status).toBe("agendado"); // o aviso de quando ele escreveu
+    await db.query("update conversations set status = 'humano' where id = $1", [conv]);
+    const before = Date.now();
+    await db.query("update conversations set status = 'ia' where id = $1", [conv]);
+    const after = Date.now();
+    expect((await taskFor(A.id, conv, 0))[0].status).toBe("cancelado"); // nada de "vou encerrar" semanas depois
+    const [close] = await taskFor(A.id, conv, 1);
+    expect(close.status).toBe("agendado");
+    within20min(close.due_at as string, before, after);
+  });
+
+  it("reagendar ao devolver recomeça a tarefa do zero (sem motivo antigo) e não toca a outra empresa", async () => {
+    const conv = await createConv(A.id, A.ids.contact, A.ids.channel);
+    await sendIn(A.id, conv, A.ids.channel, new Date(Date.now() - 10 * 60 * 1000).toISOString());
+    await db.query("update automation_runs set status = 'fora_da_janela', reason = 'antigo', last_error = 'antigo' where conversation_id = $1 and step = 0", [conv]);
     await db.query("update conversations set status = 'humano' where id = $1", [conv]);
     await db.query("update conversations set status = 'ia' where id = $1", [conv]);
-    const [task] = await taskFor(A.id, conv, 0);
-    expect(task.status).toBe("agendado");
-    expect(new Date(task.due_at as string).getTime()).toBeLessThanOrEqual(Date.now());
+    const row = (await db.query("select status, reason, last_error from automation_runs where conversation_id = $1 and step = 0", [conv])).rows[0];
+    expect(row).toEqual({ status: "agendado", reason: null, last_error: null });
+    expect(await taskFor(B.id, conv, 0)).toHaveLength(0);
   });
 });
