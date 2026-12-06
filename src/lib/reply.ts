@@ -58,6 +58,13 @@ const TOPIC_TITLE: Record<Topic, string> = {
 
 export const clean = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 
+// "Fecha", "abre" e "funciona" só são horário com palavra de tempo junto ("que horas fecha", "abre às 6h", "funciona no domingo",
+// "está fechado"). Sem isso é outra coisa: "quem fecha um período maior", "abrem exceção pra estudante", "como funciona o plano anual"
+// (achado no teste pelo celular de 06/12/2026); essas vão para a IA, o Cérebro ou o menu.
+const TIME_AFTER = String.raw`(?:as|a partir|cedo|tarde|mais cedo|mais tarde|hoje|amanha|agora|que horas|ate que horas|(?:no|na|nos|nas|aos?|de|em) (?:sabado|domingo|feriado|fim de semana|final de semana|noite|tarde|manha|segunda|terca|quarta|quinta|sexta)\w*|\d)`;
+// "que horas o HIIT abre": até 3 palavras entre "que horas" e o verbo; com "quando", só "vocês"/"o studio" ("quando eu fechar o plano" não é horário).
+const TIMED = (stem: string) => String.raw`(?:a |ate )?que horas(?: \w+){0,3} ${stem}\w*|quando(?: (?:voces|vcs|vc|voce|o studio|a academia))? ${stem}\w*|${stem}\w* ${TIME_AFTER}`;
+const HOUR_VERBS = [TIMED("fecha"), TIMED("abre"), TIMED("funciona"), String.raw`fechad[oa]s?|abert[oa]s?|funcionamento`].join("|");
 // Assuntos reconhecidos por palavras em português, inglês e espanhol (a ordem importa: o primeiro que bater vence).
 const RULES: { topic: Topic | "agendar" | "precos"; re: RegExp }[] = [
   { topic: "cancelamento", re: /\b(cancel\w*|remarc\w*|desmarc\w*|reschedul\w*|reprogram\w*)\b/ },
@@ -67,7 +74,7 @@ const RULES: { topic: Topic | "agendar" | "precos"; re: RegExp }[] = [
   { topic: "convenios", re: /\b(convenio\w*|plano de saude|planos|insurance|seguro medico|obra social)\b/ },
   { topic: "promocoes", re: /\b(promo\w*|desconto\w*|oferta\w*|cupom|discount\w*|deals?|offers?|coupons?|descuento\w*|cupon\w*)\b/ },
   { topic: "modalidades", re: /\b(modalidades?|grade( de aulas)?|programacao( das aulas)?|quais aulas|que aulas|tipos? de aulas?|quais atividades|que atividades|aulas (voces )?(tem|oferecem|fazem))\b/ },
-  { topic: "horarios", re: /\b(horario de funcionamento|que horas (abre|fecha|abrem|fecham)|abre\w*|fecha\w*|funciona\w*|aberto\w*|atende\w* (no |de |aos? )?(sabado|domingo|feriado)\w*|sabado|domingo|feriado|opening hours|business hours|hours|open\w*|clos\w*|weekends?|saturdays?|sundays?|holidays?|horario de atencion|horarios?|cierra\w*|a que hora)\b/ },
+  { topic: "horarios", re: new RegExp(String.raw`\b(horario de funcionamento|que horas (abre|fecha|abrem|fecham)|${HOUR_VERBS}|atende\w* (no |de |aos? )?(sabado|domingo|feriado)\w*|sabado|domingo|feriado|opening hours|business hours|hours|open\w*|clos\w*|weekends?|saturdays?|sundays?|holidays?|horario de atencion|horarios?|cierra\w*|a que hora)\b`) },
   { topic: "endereco", re: /\b(onde fica\w*|onde (voces |vcs |eles |elas |o studio |a loja |a clinica )?(estao|esta|ficam|sao|e) ?(localizad\w*)?$|onde (voces |vcs |eles |elas )?(estao|ficam)|qual (e )?o endereco|endereco|localiza\w*|como chego|como chegar|estaciona\w*|fica onde|address|where are you|where is|located|location|directions|how do i get|parking|direccion|ubicac\w*|ubicad\w*|donde (estan|queda\w*|se encuentra\w*)|como llego|como llegar)\b/ },
   { topic: "atraso", re: /\b(atras\w*|tolerancia|running late|be late|delay\w*|retras\w*)\b/ },
   { topic: "preparo", re: /\b(antes d[oa]|depois d[oa]|cuidados?|preparo|preparar|aftercare|before the|after the|prepare|antes del|antes de la|despues del?|despues de la)\b/ },
@@ -229,7 +236,7 @@ function modalityMentioned(text: string, k: Knowledge) {
   return hits.length === 1 ? hits[0] : null;
 }
 const GENERIC = new Set(["aula", "aulas", "treino", "treinamento", "propria", "proprio", "para"]);
-const STRONG_HOURS = /\b(horarios?|horas?|abre\w*|fecha\w*|aberto\w*|sabado|domingo|feriado\w*|opening|hours|open|closes?|horario de atencion)\b/;
+const STRONG_HOURS = new RegExp(String.raw`\b(horarios?|horas?|${HOUR_VERBS}|sabado|domingo|feriado\w*|opening|hours|open|closes?|horario de atencion)\b`);
 const CARE_REPLY = "Se você tiver alguma condição de saúde, converse com a nossa equipe antes de começar. Posso chamar alguém para falar com você?";
 function modalityAnswer(m: NonNullable<Knowledge["modalities"]>[number]): string {
   const body = [m.what_is, m.purpose, m.benefits].filter((x): x is string => !!x?.trim()).map((x) => x.trim()).join(" ");
