@@ -10,7 +10,7 @@ A Vercel precisa chamar a Evolution (Docker no Mac, `127.0.0.1:8080`). Um túnel
 |---|---|
 | `GET /instance/connectionState/<instância>` | estado da conexão (conferência a cada 5 min e antes de agir) |
 | `GET /instance/fetchInstances?instanceName=<instância>` | número da sessão conectada |
-| `GET /instance/connect/<instância>` | QR Code de reconexão |
+| `GET /instance/connect/<instância>` | QR Code de reconexão; com `?number=<10 a 15 dígitos>`, o código de pareamento (conectar com número de telefone). Nenhum outro parâmetro passa |
 | `DELETE /instance/logout/<instância>` | desconectar |
 | `POST /message/sendText/<instância>` | enviar texto |
 | `POST /message/sendWhatsAppAudio/<instância>` | enviar áudio |

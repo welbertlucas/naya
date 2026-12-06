@@ -496,6 +496,19 @@ describe("proxy do gateway: falhas e tempo", () => {
   });
 });
 
+describe("proxy do gateway: código de pareamento (connect com número)", () => {
+  it("connect aceita só ?number= com 10 a 15 dígitos e repassa igual; qualquer outro parâmetro é 404", async () => {
+    const p = await start(okJson);
+    expect((await raw(p.port, "GET", `/instance/connect/${INST}?number=5561999990000`)).status).toBe(200);
+    expect(p.seen[0].url).toBe(`/instance/connect/${INST}?number=5561999990000`);
+    for (const t of [`/instance/connect/${INST}?number=123`, `/instance/connect/${INST}?number=5561999990000&x=1`, `/instance/connect/${INST}?numero=5561999990000`,
+      `/instance/connect/${INST}?number=+5561999990000`, `/instance/connect/${INST}?number=5561999990000?x`, `/instance/connectionState/${INST}?number=5561999990000`, `/instance/connect/outra?number=5561999990000`]) {
+      expect((await raw(p.port, "GET", t)).status).toBe(404);
+    }
+    expect(p.seen).toHaveLength(1);
+  });
+});
+
 describe("proxy do gateway: criar instância (só se for ligado de propósito)", () => {
   const TOKEN = "a".repeat(48);
   const body = (over: Record<string, unknown> = {}) => ({ instanceName: INST, token: TOKEN, qrcode: false, integration: "WHATSAPP-BAILEYS", ...over });
