@@ -14,7 +14,7 @@ export type QuickReply = { shortcut: string; title: string; body: string; image_
 
 // Caixa de resposta da equipe: "Responder" (vai para o cliente, com assinatura) ou "Nota interna" (só a equipe vê).
 // Digite "/" para usar uma resposta rápida; {primeiro_nome}, {nome}, {atendente} e {empresa} são preenchidos sozinhos.
-export function ConversationComposer({ reply, note, audio, clientId, conversationId, quick, vars, humanMode, translateTo, initialText, npsRef }: {
+export function ConversationComposer({ reply, note, audio, clientId, conversationId, quick, vars, humanMode, translateTo, initialText, npsRef, suggest }: {
   reply: (form: FormData) => void; note: (form: FormData) => void; quick: QuickReply[];
   audio: (path: string, seconds: number) => Promise<{ ok: boolean; error?: string }>; clientId: string; conversationId: string;
   vars: Record<string, string>; humanMode: boolean;
@@ -22,6 +22,8 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   translateTo?: { default: string | null; defaultName: string | null } | null;
   // Vindo de uma avaliação (botão "WhatsApp" em Satisfação): texto já no campo e a referência para registrar o retorno ao enviar.
   initialText?: string; npsRef?: string;
+  // F77: "Sugerir resposta": a IA escreve um rascunho no campo; nada é enviado sem o atendente.
+  suggest?: () => Promise<{ ok: true; text: string } | { ok: false; error: string }>;
 }) {
   const [lang, setLang] = useState(translateTo?.default ?? "");
   const [mode, setMode] = useState<"reply" | "note">("reply");
@@ -29,6 +31,8 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   const [pick, setPick] = useState(0);
   const [image, setImage] = useState<string | null>(null); // imagem da resposta rápida, vai junto com o texto
   const area = useRef<HTMLTextAreaElement>(null);
+  const [drafting, setDrafting] = useState(false);
+  const [draftError, setDraftError] = useState<string | null>(null);
   const slash = text.match(/(?:^|\s)\/([a-z0-9_-]*)$/i);
   const matches = useMemo(() => {
     if (!slash) return [];
@@ -44,6 +48,17 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
   };
   const isNote = mode === "note";
 
+  const askDraft = async () => {
+    if (!suggest || drafting) return;
+    if (text.trim() && !window.confirm("Trocar o que já está escrito pela sugestão da IA?")) return;
+    setDrafting(true); setDraftError(null);
+    try {
+      const res = await suggest();
+      if (res.ok) { setMode("reply"); setText(res.text); area.current?.focus(); } else setDraftError(res.error);
+    } catch {
+      setDraftError("A IA não conseguiu sugerir agora. Tente de novo em instantes ou escreva a resposta.");
+    } finally { setDrafting(false); }
+  };
   const insertSlash = () => { setText((t) => (t && !t.endsWith(" ") ? `${t} /` : `${t}/`)); area.current?.focus(); };
   // Cresce com o texto (como no WhatsApp), até um limite, depois rola por dentro.
   // Sem isso, o navegador arredonda a altura para cima e deixa uma barra de rolagem à toa mesmo cabendo tudo.
@@ -92,11 +107,19 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
           </select>
         </label>
       )}
+      {drafting && <p className="px-2 text-xs text-muted">A IA está escrevendo uma sugestão…</p>}
+      {draftError && !drafting && (
+        <p className="flex items-center gap-2 px-2 text-xs text-bad">{draftError} <button type="button" onClick={() => setDraftError(null)} className="text-muted hover:text-ink">Fechar</button></p>
+      )}
       {/* Uma linha só, como a barra do WhatsApp: modo à esquerda, campo no meio (cresce com o texto), áudio à direita. Enter envia. */}
       <div className="flex items-end gap-1.5">
         <div className="flex shrink-0 items-center gap-1 pb-1">
           <button type="button" onClick={() => setMode("reply")} title="Mensagem para o cliente" aria-pressed={!isNote} className={`flex size-9 items-center justify-center rounded-full ${!isNote ? "bg-[#d9fdd3] text-[#008069]" : "text-muted hover:bg-ground hover:text-ink"}`}><ChatIcon size={17} /></button>
           <button type="button" onClick={() => setMode("note")} title="Nota interna (o cliente não vê)" aria-pressed={isNote} className={`flex size-9 items-center justify-center rounded-full ${isNote ? "bg-warn-soft text-warn" : "text-muted hover:bg-ground hover:text-ink"}`}><LockIcon /></button>
+          {suggest && !isNote && (
+            <button type="button" onClick={askDraft} disabled={drafting} title="Sugerir resposta (a IA escreve um rascunho; você revisa antes de enviar)" aria-label="Sugerir resposta"
+              className={`flex size-9 items-center justify-center rounded-full text-muted hover:bg-ground hover:text-ink disabled:opacity-60 ${drafting ? "animate-pulse text-accent" : ""}`}><SparkIcon /></button>
+          )}
           <button type="button" onClick={insertSlash} title="Respostas rápidas (digite /)" className="flex size-9 items-center justify-center rounded-full text-muted hover:bg-ground hover:text-ink"><BoltIcon /></button>
         </div>
         <div className="relative min-w-0 flex-1">
@@ -138,4 +161,9 @@ export function ConversationComposer({ reply, note, audio, clientId, conversatio
 // Ícone em traço, no mesmo estilo dos outros do painel (nada de emoji).
 function BoltIcon() {
   return <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden><path d="M11 2 4 11.5h4.2L8.6 18l7.4-10.5h-4.4L11 2Z" /></svg>;
+}
+
+// Rascunho pela IA (F77): estrelinha em traço, no mesmo estilo dos outros ícones.
+function SparkIcon() {
+  return <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden><path d="M10 2.5 11.6 8.4 17.5 10l-5.9 1.6L10 17.5l-1.6-5.9L2.5 10l5.9-1.6L10 2.5Z" /></svg>;
 }

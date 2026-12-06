@@ -22,6 +22,7 @@ import { setConversationUnread, type UnreadResult } from "@/lib/conversation-unr
 import { PIPELINE_PAGE, listRows } from "@/lib/radar";
 import { openWhatsappConversation, sendReplyViaConversation } from "@/lib/nps-reply-data";
 import { decidePendingAction } from "@/lib/pending-actions";
+import { draftReply, type DraftResult } from "@/lib/reply-draft";
 import { translate } from "@/lib/translate";
 import { normalizeBrPhone } from "@/lib/phone";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -103,6 +104,19 @@ async function onLegacyChannel(supabase: Awaited<ReturnType<typeof createClient>
 }
 
 // Resposta da equipe, com a assinatura de quem respondeu (se ligada). Sai pelo canal quando ele está conectado de verdade.
+// F77: rascunho de resposta pela IA da empresa. Só devolve o texto para o campo de resposta; quem envia é o atendente, por replyAsStaff.
+// Mesma barreira do envio (permissão de Conversas) e a conversa precisa ser desta empresa; draftReply usa o cliente de serviço filtrando por client_id.
+export async function suggestReply(slug: string, id: string): Promise<DraftResult> {
+  const client = await getClientBySlug(slug);
+  const supabase = await createClient();
+  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "conversas" });
+  if (allowed !== true) return { ok: false, error: "Sem permissão para responder conversas." };
+  const { data: conv } = await supabase.from("conversations").select("id, channel_id").eq("id", id).eq("client_id", client.id).maybeSingle();
+  if (!conv) return { ok: false, error: "Conversa não encontrada." };
+  if (await onLegacyChannel(supabase, client.id, conv.channel_id)) return { ok: false, error: LEGACY_CHANNEL_NOTICE };
+  return draftReply(client, conv.id);
+}
+
 export async function replyAsStaff(slug: string, id: string, form: FormData) {
   const text = str(form, "body").slice(0, 4000);
   if (!text) return;
