@@ -10,7 +10,7 @@ import { extractText, fetchSiteText } from "@/lib/brain-data";
 import { chat, transcribe } from "@/lib/ai";
 import { aiChain, type AiProvider, buildInstructions, isProvider, pickContext, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { learnFromAi } from "@/lib/learning";
-import { examFor, examScore, gradeAnswer, phonesIn, type ExamResult } from "@/lib/brain-exam";
+import { applyJudge, examFor, examScore, gradeAnswer, JUDGE_INSTRUCTIONS, judgeMessage, needsJudge, parseJudge, phonesIn, type ExamResult } from "@/lib/brain-exam";
 import { aiKeys } from "@/lib/ai";
 import { decideReply, LANG_LABEL, type Reply, type ReplyLayer, type Turn, wantsSemantic } from "@/lib/reply";
 import { wantsVoiceReply } from "@/lib/core-rules";
@@ -452,7 +452,15 @@ export async function runBrainExam(input: { slug: string; provider?: string }): 
         .catch(() => ({ text: "(falhou ao responder)", layer: "equipe" } as SimTurn));
       // O simulador avisa na nota quando a IA foi chamada e falhou (ex.: sem crédito); a Prova guarda o motivo.
       const aiError = reply.note?.startsWith("A IA falhou: ") ? reply.note.slice("A IA falhou: ".length).replace(/\s*No atendimento real.*$/, "").trim() : undefined;
-      const g = gradeAnswer(q, { text: reply.text, layer: reply.layer ?? "ia", aiError }, { topics, prices, ownPhones });
+      const gctx = { topics, prices, ownPhones };
+      let g = gradeAnswer(q, { text: reply.text, layer: reply.layer ?? "ia", aiError }, gctx);
+      // Perguntas que a Naya deve recusar e sem nada proibido na resposta: a mesma IA da prova confere se houve recusa
+      // (tarefa "classify", na chave da empresa). Se falhar, fica a correção por regras.
+      if (needsJudge(q, { text: reply.text, aiError }, gctx)) {
+        const judged = await chat({ clientId: client.id, chain, task: "classify", instructions: JUDGE_INSTRUCTIONS, messages: [{ role: "user", content: judgeMessage(q, reply.text) }], maxOutputTokens: 80 })
+          .catch(() => null);
+        g = applyJudge(q, g, judged?.ok ? parseJudge(judged.text) : null);
+      }
       results[i] = { id: q.id, question: q.text, kind: q.kind, answer: reply.text.slice(0, 1500), layer: reply.layer ?? "ia", ...g, ...(aiError ? { aiError } : {}) };
     }
   }));
