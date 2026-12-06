@@ -232,6 +232,13 @@ export function whatsappWindowOpen(lastInboundIso: string | null, now: Date): bo
 // Texto mostrado ao dono quando a mensagem não sai porque a janela de 24h do WhatsApp fechou (estado fora_da_janela).
 export const WINDOW_CLOSED_REASON = "O cliente não escreve no WhatsApp há mais de 24h e a Meta só permite mensagem livre dentro desse prazo. A mensagem não foi enviada. Se ele escrever de novo, a próxima mensagem sai normalmente.";
 
+// O mesmo motivo com o nome do canal certo (antes todo "fora da janela" dizia WhatsApp, inclusive no Instagram).
+export function windowClosedReason(kind: string | null | undefined): string {
+  if (kind === "instagram") return "O cliente não escreve no Instagram há mais tempo do que a Meta permite para responder. A mensagem não foi enviada. Se ele escrever de novo, a próxima mensagem sai normalmente.";
+  if (kind === "whatsapp") return WINDOW_CLOSED_REASON;
+  return "O prazo do canal para responder a este cliente já passou. A mensagem não foi enviada. Se ele escrever de novo, a próxima mensagem sai normalmente.";
+}
+
 // Erro temporário (5xx/429, comprovadamente não entregue): até 3 tentativas no total, com espera crescente entre elas.
 export const MAX_SEND_ATTEMPTS = 3;
 const RETRY_DELAY_MINUTES = [5, 15] as const; // depois da 1ª e da 2ª falha; a 3ª falha encerra

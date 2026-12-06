@@ -7,7 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureNpsLink } from "@/lib/automacoes-rules";
 import { hasNumberedOptions, resolveConfirmacaoText } from "@/lib/confirmacao-chat-rules";
 import { CHANNEL_LABEL } from "@/lib/channels";
-import { automationNeedsAgenda, dailyCapReached, hasUnfilledVariable, isMachineTrigger, MODULE_OFF_RUN_REASON, retryDelayMinutes, triggerStillHolds, type MachineTrigger, WINDOW_CLOSED_REASON, whatsappWindowOpen } from "@/lib/maquinas-rules";
+import { automationNeedsAgenda, dailyCapReached, hasUnfilledVariable, isMachineTrigger, MODULE_OFF_RUN_REASON, retryDelayMinutes, triggerStillHolds, type MachineTrigger, windowClosedReason, whatsappWindowOpen } from "@/lib/maquinas-rules";
 import { moduleAllowed } from "@/lib/module-access-data";
 import type { Outbound } from "@/lib/channels/adapter";
 import { FOLLOW_UP_KIND } from "@/lib/follow-up-rules";
@@ -75,8 +75,8 @@ async function whatsappWindowClosed(db: Db, conversationId: string): Promise<boo
   return !whatsappWindowOpen(lastIn?.created_at ?? null, new Date());
 }
 
-async function markOutsideWindow(db: Db, run: Run, lastError: string | null = null): Promise<Outcome> {
-  await db.from("automation_runs").update({ status: "fora_da_janela", reason: WINDOW_CLOSED_REASON, last_error: lastError, send_started_at: null }).eq("id", run.id);
+async function markOutsideWindow(db: Db, run: Run, lastError: string | null = null, kind: string | null = "whatsapp"): Promise<Outcome> {
+  await db.from("automation_runs").update({ status: "fora_da_janela", reason: windowClosedReason(kind), last_error: lastError, send_started_at: null }).eq("id", run.id);
   return "skipped"; // não é falha: a regra do canal impediu o envio
 }
 
@@ -110,7 +110,11 @@ async function sendFromRun(
   const sent = await deliverToChannel(run.client_id, conversationId, msg, stamped, opts.transactional ? { transactional: true } : undefined);
   if (!sent) return finish({ status: "falhou", reason: await whyNotDelivered(run.client_id, conversationId) }, "failed"); // nada chegou a sair
   if (sent.ok) return { sent: true, externalId: sent.externalId };
-  if (sent.reason === "window") return { sent: false, outcome: await markOutsideWindow(db, run, sent.error) };
+  if (sent.reason === "window") {
+    const { data: conv } = await db.from("conversations").select("channels:channels!conversations_channel_id_fkey(kind)").eq("id", conversationId).eq("client_id", run.client_id).maybeSingle();
+    const kind = (conv as { channels?: { kind?: string } | null } | null)?.channels?.kind ?? null;
+    return { sent: false, outcome: await markOutsideWindow(db, run, sent.error, kind) };
+  }
   if (sent.reason === "uncertain") return finish({ status: "envio_incerto", reason: UNCERTAIN_REASON, last_error: sent.error }, "failed");
   if (sent.reason === "transient" && opts.retry !== false) {
     const failed = (run.attempts ?? 0) + 1;
@@ -345,7 +349,10 @@ async function processEncerramentoFechar(db: Db, run: Run): Promise<Outcome> {
 
   const { data: aviso } = await db.from("automation_runs").select("sent_at").eq("client_id", run.client_id).eq("automation_id", run.automation_id)
     .eq("conversation_id", run.conversation_id!).eq("step", 0).maybeSingle();
-  const sentAt = aviso?.sent_at ?? run.created_at; // defensivo: o step 1 só deveria nascer depois do aviso ser enviado
+  // Referência: o que for mais recente entre o aviso e a criação desta tarefa. No fluxo normal o Step 1 nasce logo depois do
+  // aviso (dá no mesmo); ao devolver para a IA uma conversa parada há mais de 24 h o Step 1 nasce sem aviso novo, e um aviso
+  // antigo (de semanas atrás) não pode impedir o fechamento.
+  const sentAt = aviso?.sent_at && new Date(aviso.sent_at) > new Date(run.created_at) ? aviso.sent_at : run.created_at;
 
   const { data: repliedAfterAviso } = await db.from("messages").select("id").eq("conversation_id", run.conversation_id!).eq("direction", "in")
     .gt("created_at", sentAt).limit(1).maybeSingle();
