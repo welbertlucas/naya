@@ -17,8 +17,18 @@ async function context(form: FormData) {
   if (!client) throw new Error("Empresa não encontrada ou sem acesso");
   const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "equipe" });
   if (!allowed) done(slug, "Só o dono do negócio mexe em usuários e permissões.");
-  const [{ data: me }, { data: auth }] = await Promise.all([supabase.rpc("my_name", { target: client.id }), supabase.auth.getUser()]);
-  return { supabase, client, who: (me as string | null) ?? "Equipe", userId: auth.user?.id };
+  const [{ data: me }, { data: auth }, { data: owner }] = await Promise.all([
+    supabase.rpc("my_name", { target: client.id }), supabase.auth.getUser(), supabase.rpc("can_manage_owner", { target: client.id }),
+  ]);
+  // F58: "equipe" não é o mesmo que dono. Só o dono (ou a equipe Naya) dá, tira ou convida com o perfil de Dono; o banco também trava.
+  return { supabase, client, who: (me as string | null) ?? "Equipe", userId: auth.user?.id, isOwner: owner === true };
+}
+const OWNER_ONLY = "Só o dono da empresa pode dar, tirar ou convidar com o perfil de Dono.";
+// O perfil escolhido (só desta empresa), com a marca de dono.
+async function pickRole(supabase: Awaited<ReturnType<typeof createClient>>, clientId: string, id: string) {
+  if (!id) return null;
+  const { data } = await supabase.from("roles").select("id, is_owner").eq("client_id", clientId).eq("id", id).maybeSingle();
+  return data;
 }
 function done(slug: string, message: string): never {
   revalidatePath(`/c/${slug}/configuracoes/usuarios`);
@@ -63,22 +73,27 @@ export async function deleteProfile(form: FormData) {
 
 // Usuários ---------------------------------------------------------------------
 export async function setUserProfile(form: FormData) {
-  const { supabase, client, userId: me } = await context(form);
+  const { supabase, client, userId: me, isOwner } = await context(form);
   const userId = str(form, "user_id");
   if (userId === me) done(client.slug, "Você não pode mudar o seu próprio perfil.");
-  const { data: role } = await supabase.from("roles").select("id").eq("client_id", client.id).eq("id", str(form, "profile")).maybeSingle();
+  const role = await pickRole(supabase, client.id, str(form, "profile"));
   if (!role) done(client.slug, "Perfil inválido.");
-  await supabase.from("members").update({ role_id: role!.id }).eq("client_id", client.id).eq("user_id", userId);
-  done(client.slug, "Perfil do usuário atualizado.");
+  if (!isOwner) {
+    const { data: current } = await supabase.from("members").select("roles:roles!members_role_id_fkey(is_owner)").eq("client_id", client.id).eq("user_id", userId).maybeSingle();
+    if (role!.is_owner || (current?.roles as unknown as { is_owner: boolean } | null)?.is_owner) done(client.slug, OWNER_ONLY);
+  }
+  const { error } = await supabase.from("members").update({ role_id: role!.id }).eq("client_id", client.id).eq("user_id", userId);
+  done(client.slug, error ? "Não foi possível trocar o perfil." : "Perfil do usuário atualizado.");
 }
 
 export async function inviteByEmail(form: FormData) {
-  const { supabase, client, who } = await context(form);
+  const { supabase, client, who, isOwner } = await context(form);
   const email = str(form, "email").toLowerCase();
   const name = str(form, "name", 80);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) done(client.slug, "Digite um e-mail válido.");
-  const { data: role } = await supabase.from("roles").select("id").eq("client_id", client.id).eq("id", str(form, "profile")).maybeSingle();
+  const role = await pickRole(supabase, client.id, str(form, "profile"));
   if (!role) done(client.slug, "Escolha um perfil.");
+  if (role!.is_owner && !isOwner) done(client.slug, OWNER_ONLY); // a gravação abaixo usa a chave do servidor: esta conferência é a trava aqui
   const admin = createAdminClient();
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
 
@@ -108,20 +123,26 @@ export async function inviteByEmail(form: FormData) {
 }
 
 export async function removeUser(form: FormData) {
-  const { supabase, client, userId: me } = await context(form);
+  const { supabase, client, userId: me, isOwner } = await context(form);
   const userId = str(form, "user_id");
   if (!userId || userId === me) done(client.slug, "Você não pode remover o seu próprio acesso.");
-  await supabase.from("members").delete().eq("client_id", client.id).eq("user_id", userId);
-  done(client.slug, "Acesso removido.");
+  if (!isOwner) {
+    const { data: current } = await supabase.from("members").select("roles:roles!members_role_id_fkey(is_owner)").eq("client_id", client.id).eq("user_id", userId).maybeSingle();
+    if ((current?.roles as unknown as { is_owner: boolean } | null)?.is_owner) done(client.slug, "Só o dono da empresa pode remover um dono.");
+  }
+  const { error } = await supabase.from("members").delete().eq("client_id", client.id).eq("user_id", userId);
+  done(client.slug, error ? "Não foi possível remover o acesso." : "Acesso removido.");
 }
 
 // Links de convite (a pessoa faz o próprio cadastro) ------------------------------
 export async function createInvite(form: FormData) {
-  const { supabase, client, who } = await context(form);
+  const { supabase, client, who, isOwner } = await context(form);
   const days = Number(str(form, "days")) || 0;
   const max = Number(str(form, "max_uses")) || null;
+  const profile = str(form, "profile");
+  if (profile && !isOwner && (await pickRole(supabase, client.id, profile))?.is_owner) done(client.slug, OWNER_ONLY);
   const { error } = await supabase.from("invites").insert({
-    client_id: client.id, role_id: str(form, "profile") || null, label: str(form, "label", 80) || null, max_uses: max && max > 0 ? max : null,
+    client_id: client.id, role_id: profile || null, label: str(form, "label", 80) || null, max_uses: max && max > 0 ? max : null,
     expires_at: days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null, created_by_name: who,
   });
   done(client.slug, error ? "Não foi possível criar o link." : "Link de convite criado. Copie e mande para a pessoa.");
