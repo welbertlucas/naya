@@ -20,7 +20,7 @@ describe("Reivindicação atômica de tarefas vencidas (claim_automation_runs)",
   it("pega só o que já venceu, marca como processando, e não deixa pegar a mesma linha de novo", async () => {
     const auto = await automation("Vencida");
     const due = String((await db.query(
-      "insert into automation_runs (client_id, automation_id, contact_id, step, due_at) values ($1, $2, $3, 0, now() - interval '1 minute') returning id",
+      "insert into automation_runs (client_id, automation_id, contact_id, step, due_at) values ($1, $2, $3, 0, now() - interval '50 years') returning id", // a mais antiga da fila: o lote de 10 a pega mesmo com tarefas vencidas de outros testes no banco compartilhado
       [A.id, auto, A.ids.contact],
     )).rows[0].id);
     const future = String((await db.query(
@@ -42,7 +42,7 @@ describe("Reivindicação atômica de tarefas vencidas (claim_automation_runs)",
     const auto = await automation("Presa");
     const stuck = String((await db.query(
       `insert into automation_runs (client_id, automation_id, contact_id, step, due_at, status, claimed_at)
-       values ($1, $2, $3, 0, now() - interval '1 hour', 'processando', now() - interval '11 minutes') returning id`,
+       values ($1, $2, $3, 0, now() - interval '50 years', 'processando', now() - interval '11 minutes') returning id`, // a mais antiga da fila (ver acima)
       [A.id, auto, A.ids.contact],
     )).rows[0].id);
     const recent = String((await db.query(
