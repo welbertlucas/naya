@@ -110,7 +110,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
         <Card title={agendaOff ? "Clientes" : "Agenda e clientes"} note={agendaOff ? undefined : `${formatInt(s.booked)} agendamentos`} className="gap-3">
           {agendaOff && <div className="flex flex-col items-center gap-1 py-4">
             <b className="font-display text-5xl tabular-nums">{formatInt(s.new_contacts)}</b>
-            <span className="flex items-center gap-1.5 text-sm text-muted">novos contatos <Delta value={change(s.new_contacts, p.new_contacts)} /></span>
+            <span className="flex items-center gap-1.5 text-sm text-muted">novos contatos {(s.new_contacts > 0 || p.new_contacts > 0) && <Delta value={change(s.new_contacts, p.new_contacts)} />}</span>
           </div>}
           {!agendaOff && <div className="flex flex-col items-center gap-1">
             <Gauge value={s.attendance_rate === null ? null : Math.round(s.attendance_rate * 100)} display={pct(s.attendance_rate)} caption="comparecimento" />
@@ -122,7 +122,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
             { label: "Faltas", value: s.no_show, color: "var(--color-bad)" },
             { label: "Cancelados", value: s.canceled, color: "var(--color-warn)" },
           ]} />}
-          <p className="text-xs text-muted">{!agendaOff && <>Novos contatos <b className="text-ink">{formatInt(s.new_contacts)}</b> <Delta value={change(s.new_contacts, p.new_contacts)} /> · </>}{agendaOff ? "Fora" : "fora"} do horário <b className="text-ink">{formatInt(off.inbound)}</b> ({pct(off.answered_ai_rate)} pela IA)</p>
+          <p className="text-xs text-muted">{!agendaOff && <>Novos contatos <b className="text-ink">{formatInt(s.new_contacts)}</b> <Delta value={change(s.new_contacts, p.new_contacts)} /> · </>}{agendaOff ? "Fora" : "fora"} do horário <b className="text-ink">{formatInt(off.inbound)}</b>{off.inbound > 0 && ` (${pct(off.answered_ai_rate)} pela IA)`}</p>
         </Card>
       </section>
 

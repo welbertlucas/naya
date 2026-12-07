@@ -13,7 +13,7 @@ export function BrainOrbit({ score, label = "Aprendendo" }: { score: number; lab
   const pct = Math.max(0, Math.min(100, score));
   return (
     // A moldura corta a caixa do anel girando, que passava da tela do celular e deixava a página arrastar para o lado.
-    <div className="mx-auto w-full max-w-[356px] overflow-clip p-2">
+    <div className="mx-auto w-full max-w-[372px] overflow-clip p-4">
     <div className="relative aspect-square w-full" role="img" aria-label={`Cérebro da IA: ${pct}% da memória montada`}>
       <style>{`
         @keyframes ny-orbit { to { transform: rotate(360deg) } }
