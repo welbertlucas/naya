@@ -2,7 +2,7 @@
 // equipe, ficou sem resposta); a soma é o total. Isolamento: quem é de outra empresa vê zero; visitante não chama.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDb, rejects, type TestDb } from "./db";
-import { company, type Company } from "./fixtures";
+import { company, staffUser, type Company } from "./fixtures";
 
 let db: TestDb;
 let A: Company;
@@ -52,5 +52,31 @@ describe("F70: caminho das conversas", () => {
   });
   it("período sem mensagens dá zero", async () => {
     expect((await db.query("select public.conversation_path($1, '1990-01-01', '1990-02-01') as p", [A.id])).rows[0].p).toMatchObject({ total: 0 });
+  });
+});
+
+// Migração 20261214000037: "resolvidas só pela IA" do painel e do relatório por canal batem com o Caminho das conversas.
+// Antes, a conversa sem resposta nenhuma contava como resolvida pela IA (aqui seriam 4 de 6, não 2).
+describe("só pela IA = a Naya respondeu (bate com o Caminho das conversas)", () => {
+  it("panel_summary: ai_only é o grupo 'ia' e no_reply é o grupo 'sem resposta'", async () => {
+    const s = (await db.as({ user: A.owner }, "select public.panel_summary($1, $2, $3) as s", [A.id, FROM, TO])).rows[0].s as Record<string, number>;
+    const p = await path({ user: A.owner });
+    expect([s.conversations, s.ai_only, s.no_reply]).toEqual([p.total, p.ia, p.sem_resposta]);
+    expect([s.ai_only, s.no_reply]).toEqual([2, 2]);
+    expect(Number(s.ai_only_rate)).toBe(0.3333);
+  });
+  it("report_channels: a soma dos canais dá o mesmo 'só pela IA'", async () => {
+    const r = await db.as({ user: A.owner }, "select coalesce(sum(ai_only), 0) as n from public.report_channels($1, $2, $3)", [A.id, FROM, TO]);
+    expect(Number(r.rows[0].n)).toBe(2);
+  });
+  it("staff_overview (painel da equipe Naya): o mesmo 'só pela IA' para a empresa", async () => {
+    const staff = await staffUser(db);
+    const o = (await db.as({ user: staff }, "select public.staff_overview($1, $2) as o", [FROM, TO])).rows[0].o as { clients: { id: string; conversations: number; ai_only: number }[] };
+    const a = o.clients.find((c) => c.id === A.id)!;
+    expect([Number(a.conversations), Number(a.ai_only)]).toEqual([6, 2]);
+  });
+  it("outra empresa continua vendo zero", async () => {
+    const s = (await db.as({ user: B.owner }, "select public.panel_summary($1, $2, $3) as s", [A.id, FROM, TO])).rows[0].s as Record<string, number>;
+    expect([s.conversations, s.ai_only, s.no_reply]).toEqual([0, 0, 0]);
   });
 });

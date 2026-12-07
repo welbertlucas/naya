@@ -59,13 +59,13 @@ describe("Métricas do painel", () => {
   it("resumo de setembro com as definições do docs/METRICAS.md", async () => {
     const s = (await db.as({ user: A.owner }, "select public.panel_summary($1, $2, $3) as s", [A.id, FROM, TO])).rows[0].s as Record<string, unknown>;
     expect(s).toMatchObject({
-      conversations: 3, ai_only: 2, handoffs: 1, new_contacts: 2,
+      conversations: 3, ai_only: 1, no_reply: 1, handoffs: 1, new_contacts: 2, // Zeca ficou sem resposta: não conta como resolvida pela IA (20261214000037)
       booked: 2, attended: 1, no_show: 1, canceled: 1, sales: 2, nps: 33, nps_responses: 3,
     });
     expect(Number(s.revenue)).toBe(400);
     expect(Number(s.ticket)).toBe(200);
     expect(Number(s.attendance_rate)).toBe(0.5);
-    expect(Number(s.ai_only_rate)).toBe(0.6667);
+    expect(Number(s.ai_only_rate)).toBe(0.3333);
     expect(s.by_channel).toEqual([{ channel: "simulado", conversations: 3 }]);
   });
 
@@ -118,7 +118,7 @@ describe("Métricas do painel", () => {
     const days = await as("select bucket from public.report_series($1, $2, $3)");
     expect(days.length).toBe(24);
     const ch = (await as("select channel, conversations, ai_only, ai_only_rate, handoffs from public.report_channels($1, $2, $3)"))[0];
-    expect([ch.channel, Number(ch.conversations), Number(ch.ai_only), Number(ch.ai_only_rate), Number(ch.handoffs)]).toEqual(["simulado", 3, 2, 0.6667, 1]);
+    expect([ch.channel, Number(ch.conversations), Number(ch.ai_only), Number(ch.ai_only_rate), Number(ch.handoffs)]).toEqual(["simulado", 3, 1, 0.3333, 1]);
     const pros = await as("select name, nps_avg, nps_responses from public.report_professionals($1, $2, $3)");
     expect(pros.map((p) => [p.name, Number(p.nps_avg), Number(p.nps_responses)])).toEqual([["Ana", 9.5, 2]]);
     const cust = (await as("select public.report_customers($1, $2, $3) as r"))[0].r as Record<string, number>;

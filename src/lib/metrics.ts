@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 // Camada fina de métricas: só chama as funções do banco (fonte única, ver docs/METRICAS.md) e formata.
 
 export type Summary = {
-  conversations: number; ai_only: number; ai_only_rate: number | null; handoffs: number; new_contacts: number;
+  conversations: number; ai_only: number; ai_only_rate: number | null; no_reply: number; handoffs: number; new_contacts: number;
   booked: number; attended: number; no_show: number; canceled: number; attendance_rate: number | null;
   sales: number; revenue: number; ticket: number | null; nps: number | null; nps_responses: number;
   by_channel: { channel: string; conversations: number }[];
@@ -24,6 +24,7 @@ function toSummary(raw: Record<string, unknown>): Summary {
     attendance_rate: num(raw.attendance_rate),
     ai_only_rate: num(raw.ai_only_rate),
     nps: num(raw.nps),
+    no_reply: Number(raw.no_reply ?? 0), // ausente antes da migration 20261214000037
   };
 }
 
