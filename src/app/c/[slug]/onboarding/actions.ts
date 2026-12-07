@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { userIdByEmail } from "@/lib/auth-lookup";
 import { redirect } from "next/navigation";
 import { chat } from "@/lib/ai";
 import type { GrantInput } from "@/lib/onboarding-auth";
@@ -58,8 +59,7 @@ export async function generateOnboardingProposal(slug: string) {
 export async function grantOnboardingByEmail(slug: string, input: { email: string; kind: "gerente" | "equipe_naya"; scopes: string[]; days?: number }) {
   return run(slug, (ctx) => svc.grantByEmail(ctx, input, {
     staffUserIdByEmail: async (email) => {
-      const { data } = await ctx.admin.auth.admin.listUsers({ perPage: 1000 });
-      const id = data?.users.find((u) => u.email?.toLowerCase() === email)?.id;
+      const id = await userIdByEmail(ctx.admin, email); // F65: busca direta, sem o limite de 1.000 usuários
       if (!id) return null;
       const { data: staff } = await ctx.admin.from("naya_staff").select("user_id").eq("user_id", id).maybeSingle();
       return staff ? id : null;

@@ -43,10 +43,12 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
+    rpc: async (fn: string, args: { p_email: string }) => ({ data: fn === "auth_user_id_by_email" && args.p_email === "ja@teste.naya" ? "u-existente" : null, error: null }), // F65: busca direta
     auth: { admin: { listUsers: async () => ({ data: { users: [{ id: "u-existente", email: "ja@teste.naya" }] } }), inviteUserByEmail: async () => ({ data: null, error: { message: "x" } }) } },
     from: (table: string) => ({ insert: async (payload: unknown) => { adminOps.push({ table, op: "insert", payload }); return { error: null }; } }),
   }),
 }));
+vi.mock("@/lib/email", () => ({ sendEmail: async () => ({ ok: true, id: "x" }) }));
 vi.mock("@/lib/supabase/implicit", () => ({ createImplicitClient: () => ({}) }));
 
 const actions = await import("@/app/c/[slug]/configuracoes/usuarios/actions");
@@ -85,7 +87,7 @@ describe("F58: o dono", () => {
   it("dá o perfil de Dono e convida como Dono", async () => {
     isOwner = true;
     expect(await message(actions.setUserProfile(form({ user_id: "u-ana", profile: "r-dono" })))).toMatch(/Perfil do usuário atualizado/);
-    expect(await message(actions.inviteByEmail(form({ email: "ja@teste.naya", name: "Ja", profile: "r-dono" })))).toMatch(/já tinha login/);
+    expect(await message(actions.inviteByEmail(form({ email: "ja@teste.naya", name: "Ja", profile: "r-dono" })))).toMatch(/Acesso enviado para ja@teste.naya/); // F65: mesma mensagem com ou sem login
     expect(adminOps).toHaveLength(1);
   });
 });

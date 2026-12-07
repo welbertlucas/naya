@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ALL_PERMS, PROFILE_PRESETS } from "@/lib/profiles";
+import { accessGrantedEmail, accessGrantedSubject } from "@/lib/access-granted-email";
+import { userIdByEmail } from "@/lib/auth-lookup";
+import { sendEmail } from "@/lib/email";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createImplicitClient } from "@/lib/supabase/implicit";
 import { createClient } from "@/lib/supabase/server";
@@ -13,7 +16,7 @@ const str = (form: FormData, key: string, max = 200) => String(form.get(key) ?? 
 async function context(form: FormData) {
   const supabase = await createClient();
   const slug = str(form, "slug");
-  const { data: client } = await supabase.from("clients").select("id, slug").eq("slug", slug).maybeSingle();
+  const { data: client } = await supabase.from("clients").select("id, slug, name").eq("slug", slug).maybeSingle();
   if (!client) throw new Error("Empresa não encontrada ou sem acesso");
   const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "equipe" });
   if (!allowed) done(slug, "Só o dono do negócio mexe em usuários e permissões.");
@@ -97,19 +100,23 @@ export async function inviteByEmail(form: FormData) {
   const admin = createAdminClient();
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
 
-  // Quem já tem login só ganha acesso a esta empresa (sem e-mail).
-  const { data: list } = await admin.auth.admin.listUsers({ perPage: 1000 });
-  const existing = list?.users.find((u) => u.email?.toLowerCase() === email)?.id;
+  // F65: a mesma mensagem para quem já tem login e para quem não tem, para quem convida não descobrir quais e-mails têm conta na Naya.
+  const sentMsg = `Acesso enviado para ${email}. A pessoa recebe um e-mail com o caminho para entrar.`;
+  // Quem já tem login ganha acesso a esta empresa e recebe um e-mail avisando (busca direta no banco, sem o limite de 1.000 usuários).
+  const existing = await userIdByEmail(admin, email).catch(() => undefined);
+  if (existing === undefined) done(client.slug, "Não foi possível enviar o acesso agora. Tente de novo em instantes.");
   if (existing) {
     const { error: memberError } = await admin.from("members").insert({ user_id: existing, client_id: client.id, role_id: role!.id, name: name || null, email });
-    done(client.slug, memberError ? "Essa pessoa já tem acesso." : `${name || email} já tinha login e agora acessa esta empresa.`);
+    if (memberError) done(client.slug, "Essa pessoa já tem acesso a esta empresa.");
+    await sendEmail(email, accessGrantedSubject(client.name), accessGrantedEmail({ clientName: client.name, who, url: `${site}/login` }), { idempotencyKey: `naya-acesso-${client.id}-${existing}` }).catch(() => null);
+    done(client.slug, sentMsg);
   }
 
   // Manda o convite por e-mail; a pessoa cria a própria senha pelo link.
   const { data: invited, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: `${site}/auth/callback`, data: { full_name: name || null } });
   if (!error && invited?.user?.id) {
     const { error: memberError } = await admin.from("members").insert({ user_id: invited.user.id, client_id: client.id, role_id: role!.id, name: name || null, email });
-    done(client.slug, memberError ? "Essa pessoa já tem acesso." : `Convite enviado para ${email}. A pessoa cria a senha pelo link do e-mail.`);
+    done(client.slug, memberError ? "Essa pessoa já tem acesso a esta empresa." : sentMsg);
   }
 
   // O e-mail não saiu (o envio grátis tem limite por hora): cria um link de acesso só para essa pessoa, para mandar pelo WhatsApp.

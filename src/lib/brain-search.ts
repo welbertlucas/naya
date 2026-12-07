@@ -2,6 +2,7 @@ import "server-only";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { embed, embedMany } from "ai";
 import type { SemanticBest } from "@/lib/reply";
+import { embedFits, saoPauloDayStart } from "@/lib/embed-quota-rules";
 import { embeddingCostMicros } from "@/lib/platform-cost";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -27,12 +28,22 @@ async function logUsage(clientId: string, tokens: number | undefined, ms: number
   if (error) console.error("vetores: falha ao registrar o uso", clientId, error.message);
 }
 
+// F66: a empresa ainda cabe no teto diário de chamadas de vetores? Conta as chamadas de hoje (dia de São Paulo) em ai_usage, só desta empresa.
+// Leitura com falha conta como "não cabe": a busca segue por palavras, que é grátis e sempre funciona.
+export async function embedAllowed(clientId: string, now = new Date()): Promise<boolean> {
+  const { count, error } = await createAdminClient().from("ai_usage").select("id", { count: "exact", head: true })
+    .eq("client_id", clientId).eq("task", "embed").gte("created_at", saoPauloDayStart(now));
+  if (error || count === null) return false;
+  return embedFits(count);
+}
+
 // Gera o vetor dos trechos que ainda não têm (depois de salvar algo no Cérebro). Pouco por vez, para caber na cota grátis.
 export async function embedPendingChunks(clientId: string, limit = 64): Promise<number> {
   if (!embeddingsConfigured()) return 0;
   const db = createAdminClient();
   const { data: rows } = await db.from("brain_chunks").select("id, content").eq("client_id", clientId).is("embedding", null).order("id").limit(limit);
   if (!rows?.length) return 0;
+  if (!(await embedAllowed(clientId))) return 0; // F66: teto do dia atingido; os trechos esperam o dia seguinte
   const started = Date.now();
   try {
     const { embeddings, usage } = await embedMany({ model: model(), values: rows.map((r) => r.content.slice(0, 8000)), providerOptions: options("RETRIEVAL_DOCUMENT"), maxRetries: 1 });
@@ -56,7 +67,7 @@ export async function searchBrain(clientId: string, query: string, k = 6): Promi
   const q = query.trim().slice(0, 1000);
   if (!q) return [];
   let vector: string | null = null;
-  if (embeddingsConfigured()) {
+  if (embeddingsConfigured() && (await embedAllowed(clientId))) { // F66: acima do teto do dia, só palavras
     const started = Date.now();
     try {
       const r = await embed({ model: model(), value: q, providerOptions: options("RETRIEVAL_QUERY"), maxRetries: 0, abortSignal: AbortSignal.timeout(4000) });
