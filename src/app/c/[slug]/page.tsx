@@ -5,7 +5,7 @@ import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { canSeeDashboard } from "@/lib/read-access";
 import { formatDuration, formatInt } from "@/lib/format";
-import { afterHours, alerts, change, closeReasons, messageHeatmap, npsReport, panelCompare, replyLayers, type ServiceRow, serviceDashboard, waitingReply } from "@/lib/metrics";
+import { afterHours, alerts, change, closeReasons, conversationPath, messageHeatmap, npsReport, panelCompare, replyLayers, type ServiceRow, serviceDashboard, waitingReply } from "@/lib/metrics";
 import { PERIODS, panelPeriod } from "@/lib/period";
 import { isModuleOff } from "@/lib/module-access-data";
 import { OnboardingNotice } from "@/components/onboarding-notice";
@@ -28,10 +28,11 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
   // Agenda como módulo comercial: desligada (enforcement on), somem os cartões, colunas e linhas de agendamento. Sem a permissão da Agenda, o efeito é o mesmo.
   const agendaOff = (await isModuleOff(client.id, "agenda", "ui:dashboard")) || !hasPerm(perms, "agenda");
   const period = panelPeriod(typeof periodo === "string" ? periodo : undefined);
-  const [{ current: s, previous: p }, d, heat, off, layers, waiting, reasons, a, nps] = await Promise.all([
+  const [{ current: s, previous: p }, d, heat, off, layers, waiting, reasons, a, nps, path] = await Promise.all([
     panelCompare(client.id, period.from, period.to), serviceDashboard(client.id, period.from, period.to), messageHeatmap(client.id, period.from, period.to),
     afterHours(client.id, period.from, period.to), replyLayers(client.id, period.from, period.to),
     waitingReply(client.id), closeReasons(client.id, period.from, period.to), alerts(client.id), npsReport(client.id, period.from, period.to),
+    conversationPath(client.id, period.from, period.to),
   ]);
   const max = Math.max(1, ...heat.map((h) => h.inbound));
   const cell = (dow: number, hour: number) => heat.find((h) => h.dow === dow && h.hour === hour);
@@ -131,6 +132,27 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
           <p>1ª resposta: <b>{formatDuration(d.avg_first_response_ai_s)}</b> (IA) × <b>{formatDuration(d.avg_first_response_team_s)}</b> (equipe)</p>
           {canNps && <p>NPS: <b>{d.nps_ai ?? "—"}</b> (IA, {formatInt(d.nps_ai_responses ?? 0)} resp.) × <b>{d.nps_team ?? "—"}</b> (equipe, {formatInt(d.nps_team_responses ?? 0)} resp.)</p>}
         </div>
+      </Card>
+
+      <Card title="Caminho das conversas" note={`${formatInt(path.total)} conversas no período`}>
+        {path.total ? (
+          <div className="flex flex-col gap-3">
+            {([
+              { label: "A Naya resolveu", value: path.ia, closed: path.ia_closed, color: CHART_PRIMARY, hint: "a IA respondeu e não precisou da equipe" },
+              { label: "Foi para a equipe", value: path.equipe, closed: path.equipe_closed, color: "var(--color-accent)", hint: "passou para a equipe ou alguém da equipe respondeu" },
+              { label: "Ficou sem resposta", value: path.sem_resposta, closed: path.sem_resposta_closed, color: "var(--color-warn)", hint: "ninguém respondeu no período" },
+            ]).map((r) => (
+              <div key={r.label} className="flex flex-col gap-1">
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span><b>{r.label}</b> <span className="text-xs text-muted">· {r.hint}</span></span>
+                  <span className="shrink-0 tabular-nums"><b>{formatInt(r.value)}</b> <span className="text-xs text-muted">({pct(path.total ? r.value / path.total : null)}) · {formatInt(r.closed)} encerrada(s)</span></span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-ground"><div className="h-full rounded-full" style={{ width: `${path.total ? (100 * r.value) / path.total : 0}%`, background: r.color }} /></div>
+              </div>
+            ))}
+            <p className="text-xs text-muted">Cada conversa entra em um grupo só. Encerradas: {formatInt(path.ia_closed + path.equipe_closed + path.sem_resposta_closed)} de {formatInt(path.total)}.</p>
+          </div>
+        ) : <Empty>Sem conversas no período.</Empty>}
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
