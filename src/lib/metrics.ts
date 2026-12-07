@@ -148,6 +148,15 @@ export async function afterHours(clientId: string, from: string, to: string): Pr
   return { ...d, answered_ai_rate: num(d.answered_ai_rate) };
 }
 
+export type ConversationPath = { total: number; ia: number; ia_closed: number; equipe: number; equipe_closed: number; sem_resposta: number; sem_resposta_closed: number };
+// F70: caminho das conversas do período (calculado no banco: conversation_path). Cada conversa cai em um grupo só; a soma dá o total.
+export async function conversationPath(clientId: string, from: string, to: string): Promise<ConversationPath> {
+  const { data } = await (await createClient()).rpc("conversation_path", { target: clientId, date_from: from, date_to: to });
+  const d = (data ?? {}) as Record<string, unknown>;
+  const n = (k: string) => Number(d[k] ?? 0);
+  return { total: n("total"), ia: n("ia"), ia_closed: n("ia_closed"), equipe: n("equipe"), equipe_closed: n("equipe_closed"), sem_resposta: n("sem_resposta"), sem_resposta_closed: n("sem_resposta_closed") };
+}
+
 export type ReplyLayers = { total: number; cerebro: number; dados: number; menu: number; ia: number; without_ai_rate: number | null };
 // Quem respondeu as mensagens da Naya (calculado no banco: reply_layers).
 export async function replyLayers(clientId: string, from: string, to: string): Promise<ReplyLayers> {
