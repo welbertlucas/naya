@@ -77,3 +77,25 @@ body {
   0%, 100% { opacity: .25; }
   50% { opacity: 1; }
 }
+
+/* Login: o mapa da Naya (login-map.tsx, o mesmo do site): linhas finas que se desenham ao abrir e acendem com o mouse num grupo. */
+.map-line { stroke: rgba(255,255,255,.55); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .45; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1.4s cubic-bezier(.3,.7,.2,1) var(--d, 0s), opacity .3s, stroke .3s; }
+.map-line-sub { opacity: .3; }
+.naya-map[data-live] .map-line { stroke-dashoffset: 0; }
+.map-sub, .map-group > .map-title { transition: opacity .6s ease var(--d, 0s), color .3s; }
+.naya-map:not([data-live]) .map-sub, .naya-map:not([data-live]) .map-group > .map-title { opacity: 0; }
+.map-group:hover .map-line { stroke: #a78bfa; opacity: .95; }
+.map-group:hover .map-sub { color: #fff; }
+@media (prefers-reduced-motion: reduce) { .map-line, .map-sub, .map-group > .map-title { transition: none; } }
+/* Estrelas do céu do login: pontos fixos em camadas, sem imagem. */
+.login-stars { background-image:
+  radial-gradient(1px 1px at 7% 12%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 23% 41%, #fff 50%, transparent 51%),
+  radial-gradient(1.5px 1.5px at 38% 8%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 52% 67%, #fff 50%, transparent 51%),
+  radial-gradient(1px 1px at 66% 22%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 81% 54%, #fff 50%, transparent 51%),
+  radial-gradient(1px 1px at 93% 9%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 14% 83%, #fff 50%, transparent 51%),
+  radial-gradient(1px 1px at 47% 93%, #fff 50%, transparent 51%), radial-gradient(1.5px 1.5px at 72% 78%, #fff 50%, transparent 51%),
+  radial-gradient(1px 1px at 31% 59%, #fff 50%, transparent 51%), radial-gradient(1px 1px at 88% 36%, #fff 50%, transparent 51%);
+  background-size: 260px 260px; opacity: .55; }
+@keyframes login-glow { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(3%, -4%) scale(1.06); } }
+.login-glow { animation: login-glow 16s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .login-glow { animation: none; } }
