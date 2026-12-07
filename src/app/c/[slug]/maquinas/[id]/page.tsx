@@ -15,7 +15,7 @@ import { daysAgoIso } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
 import { AUSENCIA, ausenciaDays } from "@/lib/evo/ausencia";
 import { AGENDA_OFF_MESSAGE, machineNeedsAgenda } from "@/lib/maquinas-rules";
-import { isModuleOff } from "@/lib/module-access-data";
+import { isModuleOff, permBlockedByModule } from "@/lib/module-access-data";
 
 const RUN_LABEL: Record<string, { label: string; tone: "ok" | "muted" | "warn" | "brand" }> = {
   enviado: { label: "Enviada", tone: "ok" }, concluido: { label: "Concluída", tone: "ok" }, agendado: { label: "Na fila", tone: "brand" }, processando: { label: "Processando", tone: "brand" },
@@ -29,7 +29,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
   const { slug, id } = await params;
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" />;
+  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" moduleOff={await permBlockedByModule(client.id, "automacoes", "tela")} />;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const supabase = await createClient();
   const { data: a } = await supabase.from("automations").select("id, kind, active, steps, survey_id, managed, stop_when, cooldown_days").eq("id", id).eq("client_id", client.id).maybeSingle();

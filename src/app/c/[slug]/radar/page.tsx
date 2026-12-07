@@ -10,7 +10,7 @@ import { exampleVars, templateNeedsAgenda, variablesFor } from "@/lib/templates"
 import { BrainIcon, buttonClass, Card, ChannelBadge, CheckIcon, Field, ghostButtonClass, inputClass, Notice, PageHeader, NoAccess } from "@/components/ui";
 import { CHANNEL_LABEL } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { isModuleOff } from "@/lib/module-access-data";
+import { isModuleOff, permBlockedByModule } from "@/lib/module-access-data";
 import { formatDay, formatInt } from "@/lib/format";
 import {
   applyConditions, type Conditions, conditionsNeedAgenda, countList, type CrmRow, describeConditions, listRows, pipelineFor, smartListsFor,
@@ -37,7 +37,7 @@ export default async function RadarPage({ params, searchParams }: PageProps<"/c/
   if (tab === "modelos") redirect(`/c/${slug}/campanhas/modelos`); // R4: os modelos foram para Marketing Digital
   const client = await getClientBySlug(slug);
   const perms = await myPerms(client.id);
-  if (!hasPerm(perms, "radar")) return <NoAccess area="Radar" />;
+  if (!hasPerm(perms, "radar")) return <NoAccess area="Radar" moduleOff={await permBlockedByModule(client.id, "radar", "tela")} />;
   const supabase = await createClient();
   const manager = hasPerm(perms, "radar");
   const [filters, templates] = await Promise.all([

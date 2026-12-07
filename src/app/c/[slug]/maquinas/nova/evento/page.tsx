@@ -3,7 +3,7 @@ import { Card, NoAccess, Notice, PageHeader } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { emailServiceProblem } from "@/lib/email-marketing";
 import { isAgendaTrigger, machineModel } from "@/lib/maquinas-rules";
-import { isModuleOff } from "@/lib/module-access-data";
+import { isModuleOff, permBlockedByModule } from "@/lib/module-access-data";
 import { machineChannelStates } from "@/lib/maquinas-ui";
 import { createClient } from "@/lib/supabase/server";
 
@@ -12,7 +12,7 @@ export default async function NovaMaquinaPage({ params, searchParams }: PageProp
   const { slug } = await params;
   const { aviso, modelo } = await searchParams;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" />;
+  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" moduleOff={await permBlockedByModule(client.id, "automacoes", "tela")} />;
   const agendaOff = await isModuleOff(client.id, "agenda", "ui:maquinas");
   const picked = machineModel(typeof modelo === "string" ? modelo : undefined);
   const model = picked && !(agendaOff && isAgendaTrigger(picked.trigger)) ? picked : null; // M6: modelo de agendamento não abre sem a Agenda

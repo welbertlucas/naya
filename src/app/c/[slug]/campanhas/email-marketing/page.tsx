@@ -4,13 +4,14 @@ import { Card, Empty, Field, NoAccess, Notice, Pill, buttonClass, ghostButtonCla
 import { getSender, senderPolicy, senderProblem } from "@/lib/email-marketing";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 // Marketing Digital → E-mail Marketing: remetente da empresa (vale para todas as máquinas de e-mail) e templates.
 export default async function EmailSettings({ params, searchParams }: PageProps<"/c/[slug]/campanhas/email-marketing">) {
   const { slug } = await params;
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail Marketing" />;
+  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail Marketing" moduleOff={await permBlockedByModule(client.id, "automacoes", "tela")} />;
   const supabase = await createClient();
   const policy = senderPolicy();
   const allowed = policy.allowed;

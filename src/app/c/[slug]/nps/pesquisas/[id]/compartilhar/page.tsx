@@ -11,6 +11,7 @@ import { qrDataUrl } from "@/lib/qr";
 import { countList, SMART_LISTS } from "@/lib/radar";
 import { canDistribute } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 const STATUS_TONE: Record<string, "brand" | "ok" | "warn" | "muted"> = { rascunho: "brand", ativa: "ok", encerrada: "warn", arquivada: "muted" };
 const STATUS_LABEL: Record<string, string> = { rascunho: "Rascunho", ativa: "Ativa", encerrada: "Encerrada", arquivada: "Arquivada" };
@@ -27,7 +28,7 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
   const { aviso } = await searchParams;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Pesquisas (NPS)" />;
+  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Pesquisas (NPS)" moduleOff={await permBlockedByModule(client.id, "nps", "tela")} />;
   const supabase = await createClient();
   const { data: survey } = await supabase.from("surveys").select("id, name, mode, status, token").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!survey) notFound();

@@ -9,6 +9,7 @@ import { getBrand } from "@/lib/brand-kit-data";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { QUESTION_TYPES, SURVEY_TEMPLATES } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 const STATUS_LABEL: Record<string, string> = { rascunho: "Rascunho", ativa: "Ativa", encerrada: "Encerrada", arquivada: "Arquivada" };
 const STATUS_TONE: Record<string, "brand" | "ok" | "warn" | "muted"> = { rascunho: "brand", ativa: "ok", encerrada: "warn", arquivada: "muted" };
@@ -24,7 +25,7 @@ export default async function EditSurveyPage({ params, searchParams }: PageProps
   const { aviso } = await searchParams;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Pesquisas (NPS)" />;
+  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Pesquisas (NPS)" moduleOff={await permBlockedByModule(client.id, "nps", "tela")} />;
   const supabase = await createClient();
   const [{ data: survey }, { data: questions }, { data: touchpoints }, brand] = await Promise.all([
     supabase.from("surveys").select("id, name, description, mode, status, thank_you_text, expires_at, max_responses, token, created_at").eq("id", id).eq("client_id", client.id).maybeSingle(),

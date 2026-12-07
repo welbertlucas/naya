@@ -7,6 +7,7 @@ import { formatInt, formatPct, formatRelative } from "@/lib/format";
 import { daysAgoIso } from "@/lib/period";
 import { questionTypeLabel } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 type Question = {
   id: string; type: string; text: string; answered: number; avg_score: number | null; nps: number | null;
@@ -23,7 +24,7 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const client = await getClientBySlug(slug);
   const perms = await myPerms(client.id);
-  if (!hasPerm(perms, "nps")) return <NoAccess area="Pesquisas (NPS)" />;
+  if (!hasPerm(perms, "nps")) return <NoAccess area="Pesquisas (NPS)" moduleOff={await permBlockedByModule(client.id, "nps", "tela")} />;
   const canExport = hasPerm(perms, "exportar_dados");
   const supabase = await createClient();
   const weekAgo = daysAgoIso(6);

@@ -5,6 +5,7 @@ import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatRelative } from "@/lib/format";
 import { NpsTradicional, NPS_RETORNO } from "./nps-tradicional";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 type Row = {
   id: string; survey_id: string; survey_name: string; mode: string;
@@ -49,7 +50,7 @@ export default async function SurveyResponsesPage({ params, searchParams }: Page
   const pagina = typeof paginaParam === "string" && /^\d{1,5}$/.test(paginaParam) ? Math.max(1, Number(paginaParam)) : 1;
   const retorno = NPS_RETORNO.some((t) => t.key === retornoParam) ? String(retornoParam) : "todas";
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Respostas (NPS)" />;
+  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Respostas (NPS)" moduleOff={await permBlockedByModule(client.id, "nps", "tela")} />;
   const supabase = await createClient();
   // Filtros, busca e paginação acontecem no banco (survey_responses_page): a página recebe só as linhas de uma página.
   const [{ data: feed }, { data: filtered }] = status === "nps" ? [{ data: null }, { data: null }] : await Promise.all([

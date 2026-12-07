@@ -5,6 +5,7 @@ import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { EMAIL_REQUEST_MODES, emailRequestMode } from "@/lib/email-request-mode";
 import { resolveEmailRequestText } from "@/lib/lead-rules";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 // Cadastro do e-mail do contato (antes "Pedido de e-mail"): o cartão da camada "Primeiro atendimento" de Máquinas. Não envia nada pela fila de máquinas: é o primeiro passo da conversa com quem ainda não tem e-mail cadastrado.
 // Quem tem acesso às Máquinas vê; gravar exige a permissão de Configurações (a regra do banco), então sem ela a tela só mostra.
@@ -13,7 +14,7 @@ export default async function PedidoEmailPage({ params, searchParams }: PageProp
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
   const perms = await myPerms(client.id);
-  if (!hasPerm(perms, "automacoes")) return <NoAccess area="Máquinas" />;
+  if (!hasPerm(perms, "automacoes")) return <NoAccess area="Máquinas" moduleOff={await permBlockedByModule(client.id, "automacoes", "tela")} />;
   const canEdit = hasPerm(perms, "configuracoes");
   const supabase = await createClient();
   const { data: s } = await supabase.from("client_settings").select("lead_email_enabled, lead_email_required, lead_email_message").eq("client_id", client.id).maybeSingle();

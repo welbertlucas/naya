@@ -10,13 +10,14 @@ import { getSender, senderPolicy, senderProblem } from "@/lib/email-marketing";
 import { emailIneligibleReason } from "@/lib/email-marketing-rules";
 import { createClient } from "@/lib/supabase/server";
 import { contactVars } from "@/lib/templates";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 // Envio individual de E-mail Marketing (M5, docs/DESENHO_RADAR_CAMPANHAS.md): só pela ficha do contato (?contato=ID). Sem o contato, volta para Contatos.
 export default async function IndividualEmail({ params, searchParams }: PageProps<"/c/[slug]/campanhas/email-marketing/individual">) {
   const { slug } = await params;
   const { contato, template } = await searchParams;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail Marketing" />;
+  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail Marketing" moduleOff={await permBlockedByModule(client.id, "automacoes", "tela")} />;
   const supabase = await createClient();
   const base = `/c/${slug}/campanhas/email-marketing`;
   const contactId = typeof contato === "string" ? contato : "";

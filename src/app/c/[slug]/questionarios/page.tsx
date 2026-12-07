@@ -3,6 +3,7 @@ import { Card, Empty, NoAccess, Notice, PageHeader, Pill, buttonClass } from "@/
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 export const metadata = { title: "Questionários" };
 
@@ -16,7 +17,7 @@ export default async function Questionarios({ params, searchParams }: PageProps<
   const client = await getClientBySlug(slug);
   const perms = await myPerms(client.id);
   const canModels = hasPerm(perms, "questionarios"), canAnswers = hasPerm(perms, "questionarios_respostas");
-  if (!canModels && !canAnswers) return <NoAccess area="Questionários" />;
+  if (!canModels && !canAnswers) return <NoAccess area="Questionários" moduleOff={await permBlockedByModule(client.id, "questionarios", "tela")} />;
   const aba = sp.aba === "respostas" && canAnswers ? "respostas" : sp.aba === "pendencias" && canModels ? "pendencias" : canModels ? "modelos" : "respostas";
   const supabase = await createClient();
   const tab = (key: string, label: string, show: boolean) => show && (

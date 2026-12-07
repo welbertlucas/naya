@@ -8,7 +8,7 @@ import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { getSender, previewAudience, senderPolicy, senderProblem } from "@/lib/email-marketing";
 import { EMAIL_LIMITS, isSchedule, machineAudience, scheduleLabel, type Schedule } from "@/lib/email-marketing-rules";
 import { createClient } from "@/lib/supabase/server";
-import { isModuleOff } from "@/lib/module-access-data";
+import { isModuleOff, permBlockedByModule } from "@/lib/module-access-data";
 import { type Conditions, describeConditions, smartListsFor } from "@/lib/radar";
 
 const RUN: Record<string, { label: string; tone: "ok" | "muted" | "bad" | "brand" }> = {
@@ -24,7 +24,7 @@ export default async function EmailMachinePage({ params, searchParams }: PagePro
   const { slug, id } = await params;
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" />;
+  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" moduleOff={await permBlockedByModule(client.id, "automacoes", "tela")} />;
   const supabase = await createClient();
   const { data: m } = await supabase.from("automations").select("id, name, active, archived_at, audience, schedule, email_template_id, min_interval_days, next_run_at, last_run_at").eq("id", id).eq("client_id", client.id).eq("kind", "email_marketing").maybeSingle();
   if (!m) notFound();

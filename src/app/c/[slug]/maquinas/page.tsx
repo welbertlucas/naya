@@ -5,7 +5,7 @@ import { EMAIL_MACHINE_MODELS, audienceSummary, isSchedule, scheduleLabel } from
 import { MACHINE_TRIGGERS, isMachineTrigger, machineNeedsAgenda, modelsFor } from "@/lib/maquinas-rules";
 import { conditionsNeedAgenda } from "@/lib/radar";
 import { ausenciaDays } from "@/lib/evo/ausencia";
-import { isModuleOff } from "@/lib/module-access-data";
+import { isModuleOff, permBlockedByModule } from "@/lib/module-access-data";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { daysAgoIso } from "@/lib/period";
 import { loadChargeList } from "@/lib/dispatch-data";
@@ -36,7 +36,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
   const filter = filtro === "email" || filtro === "jornada" || filtro === "arquivadas" ? filtro : "todas";
   const client = await getClientBySlug(slug);
   const perms = await myPerms(client.id);
-  if (!hasPerm(perms, "automacoes")) return <NoAccess area="Máquinas" />;
+  if (!hasPerm(perms, "automacoes")) return <NoAccess area="Máquinas" moduleOff={await permBlockedByModule(client.id, "automacoes", "tela")} />;
   const supabase = await createClient();
   const agendaOff = await isModuleOff(client.id, "agenda", "ui:maquinas"); // M6: sem a Agenda, o que depende dela some ou fica sem botão de ligar
   const since = daysAgoIso(30);

@@ -4,6 +4,7 @@ import { Empty, GlobeIcon, NoAccess, Notice, PageHeader, PersonIcon, Pill, PlusI
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatInt } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 const STATUS: Record<string, { label: string; tone: "brand" | "ok" | "muted" | "warn" }> = {
   rascunho: { label: "Rascunho", tone: "brand" }, ativa: { label: "Ativa", tone: "ok" }, encerrada: { label: "Encerrada", tone: "warn" }, arquivada: { label: "Arquivada", tone: "muted" },
@@ -17,7 +18,7 @@ export default async function SurveysPage({ params, searchParams }: PageProps<"/
   const { aviso, status: statusParam } = await searchParams;
   const status = ["rascunho", "ativa", "encerrada", "arquivada"].includes(String(statusParam)) ? String(statusParam) : "ativa";
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Pesquisas (NPS)" />;
+  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Pesquisas (NPS)" moduleOff={await permBlockedByModule(client.id, "nps", "tela")} />;
   const supabase = await createClient();
   const { data: list } = await supabase.from("surveys").select("id, name, mode, status, created_at, expires_at, max_responses")
     .eq("client_id", client.id).eq("status", status).order("created_at", { ascending: false }).limit(100);

@@ -10,6 +10,7 @@ import { formatDay } from "@/lib/format";
 import { emailSender } from "@/lib/questionnaire-sender";
 import { normalizeQuestions, questionTypeLabel, type Question } from "@/lib/questionnaire-rules";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 export const metadata = { title: "Questionário" };
 
@@ -20,7 +21,7 @@ export default async function QuestionnairePage({ params, searchParams }: PagePr
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
   const perms = await myPerms(client.id);
-  if (!hasPerm(perms, "questionarios")) return <NoAccess area="Questionários" />;
+  if (!hasPerm(perms, "questionarios")) return <NoAccess area="Questionários" moduleOff={await permBlockedByModule(client.id, "questionarios", "tela")} />;
   const canAnswers = hasPerm(perms, "questionarios_respostas");
   const supabase = await createClient();
   const { data: q } = await supabase.from("questionnaires").select("id, name, description, status, required, sensitivity, current_version_id").eq("id", id).eq("client_id", client.id).maybeSingle();

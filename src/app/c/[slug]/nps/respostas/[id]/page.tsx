@@ -9,6 +9,7 @@ import { npsCategory, REPLY_CHANNEL_LABEL, suggestedReply } from "@/lib/nps";
 import { loadReplyOptions } from "@/lib/nps-reply-data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 type Answer = { question_id: string; value: { score?: number; option?: string; options?: string[]; text?: string; bool?: boolean }; survey_questions: { text: string; type: string; sort: number } };
 
@@ -20,7 +21,7 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
   const { slug, id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Respostas (NPS)" />;
+  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Respostas (NPS)" moduleOff={await permBlockedByModule(client.id, "nps", "tela")} />;
   const supabase = await createClient();
   const { data: response } = await supabase.from("survey_responses")
     .select(`

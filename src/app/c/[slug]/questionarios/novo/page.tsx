@@ -2,6 +2,7 @@ import { createQuestionnaire } from "../actions";
 import { Card, Field, NoAccess, Notice, PageHeader, buttonClass, inputClass } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { LEGAL_REVIEW_NOTE } from "@/lib/questionnaire-rules";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 export const metadata = { title: "Novo questionário" };
 
@@ -9,7 +10,7 @@ export default async function NewQuestionnaire({ params, searchParams }: PagePro
   const { slug } = await params;
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "questionarios")) return <NoAccess area="Questionários" />;
+  if (!hasPerm(await myPerms(client.id), "questionarios")) return <NoAccess area="Questionários" moduleOff={await permBlockedByModule(client.id, "questionarios", "tela")} />;
   return (
     <div className="flex flex-col gap-5">
       <PageHeader crumbs={[{ label: "Questionários", href: `/c/${slug}/questionarios` }, { label: "Novo" }]} title="Novo questionário" subtitle="Você monta as perguntas na próxima tela e só publica quando estiver pronto." />
