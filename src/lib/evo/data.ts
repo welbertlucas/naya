@@ -133,7 +133,7 @@ async function runOne(db: Db, c: Row, now: Date): Promise<"rodou" | "falhou" | "
   const patch: Record<string, unknown> = {
     req_day_date: t.day, req_day: (sameDay ? c.req_day : 0) + used, req_month: t.month, req_month_count: (sameMonth ? c.req_month_count : 0) + used,
     mirror_skip: r.mirrorSkip, last_result: { ausencias: ausencias.created, ausencias_sem_contato: ausencias.sem_contato, novos: r.novos, sem_celular: r.sem_celular, pagos: r.pagos, espelho: r.espelho, contatos: r.contatos, maquina: chargeFrom ? "ligada" : "desligada", requisicoes: used, completa: r.complete },
-    last_error: r.failure ? FAILURE_TEXT[r.failure] : null,
+    last_error: r.failure ? FAILURE_TEXT[r.failure] + (r.failureStatus ? ` (código ${r.failureStatus})` : "") : null,
   };
   if (r.complete) Object.assign(patch, { last_run_date: t.day, last_ok_at: now.toISOString() });
   const disable = r.failure ? DISABLES[r.failure] : undefined;
