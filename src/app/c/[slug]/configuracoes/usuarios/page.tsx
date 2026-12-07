@@ -1,4 +1,4 @@
-import { addSuggestedProfiles, createDepartment, createProfile, deleteDepartment, deleteProfile, disableInvite, inviteByEmail, removeUser, sendMemberPasswordLink, updateMember, saveProfile, setUserDepartment, setUserProfile } from "./actions";
+import { addSuggestedProfiles, createDepartment, createProfile, deleteDepartment, deleteProfile, disableInvite, inviteByEmail, removeUser, sendMemberPasswordLink, setGatewayAlert, updateMember, saveProfile, setUserDepartment, setUserProfile } from "./actions";
 import { CopyButton } from "@/components/copy-button";
 import { Card, NoAccess, Notice } from "@/components/ui";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
@@ -18,7 +18,7 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
   if (!hasPerm(await myPerms(client.id), "equipe")) return <NoAccess area="Usuários e permissões" />;
   const supabase = await createClient();
   const [{ data: members }, { data: roles }, { data: invites }, me, { data: depts }, { data: owner }] = await Promise.all([
-    supabase.from("members").select("user_id, role_id, name, email, created_at, department_id").eq("client_id", client.id).order("created_at"),
+    supabase.from("members").select("user_id, role_id, name, email, created_at, department_id, gateway_alert").eq("client_id", client.id).order("created_at"),
     supabase.from("roles").select("id, name, description, perms, is_owner").eq("client_id", client.id).order("is_owner", { ascending: false }).order("name"),
     supabase.from("invites").select("id, token, label, role_id, max_uses, uses, expires_at, created_at, created_by_name").eq("client_id", client.id).eq("active", true).order("created_at", { ascending: false }),
     getUser(),
@@ -68,7 +68,7 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
                 return (
                   <tr key={m.user_id} className="border-t border-line">
                     <td className="py-2 pr-3">
-                      <b className="block">{m.name ?? m.email ?? "Usuário"}{mine ? " (você)" : ""}</b>{m.name && m.email && <span className="text-xs text-muted">{m.email}</span>}
+                      <b className="block">{m.name ?? m.email ?? "Usuário"}{mine ? " (você)" : ""}</b>{m.gateway_alert && <span className="mb-1 inline-block rounded bg-ground px-1.5 text-[10px] text-muted">Recebe aviso de WhatsApp desconectado</span>}{m.name && m.email && <span className="text-xs text-muted">{m.email}</span>}
                       <details className="mt-1">
                         <summary className="cursor-pointer text-xs text-accent">Editar</summary>
                         <div className="mt-2 flex flex-col gap-2 rounded-lg border border-line bg-ground p-3">
@@ -78,6 +78,12 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
                               <input name="name" required maxLength={80} defaultValue={m.name ?? ""} autoComplete="off" className={input} />
                             </label>
                             <button className="rounded-lg border border-line bg-surface px-3 py-2 text-xs hover:bg-ground">Salvar nome</button>
+                          </form>
+                          <form action={setGatewayAlert} className="flex flex-wrap items-center gap-2">
+                            {hidden}<input type="hidden" name="user_id" value={m.user_id} />
+                            <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="gateway_alert" defaultChecked={!!m.gateway_alert} disabled={!m.email} />
+                              Receber por e-mail o aviso de WhatsApp desconectado (quando o WhatsApp por QR Code cair por mais de 10 minutos)</label>
+                            {m.email && <button className="rounded-lg border border-line bg-surface px-3 py-1 text-xs hover:bg-ground">Salvar aviso</button>}
                           </form>
                           <p className="text-xs text-muted">E-mail de acesso: {m.email ?? "—"}. {mine ? "Foto, assinatura e senha você muda em Minha conta." : "O e-mail de acesso só a própria pessoa troca."}</p>
                           {!mine && m.email && (
