@@ -120,6 +120,11 @@ describe("isolamento", () => {
     expect(await chamar("dono de outra empresa", "reply_layers")).toMatch(/"total":0/);
     expect((await db.as({ user: B.owner }, "select * from public.waiting_reply($1)", [A.id])).rows).toHaveLength(0);
   });
+  for (const fn of [...FUNCOES, "report_series"]) {
+    it(`${fn}: o dono de outra empresa recebe para a A o mesmo que para uma empresa que não existe`, async () => {
+      expect(await chamar("dono de outra empresa", fn, A.id)).toBe(await chamar("dono de outra empresa", fn, randomUUID()));
+    });
+  }
   it("cada membro lê pela visão só os fatos da própria empresa", async () => {
     expect(Number((await db.as({ user: U["marketing"] }, "select count(*)::int as n from private.message_facts where client_id = $1", [B.id])).rows[0].n)).toBe(0);
     expect(Number((await db.as({ user: U["marketing"] }, "select count(*)::int as n from private.message_facts where client_id = $1", [A.id])).rows[0].n)).toBe(2);

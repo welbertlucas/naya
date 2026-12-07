@@ -10,7 +10,7 @@ export type Summary = {
   sales: number; revenue: number; ticket: number | null; nps: number | null; nps_responses: number;
   by_channel: { channel: string; conversations: number }[];
 };
-export type Waiting = { conversation_id: string; contact_id: string; contact_name: string; channel: string; since: string; last_text: string };
+export type Waiting = { conversation_id: string; contact_id: string; contact_name: string; channel: string; since: string; last_text: string | null }; // F57: null para quem não tem a permissão Conversas
 export type TalkItem = { contact_id: string; contact_name: string; reason: "confirmar" | "faltou" | "sem_agendamento" | "insatisfeito"; detail: string; priority: number };
 export type Maturity = { score: number; faqs: number; drafts: number; offerings: number; professionals: number; documents: number; pending: number; answered: string[]; next_steps: string[] };
 

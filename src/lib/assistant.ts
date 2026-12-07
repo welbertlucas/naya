@@ -58,7 +58,7 @@ export async function waiting({ supabase, client }: Ctx): Promise<AssistantResul
   const base = `/c/${client.slug}`;
   {
     const w = await waitingReply(client.id, supabase);
-    return { answer: w.length ? `${w.length} pessoa(s) esperando a equipe:\n` + w.map((x) => `• ${x.contact_name}: “${x.last_text.slice(0, 80)}”`).join("\n") : "Ninguém esperando resposta agora. 🎉", actions: [], link: w.length ? { href: `${base}/conversas?status=espera`, label: "Responder agora" } : undefined };
+    return { answer: w.length ? `${w.length} pessoa(s) esperando a equipe:\n` + w.map((x) => `• ${x.contact_name}${x.last_text ? `: “${x.last_text.slice(0, 80)}”` : ""}`).join("\n") : "Ninguém esperando resposta agora. 🎉", actions: [], link: w.length ? { href: `${base}/conversas?status=espera`, label: "Responder agora" } : undefined };
   }
 
 }
