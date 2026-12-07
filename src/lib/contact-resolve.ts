@@ -56,7 +56,7 @@ export async function loadContactPool(db: Db, clientId: string, limit = 50000): 
   return pool;
 }
 
-const COLS = "id, name, phone, email, cpf, birthday, needs_review, tags";
+const COLS = "id, name, phone, email, cpf, birthday, needs_review, tags, consent_at";
 const likeSafe = (s: string) => s.replace(/[%_,()]/g, "");
 
 async function findMatches(db: Db, clientId: string, input: ContactInput, n: ReturnType<typeof normalizeInput>, pool?: ContactPool): Promise<Match[]> {
@@ -136,6 +136,9 @@ export async function resolveContact(db: Db, clientId: string, input: ContactInp
     const { __tags, ...patch } = fillEmptyPatch(existing, n, { tags: input.tags });
     const update: Record<string, unknown> = { ...patch };
     if (Array.isArray(__tags)) { const merged = withTags(existing.tags ?? [], __tags as string[]); if (merged) update.tags = merged; }
+    // F61: o aceite vem de quem escreveu ou se cadastrou (canal, agendamento, indicação). Cadastro já existente (ex.: feito à mão pela equipe)
+    // ganha o aceite na primeira vez que a pessoa mesma fala com a empresa; um aceite já gravado nunca é trocado.
+    if (input.consent && existing.consent_at === null) { update.consent_at = new Date().toISOString(); update.consent_channel = input.consent.channel; }
     if (others.length || primary.conflict) update.needs_review = true; // dois cadastros com a mesma pessoa (ou dados que não combinam): a equipe confere
     for (let attempt = 0; attempt < 4 && Object.keys(update).length; attempt++) {
       const { error } = await db.from("contacts").update(update).eq("id", existing.id).eq("client_id", clientId);

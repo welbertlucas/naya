@@ -249,7 +249,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
 
         <Card title="Cadastro e pesquisas de satisfação">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-            <dt className="text-muted">Aceitou contato</dt><dd>{c.consent_at ? `Sim, em ${formatDay(c.consent_at)}` : "Não"}</dd>
+            <dt className="text-muted">Aceitou contato</dt><dd>{c.consent_at ? `Sim, em ${formatDay(c.consent_at)}` : "Ainda não registrado"}</dd>
             <dt className="text-muted">Mensagens automáticas</dt><dd>{c.opted_out_at ? "Pediu para não receber" : "Recebe"}</dd>
             {(nps ?? []).map((n, i) => <Fragment key={i}><dt className="text-muted">Nota {n.score} · {formatDay(n.created_at)}</dt><dd>{n.comment ? `“${n.comment}”` : "Sem comentário"}</dd></Fragment>)}
           </dl>
