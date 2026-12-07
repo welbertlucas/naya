@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { Ctx } from "@/lib/assistant";
 import { toolSpecs } from "@/lib/assistant-ai";
+import { toolBlocked } from "@/lib/tool-perms";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { blockedPermissions } from "@/lib/module-access";
 import { getModuleAccessAdmin, noteShadow } from "@/lib/module-access-data";
@@ -29,7 +30,7 @@ export async function authorize(token: string) {
   // inclusive da equipe Naya, segue o perfil dele; "ver tudo" vale só para o Dono ou, sem vínculo, para a consulta.
   const staffOnly = !member && !!staff;
   const all = staffOnly || !!role?.is_owner;
-  const can = (perm: string | null) => perm === null || all || (role?.perms ?? []).includes(perm);
+  const can = (perm: string | readonly string[] | null) => perm === null || all || [perm].flat().some((p) => (role?.perms ?? []).includes(p));
   if (!can("conectores")) return null; // sem a permissão "Naya via MCP", o endereço para de funcionar
 
   // Módulo comercial desligado (enforcement = on): as ferramentas da área somem, mesmo para o Dono. Lido com a chave do servidor (o MCP não tem sessão).
@@ -41,6 +42,6 @@ export async function authorize(token: string) {
   await admin.from("mcp_tokens").update({ last_used_at: new Date().toISOString() }).eq("id", row.id);
   const ctx: Ctx = { supabase: admin as unknown as Ctx["supabase"], client };
   const requester = { userId: row.user_id, name: row.user_name };
-  const tools = Object.fromEntries(Object.entries(toolSpecs(ctx, "mcp", [], requester)).filter(([, t]) => can(t.perm) && !(staffOnly && t.write) && !(t.perm && blocked.includes(t.perm))));
+  const tools = Object.fromEntries(Object.entries(toolSpecs(ctx, "mcp", [], requester)).filter(([, t]) => can(t.perm) && !(staffOnly && t.write) && !toolBlocked(t.perm, blocked)));
   return { client, tools };
 }

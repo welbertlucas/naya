@@ -6,6 +6,8 @@ import { type AiProvider, pickContext, PROVIDER_LABEL } from "@/lib/ai-prompt";
 import { agendaOf, birthdays, type Ctx, freeAt, noShows, summary, todaySP, waiting } from "@/lib/assistant";
 import { knowledgeChunks, loadBrain } from "@/lib/brain-data";
 import { createPendingAction } from "@/lib/pending-actions";
+import { DASHBOARD_PERMS } from "@/lib/read-access";
+import { toolAllowed, toolBlocked, type ToolPerm } from "@/lib/tool-perms";
 
 // Ferramentas da Naya para uma IA: a da barra "Peça para a Naya" (painel) e a do conector MCP (Claude/ChatGPT da pessoa).
 // A IA só enxerga o sistema por elas, sempre restrita à empresa e às permissões de quem pediu.
@@ -25,8 +27,9 @@ const HOUR = z.string().regex(/^\d{2}:\d{2}$/).describe("Hora no formato HH:MM")
 const spIso = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00-03:00`).toISOString();
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: TZ, weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-type Spec = { description: string; perm: string | null; write?: boolean; inputSchema: z.ZodObject; execute: (input: never) => Promise<string> };
-const spec = <S extends z.ZodObject>(perm: string | null, description: string, inputSchema: S, execute: (input: z.infer<S>) => Promise<string>, write = false): Spec =>
+type Perm = ToolPerm; // regra em tool-perms.ts
+type Spec = { description: string; perm: Perm; write?: boolean; inputSchema: z.ZodObject; execute: (input: never) => Promise<string> };
+const spec = <S extends z.ZodObject>(perm: Perm, description: string, inputSchema: S, execute: (input: z.infer<S>) => Promise<string>, write = false): Spec =>
   ({ perm, description, inputSchema, execute: execute as (input: never) => Promise<string>, write });
 
 // Faz a ação preparada (depois do Confirmar no painel, ou direto no MCP). Confere tudo de novo, só dados da própria empresa.
@@ -76,8 +79,8 @@ export function toolSpecs(
     ver_livres: spec("agenda", "Profissionais livres em um dia (e, se informada, numa hora).", z.object({ dia: DAY, hora: HOUR.optional() }), ({ dia, hora }) => text(freeAt(ctx, dia, hora ?? null))),
     esperando_resposta: spec("conversas", "Clientes esperando resposta da equipe agora.", z.object({}), () => text(waiting(ctx))),
     faltas: spec("agenda", "Quem faltou nos últimos 7 dias.", z.object({}), () => text(noShows(ctx))),
-    aniversarios: spec("radar", "Aniversários nos próximos 7 dias.", z.object({}), () => text(birthdays(ctx))),
-    resumo: spec("relatorios", "Números do atendimento: conversas, agendamentos, comparecimentos, faltas, contatos novos e NPS.",
+    aniversarios: spec("clientes", "Aniversários nos próximos 7 dias.", z.object({}), () => text(birthdays(ctx))),
+    resumo: spec(DASHBOARD_PERMS, "Números do atendimento: conversas, agendamentos, comparecimentos, faltas, contatos novos e NPS.",
       z.object({ periodo: z.enum(["hoje", "7d", "30d"]) }), ({ periodo }) => text(summary(ctx, periodo))),
     buscar_contato: spec("clientes", "Procura contatos pelo nome e mostra o próximo horário de cada um.", z.object({ nome: z.string().min(2) }),
       async ({ nome }) => {
@@ -130,7 +133,8 @@ export function toolSpecs(
 }
 
 // "blocked": permissões que um módulo comercial desligado tirou da empresa; as ferramentas dessas áreas nem são oferecidas à IA.
-export async function runAssistantAI(ctx: Ctx, command: string, chain: { provider: AiProvider; model: string }[], userName: string | null, blocked: string[] = []) {
+// "perms": permissões de quem pediu (myPerms). A IA só recebe as ferramentas que essa pessoa pode usar, como no MCP (F58).
+export async function runAssistantAI(ctx: Ctx, command: string, chain: { provider: AiProvider; model: string }[], userName: string | null, blocked: string[] = [], perms: string[] | null = null) {
   const pending: PendingAction[] = [];
   const now = new Date().toLocaleString("pt-BR", { timeZone: TZ, dateStyle: "full", timeStyle: "short" });
   const instructions = [
@@ -144,7 +148,7 @@ export async function runAssistantAI(ctx: Ctx, command: string, chain: { provide
   ].join("\n");
   const res = await chat({
     clientId: ctx.client.id, chain, task: "assistant", instructions, messages: [{ role: "user", content: command }],
-    tools: Object.fromEntries(Object.entries(toolSpecs(ctx, "painel", pending)).filter(([, t]) => !(t.perm && blocked.includes(t.perm))).map(([k, t]) => [k, tool({ description: t.description, inputSchema: t.inputSchema, execute: (input: unknown) => t.execute(input as never) })])), maxSteps: 8,
+    tools: Object.fromEntries(Object.entries(toolSpecs(ctx, "painel", pending)).filter(([, t]) => !toolBlocked(t.perm, blocked) && toolAllowed(t.perm, perms)).map(([k, t]) => [k, tool({ description: t.description, inputSchema: t.inputSchema, execute: (input: unknown) => t.execute(input as never) })])), maxSteps: 8,
   });
   if (!res.ok) return { answer: `A IA não conseguiu responder agora. ${res.error}`, pending: [], by: null };
   return { answer: res.text || "Pronto.", pending, by: `${PROVIDER_LABEL[res.provider]}${res.failed.length ? " (plano B)" : ""}` };

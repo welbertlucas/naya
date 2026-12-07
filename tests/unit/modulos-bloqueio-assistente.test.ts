@@ -24,6 +24,7 @@ vi.mock("@/lib/module-access-data", () => ({
   moduleBlockedPerms: async () => h.blocked,
   permBlockedByModule: async () => h.confirmBlocked,
 }));
+vi.mock("@/lib/data", () => ({ myPerms: async () => ["*"] }));
 vi.mock("@/lib/brain-data", () => ({ loadBrain: async () => ({}), knowledgeChunks: () => [] }));
 vi.mock("@/lib/ai-budget", () => ({ budgetNotice: () => "" }));
 vi.mock("@/lib/reply-data", () => ({ aiRuntime: async () => ({ assistantAI: true, chain: [{ provider: "openai", model: "m" }], underBudget: true, blocked: false }) }));

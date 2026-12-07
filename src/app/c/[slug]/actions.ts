@@ -703,6 +703,9 @@ export async function setContactTemperature(slug: string, contactId: string, tem
 export async function translateConversation(slug: string, id: string) {
   const client = await getClientBySlug(slug);
   const supabase = await createClient();
+  // F58: traduzir grava nas mensagens (só com a permissão de Conversas): confere antes de gastar a tradução (paga pela Naya).
+  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "conversas" });
+  if (allowed !== true) return;
   const { data: rows } = await supabase.from("messages").select("id, body, transcript").eq("client_id", client.id).eq("conversation_id", id)
     .is("translation", null).neq("author", "sistema").order("created_at", { ascending: false }).limit(60);
   const list = (rows ?? []).filter((m) => (m.transcript ?? m.body).trim());
