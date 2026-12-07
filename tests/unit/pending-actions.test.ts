@@ -12,6 +12,7 @@ vi.mock("server-only", () => ({}));
 const DIA = addDaysISO(30);
 
 let calls: string[] = [];
+const adminUpdates: { table: string; patch: Record<string, unknown>; where: Record<string, unknown> }[] = [];
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => ({
@@ -19,7 +20,12 @@ vi.mock("@/lib/supabase/admin", () => ({
         calls.push(`admin:insert:${table}`);
         return { select: () => ({ single: async () => ({ data: { id: `pending-${calls.length}` }, error: null }) }) };
       },
-      update: () => { calls.push(`admin:update:${table}`); return { eq: async () => ({ data: null, error: null }) }; },
+      update: (patch: Record<string, unknown>) => {
+        calls.push(`admin:update:${table}`);
+        adminUpdates.push({ table, patch, where: {} });
+        const c: Record<string, unknown> = { eq: (col: string, v: unknown) => { adminUpdates[adminUpdates.length - 1].where[col] = v; return c; }, then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(ok) };
+        return c;
+      },
     }),
   }),
 }));
@@ -102,7 +108,7 @@ describe("Achado IA-01: agendar/desmarcar pelo MCP nunca executam direto", () =>
 // acesso). Aqui, com um "banco" na memória que imita a mesma condição (status = 'pendente'), provamos a parte
 // que é lógica de código: o resultado da execução usa os parâmetros GRAVADOS no pedido (nunca outros), e uma
 // segunda tentativa sobre o mesmo pedido não executa de novo.
-function fakeDecideSupabase(row: { id: string; status: string; payload: unknown; clientId: string }) {
+function fakeDecideSupabase(row: { id: string; status: string; payload: unknown; clientId: string }, opts: { explode?: boolean } = {}) {
   const readChain = (data: unknown) => {
     const c: Record<string, unknown> = {};
     for (const m of ["select", "eq", "in", "gt", "order", "limit"]) c[m] = () => c;
@@ -136,7 +142,7 @@ function fakeDecideSupabase(row: { id: string; status: string; payload: unknown;
       if (table === "appointments") return readChain({ id: "agendamento-1" });
       return readChain(null);
     },
-    rpc: async () => ({ data: null, error: null }),
+    rpc: async () => { if (opts.explode) throw new Error("detalhe interno do banco"); return { data: null, error: null }; },
   } as never;
 }
 
@@ -149,6 +155,19 @@ describe("Confirmar um pedido pendente (decidePendingAction)", () => {
     const r = await decidePendingAction({ supabase, client: { id: "empresa-1", slug: "loja", name: "Loja" } } as never, "pedido-1", "aprovada", "Dona");
     expect(r.ok).toBe(true);
     expect(row.status).toBe("aprovada");
+  });
+
+  it("F67 (H-07): exceção na execução não deixa o pedido preso em 'aprovada': vira 'falhou' sem o texto interno", async () => {
+    adminUpdates.length = 0;
+    const payload = { kind: "desmarcar", label: "Desmarcar Carla", appointmentId: "agendamento-1" };
+    const row = { id: "pedido-3", status: "pendente", payload, clientId: "empresa-1" };
+    const r = await decidePendingAction({ supabase: fakeDecideSupabase(row, { explode: true }), client: { id: "empresa-1", slug: "loja", name: "Loja" } } as never, "pedido-3", "aprovada", "Dona");
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/Não foi possível executar o pedido/);
+    const last = adminUpdates.at(-1)!;
+    expect(last.patch.status).toBe("falhou");
+    expect(String(last.patch.error)).not.toContain("detalhe interno");
+    expect(last.where).toEqual({ id: "pedido-3", client_id: "empresa-1" });
   });
 
   it("um pedido já decidido não executa de novo (segunda tentativa não encontra o pedido 'pendente')", async () => {
