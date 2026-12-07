@@ -526,7 +526,8 @@ export async function createContact(form: FormData) {
   if (rawCpf && !cpf) back(client.slug, "contatos", "CPF inválido: confira os números.");
   // Identidade única: telefone, e-mail ou CPF iguais = mesma pessoa (não cria outro); nome parecido pede confirmação.
   const confirmed = form.get("outra_pessoa") === "on";
-  const r = await resolveContact(createAdminClient(), client.id, { name, phone, email: rawEmail, cpf, source: "outro", consent: { channel: "cadastro manual" } }, { origin: "atendente", confirmed, actorName: await myName(supabase, client.id) }).catch(() => null);
+  // F61: cadastro feito pela equipe não é aceite da pessoa (o aceite entra quando ela mesma escrever).
+  const r = await resolveContact(createAdminClient(), client.id, { name, phone, email: rawEmail, cpf, source: "outro" }, { origin: "atendente", confirmed, actorName: await myName(supabase, client.id) }).catch(() => null);
   if (!r) back(client.slug, "contatos", "Não foi possível criar o contato.");
   const dupName = (m: { candidate: { name: string | null } }) => m.candidate.name ?? "contato sem nome";
   if (r!.decision === "bloquear") {
@@ -596,7 +597,7 @@ async function runImport(form: FormData, dryRun: boolean): Promise<{ client: { i
     const tags = cell(r, iTags).split(",").map((t) => t.trim().toLowerCase().slice(0, 30)).filter(Boolean).slice(0, 10);
     const birthday = parseBirthday(cell(r, iBirthday) || undefined);
     const res = await resolveContact(admin, client.id, {
-      name, phone, email, cpf, birthday, tags, source: "importado", consent: { channel: "importação de planilha" },
+      name, phone, email, cpf, birthday, tags, source: "importado", // F61: planilha não é aceite da pessoa
       extra: { city: cell(r, iCity).slice(0, 80) || null, neighborhood: cell(r, iNeighborhood).slice(0, 80) || null },
     }, { origin: "importacao", onPossible: "criar", pool, actorName, dryRun }).catch(() => null);
     if (!res) { row("erro", "não foi possível ler esta linha"); continue; }

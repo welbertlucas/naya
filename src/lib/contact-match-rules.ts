@@ -19,7 +19,7 @@ export type ContactInput = {
   source?: string | null; consent?: { channel: string } | null; tags?: string[]; extra?: Record<string, unknown>;
 };
 export type Normalized = { name: string | null; phone: string | null; email: string | null; cpf: string | null; birthday: string | null };
-export type Candidate = { id: string; name: string | null; phone: string | null; email: string | null; cpf: string | null; birthday: string | null; needs_review: boolean; tags?: string[]; identityHit?: "canal" | "externo" };
+export type Candidate = { id: string; name: string | null; phone: string | null; email: string | null; cpf: string | null; birthday: string | null; needs_review: boolean; tags?: string[]; consent_at?: string | null; identityHit?: "canal" | "externo" };
 export type Match = { candidate: Candidate; strength: "forte" | "possivel"; reasons: string[]; conflict: boolean; score: number };
 
 export const GENERIC_MAILBOXES = new Set(["contato", "contact", "atendimento", "comercial", "vendas", "financeiro", "info", "admin", "suporte", "sac", "ola", "oi", "teste", "mail", "email", "geral"]);
