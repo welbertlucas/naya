@@ -32,6 +32,8 @@ export async function disconnectGateway(channelId: string): Promise<DisconnectRe
   const driver = getGatewayDriver("evolution");
   const out = await driver.logout(a.creds);
   if (!out.ok) return no("gateway_indisponivel");
+  // F47 (fatia 2): desconexão pedida aqui é de propósito, então não gera o e-mail de "WhatsApp desconectado". Marca como já avisada; volta a valer quando reconectar.
+  await a.db.from("gateway_instances").update({ down_alert_at: new Date().toISOString() }).eq("client_id", a.ref.clientId).eq("channel_id", a.ref.channelId).then(() => null, () => null);
 
   const state = await driver.connectionState(a.creds);
   const next = state.ok ? statusFromConfirmed(state.data.state) : null;

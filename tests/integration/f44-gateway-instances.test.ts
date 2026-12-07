@@ -20,7 +20,7 @@ const novoCanal = async (c: Company, ext: string) =>
 describe("gateway_instances", () => {
   it("não tem coluna para QR, chave nem token", async () => {
     const cols = (await db.query("select column_name from information_schema.columns where table_name = 'gateway_instances'")).rows.map((r) => String(r.column_name));
-    expect(cols.sort()).toEqual(["channel_id", "client_id", "connected_at", "created_at", "driver", "id", "instance_name", "status"]);
+    expect(cols.sort()).toEqual(["channel_id", "client_id", "connected_at", "created_at", "down_alert_at", "down_since", "driver", "id", "instance_name", "status"]); // down_*: F47 (aviso de queda)
   });
   it("uma instância por canal e nome único por driver; status e driver validados", async () => {
     const ch = await novoCanal(A, `gw-a-${A.id}`);

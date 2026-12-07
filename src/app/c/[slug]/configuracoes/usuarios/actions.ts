@@ -163,6 +163,14 @@ export async function setUserDepartment(form: FormData) {
   done(client.slug, "Setor da pessoa atualizado.");
 }
 
+// F47: quem recebe o e-mail "WhatsApp por QR Code desconectado". Só muda a marcação da pessoa nesta empresa (client_id da sessão, RLS de "equipe").
+export async function setGatewayAlert(form: FormData) {
+  const { supabase, client } = await context(form);
+  const on = form.get("gateway_alert") === "on";
+  const { data } = await supabase.from("members").update({ gateway_alert: on }).eq("client_id", client.id).eq("user_id", str(form, "user_id")).select("user_id");
+  done(client.slug, !data?.length ? "Não foi possível salvar." : on ? "Essa pessoa vai receber o aviso de WhatsApp desconectado." : "Essa pessoa não recebe mais o aviso de WhatsApp desconectado.");
+}
+
 // Editar usuário: o nome dele nesta empresa (é o que aparece nas assinaturas e em "quem fez").
 export async function updateMember(form: FormData) {
   const { supabase, client } = await context(form);

@@ -67,7 +67,7 @@ export async function rebuildGatewayForSession(slug: string): Promise<ConnectRes
   const instanceName = `naya-${channelId}-${randomBytes(4).toString("hex")}`;
   const { data: inst } = await db.from("gateway_instances").select("id, instance_name").eq("client_id", ref.clientId).eq("channel_id", channelId).maybeSingle();
   if (inst) {
-    const { error } = await db.from("gateway_instances").update({ instance_name: instanceName, status: "desconectado" })
+    const { error } = await db.from("gateway_instances").update({ instance_name: instanceName, status: "desconectado", down_alert_at: new Date().toISOString() }) // F47: refazer é de propósito, sem e-mail de queda
       .eq("id", inst.id).eq("client_id", ref.clientId).eq("channel_id", channelId).eq("instance_name", inst.instance_name);
     if (error) return no("falha");
     const { data: now } = await db.from("gateway_instances").select("instance_name").eq("client_id", ref.clientId).eq("channel_id", channelId).maybeSingle();
