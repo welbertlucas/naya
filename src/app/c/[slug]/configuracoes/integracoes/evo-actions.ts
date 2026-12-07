@@ -54,7 +54,7 @@ export async function createEvoConnector(form: FormData) {
   if (await saveCreds(c, ep.id, dns, token)) { await undo(); return back(slug, "Não foi possível guardar o DNS e o token."); }
   const { error: e2 } = await c.admin.from("evo_connectors").insert({ client_id: c.clientId, endpoint_id: ep.id, start_date: start, fallback_link: fallback, created_by: c.userId });
   if (e2) { await undo(); return back(slug, "Não foi possível ligar o conector do EVO."); }
-  back(slug, "Conector do EVO ligado. A primeira leitura acontece no próximo dia às 7h (ou use “Testar conexão”). Nenhuma mensagem é enviada.");
+  back(slug, "Conector do EVO ligado. A primeira leitura acontece no próximo dia às 4h (ou use “Testar conexão”). Nenhuma mensagem é enviada.");
 }
 
 async function connector(c: Ctx, id: string) {
