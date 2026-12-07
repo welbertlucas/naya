@@ -179,6 +179,9 @@ export async function sendStaffAudio(slug: string, id: string, path: string, sec
   const [user, client] = await Promise.all([getUser(), getClientBySlug(slug)]);
   if (!path.startsWith(`${client.id}/${id}/`) || !/^[\w/-]+\.(webm|ogg|m4a)$/.test(path)) return { ok: false, error: "Arquivo inválido." };
   const supabase = await createClient();
+  // F67: mesma barreira da resposta por texto. O envio ao canal usa o cliente de serviço (sem RLS), então a permissão é conferida aqui.
+  const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: "conversas" });
+  if (allowed !== true) return { ok: false, error: "Sem permissão para responder conversas." };
   const { data: conv } = await supabase.from("conversations").select("id, channel_id").eq("id", id).eq("client_id", client.id).maybeSingle();
   if (!conv) return { ok: false, error: "Conversa não encontrada." };
   if (await onLegacyChannel(supabase, client.id, conv.channel_id)) return { ok: false, error: LEGACY_CHANNEL_NOTICE };
