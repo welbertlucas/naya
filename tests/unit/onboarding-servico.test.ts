@@ -153,6 +153,30 @@ describe("a entrevista", () => {
   });
 });
 
+describe("F58: perfil sem a permissão (recepção, só conversas) e gente de fora", () => {
+  it("não lê o aviso, não responde, não autoriza nem revoga, não gera, não decide e não aplica; a sessão fica intacta", async () => {
+    const s = await svc(); const { m } = await pronta();
+    const g = await s.grant(m.ctx(DONO), { granteeUserId: GERENTE, granteeKind: "gerente", scopes: ["preencher"] });
+    if (!g.ok) throw new Error(g.error);
+    const antes = JSON.stringify(m.sessao());
+    const semIA = { chat: (async () => ({ ok: true, text: "{}" })) as never, runtime: async () => ({ chain: [], underBudget: true }) };
+    for (const quem of [RECEPCAO, OUTRO]) {
+      expect(await s.acknowledge(m.ctx(quem)), `${quem}: aviso`).toMatchObject({ ok: false });
+      expect(await s.answer(m.ctx(quem), { kind: "triage", id: "S1", value: "funcionando" }), `${quem}: responder`).toMatchObject({ ok: false });
+      expect(await s.answer(m.ctx(quem), { kind: "faq", question: "Tem estacionamento?", answer: "Sim, gratuito para alunos." }), `${quem}: FAQ`).toMatchObject({ ok: false });
+      expect(await s.grant(m.ctx(quem), { granteeUserId: quem, granteeKind: "gerente", scopes: ["preencher", "aplicar"] }), `${quem}: autorizar`).toMatchObject({ ok: false });
+      expect(await s.grantByEmail(m.ctx(quem), { email: "gerente@exemplo.com", kind: "gerente", scopes: ["preencher"] }, { staffUserIdByEmail: async () => null }), `${quem}: autorizar por e-mail`).toMatchObject({ ok: false });
+      expect(await s.revoke(m.ctx(quem), g.grant.id), `${quem}: revogar`).toMatchObject({ ok: false });
+      expect(await s.generate(m.ctx(quem), semIA), `${quem}: gerar`).toMatchObject({ ok: false });
+      expect(await s.decide(m.ctx(quem), "1", { action: "aprovar" } as never), `${quem}: decidir`).toMatchObject({ ok: false });
+      expect(await s.decideBulk(m.ctx(quem), { action: "aprovar", ids: ["1"], allEligible: true }), `${quem}: decidir em lote`).toMatchObject({ ok: false });
+      expect(await s.applyAll(m.ctx(quem)), `${quem}: aplicar`).toMatchObject({ ok: false });
+    }
+    expect(JSON.stringify(m.sessao())).toBe(antes);
+    expect(m.tables.brain_items).toHaveLength(0);
+  });
+});
+
 describe("proposta, revisão e aplicação, ponta a ponta", () => {
   const ia = (texto: string, caro = 1500): Deps["chat"] => async () => ({ ok: true, text: texto, provider: "openai", model: "m", costMicros: caro, ms: 3, failed: [] } as never);
   const semIA = { chat: ia("{}"), runtime: async () => ({ chain: [], underBudget: true }) };
