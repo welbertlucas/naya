@@ -71,6 +71,10 @@ export const LINKS: NavLink[] = [
   { href: "/configuracoes", label: "Configurações", icon: "config", perm: "configuracoes" },
 ];
 // Para onde o item leva: numa área, a primeira seção que a pessoa pode ver (ex.: quem só tem "clientes" cai em Contatos).
+// Nome e ícone do item. Sem a permissão do Radar (ex.: módulo desligado na plataforma), a área só tem Contatos e Etiquetas: o item se chama
+// "Contatos", com o ícone de contatos, para não prometer um Radar que a pessoa não vai encontrar (pedido do dono, 07/12/2026).
+export const linkView = (link: NavLink, perms: string[]): { label: string; icon: IconName } =>
+  link.area === "radar" && !hasAny(perms, "radar") ? { label: "Contatos", icon: "contatos" } : { label: link.label, icon: link.icon };
 export const linkTarget = (link: NavLink, perms: string[]) => (link.area ? areaSections(link.area).find((s) => hasAny(perms, s.perm))?.href ?? link.href : link.href);
 
 // Telas internas e palavras que também levam a cada menu na busca.
@@ -142,6 +146,7 @@ function MenuSearch({ base, perms }: { base: string; perms: string[] }) {
         .filter((r) => r.ok)
         .sort((a, b) => b.score - a.score)
         .map((r) => r.p)
+        .map((p) => (p.parent === "Radar" && !hasAny(perms, "radar") ? { ...p, parent: "Contatos" } : p)) // sem o Radar, Contatos e Etiquetas aparecem sob "Contatos", como no menu
         .slice(0, 8)
     : [];
 
@@ -207,17 +212,18 @@ export function ClientNav({ slug, perms, badges = {}, collapsed = false }: { slu
       <div className={`flex flex-col gap-0.5 text-sm ${collapsed ? "w-full items-center" : ""}`}>
         {LINKS.filter((link) => !(link.unless && (perms.includes("*") || perms.includes(link.unless)))).filter((link) => hasAny(perms, link.perm)).map((link) => {
           const href = base + linkTarget(link, perms);
+          const view = linkView(link, perms);
           const active = link.href === "" ? pathname === base : [link.href, ...(link.match ?? [])].some((h) => pathname === base + h || pathname.startsWith(`${base}${h}/`));
           const badge = badges[link.href];
           return (
             <Link
               key={link.label}
               href={href}
-              title={collapsed ? link.label : undefined}
+              title={collapsed ? view.label : undefined}
               aria-current={active ? "page" : undefined}
               className={`relative flex items-center rounded-lg py-2 ${collapsed ? "size-10 justify-center" : "justify-between px-2.5"} ${active ? "bg-side-active font-semibold text-side-ink" : "text-side-text hover:bg-side-hover hover:text-side-ink"}`}
             >
-              <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}><span className="text-side-icon"><NavIcon name={link.icon} /></span>{!collapsed && (link.hint ? <span className="flex min-w-0 flex-col leading-tight"><span>{link.label}</span><span className="text-[11px] font-normal text-side-muted">{link.hint}</span></span> : link.label)}</span>
+              <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}><span className="text-side-icon"><NavIcon name={view.icon} /></span>{!collapsed && (link.hint ? <span className="flex min-w-0 flex-col leading-tight"><span>{view.label}</span><span className="text-[11px] font-normal text-side-muted">{link.hint}</span></span> : view.label)}</span>
               {badge ? (
                 collapsed
                   ? <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-icon px-1 text-[10px] font-semibold text-white">{badge}</span>

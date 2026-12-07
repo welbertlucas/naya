@@ -2,7 +2,7 @@
 // src/lib/nav-areas.ts), cada seção só para quem tem a permissão dela, e o item da área levando à primeira seção que a pessoa pode ver.
 import { describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({}), useSearchParams: () => new URLSearchParams() }));
-import { LINKS, childIsActive, hasAny, linkTarget } from "@/components/client-nav";
+import { LINKS, childIsActive, hasAny, linkTarget, linkView } from "@/components/client-nav";
 import { AREAS, ART_EDITOR_FULL_WIDTH, areaSections } from "@/lib/nav-areas";
 
 const base = "/c/x";
@@ -108,5 +108,20 @@ describe("editor de arte usa a largura toda", () => {
     expect(full("/campanhas/artes/479b66e6-3124-40d2-b412-4ffb446026cb")).toBe(true);
     expect(full("/campanhas/artes/modelo/n-promocao")).toBe(true); // usar um modelo (prévia ao lado)
     for (const p of ["/campanhas/artes", "/campanhas/artes/modelos", "/campanhas/artes/modelo", "/campanhas/artes/modelo/a/b", "/campanhas/criador", "/campanhas/indicacoes", "/campanhas/legendas"]) expect(full(p), p).toBe(false);
+  });
+});
+
+describe("Radar desligado: o item do menu vira Contatos", () => {
+  const radar = LINKS.find((l) => l.label === "Radar")!;
+  it("com a permissão do Radar, o item se chama Radar e leva à Visão geral", () => {
+    expect(linkView(radar, ["radar", "clientes"])).toEqual({ label: "Radar", icon: "radar" });
+    expect(linkView(radar, ["*"])).toEqual({ label: "Radar", icon: "radar" });
+  });
+  it("sem a permissão do Radar (módulo desligado), o item se chama Contatos e leva a Contatos", () => {
+    expect(linkView(radar, ["clientes", "conversas"])).toEqual({ label: "Contatos", icon: "contatos" });
+    expect(linkTarget(radar, ["clientes", "conversas"])).toBe("/contatos");
+  });
+  it("os outros itens não mudam de nome", () => {
+    for (const l of LINKS.filter((x) => x.area !== "radar")) expect(linkView(l, ["clientes"]).label).toBe(l.label);
   });
 });
