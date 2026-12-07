@@ -64,7 +64,7 @@ export default async function Contatos({ params, searchParams }: PageProps<"/c/[
 
   return (
     <>
-      <PageHeader eyebrow={`${client.name} · Radar`} title="Contatos" subtitle={`${total.toLocaleString("pt-BR")} ${total === 1 ? "pessoa" : "pessoas"}${incompletos ? " com cadastro incompleto" : ""}${busca ? ` com “${busca}”` : ""}${etiqueta ? ` com a etiqueta #${etiqueta}` : ""}`} actions={canExport ? <ExportContactsButton slug={slug} filter={filterObj} filterText={filterText} filteredTotal={total} allTotal={everyone} /> : undefined} />
+      <PageHeader eyebrow={client.name} title="Contatos" subtitle={`${total.toLocaleString("pt-BR")} ${total === 1 ? "pessoa" : "pessoas"}${incompletos ? " com cadastro incompleto" : ""}${busca ? ` com “${busca}”` : ""}${etiqueta ? ` com a etiqueta #${etiqueta}` : ""}`} actions={canExport ? <ExportContactsButton slug={slug} filter={filterObj} filterText={filterText} filteredTotal={total} allTotal={everyone} /> : undefined} />
       <Notice message={aviso} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <form className="min-w-[280px] max-w-[440px] flex-1">

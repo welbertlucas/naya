@@ -11,7 +11,7 @@ export function SettingsNav({ base, groups }: { base: string; groups: SettingsGr
   const pathname = usePathname();
   const isActive = (href: string) => (href ? pathname.startsWith(base + href) : pathname === base);
   return (
-    <nav aria-label="Seções das configurações" className="flex items-center gap-1 overflow-x-auto border-b border-line">
+    <nav aria-label="Seções das configurações" className="flex items-center gap-1 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none]">
       {groups.map((g, gi) => (
         <div key={g.title} role="group" aria-label={g.title} className={`flex shrink-0 items-center gap-1 ${gi > 0 ? "ml-2 border-l border-line pl-3" : ""}`}>
           {g.items.map((it) => <TabLink key={it.href} href={base + it.href} active={isActive(it.href)} label={it.label} />)}
