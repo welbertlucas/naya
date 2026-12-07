@@ -5,12 +5,13 @@ import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { getSender } from "@/lib/email-marketing";
 import { emailLogoFor } from "@/lib/email-marketing-rules";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 export default async function NewEmailTemplate({ params, searchParams }: PageProps<"/c/[slug]/campanhas/email-marketing/modelo/novo">) {
   const { slug } = await params;
   const { aviso } = await searchParams;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail Marketing" />;
+  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail Marketing" moduleOff={await permBlockedByModule(client.id, "automacoes", "tela")} />;
   const supabase = await createClient();
   const [brand, sender] = await Promise.all([getBrand(client.id), getSender(supabase, client.id)]);
   const tone = sender?.logo_tone ?? "escuro";

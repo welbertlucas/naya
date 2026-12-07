@@ -8,6 +8,7 @@ import { formatDay, formatTime } from "@/lib/format";
 import { npsCategory, REPLY_CHANNEL_LABEL, suggestedReply } from "@/lib/nps";
 import { loadReplyOptions } from "@/lib/nps-reply-data";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 const CAT_CLASS = { promotor: "bg-ok-soft text-ok", passivo: "bg-warn-soft text-warn", detrator: "bg-bad-soft text-bad" } as const;
 const CAT_LABEL = { promotor: "Promotor", passivo: "Passivo", detrator: "Detrator" } as const;
@@ -20,7 +21,7 @@ export default async function NpsResponseDetailPage({ params }: PageProps<"/c/[s
   const { slug, id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Respostas (NPS)" />;
+  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Respostas (NPS)" moduleOff={await permBlockedByModule(client.id, "nps", "tela")} />;
   const supabase = await createClient();
   const [{ data: r }, { data: answers }, { data: invite }, { data: me }] = await Promise.all([
     supabase.from("nps_responses")

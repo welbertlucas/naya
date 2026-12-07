@@ -7,12 +7,13 @@ import { emailLogoFor, templateInStepsFilter } from "@/lib/email-marketing-rules
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { getSender } from "@/lib/email-marketing";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 export default async function EmailTemplatePage({ params, searchParams }: PageProps<"/c/[slug]/campanhas/email-marketing/modelo/[id]">) {
   const { slug, id } = await params;
   const { aviso, confirmar } = await searchParams;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail Marketing" />;
+  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="E-mail Marketing" moduleOff={await permBlockedByModule(client.id, "automacoes", "tela")} />;
   const supabase = await createClient();
   const [{ data: t }, { data: usingMk }, { data: usingSteps }, brand, sender] = await Promise.all([
     supabase.from("email_templates").select("id, name, subject, body, button_label, button_url, active, is_default, archived_at").eq("id", id).eq("client_id", client.id).maybeSingle(),

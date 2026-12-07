@@ -9,6 +9,7 @@ import { formatInt } from "@/lib/format";
 import { type NpsGroup, npsReport } from "@/lib/metrics";
 import { NPS_PERIODS, npsPeriod } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 // Satisfação (NPS), no desenho do Motriz. Os números vêm da função nps_report do banco. A navegação entre
 // Visão geral/Pesquisas/Respostas mora no submenu da sidebar (client-nav.tsx); aqui só o conteúdo da Visão geral.
@@ -23,7 +24,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
   const { slug } = await params;
   const { periodo, de, ate, aviso } = await searchParams;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Satisfação" />;
+  if (!hasPerm(await myPerms(client.id), "nps")) return <NoAccess area="Satisfação" moduleOff={await permBlockedByModule(client.id, "nps", "tela")} />;
   const supabase = await createClient();
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
   const period = npsPeriod(str(periodo), { de: str(de), ate: str(ate) });

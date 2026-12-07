@@ -3,6 +3,7 @@ import { McpConnect } from "@/components/mcp-connect";
 import { Card, Empty, ExternalLinkIcon, NoAccess, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca");
 
@@ -56,7 +57,7 @@ const GUIDES = [
 export default async function Connectors({ params }: PageProps<"/c/[slug]/conectores">) {
   const { slug } = await params;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "conectores")) return <NoAccess area="Naya via MCP" />;
+  if (!hasPerm(await myPerms(client.id), "conectores")) return <NoAccess area="Naya via MCP" moduleOff={await permBlockedByModule(client.id, "conectores", "tela")} />;
   const supabase = await createClient();
   const [{ data: tokens }, { data: auth }] = await Promise.all([
     supabase.from("mcp_tokens").select("id, name, user_id, user_name, created_at, last_used_at, revoked_at").eq("client_id", client.id).order("created_at", { ascending: false }),

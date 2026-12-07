@@ -4,14 +4,14 @@ import { tagsInUse } from "@/lib/campaigns";
 import { EMAIL_MACHINE_MODELS } from "@/lib/email-marketing-rules";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
-import { isModuleOff } from "@/lib/module-access-data";
+import { isModuleOff, permBlockedByModule } from "@/lib/module-access-data";
 import { conditionsNeedAgenda, describeConditions, smartListsFor } from "@/lib/radar";
 
 export default async function NewEmailMachine({ params, searchParams }: PageProps<"/c/[slug]/maquinas/email-marketing/nova">) {
   const { slug } = await params;
   const { aviso, modelo } = await searchParams;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" />;
+  if (!hasPerm(await myPerms(client.id), "automacoes")) return <NoAccess area="Máquinas" moduleOff={await permBlockedByModule(client.id, "automacoes", "tela")} />;
   const agendaOff = await isModuleOff(client.id, "agenda", "ui:maquinas");
   const model = EMAIL_MACHINE_MODELS.find((m) => m.key === modelo && !(agendaOff && conditionsNeedAgenda(m.filters))); // M7: "Quem sumiu" não abre sem a Agenda
   const supabase = await createClient();

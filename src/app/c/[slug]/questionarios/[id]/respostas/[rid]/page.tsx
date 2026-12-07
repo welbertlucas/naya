@@ -5,6 +5,7 @@ import { formatDay, formatTime } from "@/lib/format";
 import { formatBrPhone } from "@/lib/phone";
 import { answerLabel, normalizeQuestions } from "@/lib/questionnaire-rules";
 import { createClient } from "@/lib/supabase/server";
+import { permBlockedByModule } from "@/lib/module-access-data";
 
 export const metadata = { title: "Resposta" };
 
@@ -13,7 +14,7 @@ export const metadata = { title: "Resposta" };
 export default async function ResponsePage({ params }: PageProps<"/c/[slug]/questionarios/[id]/respostas/[rid]">) {
   const { slug, id, rid } = await params;
   const client = await getClientBySlug(slug);
-  if (!hasPerm(await myPerms(client.id), "questionarios_respostas")) return <NoAccess area="Respostas dos questionários" />;
+  if (!hasPerm(await myPerms(client.id), "questionarios_respostas")) return <NoAccess area="Respostas dos questionários" moduleOff={await permBlockedByModule(client.id, "questionarios_respostas", "tela")} />;
   const supabase = await createClient();
   const { data: r } = await supabase.from("questionnaire_responses")
     .select("id, created_at, contact_id, questionnaire_id, version_id, contacts:contacts!questionnaire_responses_contact_id_fkey(name, phone, email)").eq("id", rid).eq("questionnaire_id", id).eq("client_id", client.id).maybeSingle();
