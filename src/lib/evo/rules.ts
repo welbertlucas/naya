@@ -9,7 +9,9 @@ export const MONTH_CAP = 300; // E2: teto da Naya por mês
 export const MAX_ATTEMPTS_PER_DAY = 3;
 export const RETRY_AFTER_MIN = 15;
 export const PAGE = 50; // máximo do /receivables/debtors
-export const MIRROR_PAGE = 500;
+export const MIRROR_PAGE = 50; // página do espelho: 500 de uma vez fazia o EVO não responder a tempo (Itapoã, 07/12/2026)
+export const MIRROR_PAGES_PER_RUN = 10; // várias páginas por rodada, até o teto do dia ou o tempo acabar
+export const MIRROR_BUDGET_MS = 20_000; // não começa página nova depois disso (a rota do cron tem 60 s)
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const int = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null);

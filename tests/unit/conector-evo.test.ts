@@ -2,7 +2,7 @@
 // (27/10/2026): telefone com 11 dígitos sem DDI, debtStatus em texto, link de cobrança em evo-totem.w12app.com.br. Nenhuma rede, nenhum banco.
 import { describe, expect, it, vi } from "vitest";
 import { evoClient, type EvoGet, type EvoResult } from "@/lib/evo/api";
-import { budgetLeft, chargeCutoff, failedEvent, LINK_PER_RUN, toLink, isDue, localNow, memberName, memberPhone, newDebts, paidEvent, parseDebt, parseMember, type ConnectorState, type MemberInfo } from "@/lib/evo/rules";
+import { budgetLeft, chargeCutoff, failedEvent, LINK_PER_RUN, MIRROR_BUDGET_MS, MIRROR_PAGES_PER_RUN, toLink, isDue, localNow, memberName, memberPhone, newDebts, paidEvent, parseDebt, parseMember, type ConnectorState, type MemberInfo } from "@/lib/evo/rules";
 import { runEvo, type EvoStore } from "@/lib/evo/sync";
 import { evoNote } from "@/lib/dispatch-rules";
 
@@ -211,10 +211,38 @@ describe("a rodada diária", () => {
     expect(calls).toHaveLength(1);
     expect(s.events).toHaveLength(0);
   });
-  it("espelho: página cheia avança; página curta volta ao começo", async () => {
-    const full = Array.from({ length: 500 }, (_, i) => member({ idMember: 1000 + i }));
-    const { api } = fakeApi((path, p) => (path.endsWith("/members") && !p.idsMembers ? { ok: true, data: full } : { ok: true, data: [] }));
-    expect((await runEvo(api, fakeStore().store, { ...INPUT, mirrorSkip: 500 })).mirrorSkip).toBe(1000);
+  it("espelho: páginas de 50, várias por rodada; para no teto e continua de onde parou", async () => {
+    const full = Array.from({ length: 50 }, (_, i) => member({ idMember: 1000 + i }));
+    let left = 3;
+    const { api, calls } = fakeApi((path, p) => (path.endsWith("/members") && !p.idsMembers ? { ok: true, data: full } : { ok: true, data: [] }));
+    const gated: EvoGet = async (path, p) => (left-- > 0 ? api(path, p) : { ok: false, kind: "teto", status: null });
+    const r = await runEvo(gated, fakeStore().store, { ...INPUT, chargeFrom: null, mirrorSkip: 500 });
+    expect(r).toMatchObject({ ok: true, complete: true, espelho: 150, mirrorSkip: 650 });
+    expect(calls.map((c) => [c.params.take, c.params.skip])).toEqual([[50, 500], [50, 550], [50, 600]]);
+  });
+  it("espelho: página curta volta ao começo e encerra a rodada", async () => {
+    const { api, calls } = fakeApi((path, p) => (path.endsWith("/members") && !p.idsMembers ? { ok: true, data: [member({ idMember: 9 })] } : { ok: true, data: [] }));
+    const r = await runEvo(api, fakeStore().store, { ...INPUT, chargeFrom: null, mirrorSkip: 300 });
+    expect(r).toMatchObject({ ok: true, complete: true, espelho: 1, mirrorSkip: 0 });
+    expect(calls).toHaveLength(1);
+  });
+  it("espelho: nunca passa de MIRROR_PAGES_PER_RUN páginas nem começa página nova depois do tempo", async () => {
+    const full = Array.from({ length: 50 }, (_, i) => member({ idMember: 1 + i }));
+    const { api, calls } = fakeApi((path, p) => (path.endsWith("/members") && !p.idsMembers ? { ok: true, data: full } : { ok: true, data: [] }));
+    await runEvo(api, fakeStore().store, { ...INPUT, chargeFrom: null });
+    expect(calls).toHaveLength(MIRROR_PAGES_PER_RUN);
+    let t = 0;
+    const slow = fakeApi((path, p) => { t += MIRROR_BUDGET_MS / 2; return path.endsWith("/members") && !p.idsMembers ? { ok: true, data: full } : { ok: true, data: [] }; });
+    const r = await runEvo(slow.api, fakeStore().store, { ...INPUT, chargeFrom: null, clock: () => t });
+    expect(slow.calls).toHaveLength(2);
+    expect(r.mirrorSkip).toBe(100);
+  });
+  it("espelho falhou (EVO não respondeu): o que andou fica, o erro guarda o código e o dia não conta como feito", async () => {
+    const full = Array.from({ length: 50 }, (_, i) => member({ idMember: 1 + i }));
+    let n = 0;
+    const { api } = fakeApi(() => (++n === 1 ? { ok: true, data: full } : { ok: false, kind: "fora_do_ar", status: 504 }));
+    const r = await runEvo(api, fakeStore().store, { ...INPUT, chargeFrom: null });
+    expect(r).toMatchObject({ ok: false, failure: "fora_do_ar", failureStatus: 504, complete: false, espelho: 50, mirrorSkip: 50 });
   });
   it("lista falhar não derruba a rodada", async () => {
     const { api } = fakeApi((path, p) => (path.endsWith("/debtors") && !p.membersIds ? { ok: true, data: [debt()] } : path.endsWith("/members") && p.idsMembers ? { ok: true, data: [member()] } : { ok: true, data: [] }));
