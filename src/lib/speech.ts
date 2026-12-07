@@ -1,13 +1,14 @@
 import "server-only";
 import { audioSeconds } from "@/lib/audio-duration";
+import { azureAllows } from "@/lib/azure-quota";
 import { speechCostMicros, sttCostMicros } from "@/lib/platform-cost";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // A Naya fala: Azure Speech (voz neural), com uma chave da Naya para todas as empresas.
-// Gera direto no formato de mensagem de voz do Telegram (OGG/Opus). Teto mensal abaixo da cota grátis (500 mil caracteres).
+// Gera direto no formato de mensagem de voz do Telegram (OGG/Opus). Tetos mensais (geral e por empresa) em azure-quota-rules.ts (F66).
 // Sem a chave configurada ou no teto, a Naya só responde por escrito (como antes).
 
-export const SPEECH_MONTHLY_CAP = 450_000;
+export { SPEECH_MONTHLY_CAP } from "@/lib/azure-quota-rules";
 export const SPEECH_MAX_CHARS = 1000; // resposta longa demais vai só por escrito
 
 export const speechConfigured = () => !!process.env.AZURE_SPEECH_KEY && !!process.env.AZURE_SPEECH_REGION;
@@ -39,20 +40,12 @@ export function speakable(text: string) {
 }
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
-async function usedThisMonth() {
-  const start = new Date();
-  start.setUTCDate(1);
-  start.setUTCHours(0, 0, 0, 0);
-  const { data } = await createAdminClient().from("speech_usage").select("chars").gte("created_at", start.toISOString()).limit(100000);
-  return (data ?? []).reduce((sum, r) => sum + Number(r.chars), 0);
-}
-
 // format: "ogg" (padrão, mensagem de voz do Telegram) ou "mp3" (toca em qualquer navegador, usado na amostra do painel).
 export async function synthesize(input: { clientId: string; text: string; lang: string | null; gender: string; conversationId?: string | null; format?: "ogg" | "mp3" }): Promise<Uint8Array | null> {
   const voice = voiceFor(input.lang, input.gender);
   const text = speakable(input.text);
   if (!speechConfigured() || !voice || !text || text.length > SPEECH_MAX_CHARS) return null;
-  if ((await usedThisMonth()) + text.length > SPEECH_MONTHLY_CAP) return null;
+  if (!(await azureAllows("speech", input.clientId, text.length))) return null;
   let ok = false;
   try {
     const res = await fetch(`https://${process.env.AZURE_SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`, {
@@ -84,6 +77,7 @@ export async function recognize(input: { clientId: string; audio: Uint8Array; mi
   if (!speechConfigured() || !type) return null; // outros formatos: fica para o Gemini
   let ok = false;
   const seconds = audioSeconds(input.audio, input.mime);
+  if (!(await azureAllows("listen", input.clientId, Math.round(seconds * 1000)))) return null; // F66: no teto, o áudio sem transcrição vai para a equipe
   try {
     const res = await fetch(`https://${process.env.AZURE_SPEECH_REGION}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=${locale}&format=simple`, {
       method: "POST",
