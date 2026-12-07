@@ -127,6 +127,10 @@ describe("cliente HTTP do EVO", () => {
     expect(await run(new Response("x", { status: 429 }))).toEqual({ ok: false, kind: "limite", status: 429 });
     expect(await run(new Response("segredo no corpo", { status: 423 }))).toEqual({ ok: false, kind: "bloqueado", status: 423 });
     expect(await run(new Response("", { status: 401 }))).toEqual({ ok: false, kind: "credencial", status: 401 });
+    // 401 com o EVO sobrecarregado ou sem conseguir entrar no próprio banco: passageiro, não desliga o conector
+    expect(await run(new Response("Timeout expired. The timeout period elapsed", { status: 401 }))).toEqual({ ok: false, kind: "fora_do_ar", status: 401 });
+    expect(await run(new Response("A connection was successfully established with the server, but then an error occurred during the login process", { status: 401 }))).toEqual({ ok: false, kind: "fora_do_ar", status: 401 });
+    expect(await run(new Response("Unauthorized", { status: 401 }))).toEqual({ ok: false, kind: "credencial", status: 401 });
     expect(await run(null)).toEqual({ ok: false, kind: "fora_do_ar", status: null });
     expect(await run(new Response("não é json", { status: 200 }))).toEqual({ ok: false, kind: "resposta", status: 200 });
   });
