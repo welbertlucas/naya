@@ -56,7 +56,7 @@ Limites:
 
 ## 3. Proposta: uma rodada por dia, só leitura
 ```
-Todo dia às 7h (horário da empresa), no worker que já roda a cada 5 min:
+Todo dia às 4h (horário da empresa; era 7h até 07/12/2026), no worker que já roda a cada 5 min:
   1. GET /receivables?accountStatus=4&dueDateStart=<data em que o conector foi ligado>   (páginas de 50)
      └─ novos = idReceivable que a Naya ainda não viu
   2. GET /members?idsMembers=<idMember dos novos>&showMemberships=true                  (1 chamada por 50 pessoas)
@@ -123,7 +123,7 @@ Todas aprovadas pelo dono em 27/10/2026, conforme a recomendação. A E3 revista
 | E5 | Qual nome usar em `{nome}` | Aprovado: o **apelido**, se houver, senão o **primeiro nome**. |
 | E6 | Criar o contato na Naya quando o aluno ainda não é contato | Aprovado: **sim**, com nome e telefone, origem `importado` e a marca "EVO". |
 | E7 | Mais de uma conta atrasada da mesma pessoa | Aprovado: **uma mensagem só**, com a conta mais recente. A lista mostra "N contas em atraso". |
-| E8 | Horário da rodada | Aprovado: **7h**. Antes de cada envio da 2b, a Naya confere quem pagou hoje. |
+| E8 | Horário da rodada | Aprovado: **7h**; mudado pelo dono para **4h** em 07/12/2026 (janela de 0h a 5h indicada pelo suporte do EVO, depois da carga noturna do Atlas). Antes de cada envio da 2b, a Naya confere quem pagou hoje. |
 | E9 | Usar o `ClearedDebt` (aviso imediato de pagamento) | Aprovado: **não na versão 1**. |
 | E10 | Comportamento no 423 ou com o limite esgotado | Aprovado: **desligar o conector e avisar o dono**. Religar só pelo botão do dono. |
 | E11 | De onde vem o `{link}`, já que a API liberada não dá o link de cada cobrança | Aprovado: um **link fixo de pagamento da academia**, cadastrado pelo dono na integração (por exemplo, a página do aluno no site ou totem do EVO, onde ele entra e paga). O link passa pela lista de domínios e é o mesmo para todos. Se a academia não tiver essa página, o texto fica **sem link** e diz para responder a mensagem ou procurar a recepção. |
