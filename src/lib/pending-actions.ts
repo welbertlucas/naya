@@ -50,9 +50,17 @@ export async function decidePendingAction(
   if (error || !claimed) return { ok: false, message: "Esse pedido não está mais disponível (já foi decidido, expirou, ou você não tem mais acesso a ele)." };
   if (decision === "recusada") return { ok: true, message: "Pedido recusado." };
 
-  const result = await applyAction(ctx, claimed.payload as PendingAction);
+  // F67 (H-07): se applyAction lançar exceção, o pedido não pode ficar preso em "aprovada": vira "falhou" com uma mensagem genérica
+  // (o texto da exceção pode trazer detalhe interno e não vai para o banco nem para a tela).
+  let result: { ok: boolean; message: string };
+  try {
+    result = await applyAction(ctx, claimed.payload as PendingAction);
+  } catch (e) {
+    console.error("pedido da IA: exceção ao executar", claimed.id, e instanceof Error ? e.name : "erro");
+    result = { ok: false, message: "Não foi possível executar o pedido. Nada foi alterado por esta tentativa; peça de novo se ainda precisar." };
+  }
   await createAdminClient().from("pending_actions")
     .update({ status: result.ok ? "executada" : "falhou", executed_at: new Date().toISOString(), error: result.ok ? null : result.message })
-    .eq("id", claimed.id);
+    .eq("id", claimed.id).eq("client_id", client.id);
   return result;
 }
