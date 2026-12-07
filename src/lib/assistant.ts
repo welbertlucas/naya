@@ -6,6 +6,7 @@ import { panelSummary, waitingReply } from "@/lib/metrics";
 import { dayStart } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
 import { MODULE_OFF_MESSAGE } from "@/lib/module-access";
+import { DASHBOARD_PERMS } from "@/lib/read-access";
 
 // Executa o pedido da barra "Peça para a Naya" com os dados do sistema (sem IA, sem custo),
 // sempre com as permissões de quem pediu (as regras de acesso do banco valem aqui também).
@@ -99,14 +100,25 @@ export async function summary({ supabase, client }: Ctx, period: "hoje" | "7d" |
 
 export const NO_ACCESS_MESSAGE = "O seu perfil não tem acesso à agenda. Peça a quem administra a empresa para ajustar as suas permissões.";
 
-// Permissão da área que cada pedido toca (só as que são módulo comercial importam aqui).
+// Permissão da área que cada pedido toca. "agenda" também é módulo comercial (o aviso do módulo desligado vem antes).
 const intentPerm = (intent: ReturnType<typeof parseIntent>): string | null =>
   intent.kind === "agenda" || intent.kind === "livres" || intent.kind === "faltas" || intent.kind === "agendar" || intent.kind === "desmarcar" || (intent.kind === "abrir" && intent.target === "agenda")
     ? "agenda" : null;
 
+// F58: os outros pedidos que mostram dados também exigem a permissão da área (qualquer uma da lista), como as telas:
+// quem espera resposta = Conversas; aniversários = Contatos; resumo = o mesmo acesso que mostra o Dashboard.
+const READ_PERMS: Partial<Record<ReturnType<typeof parseIntent>["kind"], { perms: readonly string[]; area: string }>> = {
+  espera: { perms: ["conversas"], area: "Conversas" },
+  aniversarios: { perms: ["clientes"], area: "Contatos" },
+  resumo: { perms: DASHBOARD_PERMS, area: "Dashboard" },
+};
+export const noAccessTo = (area: string) => `O seu perfil não tem acesso a ${area}. Peça a quem administra a empresa para ajustar as suas permissões.`;
+const anyOf = (perms: string[], list: readonly string[]) => perms.includes("*") || list.some((p) => perms.includes(p));
+
 // Pedido escrito na barra, reconhecido por palavras (sem IA, sem custo). "understood: false" quando não entendeu.
 // "blocked": permissões que um módulo comercial desligado tirou da empresa (hoje, só "agenda"). Os pedidos dessa área não são atendidos.
-export async function runCommand(client: Ctx["client"], command: string, blocked: string[] = []): Promise<AssistantResult & { understood?: boolean }> {
+// "perms": permissões de quem pediu (myPerms, já sem as dos módulos desligados). Sem a lista, a Agenda é conferida no banco (has_perm).
+export async function runCommand(client: Ctx["client"], command: string, blocked: string[] = [], perms?: string[]): Promise<AssistantResult & { understood?: boolean }> {
   const ctx: Ctx = { supabase: await createClient(), client };
   const { supabase } = ctx;
   const today = todaySP();
@@ -117,9 +129,11 @@ export async function runCommand(client: Ctx["client"], command: string, blocked
   // Pedido da Agenda sem a permissão "agenda": o banco já não devolve as linhas (M3), então responder "nada marcado" enganaria. Quem tem a permissão (ou é da equipe Naya) segue como antes.
   const needed = intentPerm(intent);
   if (needed) {
-    const { data: allowed } = await supabase.rpc("has_perm", { target: client.id, perm: needed });
+    const allowed = perms ? anyOf(perms, [needed]) : (await supabase.rpc("has_perm", { target: client.id, perm: needed })).data;
     if (!allowed) return ok({ answer: NO_ACCESS_MESSAGE, actions: [] });
   }
+  const read = READ_PERMS[intent.kind];
+  if (read && perms && !anyOf(perms, read.perms)) return ok({ answer: noAccessTo(read.area), actions: [] });
 
   if (intent.kind === "abrir") return ok({ answer: `Abrindo ${LABEL[intent.target]}.`, actions: [], link: { href: `${base}/${intent.target}`, label: `Abrir ${LABEL[intent.target]}` } });
   if (intent.kind === "agenda") return ok(await agendaOf(ctx, intent.day));
