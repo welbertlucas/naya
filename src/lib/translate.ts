@@ -1,4 +1,5 @@
 import "server-only";
+import { azureAllows } from "@/lib/azure-quota";
 import { translationCostMicros } from "@/lib/platform-cost";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -6,18 +7,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // Teto mensal abaixo da cota grátis (2 milhões de caracteres): passou, a Naya segue sem traduzir (como antes).
 // Sem a chave configurada, nada muda.
 
-export const TRANSLATE_MONTHLY_CAP = 1_900_000;
+export { TRANSLATE_MONTHLY_CAP } from "@/lib/azure-quota-rules"; // tetos geral e por empresa: azure-quota-rules.ts (F66)
 const ENDPOINT = "https://api.cognitive.microsofttranslator.com/translate?api-version=3.0";
 
 export const translatorConfigured = () => !!process.env.AZURE_TRANSLATOR_KEY && !!process.env.AZURE_TRANSLATOR_REGION;
-
-export async function translationUsedThisMonth() {
-  const start = new Date();
-  start.setUTCDate(1);
-  start.setUTCHours(0, 0, 0, 0);
-  const { data } = await createAdminClient().from("translation_usage").select("chars").gte("created_at", start.toISOString()).limit(100000);
-  return (data ?? []).reduce((sum, r) => sum + Number(r.chars), 0);
-}
 
 // Traduz os textos para "to". Sem "from", o Translator descobre o idioma (vem em "detected").
 export async function translate(
@@ -26,7 +19,7 @@ export async function translate(
   const texts = input.texts.map((t) => t.slice(0, 4000));
   const chars = texts.reduce((n, t) => n + t.length, 0);
   if (!translatorConfigured() || !chars) return null;
-  if ((await translationUsedThisMonth()) + chars > TRANSLATE_MONTHLY_CAP) return null;
+  if (!(await azureAllows("translation", input.clientId, chars))) return null;
 
   const url = `${ENDPOINT}&to=${encodeURIComponent(input.to)}${input.from ? `&from=${encodeURIComponent(input.from)}` : ""}`;
   let ok = false;
