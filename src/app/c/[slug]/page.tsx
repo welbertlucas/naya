@@ -94,7 +94,8 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
           </div>
           <SplitBar format={formatInt} parts={[
             { label: "Só pela IA", value: s.ai_only, color: CHART_PRIMARY },
-            { label: "Com a equipe", value: Math.max(0, s.conversations - s.ai_only), color: "var(--color-accent)" },
+            { label: "Com a equipe", value: Math.max(0, s.conversations - s.ai_only - s.no_reply), color: "var(--color-accent)" },
+            { label: "Sem resposta", value: s.no_reply, color: "var(--color-muted)" },
           ]} />
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-3 text-sm">
             <div><dt className="text-xs text-muted">1ª resposta da IA</dt><dd className="font-semibold">{formatDuration(d.avg_first_response_ai_s)}</dd></div>

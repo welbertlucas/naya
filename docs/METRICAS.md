@@ -7,7 +7,8 @@ Períodos sempre no fuso da empresa, com início incluído e fim excluído.
 | Métrica | Definição | Função |
 |---|---|---|
 | Conversas | Conversas com pelo menos uma mensagem no período | `panel_summary` |
-| Resolvidas só pela IA | Conversas do período sem transferência e sem resposta da equipe | `panel_summary.ai_only` |
+| Resolvidas só pela IA | Conversas do período que a Naya respondeu, sem transferência e sem resposta da equipe (desde 07/12/2026; antes a conversa sem resposta nenhuma também contava) | `panel_summary.ai_only` |
+| Sem resposta | Conversas do período sem resposta da Naya nem da equipe e sem transferência | `panel_summary.no_reply` |
 | Transferências | Pedidos de transferência para humano no período | `panel_summary.handoffs` |
 | Novos contatos | Contatos criados no período | `panel_summary.new_contacts` |
 | Agendamentos marcados | Criados no período, exceto cancelados | `panel_summary.booked` |
