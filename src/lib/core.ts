@@ -13,6 +13,7 @@ import { refreshContactPhoto } from "@/lib/contact-photo";
 import { bookingChat } from "@/lib/booking-chat";
 import { type PresenceHandle, startPresence } from "@/lib/presence";
 import { checkPrices, PRICE_GUARD_REPLY } from "@/lib/price-guard";
+import { ACTION_GUARD_REPLY, actionClaims, toldTeamDone } from "@/lib/action-guard";
 import { isPaced, JOIN_WAIT_MS, pacingClock, REPLY_CAP_PER_MINUTE, remainingDelayMs, waitForReplySlot } from "@/lib/reply-pacing";
 import { type BookingAsk, isConfirm, isDecline, readBookingAsk } from "@/lib/booking-chat-rules";
 import { type ConfirmacaoAsk, confirmedReply, numberedChoice, readConfirmacaoAsk } from "@/lib/confirmacao-chat-rules";
@@ -478,6 +479,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   let text = r.text, layer: ReplyLayer = r.layer, handoff = !!r.handoff, unanswered = !!r.unanswered, aiFailed = false;
   let teamPromised = false; // a IA disse ao cliente que a equipe vai cuidar do assunto
   let priceProblems: string[] | null = null; // F62: valores que a IA ia citar e não estão no que ela recebeu
+  let actionClaimed = false; // F78: a IA ia dizer que agendou, cancelou ou enviou algo sem o sistema ter feito
   // Ordem da IA: idioma da MENSAGEM atual (tradutor, ou palavras típicas de pt/en/es); null = a IA acompanha o cliente. NÃO herda o idioma da conversa:
   // r.language pode vir da última resposta da Naya (regra de "3", "ok" em decideReply), e uma frase em francês depois de respostas em inglês não é inglês.
   const onlyPt = !settings.languages?.some((l) => l !== "pt"); // só português marcado em Idiomas: mensagem sem pista de idioma ("Em áudio") nunca puxa a IA para outro idioma
@@ -496,17 +498,23 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
     // Sem a memória do contato: ela vem do que o cliente disse, e valor dito pelo cliente não vale como fonte.
     const companyOnly = buildInstructions(ctx.knowledge, msgLang, [brainCtx, ourNote].filter(Boolean).join("\n\n"));
     const check = res.ok && res.text ? checkPrices(res.text, [companyOnly, ...ctx.knowledge.offerings.map((o) => `${o.name}: ${o.price}`), ...turns.filter((h) => h.from === "naya").map((h) => h.text)]) : null;
+    const claims = res.ok && res.text ? actionClaims(res.text) : [];
     if (check && !check.ok) {
       priceProblems = check.problems;
       text = PRICE_GUARD_REPLY; layer = "equipe"; handoff = true;
       console.warn("ia: resposta segurada por valor fora do catálogo", { cliente: client.id, conversa: conv.id, quantos: check.problems.length }); // sem texto nem valores
+    } else if (claims.length) {
+      // F78: na camada da IA nada foi agendado, cancelado nem enviado (quem faz é o código, com as próprias mensagens). A afirmação seria falsa.
+      actionClaimed = true;
+      text = ACTION_GUARD_REPLY; layer = "equipe"; handoff = true;
+      console.warn("ia: resposta segurada por ação não feita", { cliente: client.id, conversa: conv.id, tipos: claims.join(",") }); // sem texto
     } else if (res.ok && res.text && aiDidntKnow(res.text)) {
       // A IA disse que vai confirmar com a equipe: sem isso ninguém era avisado e o cliente ficava esperando (06/12/2026).
       // A conversa vai para a equipe e a pergunta vira "sem resposta" no Cérebro (abaixo, por unanswered); não vira sugestão.
       text = res.text; handoff = true; unanswered = true;
     } else if (res.ok && res.text) {
       text = res.text;
-      if (aiPromisedTeam(res.text)) { handoff = true; teamPromised = true; } // "vou avisar a equipe": a equipe precisa saber
+      if (aiPromisedTeam(res.text) || toldTeamDone(res.text)) { handoff = true; teamPromised = true; } // "vou avisar a equipe": a equipe precisa saber
       await learnFromAi({ clientId: client.id, question: said, answer: text, faqs: ctx.knowledge.faqs, conversationId: conv.id });
     } else { text = AI_FAILED_REPLY; layer = "equipe"; handoff = true; unanswered = true; aiFailed = true; }
   }
@@ -514,7 +522,7 @@ async function processInbound(channel: Channel, adapter: ChannelAdapter, auth: C
   await reply(prefix ? `${prefix}\n\n${text}` : text, { layer, menu: r.menu, language: r.language, source: r.source, ...(r.langCode ? { lang_code: r.langCode } : {}) }, layer === "ia" ? null : r.ptAnswer ?? null, voice);
   if (handoff) {
     // Nível 3: vai para a equipe com um resumo (pela IA quando disponível; senão, as últimas mensagens do cliente).
-    const reason: HandoffReason = aiFailed ? "ia_falhou" : priceProblems ? "valor_fora" : unanswered ? "sem_resposta" : teamPromised ? "equipe_prometida" : "pedido";
+    const reason: HandoffReason = aiFailed ? "ia_falhou" : priceProblems ? "valor_fora" : actionClaimed ? "acao_inventada" : unanswered ? "sem_resposta" : teamPromised ? "equipe_prometida" : "pedido";
     const clientSaid = [...ordered.filter((m) => m.direction === "in").map((m) => m.body), said];
     let summary = handoffSummary(reason, clientSaid);
     if (priceProblems) summary = `${summary.trim()} Valores que a IA ia citar: ${priceProblems.join(", ")}.`;
