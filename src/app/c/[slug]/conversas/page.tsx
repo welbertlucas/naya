@@ -31,7 +31,7 @@ const HIDDEN_CHANNEL = "telegram";
 const SOURCE: Record<string, string> = { anuncio: "Anúncio", organico: "Orgânico", indicacao: "Indicação", site: "Site", importado: "Importado", outro: "Outro" };
 
 type Row = {
-  id: string; status: string; assignee: string | null; summary: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; unread_at: string | null; contact_id: string | null;
+  id: string; status: string; assignee: string | null; protocol: string | null; close_reason: string | null; closed_by_name: string | null; last_message_at: string; unread_at: string | null; contact_id: string | null;
   contacts: { name: string | null; photo_path: string | null; tags: string[]; source: string | null; temperature: string | null} | null;
   channels: { kind: string } | null;
 };
@@ -84,7 +84,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const counts: Record<string, number> = { todas: cTodas, nao_lidas: cNaoLidas, minhas: cMinhas, espera: waiting.length, humano: cHumano, ia: cIa, encerrada: cEncerrada };
 
   const etiqueta = typeof sp.etiqueta === "string" ? sp.etiqueta.slice(0, 30) : "";
-  let q = supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, unread_at, contact_id, contacts:contacts!conversations_contact_id_fkey" + (etiqueta ? "!inner" : "") + "(name, photo_path, tags, source, temperature), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(240);
+  let q = supabase.from("conversations").select("id, status, assignee, protocol, close_reason, closed_by_name, last_message_at, unread_at, contact_id, contacts:contacts!conversations_contact_id_fkey" + (etiqueta ? "!inner" : "") + "(name, photo_path, tags, source, temperature), channels:channels!conversations_channel_id_fkey!inner(kind)").eq("client_id", client.id).order("last_message_at", { ascending: false }).limit(240);
   q = q.neq("channels.kind", HIDDEN_CHANNEL);
   if (canal) q = q.eq("channels.kind", canal);
   // Busca única por protocolo, nome, telefone ou CPF (os dois últimos comparados só pelos números). O PostgREST não
@@ -118,7 +118,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const selectedId = typeof sp.c === "string" ? sp.c : null;
   const selected = selectedId ? rows.find((r) => r.id === selectedId) ?? null : null;
   const { data: sel } = selectedId && !selected
-    ? await supabase.from("conversations").select("id, status, assignee, summary, protocol, close_reason, closed_by_name, last_message_at, unread_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, photo_path, tags, source, temperature), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
+    ? await supabase.from("conversations").select("id, status, assignee, protocol, close_reason, closed_by_name, last_message_at, unread_at, contact_id, contacts:contacts!conversations_contact_id_fkey(name, photo_path, tags, source, temperature), channels:channels!conversations_channel_id_fkey(kind)").eq("id", selectedId).eq("client_id", client.id).maybeSingle()
     : { data: null };
   // Abriu uma conversa antiga (link do perfil do contato)? Mostra o contato pela conversa mais recente dele, com o histórico todo.
   const base0Conv = (selected ?? (sel as unknown as Row | null));
@@ -127,6 +127,9 @@ export default async function Conversations({ params, searchParams }: PageProps<
   const { data: threadData } = conv && conv.contact_id
     ? await supabase.from("conversations").select("id, protocol, channels:channels!conversations_channel_id_fkey(kind)").eq("client_id", client.id).eq("contact_id", conv.contact_id).order("created_at")
     : { data: [] };
+  // F57: o resumo que a IA escreve ao passar para a equipe é conteúdo da conversa; vem pela função que exige a permissão Conversas.
+  const { data: summaryRows } = conv ? await supabase.rpc("conversation_summaries", { target: client.id, ids: [conv.id] }) : { data: [] };
+  const convSummary = ((summaryRows ?? []) as { summary: string | null }[])[0]?.summary ?? null;
   const thread = (threadData ?? []) as unknown as { id: string; protocol: string | null; channels: { kind: string } | null }[];
   const threadIds = thread.length ? thread.map((t) => t.id) : conv ? [conv.id] : [];
   const [{ data: msgs }, { data: notes }, { data: quick }, { data: reasons }, { data: me }, contactInfo, { data: journeyData }] = conv
@@ -332,7 +335,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 </div>
               </details>
             </header>
-            {conv.summary && <p className="mx-5 mt-4 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn"><strong>Resumo para a equipe:</strong> {conv.summary}</p>}
+            {convSummary && <p className="mx-5 mt-4 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn"><strong>Resumo para a equipe:</strong> {convSummary}</p>}
             {canTranslate && untranslated && (
               <form action={translateConversation.bind(null, slug, conv.id)} className="mx-5 mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-accent-soft px-3 py-2 text-sm">
                 <span className="flex flex-1 items-center gap-1.5"><GlobeIcon /> Conversa em {languageName(lang!)}.</span>
