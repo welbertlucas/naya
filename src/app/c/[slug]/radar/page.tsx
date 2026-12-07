@@ -16,7 +16,7 @@ import {
   applyConditions, type Conditions, conditionsNeedAgenda, countList, type CrmRow, describeConditions, listRows, pipelineFor, smartListsFor,
   PIPELINE_FIRST,
 } from "@/lib/radar";
-const CHANNELS = Object.fromEntries(["whatsapp", "instagram", "telegram"].map((k) => [k, { label: CHANNEL_LABEL[k] }]));
+const CHANNELS = Object.fromEntries(["whatsapp", "instagram"].map((k) => [k, { label: CHANNEL_LABEL[k] }]));
 import { SEND_STATUS } from "@/lib/fila-envios";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -105,7 +105,7 @@ async function Lists({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2.5">
-        <span className="flex items-center gap-1.5 text-sm font-semibold text-accent-ink"><BrainIcon /> Recomendações do Cérebro da IA</span>
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-accent-ink"><BrainIcon /> Listas prontas <span className="font-normal text-muted">(regras fixas, sem IA)</span></span>
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5">
           {SMART_LISTS.map((l, i) => (
             <ListCard key={l.key} href={withQuick({ lista: l.key })} title={l.title} why={l.why} count={counts[i]} active={smart?.key === l.key} />
