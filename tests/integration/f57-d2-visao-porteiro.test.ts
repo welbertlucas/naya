@@ -18,6 +18,7 @@ const DESCIDA = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000012
 const DESCIDA_M3 = readFileSync(join(raiz, "supabase", "rollbacks", "20261214000013_m3_leitura_agenda.down.sql"), "utf8"); // o M3 usa o schema private: sai antes do D2
 const DESCIDA_M2_VISTA = readFileSync(join(process.cwd(), "supabase", "rollbacks", "20261214000022_contact_crm_created_at.down.sql"), "utf8"); // a view ganhou created_at depois do D2: desfaz-se na ordem inversa
 const roda = (sql: string) => (db.exec ? db.exec(sql) : db.query(sql));
+const DESCIDA_F57_TEXTO = readFileSync(join(process.cwd(), "supabase", "rollbacks", "20261214000038_f57_texto_mensagens.down.sql"), "utf8"); // a visão das mensagens também mora no schema private: sai antes
 const DESCIDA_EVO_RADAR = readFileSync(join(process.cwd(), "supabase", "rollbacks", "20261214000024_evo_condicoes_radar.down.sql"), "utf8"); // as portarias do Radar dependem destas tabelas: descem antes
 
 const entrar = async (nome: string, perms: string[]) => {
@@ -141,6 +142,7 @@ describe("rollback", () => {
     await estado("S1");
     await db.query("begin");
     try {
+      await roda(DESCIDA_F57_TEXTO);
       await roda(DESCIDA_EVO_RADAR);
       await roda(DESCIDA_M2_VISTA);
       await roda(DESCIDA_M3);
