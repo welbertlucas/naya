@@ -42,7 +42,8 @@ function query(table: string) {
   };
   return b;
 }
-const db = { from: (t: string) => query(t) } as never;
+const loginEmail: Record<string, string> = { uOld: "antigo@a.test" };
+const db = { from: (t: string) => query(t), auth: { admin: { getUserById: async (id: string) => ({ data: { user: loginEmail[id] ? { email: loginEmail[id] } : null } }) } } } as never;
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => db }));
 
 const NOW = new Date("2026-12-07T15:00:00.000Z");
@@ -115,6 +116,13 @@ describe("F47: sendGatewayDownAlerts", async () => {
     const out = await sendGatewayDownAlerts(db, new Date(NOW.getTime() + 5 * 60000));
     expect(sent.map((s) => s.to)).toEqual(["dono@b.test"]); // a queda de A já foi avisada; a de B só agora passou dos 10 min
     expect(out.sent).toBe(1);
+  });
+
+  it("cadastro antigo sem e-mail na empresa: usa o e-mail de login da pessoa", async () => {
+    tables.members = [{ client_id: "A", user_id: "uOld", email: null, gateway_alert: true }, { client_id: "A", user_id: "uNada", email: null, gateway_alert: true }];
+    const out = await sendGatewayDownAlerts(db, NOW);
+    expect(out.sent).toBe(1);
+    expect(sent.map((s) => s.to)).toEqual(["antigo@a.test"]);
   });
 
   it("ninguém marcado: não reivindica (quem marcar durante a queda ainda recebe)", async () => {

@@ -81,9 +81,9 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
                           </form>
                           <form action={setGatewayAlert} className="flex flex-wrap items-center gap-2">
                             {hidden}<input type="hidden" name="user_id" value={m.user_id} />
-                            <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="gateway_alert" defaultChecked={!!m.gateway_alert} disabled={!m.email} />
+                            <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="gateway_alert" defaultChecked={!!m.gateway_alert} />
                               Receber por e-mail o aviso de WhatsApp desconectado (quando o WhatsApp por QR Code cair por mais de 10 minutos)</label>
-                            {m.email && <button className="rounded-lg border border-line bg-surface px-3 py-1 text-xs hover:bg-ground">Salvar aviso</button>}
+                            <button className="rounded-lg border border-line bg-surface px-3 py-1 text-xs hover:bg-ground">Salvar aviso</button>
                           </form>
                           <p className="text-xs text-muted">E-mail de acesso: {m.email ?? "—"}. {mine ? "Foto, assinatura e senha você muda em Minha conta." : "O e-mail de acesso só a própria pessoa troca."}</p>
                           {!mine && m.email && (

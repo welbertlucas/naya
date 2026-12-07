@@ -30,8 +30,14 @@ export async function sendGatewayDownAlerts(db: Db = createAdminClient(), now = 
       const ensaio = !!ch?.settings && typeof ch.settings === "object" && (ch.settings as Record<string, unknown>).f44_ensaio === true;
       if (!ch || !client || !ch.active || ch.kind !== "whatsapp_gateway" || ensaio || client.demo) continue;
       out.due++;
-      const { data: people } = await db.from("members").select("email").eq("client_id", clientId).eq("gateway_alert", true);
-      const to = [...new Set((people ?? []).map((p) => String(p.email ?? "").trim().toLowerCase()).filter((e) => e.includes("@")))];
+      const { data: people } = await db.from("members").select("user_id, email").eq("client_id", clientId).eq("gateway_alert", true);
+      const emails = await Promise.all((people ?? []).map(async (p) => {
+        if (String(p.email ?? "").includes("@")) return String(p.email);
+        // Cadastros antigos não têm o e-mail na empresa (members.email): usa o e-mail de login da própria pessoa (só o dela, pelo user_id deste membro).
+        const { data } = await db.auth.admin.getUserById(p.user_id as string).catch(() => ({ data: null }));
+        return data?.user?.email ?? "";
+      }));
+      const to = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter((e) => e.includes("@")))];
       if (!to.length) { out.skipped++; continue; } // ninguém marcado: confere de novo na próxima rodada (quem marcar durante a queda ainda recebe)
 
       const claimedAt = now.toISOString();
