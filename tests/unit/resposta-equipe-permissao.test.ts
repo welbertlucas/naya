@@ -26,6 +26,7 @@ vi.mock("@/lib/supabase/server", () => ({
       };
       return q;
     },
+    storage: { from: () => ({ download: async () => ({ data: new Blob([new Uint8Array([1, 2])]) }) }) },
     rpc: async (name: string, args: { perm?: string }) => {
       if (name === "has_perm") { h.perms.push(String(args.perm)); return { data: h.perm }; }
       return { data: "Equipe" };
@@ -53,5 +54,27 @@ describe("replyAsStaff: permissão de Conversas", () => {
     const { replyAsStaff } = await import("@/app/c/[slug]/actions");
     await replyAsStaff("empresa", "cv", form({ body: "   " }));
     expect(h.perms).toEqual([]); expect(h.delivered).toBe(0);
+  });
+});
+
+// F67: o áudio gravado pela equipe também sai pelo canal com o cliente de serviço; antes só a regra do banco segurava.
+describe("sendStaffAudio: permissão de Conversas", () => {
+  const path = `${CID}/cv/a1.webm`;
+  it("sem a permissão, recusa antes de gravar ou enviar", async () => {
+    const { sendStaffAudio } = await import("@/app/c/[slug]/actions");
+    expect(await sendStaffAudio("empresa", "cv", path, 5)).toEqual({ ok: false, error: "Sem permissão para responder conversas." });
+    expect(h.perms).toEqual(["conversas"]);
+    expect(h.inserts).toEqual([]); expect(h.updates).toEqual([]); expect(h.delivered).toBe(0);
+  });
+  it("arquivo de outra pasta é recusado antes de qualquer consulta", async () => {
+    const { sendStaffAudio } = await import("@/app/c/[slug]/actions");
+    expect((await sendStaffAudio("empresa", "cv", "outra-empresa/cv/a1.webm", 5)).ok).toBe(false);
+    expect(h.perms).toEqual([]);
+  });
+  it("com a permissão, grava e envia como antes", async () => {
+    h.perm = true;
+    const { sendStaffAudio } = await import("@/app/c/[slug]/actions");
+    expect(await sendStaffAudio("empresa", "cv", path, 5)).toEqual({ ok: true });
+    expect(h.inserts).toContain("messages"); expect(h.delivered).toBe(1);
   });
 });
