@@ -102,3 +102,13 @@ body {
   [data-conversation-screen] textarea::placeholder { font-size: 14px; }
   [data-conversation-screen] header select { width: 6rem; }
 }
+
+/* Computador, tela de Conversas: a lista e a conversa ocupam exatamente a altura que sobra (a caixa de digitar fica sempre à vista, com ou sem os avisos no topo).
+   Em janela muito baixa vale a altura da própria tela, com rolagem. */
+@media (width >= 64rem) and (height >= 36rem) {
+  body:has([data-inbox]) { display: flex; flex-direction: column; height: 100dvh; }
+  body:has([data-inbox]) [data-app-shell] { flex: 1; min-height: 0; }
+  body:has([data-inbox]) [data-app-shell] > nav { height: 100%; }
+  body:has([data-inbox]) main { display: flex; flex-direction: column; min-height: 0; }
+  main > [data-inbox] { flex: 1; min-height: 0; }
+}
