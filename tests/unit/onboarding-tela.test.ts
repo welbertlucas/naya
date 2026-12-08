@@ -276,10 +276,10 @@ describe("revisão da proposta", () => {
   it("aplicar: desabilitado e com o motivo enquanto falta decidir ou há bloqueio; habilitado só quando pode", () => {
     const pendente = html(session({ status: "proposto", proposal: proposal([item(), item({ id: "H01" })], { decided: 1 }) }));
     expect(desabilitado(pendente, "Aplicar ao Cérebro")).toBe(true);
-    expect(pendente).toContain("Falta decidir 1 item(ns).");
+    expect(pendente).toContain("Falta decidir 1 item.");
     const bloqueado = html(session({ status: "revisado", proposal: proposal([item()], { decided: 1, allDecided: true, blocked: 1 }) }));
     expect(desabilitado(bloqueado, "Aplicar ao Cérebro")).toBe(true);
-    expect(bloqueado).toContain("bloqueado(s)");
+    expect(bloqueado).toContain("1 item bloqueado");
     const pronto = html(session({ status: "revisado", proposal: proposal([item({ verdict: { state: "aplicar", reasons: [], final: "x" } })], { decided: 1, allDecided: true, blocked: 0, canApply: true }) }));
     expect(desabilitado(pronto, "Aplicar ao Cérebro")).toBe(false);
     const semDireito = html(session({ status: "revisado", role: { ...dono, isOwner: false, canApply: false }, proposal: proposal([item({ verdict: { state: "aplicar", reasons: [], final: "x" } })], { decided: 1, allDecided: true, blocked: 0, canApply: true }) }));

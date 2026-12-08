@@ -4,6 +4,7 @@ import { Card, Notice, Pill, buttonClass, inputClass } from "@/components/ui";
 import { CAMPAIGN_STATUS } from "@/lib/campaigns";
 import { getClientBySlug } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 const STEPS = ["Legenda e copy", "Arte", "Para quem", "Disparo"];
@@ -43,7 +44,7 @@ export default async function CampaignBuilderPage({ params, searchParams }: Page
         </ol>
         </div>
       </Card>
-      <Card title="Suas campanhas" note={`${(list ?? []).length} campanha(s)`}>
+      <Card title="Suas campanhas" note={`${(list ?? []).length} ${plural((list ?? []).length, "campanha", "campanhas")}`}>
         {(list ?? []).length ? (
           <ul className="flex flex-col divide-y divide-line">
             {(list ?? []).map((c) => (
@@ -54,7 +55,7 @@ export default async function CampaignBuilderPage({ params, searchParams }: Page
                     <span className="text-xs text-muted">
                       {c.channel === "email" ? "E-mail · " : ""}{c.created_by_name} · criada {when(c.created_at)}
                       {c.status === "agendada" && c.scheduled_for ? ` · envio ${when(c.scheduled_for)}` : ""}
-                      {c.recipients ? ` · ${c.recipients} contato(s)` : ""}
+                      {c.recipients ? ` · ${c.recipients} ${plural(c.recipients, "contato", "contatos")}` : ""}
                     </span>
                   </span>
                   <Pill tone={CAMPAIGN_STATUS[c.status]?.tone ?? "muted"}>{CAMPAIGN_STATUS[c.status]?.label ?? c.status}</Pill>

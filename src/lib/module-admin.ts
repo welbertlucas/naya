@@ -1,6 +1,7 @@
 // Regras puras do interruptor de módulos no Painel Naya (sem banco): o que cada módulo mostra, o que ligar/desligar exige e como ler o vencimento.
 import { MODULES, MODULE_KEYS, requiredModules, type ModuleKey } from "@/lib/modules";
 import type { Enforcement } from "@/lib/module-access";
+import { plural } from "@/lib/format";
 
 export type ModuleRow = { module_key: string; status: string; valid_until: string | null };
 export type ModuleStatus = "enabled" | "disabled";
@@ -62,8 +63,8 @@ export const EVENT_LABEL: Record<string, string> = {
 export function disableWarning(futureAppointments: number, queuedTasks: number): string | null {
   if (!futureAppointments && !queuedTasks) return null;
   const parts = [];
-  if (futureAppointments) parts.push(`${futureAppointments} agendamento(s) futuro(s) continuam marcados, mas deixam de aparecer para a empresa`);
-  if (queuedTasks) parts.push(`${queuedTasks} tarefa(s) automática(s) na fila (lembretes, confirmações) serão canceladas`);
+  if (futureAppointments) parts.push(`${futureAppointments} ${plural(futureAppointments, "agendamento futuro continua marcado", "agendamentos futuros continuam marcados")}, mas ${plural(futureAppointments, "deixa", "deixam")} de aparecer para a empresa`);
+  if (queuedTasks) parts.push(`${queuedTasks} ${plural(queuedTasks, "tarefa automática", "tarefas automáticas")} na fila (lembretes, confirmações) ${plural(queuedTasks, "será cancelada", "serão canceladas")}`);
   return parts.join("; ") + ".";
 }
 

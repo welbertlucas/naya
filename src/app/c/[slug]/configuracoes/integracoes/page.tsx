@@ -6,6 +6,7 @@ import { Card, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@
 import { getClientBySlug } from "@/lib/data";
 import { DAY_CAP, MONTH_CAP, localNow } from "@/lib/evo/rules";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 const STATUS: Record<string, { tone: "ok" | "warn" | "muted" | "bad"; text: string }> = {
   registrado: { tone: "ok", text: "Registrado" }, contato_desconhecido: { tone: "warn", text: "Contato desconhecido" }, contato_descadastrado: { tone: "warn", text: "Contato descadastrado" }, recusado: { tone: "bad", text: "Recusado" },
@@ -88,7 +89,7 @@ export default async function Integrations({ params, searchParams }: PageProps<"
               </div>
               {x.status !== "ativo" && x.off_reason && <Notice tone="bad">{x.off_reason}</Notice>}
               {x.status === "ativo" && x.last_error && <p className="text-xs text-warn">Última tentativa: {x.last_error}</p>}
-              <p className="text-sm">{x.last_ok_at ? <>Última leitura em {when(x.last_ok_at)}: {res.novos ?? 0} dívida(s) nova(s) na lista, {res.sem_celular ?? 0} sem celular, {res.pagos ?? 0} paga(s), {res.espelho ?? 0} aluno(s) atualizados, {res.contatos ?? 0} contato(s) novos ou ligados.{(res.ausencias ?? 0) > 0 && <> {res.ausencias} aluno(s) ausente(s) na fila de “Ativos sem passagem”.</>}{(res.ausencias_sem_contato ?? 0) > 0 && <> {res.ausencias_sem_contato} ausente(s) nunca escreveram para a academia e ficaram de fora.</>}{res.maquina === "desligada" && <> A máquina <Link href={`/c/${slug}/maquinas`} className="text-accent hover:underline">Cobrança recusada (EVO)</Link> está desligada: ninguém novo entra na lista.</>}</> : "Nenhuma leitura completa ainda."}</p>
+              <p className="text-sm">{x.last_ok_at ? <>Última leitura em {when(x.last_ok_at)}: {res.novos ?? 0} {plural(res.novos ?? 0, "dívida nova", "dívidas novas")} na lista, {res.sem_celular ?? 0} sem celular, {res.pagos ?? 0} {plural(res.pagos ?? 0, "paga", "pagas")}, {res.espelho ?? 0} {plural(res.espelho ?? 0, "aluno atualizado", "alunos atualizados")}, {res.contatos ?? 0} {plural(res.contatos ?? 0, "contato novo ou ligado", "contatos novos ou ligados")}.{(res.ausencias ?? 0) > 0 && <> {res.ausencias} {plural(res.ausencias ?? 0, "aluno ausente", "alunos ausentes")} na fila de “Ativos sem passagem”.</>}{(res.ausencias_sem_contato ?? 0) > 0 && <> {res.ausencias_sem_contato} {plural(res.ausencias_sem_contato ?? 0, "ausente nunca escreveu", "ausentes nunca escreveram")} para a academia e {plural(res.ausencias_sem_contato ?? 0, "ficou", "ficaram")} de fora.</>}{res.maquina === "desligada" && <> A máquina <Link href={`/c/${slug}/maquinas`} className="text-accent hover:underline">Cobrança recusada (EVO)</Link> está desligada: ninguém novo entra na lista.</>}</> : "Nenhuma leitura completa ainda."}</p>
               <div className="flex flex-wrap gap-2">
                 <form action={testEvoConnection}>{hidden}<input type="hidden" name="id" value={x.id} /><button className={ghostButtonClass}>Testar conexão (1 requisição)</button></form>
                 {x.status !== "ativo" && <form action={reenableEvo}>{hidden}<input type="hidden" name="id" value={x.id} /><button className={buttonClass}>Religar</button></form>}

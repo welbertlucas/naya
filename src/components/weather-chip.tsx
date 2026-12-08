@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { dayName, describe, type Weather, type WeatherKind } from "@/lib/weather-shared";
 
 // Ícone do tempo colorido e com leve movimento (como o widget de tempo do iPhone), em vez do emoji.
@@ -32,7 +32,7 @@ export function WeatherIcon({ kind, size = 20 }: { kind: WeatherKind; size?: num
     <svg width={size} height={size} viewBox="0 0 24 26" aria-hidden>
       <defs>
         <radialGradient id={sunGrad}><stop offset="0%" stopColor="#ffe27a" /><stop offset="100%" stopColor="#ff9d3d" /></radialGradient>
-        <linearGradient id={cloudGrad} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ffffff" /><stop offset="100%" stopColor="#d7deea" /></linearGradient>
+        <linearGradient id={cloudGrad} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#cfd7e4" /><stop offset="100%" stopColor="#9fabc0" /></linearGradient>
         <linearGradient id={darkGrad} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#aeb9c9" /><stop offset="100%" stopColor="#7c879a" /></linearGradient>
       </defs>
       {kind === "sol" && sun(12, 11, 5.2)}
@@ -51,30 +51,7 @@ export function WeatherIcon({ kind, size = 20 }: { kind: WeatherKind; size?: num
   );
 }
 
-// Gradiente de céu conforme a hora do dia, como o widget do Apple Weather (madrugada, amanhecer, dia, entardecer).
-function skyGradient(hour: number) {
-  if (hour < 5 || hour >= 20) return { css: "linear-gradient(160deg, #0e1030 0%, #232a5c 55%, #3b4180 100%)", night: true };
-  if (hour < 7) return { css: "linear-gradient(160deg, #2c2f5c 0%, #7a5a8f 55%, #e08a5a 100%)", night: false };
-  if (hour < 17) return { css: "linear-gradient(160deg, #2f80c4 0%, #63b3e8 60%, #9fd4f5 100%)", night: false };
-  return { css: "linear-gradient(160deg, #2b3160 0%, #a1547a 55%, #e2793f 100%)", night: false };
-}
-
-function Stars({ seed }: { seed: number }) {
-  const stars = useMemo(() => Array.from({ length: 6 }, (_, i) => {
-    const r = (n: number) => ((seed + i * 37 + n * 91) % 100) / 100;
-    return { top: 15 + r(1) * 70, left: 8 + r(2) * 84, size: 1 + r(3) * 0.8, delay: r(4) * 3 };
-  }), [seed]);
-  return (
-    <>
-      {stars.map((s, i) => (
-        <span key={i} className="absolute rounded-full bg-white animate-[weather-twinkle_3s_ease-in-out_infinite]"
-          style={{ top: `${s.top}%`, left: `${s.left}%`, width: s.size, height: s.size, animationDelay: `${s.delay}s` }} />
-      ))}
-    </>
-  );
-}
-
-// Tempo agora na barra de cima: o botão inteiro vira o céu (cor conforme a hora do dia), como o widget do iPhone.
+// Tempo agora na barra de cima: botão neutro, no mesmo tom da barra em que está (clara no computador, escura no celular e tablet).
 // Na mesma altura/proporção da barra "Peça para a Naya" ao lado — tudo numa linha só.
 // `compact` é a versão da barra escura do celular e do tablet (ao lado da busca): abaixo de 640px só o ícone do tempo e a temperatura (abaixo de
 // 340px só a temperatura, para o texto da busca caber); a partir de 640px entra o nome da cidade; a partir de 768px, o resumo do dia (igual ao do computador). A previsão da semana é a mesma.
@@ -88,23 +65,19 @@ export function WeatherChip({ w, today, compact = false, top = false }: { w: Wea
     return () => window.removeEventListener("mousedown", close);
   }, []);
   const now = describe(w.code);
-  const hour = new Date().getHours();
-  const sky = skyGradient(hour);
   const todayRow = w.days.find((d) => d.date === today);
   return (
     <div ref={box} className={`relative shrink-0 ${compact ? "flex" : ""}`}>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={`${now.label} em ${w.city}`}
         aria-label={compact ? `Previsão do tempo em ${w.city}: ${w.temp}°, ${now.label}` : undefined}
-        className={`relative flex items-center overflow-hidden rounded-xl py-1.5 text-white shadow-sm ${top ? "gap-1.5 px-2" : "gap-2 px-3"}`} style={{ background: sky.css }}>
-        {sky.night && <Stars seed={Math.round(w.temp * 7 + w.code)} />}
-        {!sky.night && <span className="absolute -right-2 -top-2 size-8 rounded-full bg-white/25 blur-md" aria-hidden />}
+        className={`relative flex items-center rounded-xl border py-1.5 ${compact || top ? "border-side-line bg-side-hover text-white" : "border-line bg-surface text-ink"} ${top ? "gap-1.5 px-2" : "gap-2 px-3"}`}>
         {top && <span className="relative grid place-items-center max-[374px]:hidden"><WeatherIcon kind={now.kind} size={20} /></span>}
         {compact && !top && <span className="relative grid place-items-center max-[340px]:hidden sm:hidden"><WeatherIcon kind={now.kind} size={20} /></span>}
         <span className="relative flex items-baseline gap-1.5">
           <b className={`text-sm font-bold ${compact || top ? "hidden sm:inline" : ""}`}>{w.city}</b>
           <span className="text-base font-semibold leading-none">{w.temp}°</span>
         </span>
-        <span className={`relative hidden text-[11px] text-white/75 ${top ? "" : "md:inline"}`}>
+        <span className={`relative hidden text-[11px] ${compact || top ? "text-white/75" : "text-muted"} ${top ? "" : "md:inline"}`}>
           {now.label}{todayRow ? ` · Máx ${todayRow.max}° Mín ${todayRow.min}°` : ""}
         </span>
       </button>

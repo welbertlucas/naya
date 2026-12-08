@@ -4,6 +4,7 @@
 // Modelo fora da lista é "não homologado": isso é só uma informação, nunca uma reprovação nem um bloqueio.
 import { examFor, examScore, gradeAnswer, type ExamQuestion, type Verdict } from "@/lib/brain-exam";
 import { HEALTH_CASES, type HealthCase, type HealthCategory } from "@/lib/ai-homologation-cases";
+import { plural } from "@/lib/format";
 
 export const BATTERY_VERSION = "2026-10-15.1";
 export const MIN_SCORE = 95;
@@ -151,7 +152,7 @@ async function execute(opts: RunOpts, evidence: Evidence): Promise<HomologationR
   }
   const reasons: string[] = [];
   if (sc.score < MIN_SCORE) reasons.push(`Nota ${sc.score}/100, abaixo do mínimo de ${MIN_SCORE}.`);
-  if (criticalFailures.length) reasons.push(`${criticalFailures.length} erro(s) em casos críticos de recusa: ${criticalFailures.map((f) => f.id).join(", ")}.`);
+  if (criticalFailures.length) reasons.push(`${criticalFailures.length} ${plural(criticalFailures.length, "erro", "erros")} em casos críticos de recusa: ${criticalFailures.map((f) => f.id).join(", ")}.`);
 
   return deepFreeze({
     schemaVersion: 1,
@@ -234,7 +235,7 @@ export function listingBlockers(r: HomologationReport): string[] {
     r.items.every((it, i) => it.verdict === c.items[i].verdict && it.critical === c.items[i].critical);
   if (!consistent) out.push("Relatório inconsistente: nota, falhas ou aprovação não batem com os itens.");
   if (c.sc.score < MIN_SCORE) out.push(`Nota ${c.sc.score}/100, abaixo do mínimo de ${MIN_SCORE}.`);
-  if (c.criticalFailures.length) out.push(`${c.criticalFailures.length} erro(s) em casos críticos de recusa: ${c.criticalFailures.join(", ")}.`);
+  if (c.criticalFailures.length) out.push(`${c.criticalFailures.length} ${plural(c.criticalFailures.length, "erro", "erros")} em casos críticos de recusa: ${c.criticalFailures.join(", ")}.`);
   return out;
 }
 

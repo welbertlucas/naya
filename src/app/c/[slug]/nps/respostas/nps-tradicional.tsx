@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { NpsReply } from "@/components/nps-reply";
 import { CheckIcon, Empty } from "@/components/ui";
-import { CHANNEL_LABEL } from "@/lib/channels";
+import { channelName } from "@/lib/channels";
 import { formatDay } from "@/lib/format";
 import { npsCategory, REPLY_CHANNEL_LABEL, suggestedReply } from "@/lib/nps";
 import { loadReplyOptions } from "@/lib/nps-reply-data";
@@ -62,7 +62,7 @@ export async function NpsTradicional({ slug, clientId, clientName, retorno, pagi
               <li key={row.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <Link href={`/c/${slug}/nps/respostas/avaliacao/${row.id}`} className="font-medium hover:underline">{contact?.name ?? "Cliente"}</Link>
-                  <span className="text-xs text-muted"> · {CHANNEL_LABEL[row.channel ?? ""] ?? "outro canal"}{pro ? ` · ${pro}` : ""} · {formatDay(row.created_at)} · <Link href={`/c/${slug}/nps/respostas/avaliacao/${row.id}`} className="text-accent hover:underline">ver detalhes</Link></span>
+                  <span className="text-xs text-muted"> · {channelName(row.channel ?? "") ?? "outro canal"}{pro ? ` · ${pro}` : ""} · {formatDay(row.created_at)} · <Link href={`/c/${slug}/nps/respostas/avaliacao/${row.id}`} className="text-accent hover:underline">ver detalhes</Link></span>
                   {row.comment && <p className="text-sm text-muted">“{row.comment}”</p>}
                   <div className="mt-2">
                     {row.replied_at ? (

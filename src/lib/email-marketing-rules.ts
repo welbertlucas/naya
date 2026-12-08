@@ -4,6 +4,7 @@
 import { type Audience, isAudience } from "@/lib/campaign-audience";
 import type { Conditions } from "@/lib/radar";
 import { dayStart } from "@/lib/period";
+import { plural } from "@/lib/format";
 
 export const EMAIL_LIMITS = {
   maxOn: 20, // máquinas de e-mail ligadas por empresa
@@ -212,7 +213,7 @@ export function nextRunAfter(s: Schedule, ranAt: Date, timezone: string): Date |
 export function scheduleLabel(s: Schedule, timezone: string): string {
   if (s.mode === "agora") return "Envia assim que for ligada";
   if (s.mode === "agendado") return `Envia em ${new Date(s.at).toLocaleString("pt-BR", { timeZone: timezone, dateStyle: "short", timeStyle: "short" })}`;
-  return `A cada ${s.every_days} dia(s), às ${s.time}`;
+  return `A cada ${s.every_days} ${plural(s.every_days, "dia", "dias")}, às ${s.time}`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

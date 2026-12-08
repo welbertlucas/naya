@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { buttonClass, ChatIcon, inputClass, MailIcon } from "@/components/ui";
-import { CHANNEL_LABEL } from "@/lib/channels";
+import { channelName } from "@/lib/channels";
 import type { ReplyOptions } from "@/lib/nps";
 
 type Mode = "fila" | "whatsapp" | "email";
@@ -24,7 +24,7 @@ export function ReplyChannels({ action, hidden, options, email, suggestion, emai
     <button type="button" onClick={() => setMode(mode === m ? null : m)}
       className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm ${mode === m ? "border-accent bg-accent text-white" : "border-line bg-surface hover:border-accent hover:text-accent"}`}>{icon}{label}</button>
   );
-  const directLabel = options.direct ? CHANNEL_LABEL[options.direct.kind] ?? "Canal da conversa" : "";
+  const directLabel = options.direct ? channelName(options.direct.kind) ?? "Canal da conversa" : "";
 
   return (
     <div className="flex flex-col gap-2">

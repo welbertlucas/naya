@@ -14,6 +14,7 @@ import { toggleAutomation, toggleEmailRequest } from "./actions";
 import { EMAIL_REQUEST_MODES, emailRequestMode } from "@/lib/email-request-mode";
 import { toggleEmailMachine } from "./email-marketing/actions";
 import type { ReactNode } from "react";
+import { plural } from "@/lib/format";
 
 type Row = { id: string; kind: string; active: boolean; steps: { text?: string }[] | null; survey_id: string | null };
 type Stat = { automation_id: string; status: string; n: number };
@@ -116,7 +117,7 @@ export default async function MaquinasPage({ params, searchParams }: PageProps<"
     const steps = c.steps?.length ?? 0;
     return card({
       key: c.id, id: c.id, toggle: c.archived_at || blocked(c) ? undefined : "system", href: `${base}/${c.id}`, edit: c.archived_at ? undefined : `${base}/${c.id}#editar`, active: c.active && !blocked(c), status: c.archived_at ? "arquivada" : blocked(c) ? "precisa da Agenda" : undefined, name: c.name,
-      desc: `Quando: ${isMachineTrigger(c.trigger_event) ? MACHINE_TRIGGERS[c.trigger_event].label : c.trigger_event} · ${steps} passo(s)`,
+      desc: `Quando: ${isMachineTrigger(c.trigger_event) ? MACHINE_TRIGGERS[c.trigger_event].label : c.trigger_event} · ${steps} ${plural(steps, "passo", "passos")}`,
       meta: <span className="flex flex-wrap items-center gap-1.5">{c.channels.map((k) => <ChannelBadge key={k} kind={k} />)}</span>,
       stats: statsLine(c.id),
     });

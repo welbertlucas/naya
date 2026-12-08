@@ -67,7 +67,7 @@ export function AreaChart({ labels, series, height = 180, showTotals = true }: {
   const W = 600, H = height, pad = 24;
   const x = (i: number) => (n <= 1 ? W / 2 : (i / (n - 1)) * (W - 8) + 4);
   const y = (v: number) => H - pad - (v / max) * (H - pad - 8);
-  const ticks = n > 1 ? [0, Math.floor((n - 1) / 2), n - 1] : [0];
+  const ticks = [...new Set(n > 1 ? [0, Math.floor((n - 1) / 2), n - 1] : [0])]; // com 2 dias, o do meio é o primeiro
   return (
     <div className="flex flex-col gap-2">
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Gráfico de ${series.map((s) => s.label).join(", ")}`} preserveAspectRatio="none">
@@ -164,7 +164,7 @@ export function StackedBars({ items, parts, format }: { items: { label: string; 
 export function ColumnChart({ labels, series, height = 190, format = (v: number) => String(v), unit = "dia" }: { labels: string[]; series: { label: string; values: number[]; color: string; note?: string }[]; height?: number; format?: (v: number) => string; unit?: string }) {
   const n = labels.length;
   const max = Math.max(1, ...series.flatMap((s) => s.values));
-  const ticks = n > 1 ? [0, Math.floor((n - 1) / 2), n - 1] : [0];
+  const ticks = [...new Set(n > 1 ? [0, Math.floor((n - 1) / 2), n - 1] : [0])]; // com 2 dias, o do meio é o primeiro
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-end gap-[3px] border-b border-line" style={{ height }} role="img" aria-label={`Gráfico de ${series.map((s) => s.label).join(" e ")} por ${unit}`}>

@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Bars, Card, Darkband, NoAccess, Notice, PageHeader, Pill, ghostButtonClass } from "@/components/ui";
-import { CHANNEL_LABEL } from "@/lib/channels";
+import { channelName } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { formatInt, formatPct, formatRelative } from "@/lib/format";
+import { formatInt, formatPct, formatRelative, plural } from "@/lib/format";
 import { daysAgoIso } from "@/lib/period";
 import { questionTypeLabel } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
@@ -106,7 +106,7 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
         <div className="flex flex-col gap-1.5 rounded-xl border border-line bg-surface p-4">
           <span className="text-sm text-muted">Última resposta</span>
           <span className="font-display text-3xl font-bold tabular-nums">{last ? formatRelative(last.created_at) : "—"}</span>
-          {lastInvite?.channel && <span className="text-xs text-muted">via {CHANNEL_LABEL[lastInvite.channel] ?? lastInvite.channel}</span>}
+          {lastInvite?.channel && <span className="text-xs text-muted">via {channelName(lastInvite.channel) ?? lastInvite.channel}</span>}
         </div>
       </div>
 
@@ -123,7 +123,7 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
           {(() => {
             if (!other) return <div />;
             return (
-              <Card title={other.text} note={`${questionTypeLabel(other.type)} · ${formatInt(other.answered)} resposta(s)`}>
+              <Card title={other.text} note={`${questionTypeLabel(other.type)} · ${formatInt(other.answered)} ${plural(other.answered, "resposta", "respostas")}`}>
                 {Object.keys(other.option_counts ?? {}).length ? (
                   <InlineBars
                     rows={Object.entries(other.option_counts ?? {}).sort((a, b) => b[1] - a[1]).map(([opt, n]) => ({
@@ -144,7 +144,7 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
           sempre o último elemento da tela. */}
       <div className="flex flex-col gap-4">
         {(r?.questions ?? []).filter((q) => q.id !== npsQuestion?.id && q.id !== other?.id).map((q) => (
-          <Card key={q.id} title={q.text} note={`${questionTypeLabel(q.type)} · ${formatInt(q.answered)} resposta(s)`}>
+          <Card key={q.id} title={q.text} note={`${questionTypeLabel(q.type)} · ${formatInt(q.answered)} ${plural(q.answered, "resposta", "respostas")}`}>
             {q.type === "escala_1_5" && (
               <p className="font-display text-3xl font-bold">{q.avg_score ?? "—"}<span className="ml-2 text-sm font-normal text-muted">média de 1 a 5</span></p>
             )}
@@ -169,7 +169,7 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
       </div>
 
       {semRetorno > 0 && (
-        <Darkband action={<Link href={`/c/${slug}/nps/respostas?pesquisa=${id}&status=sem_retorno_baixa`} className="font-semibold text-white hover:underline">Ver respostas →</Link>}>
+        <Darkband action={<Link href={`/c/${slug}/nps/respostas?pesquisa=${id}&status=sem_retorno_baixa`} className="font-semibold text-white hover:underline">Ver respostas</Link>}>
           <b>{semRetorno} resposta{semRetorno === 1 ? "" : "s"} com nota ≤6 ainda sem retorno</b>
           <span className="block text-white/70">Abra a conversa com o contato direto pela Naya para fechar o loop.</span>
         </Darkband>

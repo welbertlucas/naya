@@ -49,7 +49,7 @@ export default async function TeamChatPage({ params, searchParams }: PageProps<"
                 </li>
               ))}
             </ul>
-            <p className="mt-3 text-xs text-muted">Cada setor criado em Configurações → Usuários ganha um grupo sozinho. Quem é do setor (e o dono) participa.</p>
+            <p className="mt-3 text-xs text-muted">Cada setor criado em Configurações › Usuários ganha um grupo sozinho. Quem é do setor (e o dono) participa.</p>
           </Card>
           {canManage && (
             <Card title="Novo grupo">

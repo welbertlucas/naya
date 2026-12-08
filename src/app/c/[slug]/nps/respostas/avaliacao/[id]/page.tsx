@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar, Card, NoAccess, PageHeader, Pill } from "@/components/ui";
 import { NpsReply } from "@/components/nps-reply";
-import { CHANNEL_LABEL } from "@/lib/channels";
+import { channelName } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatTime } from "@/lib/format";
 import { npsCategory, REPLY_CHANNEL_LABEL, suggestedReply } from "@/lib/nps";
@@ -55,7 +55,7 @@ export default async function NpsResponseDetailPage({ params }: PageProps<"/c/[s
             <span className={`grid size-14 shrink-0 place-items-center rounded-2xl text-xl font-bold ${CAT_CLASS[cat]}`}>{r.score}</span>
             <div className="flex flex-1 flex-col gap-0.5">
               <span className="font-medium">NPS · nota {r.score} de 10</span>
-              <span className="text-xs text-muted">Respondida em {dateTime(r.created_at)} · {r.channel ? `via ${CHANNEL_LABEL[r.channel] ?? r.channel}` : "canal não registrado"}</span>
+              <span className="text-xs text-muted">Respondida em {dateTime(r.created_at)} · {r.channel ? `via ${channelName(r.channel) ?? r.channel}` : "canal não registrado"}</span>
             </div>
             <Pill tone={cat === "promotor" ? "ok" : cat === "passivo" ? "warn" : "bad"}>{CAT_LABEL[cat]}</Pill>
           </div>
@@ -120,7 +120,7 @@ export default async function NpsResponseDetailPage({ params }: PageProps<"/c/[s
 
           <Card title="Linha do tempo">
             <ol className="flex flex-col gap-3 text-xs">
-              {invite && <li><b>Pesquisa enviada{invite.created_by_name ? ` por ${invite.created_by_name}` : ""}</b><span className="block text-muted">{dateTime(invite.created_at)}{invite.channel ? ` · ${CHANNEL_LABEL[invite.channel] ?? invite.channel}` : ""}</span></li>}
+              {invite && <li><b>Pesquisa enviada{invite.created_by_name ? ` por ${invite.created_by_name}` : ""}</b><span className="block text-muted">{dateTime(invite.created_at)}{invite.channel ? ` · ${channelName(invite.channel) ?? invite.channel}` : ""}</span></li>}
               <li><b>Resposta recebida</b><span className="block text-muted">{dateTime(r.created_at)}</span></li>
               {r.review_requested_at && <li><b>Pedido de avaliação no Google</b><span className="block text-muted">{dateTime(r.review_requested_at)}{r.review_clicked_at ? ` · clicou em ${dateTime(r.review_clicked_at)}` : ""}</span></li>}
               {r.replied_at && <li><b>Retorno enviado por {r.replied_by_name ?? "equipe"}</b><span className="block text-muted">{dateTime(r.replied_at)}</span></li>}

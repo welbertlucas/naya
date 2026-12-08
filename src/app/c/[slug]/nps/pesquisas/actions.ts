@@ -9,6 +9,7 @@ import { SMART_LISTS } from "@/lib/radar";
 import { canDistribute, needsOptions, parseOptions, questionError, surveyNameError, surveyTemplate, thankYouTextError, type QuestionType } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
 import { contactVars, renderTemplate } from "@/lib/templates";
+import { plural } from "@/lib/format";
 
 // Ações do módulo Pesquisas (extensão do NPS). Permissão "nps" — a mesma do relatório de NPS (o banco também
 // confere via RLS). Nunca lê/repassa client_id do formulário: todo update é sempre .eq("client_id", client.id).
@@ -269,7 +270,7 @@ export async function sendToAudience(form: FormData) {
   if (!inWindow) toShare(client.slug, id, "Não foi possível conferir o intervalo entre pesquisas. Tente de novo.");
   // Ordem fixa por contato: dois lotes simultâneos pegam as travas do banco na mesma ordem (sem impasse).
   const rows = fresh.filter((r) => !inWindow.has(r.id)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  if (!rows.length) toShare(client.slug, id, fresh.length ? `Nenhum convite enviado: ${fresh.length} contato(s) ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.` : everyone.length ? "Todos desse público já receberam esta pesquisa." : "Ninguém nesse público agora.");
+  if (!rows.length) toShare(client.slug, id, fresh.length ? `Nenhum convite enviado: ${fresh.length} ${plural(fresh.length, "contato", "contatos")} ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.` : everyone.length ? "Todos desse público já receberam esta pesquisa." : "Ninguém nesse público agora.");
   // Blocos de INVITE_INSERT_CHUNK convites por transação: o gatilho do banco segura uma trava por contato até o fim
   // da transação, então um lote de 2.000 numa só chamada ocuparia 2.000 travas. Cada bloco confirma os seus convites
   // ANTES do próximo; nenhuma mensagem é enfileirada antes de todos os blocos (e só para convites realmente criados).
@@ -286,7 +287,7 @@ export async function sendToAudience(form: FormData) {
   if (inviteError && !invites.length) toShare(client.slug, id, "Não foi possível preparar os convites.");
   // O banco descarta, sem erro, o convite de quem entrou na janela entre a checagem e o insert (outra operação ao mesmo tempo).
   const skipped = fresh.length - invites.length; // inclui, num erro parcial, os blocos não processados
-  if (!invites.length) toShare(client.slug, id, `Nenhum convite enviado: ${skipped} contato(s) ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.`);
+  if (!invites.length) toShare(client.slug, id, `Nenhum convite enviado: ${skipped} ${plural(skipped, "contato", "contatos")} ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.`);
   const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, "");
   const vars = await contactVars(client.id, invites.map((r) => r.contact_id as string));
   const { error } = await supabase.from("crm_tasks").insert(invites.map((inv) => ({
@@ -294,5 +295,5 @@ export async function sendToAudience(form: FormData) {
     message: renderTemplate("Oi {primeiro_nome}! Queremos muito ouvir sua opinião, pode responder aqui: {link}", { ...(vars.get(inv.contact_id) ?? {}), link: `${site}/p/${inv.token}` }),
     created_by_name: who,
   })));
-  toShare(client.slug, id, error ? "Convites criados, mas não foi possível colocar na fila de envio." : `${invites.length} convite(s) na fila de envio.${inviteError ? " Parte do público não foi processada por um erro; envie de novo para completar." : skipped ? ` ${skipped} ignorado(s): ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.` : ""}`);
+  toShare(client.slug, id, error ? "Convites criados, mas não foi possível colocar na fila de envio." : `${invites.length} ${plural(invites.length, "convite", "convites")} na fila de envio.${inviteError ? " Parte do público não foi processada por um erro; envie de novo para completar." : skipped ? ` ${skipped} ${plural(skipped, "ignorado", "ignorados")}: ainda dentro do intervalo de ${INVITE_WINDOW_DAYS} dias.` : ""}`);
 }

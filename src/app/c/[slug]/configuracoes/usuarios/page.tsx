@@ -4,6 +4,7 @@ import { Card, NoAccess, Notice } from "@/components/ui";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
 import { PERMISSIONS, PERM_GROUPS, PROFILE_PRESETS } from "@/lib/profiles";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 const input = "rounded-lg border border-line bg-ground px-3 py-2 text-sm";
 const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
@@ -167,7 +168,7 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
           <form action={addSuggestedProfiles} className="flex flex-wrap items-center gap-3 rounded-lg bg-accent-soft/50 px-3 py-2 text-sm">
             {hidden}
             <span>Sugestões: {PROFILE_PRESETS.map((p) => p.name).join(", ")}.</span>
-            <button className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-ink">Adicionar {presetsMissing} perfil(is) sugerido(s)</button>
+            <button className="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-ink">Adicionar {presetsMissing} {plural(presetsMissing, "perfil sugerido", "perfis sugeridos")}</button>
           </form>
         )}
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
@@ -176,7 +177,7 @@ export default async function UsersPage({ params, searchParams }: PageProps<"/c/
               {hidden}<input type="hidden" name="id" value={r.id} />
               <div className="flex flex-wrap items-center gap-2">
                 <input name="name" defaultValue={r.name} className={`${input} font-semibold`} aria-label="Nome do perfil" />
-                <span className="text-xs text-muted">{inUse(r.id)} pessoa(s)</span>
+                <span className="text-xs text-muted">{inUse(r.id)} {plural(inUse(r.id), "pessoa", "pessoas")}</span>
               </div>
               <input name="description" defaultValue={r.description ?? ""} placeholder="Para que serve este perfil" className={input} />
               {PERM_GROUPS.map((g) => (

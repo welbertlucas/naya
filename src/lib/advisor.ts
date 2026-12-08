@@ -8,6 +8,7 @@ import type { TipGroup } from "@/lib/report-builder";
 import type { ReportPeriod } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
 import { moduleAllowed } from "@/lib/module-access-data";
+import { plural } from "@/lib/format";
 
 // Sugestões do Cérebro da IA para o relatório (último slide, sem edição). Saem dos números do período,
 // calculados pelo banco. Com "Sugestões escritas pela IA" ligado (Configurações → IA), a IA reescreve e completa
@@ -30,7 +31,7 @@ export async function reportSuggestions(clientId: string, p: ReportPeriod, clien
 
   const service: string[] = [];
   if (s.ai_only_rate !== null && s.ai_only_rate < 0.7) service.push(`A Naya resolveu ${pct(s.ai_only_rate)} das conversas sozinha. Responder as perguntas pendentes no Cérebro faz esse número subir.`);
-  if (brain.pending > 0) service.push(`${brain.pending} pergunta(s) que a Naya não soube responder esperam a sua resposta em Cérebro da IA → Ensine a Naya.`);
+  if (brain.pending > 0) service.push(`${brain.pending} ${plural(brain.pending, "pergunta", "perguntas")} que a Naya não soube responder ${plural(brain.pending, "espera", "esperam")} a sua resposta em Cérebro da IA › Ensine a Naya.`);
   if (s.handoffs >= 5) service.push(`${s.handoffs} conversas foram transferidas para a equipe: veja os resumos para descobrir o que a Naya precisa aprender.`);
 
   const agenda: string[] = [];
@@ -42,13 +43,13 @@ export async function reportSuggestions(clientId: string, p: ReportPeriod, clien
 
   const satisfaction: string[] = [];
   if (nps.unanswered_detractors) satisfaction.push(`Responda ${nps.unanswered_detractors === 1 ? "o cliente insatisfeito" : `os ${nps.unanswered_detractors} clientes insatisfeitos`}: uma resposta rápida costuma recuperar a relação.`);
-  if (nps.promoters) satisfaction.push(`Peça indicação aos ${nps.promoters} cliente(s) que deram nota 9 ou 10.`);
+  if (nps.promoters) satisfaction.push(`Peça indicação ${plural(nps.promoters, "ao", "aos")} ${nps.promoters} ${plural(nps.promoters, "cliente que deu", "clientes que deram")} nota 9 ou 10.`);
   if (!settings?.google_review_url) satisfaction.push("Cadastre o link de avaliação do Google para transformar notas altas em avaliações.");
 
   const retention: string[] = [];
   const c = cust as { gone: number } | null;
   if (c?.gone) retention.push(`Campanha de reativação para quem não vem há mais de 90 dias (lista “Clientes que sumiram” no Radar).`);
-  if (birthdays) retention.push(`${birthdays} cliente(s) fazem aniversário nos próximos 30 dias: um presente simples traz de volta.`);
+  if (birthdays) retention.push(`${birthdays} ${plural(birthdays, "cliente faz", "clientes fazem")} aniversário nos próximos 30 dias: um presente simples traz de volta.`);
 
   const brainTips = brain.next_steps.slice(0, 3);
 

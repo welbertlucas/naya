@@ -6,7 +6,7 @@ import { isBusinessOpen, isQuietNow, nextAllowedSend, type BusinessHours } from 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureNpsLink } from "@/lib/automacoes-rules";
 import { hasNumberedOptions, resolveConfirmacaoText } from "@/lib/confirmacao-chat-rules";
-import { CHANNEL_LABEL } from "@/lib/channels";
+import { channelName } from "@/lib/channels";
 import { automationNeedsAgenda, dailyCapReached, hasUnfilledVariable, isMachineTrigger, MODULE_OFF_RUN_REASON, retryDelayMinutes, isEnsaioChannel, machineChannelKinds, triggerStillHolds, type MachineTrigger, windowClosedReason, whatsappWindowOpen } from "@/lib/maquinas-rules";
 import { moduleAllowed } from "@/lib/module-access-data";
 import type { Outbound } from "@/lib/channels/adapter";
@@ -643,7 +643,7 @@ async function processCustom(
   if (!automation.active) return skip("Máquina desligada.");
   const channel = run.channel;
   if (!channel || !automation.channels?.includes(channel)) return skip("Este canal foi retirado da máquina.");
-  const label = CHANNEL_LABEL[channel] ?? channel;
+  const label = channelName(channel) ?? channel;
   const step = (automation.steps as { text?: string; channels?: string[] }[] | null)?.[run.step];
   if (!step?.text) return skip("Sem texto definido para este passo.");
   // Passo com canais próprios (UX de Máquinas): só sai pelos que ele escolheu. Passo sem "channels" = todos os da máquina.

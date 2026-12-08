@@ -67,8 +67,8 @@ export async function generateMeetingMinutes(slug: string, notes: string): Promi
   if (!allowed) return { error: "O seu perfil não pode criar ou editar atas." };
   if (!notes.trim()) return { error: "Escreva ao menos os pontos da reunião antes de pedir à IA." };
   const ai = await aiRuntime(client.id);
-  if (!ai.chain.length) return { error: "Nenhuma IA conectada ainda. Ligue uma em Configurações → IA." };
-  if (!ai.underBudget) return { error: budgetNotice(ai.blocked, "O teto de gasto diário de IA já foi atingido hoje. Tente de novo amanhã ou aumente o limite em Configurações → IA.") };
+  if (!ai.chain.length) return { error: "Nenhuma IA conectada ainda. Ligue uma em Configurações › IA." };
+  if (!ai.underBudget) return { error: budgetNotice(ai.blocked, "O teto de gasto diário de IA já foi atingido hoje. Tente de novo amanhã ou aumente o limite em Configurações › IA.") };
   const instructions = "Você organiza anotações soltas de uma reunião de uma empresa de serviços numa ata, em português do Brasil, seguindo exatamente este modelo " +
     "(preencha os campos que der para deduzir das anotações; deixe em branco o que não foi dito; nunca invente números, nomes, decisões ou prazos que não estejam nas anotações):\n\n" +
     MEETING_MINUTES_TEMPLATE + "\n\nDevolva só a ata preenchida, no mesmo formato do modelo, sem comentários antes ou depois.";

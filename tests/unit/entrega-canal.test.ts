@@ -14,7 +14,7 @@ describe("deliveryBlockReason: por que a mensagem automática não saiu", () => 
     expect(deliveryBlockReason({ ...ok, hasIdentity: false })).toMatch(/não tem conta neste canal \(Telegram\)/);
   });
   it("canal sem credencial manda reconectar", () => {
-    expect(deliveryBlockReason({ ...ok, hasAuth: false })).toMatch(/Reconecte em Configurações → Canais/);
+    expect(deliveryBlockReason({ ...ok, hasAuth: false })).toMatch(/Reconecte em Configurações › Canais/);
   });
   it("conversa inexistente", () => {
     expect(deliveryBlockReason({ ...ok, hasConversation: false })).toBe("Conversa não encontrada.");

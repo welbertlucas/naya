@@ -10,6 +10,7 @@ import type { DecisionInput } from "@/lib/onboarding-sessions-data";
 import { aiRuntime } from "@/lib/reply-data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 // Onboarding Inteligente (F1): casca fina das ações. Toda regra (quem pode, o que bloqueia, o que muda no Cérebro) está em src/lib/onboarding-service.ts e na camada de dados, que
 // conferem no banco a cada chamada. Aqui só se resolve quem está logado e qual é a empresa (pela sessão do usuário, então a RLS já limita ao que ele alcança).
@@ -84,7 +85,7 @@ export async function formAnswer(form: FormData) {
 }
 export async function formGenerate(form: FormData) {
   const slug = field(form, "slug", 80); const r = await generateOnboardingProposal(slug);
-  back(slug, r.ok ? `Proposta gerada ${r.level === "ia" ? "com a IA da sua empresa" : "com as respostas como você escreveu"}: ${r.items} item(ns). Revise abaixo.` : r.error);
+  back(slug, r.ok ? `Proposta gerada ${r.level === "ia" ? "com a IA da sua empresa" : "com as respostas como você escreveu"}: ${r.items} ${plural(r.items, "item", "itens")}. Revise abaixo.` : r.error);
 }
 export async function formDecide(form: FormData) {
   const slug = field(form, "slug", 80);
@@ -110,10 +111,10 @@ export async function formSaveBlock(form: FormData) {
   const r = await saveOnboardingBlock(slug, { page, go, discardProposal: form.get("discard_proposal") === "1", triage, answers, na });
   if (!r.ok) return back(slug, r.error, page, "&rascunho=1"); // o navegador devolve o texto digitado aos campos
   const parts: string[] = [];
-  parts.push(r.saved ? `${r.saved} resposta(s) salva(s).` : "Nada mudou.");
+  parts.push(r.saved ? `${r.saved} ${plural(r.saved, "resposta salva", "respostas salvas")}.` : "Nada mudou.");
   if (r.discardedProposal) parts.push("A proposta anterior foi descartada: gere de novo quando terminar.");
   if (r.conflicts.length) parts.push(`Não sobrescrevi, porque mudaram desde que você abriu a página: ${r.conflicts.map((c) => c.label).join("; ")}. O campo mostra a versão atual; a sua está logo abaixo dele, com um botão para usá-la.`);
-  if (r.tooShort.length) parts.push(`Muito curta(s), escreva um pouco mais: ${r.tooShort.map((c) => c.label).join("; ")}.`);
+  if (r.tooShort.length) parts.push(`Muito ${plural(r.tooShort.length, "curta", "curtas")}, escreva um pouco mais: ${r.tooShort.map((c) => c.label).join("; ")}.`);
   if (r.alerts.length) parts.push(`Atenção: ${r.alerts.flatMap((a) => a.notes).join(" ")}`);
   if (go === "continuar" && r.missing.length) parts.push(`Para continuar, responda: ${r.missing.map((m) => m.label).join("; ")}.`);
   const lost = r.conflicts.length > 0 || r.tooShort.length > 0; // o que não foi salvo volta à tela: ao campo, ou ao lado da versão atual se houve conflito
@@ -124,7 +125,7 @@ export async function formDecideBulk(form: FormData) {
   const slug = field(form, "slug", 80), act = field(form, "action", 20);
   const action = act === "recusar" ? "recusar" : "aprovar";
   const r = await decideOnboardingBulk(slug, { action, ids: form.getAll("ids").map((v) => String(v).slice(0, 20)).slice(0, 200), allEligible: act === "aprovar_livres" });
-  back(slug, r.ok ? `${r.done} item(ns) ${action === "aprovar" ? "aprovado(s)" : "recusado(s)"}.${r.skipped ? ` ${r.skipped} ficou(aram) de fora: exige(m) a sua decisão individual.` : ""}` : r.error);
+  back(slug, r.ok ? `${r.done} ${plural(r.done, "item", "itens")} ${action === "aprovar" ? plural(r.done, "aprovado", "aprovados") : plural(r.done, "recusado", "recusados")}.${r.skipped ? ` ${r.skipped} ${plural(r.skipped, "ficou", "ficaram")} de fora: ${plural(r.skipped, "exige", "exigem")} a sua decisão individual.` : ""}` : r.error);
 }
 export async function formApply(form: FormData) {
   const slug = field(form, "slug", 80); const r = await applyOnboarding(slug);

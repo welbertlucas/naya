@@ -68,8 +68,8 @@ describe("resumo diário sem a Agenda", () => {
     ...(agenda === undefined ? {} : { agenda }),
   }) as never;
   it("o assunto e o e-mail trocam 'agendamentos' por 'contatos novos'", () => {
-    expect(dailySummarySubject("Studio", content(true))).toBe("Ontem no Studio: 12 conversa(s), 5 agendamento(s)");
-    expect(dailySummarySubject("Studio", content(false))).toBe("Ontem no Studio: 12 conversa(s), 3 contato(s) novo(s)");
+    expect(dailySummarySubject("Studio", content(true))).toBe("Ontem no Studio: 12 conversas, 5 agendamentos");
+    expect(dailySummarySubject("Studio", content(false))).toBe("Ontem no Studio: 12 conversas, 3 contatos novos");
     const on = renderDailySummaryEmail("Studio", "studio", content(true));
     const off = renderDailySummaryEmail("Studio", "studio", content(false));
     expect(on).toContain("Agendamentos");
@@ -79,7 +79,7 @@ describe("resumo diário sem a Agenda", () => {
     expect(off).toContain("Resolvidas só pela IA");
   });
   it("conteúdo antigo, sem o campo 'agenda', continua como era", () => {
-    expect(dailySummarySubject("Studio", content(undefined))).toContain("agendamento(s)");
+    expect(dailySummarySubject("Studio", content(undefined))).toContain("agendamentos");
     expect(renderDailySummaryEmail("Studio", "studio", content(undefined))).toContain("Agendamentos");
   });
 });

@@ -12,6 +12,7 @@ import { listRows, SMART_LISTS } from "@/lib/radar";
 import { budgetNotice } from "@/lib/ai-budget";
 import { aiRuntime } from "@/lib/reply-data";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 // Ações do Criador de artes (portado do Motriz). Permissão "campanhas"; o banco também confere.
 
@@ -90,8 +91,8 @@ export async function generateArtPrompt(_prev: ArtPromptState, form: FormData): 
   const prompt = str(form, "prompt", 1500);
   if (!prompt) return { error: "Descreva a foto que você quer antes de pedir o prompt." };
   const ai = await aiRuntime(client.id, supabase);
-  if (!ai.chain.length) return { error: "Nenhuma IA conectada ainda. Ligue uma em Configurações → Inteligência artificial." };
-  if (!ai.underBudget) return { error: budgetNotice(ai.blocked, "O teto de gasto diário de IA já foi atingido hoje. Tente de novo amanhã ou aumente o limite em Configurações → IA.") };
+  if (!ai.chain.length) return { error: "Nenhuma IA conectada ainda. Ligue uma em Configurações › Inteligência artificial." };
+  if (!ai.underBudget) return { error: budgetNotice(ai.blocked, "O teto de gasto diário de IA já foi atingido hoje. Tente de novo amanhã ou aumente o limite em Configurações › IA.") };
   const instructions = "Você escreve prompts em inglês para geradores de imagem por IA (ChatGPT, Gemini, Midjourney etc.), a partir de um pedido em português de uma empresa de serviços." +
     ` A empresa é "${client.name}"${client.segment ? ` (segmento: ${client.segment})` : ""}.` +
     " O prompt descreve só uma FOTO realista (cenário, assunto, enquadramento, luz e estilo), nunca um cartaz: não inclua texto, palavras, números, preços, logotipo ou marca d'água na imagem," +
@@ -152,7 +153,7 @@ export async function sendArtCampaign(form: FormData) {
   const { error } = await supabase.from("crm_tasks").insert(rows.map((r) => ({
     client_id: client.id, contact_id: r.id, kind: "mensagem_ia", reason: `Campanha: ${art!.title}`, message, media_url: media, created_by_name: who,
   })));
-  done(slug, `artes/${id}`, error ? "Não foi possível criar a campanha." : `${rows.length} mensagem(ns) com a arte na fila do Radar (“${list!.title}”). Saem quando os canais estiverem conectados.`);
+  done(slug, `artes/${id}`, error ? "Não foi possível criar a campanha." : `${rows.length} ${plural(rows.length, "mensagem", "mensagens")} com a arte na fila do Radar (“${list!.title}”). ${plural(rows.length, "Sai", "Saem")} quando os canais estiverem conectados.`);
 }
 
 // ============ Meus modelos ============

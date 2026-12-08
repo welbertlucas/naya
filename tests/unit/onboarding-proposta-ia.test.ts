@@ -167,7 +167,7 @@ describe("gerar a proposta (níveis básico e com IA)", () => {
     const texto = chamadas[0].messages[0].content;
     expect(texto).not.toContain("529.982.247-25");
     expect(texto).not.toContain("Carlos");
-    expect(p.notes.join(" ")).toMatch(/não foram enviadas à IA/);
+    expect(p.notes.join(" ")).toMatch(/1 resposta com possível dado pessoal não foi enviada à IA/);
     expect(p.items.find((i) => i.id === "M03")!.alerts.length).toBeGreaterThan(0); // continua na proposta, sinalizado para a revisão
   });
   it("a IA falha, lança erro ou responde fora do formato: a proposta básica segue, sem perder resposta", async () => {

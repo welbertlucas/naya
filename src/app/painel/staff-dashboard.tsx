@@ -3,7 +3,7 @@ import { MICROS_PER_CENT } from "@/lib/ai-budget";
 import { createCompany } from "./actions";
 import { ColumnChart } from "@/components/charts";
 import { Card, Field, Kpi, Notice, Pill, buttonClass, inputClass } from "@/components/ui";
-import { formatDay, formatInt, formatPct } from "@/lib/format";
+import { formatDay, formatInt, formatPct, plural } from "@/lib/format";
 import type { StaffClientRow, StaffOverview } from "@/lib/metrics";
 
 const PLAN: Record<string, { label: string; tone: "muted" | "brand" | "ok" }> = { teste: { label: "Teste", tone: "muted" }, essencial: { label: "Essencial", tone: "brand" }, completo: { label: "Completo", tone: "ok" } };
@@ -13,13 +13,13 @@ const daysAgo = (iso: string | null, nowMs: number) => (iso ? Math.floor((nowMs 
 // O que precisa de atenção em cada empresa (sem contar as de exemplo).
 function attention(c: StaffClientRow, nowMs: number) {
   const out: { text: string; tone: "bad" | "warn" }[] = [];
-  if (c.channels_error) out.push({ text: `${c.channels_error} canal(is) com erro`, tone: "bad" });
+  if (c.channels_error) out.push({ text: `${c.channels_error} ${plural(c.channels_error, "canal", "canais")} com erro`, tone: "bad" });
   if (c.waiting) out.push({ text: `${c.waiting} esperando resposta da equipe`, tone: "warn" });
   const budget = c.daily_ai_budget_cents * MICROS_PER_CENT; // centavos de dólar → milionésimos de dólar
   if (budget === 0) out.push({ text: "IA desligada (teto de gasto em zero)", tone: "warn" });
   else if (c.ai_today_micros >= budget * 0.8) out.push({ text: "IA perto do teto de gasto do dia", tone: "warn" });
   if (c.brain_score < 50) out.push({ text: `Cérebro em ${c.brain_score}%`, tone: "warn" });
-  if (c.brain_pending) out.push({ text: `${c.brain_pending} pergunta(s) sem resposta no Cérebro`, tone: "warn" });
+  if (c.brain_pending) out.push({ text: `${c.brain_pending} ${plural(c.brain_pending, "pergunta", "perguntas")} sem resposta no Cérebro`, tone: "warn" });
   if (!c.channels_on) out.push({ text: "Nenhum canal conectado", tone: "warn" });
   const idle = daysAgo(c.last_message_at, nowMs);
   if (c.channels_on && (idle === null || idle >= 7)) out.push({ text: idle === null ? "Nunca recebeu mensagem" : `Sem mensagens há ${idle} dias`, tone: "bad" });
@@ -54,12 +54,12 @@ export function StaffDashboard({ data, period, nowMs, aviso }: { data: StaffOver
             <ColumnChart labels={data.daily.map((d) => d.day.split("-").reverse().slice(0, 2).join("/"))} series={[{ label: "Mensagens", values: data.daily.map((d) => d.messages), color: "#6B46E5" }]} />
           ) : <p className="text-sm text-muted">Sem mensagens no período.</p>}
         </Card>
-        <Card title="Precisa de atenção" note={`${alerts.length} empresa(s)`}>
+        <Card title="Precisa de atenção" note={`${alerts.length} ${plural(alerts.length, "empresa", "empresas")}`}>
           {alerts.length ? (
             <ul className="flex flex-col divide-y divide-line">
               {alerts.map(({ c, items }) => (
                 <li key={c.id} className="flex flex-col gap-1.5 py-2.5">
-                  <Link href={`/c/${c.slug}`} className="font-medium hover:text-accent">{c.name} →</Link>
+                  <Link href={`/c/${c.slug}`} className="font-medium hover:text-accent">{c.name}</Link>
                   <div className="flex flex-wrap gap-1">{items.map((i) => <Pill key={i.text} tone={i.tone}>{i.text}</Pill>)}</div>
                 </li>
               ))}
@@ -79,7 +79,7 @@ export function StaffDashboard({ data, period, nowMs, aviso }: { data: StaffOver
                 <tr key={c.id} className="hover:bg-ground">
                   <td className="px-2 py-2.5">
                     <span className="block font-medium">{c.name}</span>
-                    <span className="text-xs text-muted">Desde {formatDay(c.created_at)} · {c.members} usuário(s)</span>
+                    <span className="text-xs text-muted">Desde {formatDay(c.created_at)} · {c.members} {plural(c.members, "usuário", "usuários")}</span>
                   </td>
                   <td className="px-2">{c.demo ? <Pill>Exemplo</Pill> : <Pill tone={PLAN[c.plan]?.tone ?? "muted"}>{PLAN[c.plan]?.label ?? c.plan}</Pill>}</td>
                   <td className="px-2">{c.channels_on}{c.channels_error ? <span className="ml-1 text-bad">· {c.channels_error} erro</span> : null}</td>
@@ -96,7 +96,7 @@ export function StaffDashboard({ data, period, nowMs, aviso }: { data: StaffOver
                     <span className="flex items-center justify-end gap-2">
                       <Link href={`/painel/empresa/${c.slug}/modulos`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">Módulos</Link>
                       <Link href={`/painel/empresa/${c.slug}/whatsapp-qr`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">WhatsApp por QR</Link>
-                      <Link href={`/c/${c.slug}`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">Entrar →</Link>
+                      <Link href={`/c/${c.slug}`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">Entrar</Link>
                     </span>
                   </td>
                 </tr>
@@ -112,7 +112,7 @@ export function StaffDashboard({ data, period, nowMs, aviso }: { data: StaffOver
           <Field label="Plano"><select name="plan" className={inputClass}>{Object.entries(PLAN).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></Field>
           <button className={buttonClass}>Criar e configurar</button>
         </form>
-        <p className="mt-2 text-xs text-muted">A empresa nasce com os perfis de acesso e a IA no modo sem custo. Depois, em Configurações → Usuários, convide o dono.</p>
+        <p className="mt-2 text-xs text-muted">A empresa nasce com os perfis de acesso e a IA no modo sem custo. Depois, em Configurações › Usuários, convide o dono.</p>
       </Card>
     </div>
   );

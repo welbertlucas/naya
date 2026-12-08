@@ -6,7 +6,7 @@ import { type AiProvider, buildInstructions, pickContext } from "@/lib/ai-prompt
 import type { ChannelAdapter, ChannelAuth, Inbound, Outbound, SendResult } from "@/lib/channels/adapter";
 import { ADAPTERS } from "@/lib/channels/registry";
 import { decideWindowSend, replyWindowState } from "@/lib/channels/reply-window";
-import { CHANNEL_LABEL } from "@/lib/channels";
+import { channelName } from "@/lib/channels";
 import { AI_FAILED_REPLY, audioHandoff, replyNotDeliveredSummary, type DeliveryStatus, INBOUND_FAILED_SUMMARY, deliveryBlockReason, handoffSummary, type HandoffReason, summaryInstructions, isOptOut, nextDeliveryStatus, NOT_TEXT_REPLY, OPT_OUT_REPLY, privacyNotice, rateLimited, inboundBody, toTurns, wantsVoiceReply } from "@/lib/core-rules";
 import { bestItemOf, type BrainHit, embeddingsConfigured, embedPendingChunks, searchBrain, semanticOf } from "@/lib/brain-search";
 import { refreshContactPhoto } from "@/lib/contact-photo";
@@ -672,7 +672,7 @@ export async function whyNotDelivered(clientId: string, conversationId: string):
     channelAuth(channel),
   ]);
   return deliveryBlockReason({
-    channelLabel: CHANNEL_LABEL[channel.kind] ?? channel.kind, hasConversation: true, hasAdapter: !!ADAPTERS[channel.kind], connected: channel.status === "conectado",
+    channelLabel: channelName(channel.kind) ?? channel.kind, hasConversation: true, hasAdapter: !!ADAPTERS[channel.kind], connected: channel.status === "conectado",
     hasIdentity: !!ident, hasAuth: !!auth,
   });
 }

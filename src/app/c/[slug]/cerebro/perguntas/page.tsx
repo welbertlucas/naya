@@ -3,6 +3,7 @@ import { deleteFaq, saveFaq } from "../actions";
 import { buttonClass, Card, Field, inputClass, Notice } from "@/components/ui";
 import { loadBrain, type BrainFaq } from "@/lib/brain-data";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
+import { plural } from "@/lib/format";
 
 // Perguntas e respostas (como no Motriz). As sugestões que a Naya aprende das conversas ficam em Aprendizado.
 export default async function BrainFaqs({ params, searchParams }: PageProps<"/c/[slug]/cerebro/perguntas">) {
@@ -19,7 +20,7 @@ export default async function BrainFaqs({ params, searchParams }: PageProps<"/c/
     <div className="flex flex-col gap-4">
       <Notice message={aviso} />
       {brain.pending.length > 0 && (
-        <Link href={`/c/${slug}/cerebro/aprendizado`} className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{brain.pending.length} sugestão(ões) esperando a sua revisão em Aprendizado →</Link>
+        <Link href={`/c/${slug}/cerebro/aprendizado`} className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{brain.pending.length} {plural(brain.pending.length, "sugestão", "sugestões")} esperando a sua revisão em Aprendizado</Link>
       )}
 
       {canEdit && (
@@ -41,7 +42,7 @@ export default async function BrainFaqs({ params, searchParams }: PageProps<"/c/
         </Card>
       )}
 
-      <Card title="Aprovadas" note={`${approved.length} pergunta(s) que a Naya usa`}>
+      <Card title="Aprovadas" note={`${approved.length} ${plural(approved.length, "pergunta", "perguntas")} que a Naya usa`}>
         <ul className="flex flex-col divide-y divide-line">
           {approved.map((f) => <FaqItem key={f.id} faq={f} hidden={hidden} canEdit={canEdit} />)}
           {approved.length === 0 && <li className="py-3 text-sm text-muted">Nenhuma ainda.</li>}

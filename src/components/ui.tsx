@@ -167,7 +167,7 @@ export function PageHeader({ eyebrow, crumbs, title, pill, subtitle, actions, ch
     <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div className="flex flex-col gap-1">
         {crumbs && <Breadcrumb items={crumbs} />}
-        {eyebrow && <p className="font-mono text-xs uppercase tracking-wider text-muted">{eyebrow}</p>}
+        {eyebrow && <p className="text-sm text-muted">{eyebrow}</p>}
         <h1 className="flex flex-wrap items-center gap-2.5 font-display text-3xl font-bold">{title}{pill}</h1>
         {subtitle && <p className="text-sm text-muted">{subtitle}</p>}
       </div>
@@ -358,7 +358,7 @@ export function NoAccess({ area, moduleOff = false }: { area: string; moduleOff?
       {moduleOff ? (
         <p className="text-sm text-muted">Este módulo não está ativo para a sua empresa. Para ativar, fale com a equipe Naya.</p>
       ) : (
-        <p className="text-sm text-muted">O seu perfil não tem acesso a esta área. Se precisar, peça ao dono do negócio para liberar em Configurações → Usuários e permissões.</p>
+        <p className="text-sm text-muted">O seu perfil não tem acesso a esta área. Se precisar, peça ao dono do negócio para liberar em Configurações › Usuários e permissões.</p>
       )}
     </div>
   );

@@ -40,7 +40,7 @@ export async function dayAvailability(cfg: BookingConfig, day: string, offeringI
 
   // Sem nenhum horário: o motivo que os dados provam. Com vários serviços, vale o motivo do dia (igual para todos) ou
   // a falta de profissional em todos; senão, uma mensagem geral (não dá para apontar uma causa só).
-  if (!offerings.length) return { groups, reason: { code: "sem_profissional", message: "Nenhum serviço ativo e agendável. Cadastre um em Configurações → Serviços e profissionais." } };
+  if (!offerings.length) return { groups, reason: { code: "sem_profissional", message: "Nenhum serviço ativo e agendável. Cadastre um em Configurações › Serviços e profissionais." } };
   const reasons = offerings.map((o) => {
     const doing = cfg.whoDoes(o.id);
     return explainNoSlots({

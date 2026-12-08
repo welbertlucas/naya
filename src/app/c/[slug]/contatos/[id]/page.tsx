@@ -9,7 +9,7 @@ import { CopyButton } from "@/components/copy-button";
 import { AddressFields } from "@/components/address-fields";
 import { NpsBadge } from "@/components/nps-badge";
 import { Card, ChannelBadge, Empty, Field, ghostButtonClass, Kpi, Notice, PageHeader, Pill, buttonClass, inputClass } from "@/components/ui";
-import { APPOINTMENT_STATUS, CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
+import { APPOINTMENT_STATUS, CONVERSATION_STATUS, channelName } from "@/lib/channels";
 import { formatCpf } from "@/lib/cnpj";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatInt, formatTime } from "@/lib/format";
@@ -118,11 +118,11 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
         <Card title="Origem">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted">Como chegou</dt><dd>{SOURCE[c.source] ?? c.source}</dd>
-            <dt className="text-muted">Primeiro canal</dt><dd>{p.first_channel ? CHANNEL_LABEL[p.first_channel] ?? p.first_channel : "—"}</dd>
+            <dt className="text-muted">Primeiro canal</dt><dd>{p.first_channel ? channelName(p.first_channel) ?? p.first_channel : "—"}</dd>
             <dt className="text-muted">Indicado por</dt>
             <dd>{p.referred_by ? <><Link href={`/c/${slug}/contatos/${p.referred_by.contact_id}`} className="text-accent hover:underline">{p.referred_by.name ?? "Sem nome"}</Link> <span className="text-muted">(código {p.referred_by.code}, {formatDay(p.referred_by.at)})</span></> : "Ninguém"}</dd>
             <dt className="text-muted">Chegou em</dt><dd>{formatDay(c.created_at)}</dd>
-            <dt className="text-muted">Primeiro contato</dt><dd data-primeiro-contato>{c.first_contact_at ? `${formatDay(c.first_contact_at)}, quando escreveu pelo ${CHANNEL_LABEL[c.first_contact_channel ?? ""] ?? c.first_contact_channel ?? "canal"}` : "ainda não escreveu"}</dd>
+            <dt className="text-muted">Primeiro contato</dt><dd data-primeiro-contato>{c.first_contact_at ? `${formatDay(c.first_contact_at)}, quando escreveu pelo ${channelName(c.first_contact_channel ?? "") ?? c.first_contact_channel ?? "canal"}` : "ainda não escreveu"}</dd>
           </dl>
         </Card>
         <Card title="Pessoal" actions={<form action={createNpsInvite.bind(null, slug, id)}><button className="text-xs font-medium text-accent hover:underline">Enviar pesquisa de satisfação</button></form>}>
@@ -147,7 +147,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-muted">{p.referral_code ? "Ainda não indicou ninguém." : "Não participa do Indique e ganhe."} <Link href={`/c/${slug}/campanhas/indicacoes`} className="text-accent hover:underline">Campanhas → Indicações</Link></p>}
+          ) : <p className="text-sm text-muted">{p.referral_code ? "Ainda não indicou ninguém." : "Não participa do Indique e ganhe."} <Link href={`/c/${slug}/campanhas/indicacoes`} className="text-accent hover:underline">Campanhas › Indicações</Link></p>}
         </Card>
       </div>
 

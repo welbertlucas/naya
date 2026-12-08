@@ -7,6 +7,7 @@ import { PROVIDER_LABEL, type AiProvider } from "@/lib/ai-prompt";
 import type { ExamResult } from "@/lib/brain-exam";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 // Prova do Cérebro: perguntas fixas de academia, com a IA de verdade, corrigidas por regras.
 export const maxDuration = 300;
@@ -52,7 +53,7 @@ export default async function BrainExamPage({ params, searchParams }: PageProps<
               <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_8rem_auto] items-center gap-3">
                 <span className="truncate">{PROVIDER_LABEL[r.provider as AiProvider] ?? r.provider} <span className="text-xs text-muted">{r.model}</span></span>
                 <span className="h-2 rounded bg-ground"><span className="block h-2 rounded bg-accent" style={{ width: `${r.score}%` }} /></span>
-                <span className="text-right text-xs tabular-nums">{r.score}% · {r.errors} erro(s)</span>
+                <span className="text-right text-xs tabular-nums">{r.score}% · {r.errors} {plural(r.errors, "erro", "erros")}</span>
               </li>
             ))}
           </ul>

@@ -4,6 +4,7 @@ import { addGrant, can, type Grant, type GrantInput, parseGrants, revokeGrant, t
 import { type Actor, normalize, type Proposal, type ProposalItem, type State } from "@/lib/onboarding-engine";
 import { type Decision, parseReview, type Review, summarize } from "@/lib/onboarding-review";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { plural } from "@/lib/format";
 
 // Onboarding Inteligente (F1), fatia 3: leitura e escrita da sessão de onboarding e da autorização do dono. Roda com a chave do servidor (a tabela não aceita escrita de
 // usuário, de propósito: migração 20261214000015), então TODA regra de quem pode fazer o quê é conferida AQUI, no banco, a cada chamada. Nada é reaproveitado de uma
@@ -205,7 +206,7 @@ export async function applyReviewed(deps: { admin: Db; user: Db }, session: Sess
   const review = parseReview((session.proposal as Record<string, unknown>)?.review);
   const sum = summarize(items, review, (offs ?? []) as never);
   if (!sum.allDecided) return { ok: false, error: "Há itens sem decisão." };
-  if (sum.blocked.length) return { ok: false, error: `Há ${sum.blocked.length} item(ns) bloqueado(s): ${sum.blocked.slice(0, 3).map((v) => `${v.item.id} (${v.reasons[0]})`).join("; ")}` };
+  if (sum.blocked.length) return { ok: false, error: `Há ${sum.blocked.length} ${plural(sum.blocked.length, "item bloqueado", "itens bloqueados")}: ${sum.blocked.slice(0, 3).map((v) => `${v.item.id} (${v.reasons[0]})`).join("; ")}` };
 
   const results: ItemResult[] = [];
   const { data: faqRows } = await user.from("brain_items").select("id, question").eq("client_id", session.client_id).eq("layer", "faq");
@@ -249,7 +250,7 @@ export async function applyReviewed(deps: { admin: Db; user: Db }, session: Sess
   if (bad.length) {
     // O que já foi gravado fica (e uma nova tentativa o reconhece como "igual"); a sessão segue em revisão com o registro da tentativa.
     await save(admin, session, { proposal: { ...proposal, review: { ...review, last_attempt: { at: now.toISOString(), by: userId, results } } } }, now);
-    return { ok: false, error: `${bad.length} item(ns) não foram aplicados.`, results };
+    return { ok: false, error: `${bad.length} ${plural(bad.length, "item não foi aplicado", "itens não foram aplicados")}.`, results };
   }
   const approvedBy = [...new Set(Object.values(review.decisions).flatMap((d) => [d.decided_by, ...(d.confirmed ? [d.confirmed.by] : [])]))];
   const applied = { applied_by: userId, applied_by_kind: actor.by_kind, ...(actor.grant_id ? { grant_id: actor.grant_id } : {}), approved_by: approvedBy, results, applied_at: now.toISOString(), outcome: "sucesso" };

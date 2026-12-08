@@ -4,7 +4,7 @@ import { reconcileModule, setEnforcement, setModuleStatus, setModuleValidity } f
 import { signOut } from "@/app/login/actions";
 import { Card, Logo, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { isStaff } from "@/lib/data";
-import { formatDay } from "@/lib/format";
+import { formatDay, plural } from "@/lib/format";
 import { getCompanyModules } from "@/lib/module-admin-data";
 import { checkEnforcementChange, disableWarning, ENFORCEMENT_MODES, EVENT_LABEL, moduleViews, validUntilDay } from "@/lib/module-admin";
 import { canReconcile, kindLabel, type ReconcilePlan } from "@/lib/module-reconcile";
@@ -97,7 +97,7 @@ export default async function ModulosEmpresa({ params, searchParams }: PageProps
                     <p className="mt-1 text-muted">Nenhuma tarefa ficou cancelada por módulo desligado. Nada a reconciliar.</p>
                   ) : plan ? (
                     <>
-                      <p className="mt-1 text-muted">{plan.total} tarefa(s) foram canceladas porque o módulo estava desligado. Nada volta sozinho: você decide aqui.</p>
+                      <p className="mt-1 text-muted">{plan.total} {plural(plan.total, "tarefa foi cancelada", "tarefas foram canceladas")} porque o módulo estava desligado. Nada volta sozinho: você decide aqui.</p>
                       <ul className="mt-2 list-disc pl-5">
                         <li><b>{plan.reopen.length}</b> voltam para a fila{Object.keys(plan.byKind).length ? ` (${Object.entries(plan.byKind).map(([k, n]) => `${kindLabel(k)}: ${n}`).join(", ")})` : ""}</li>
                         <li>{plan.pastDue} já passaram do horário e não voltam (nada é enviado em atraso)</li>
@@ -105,8 +105,8 @@ export default async function ModulosEmpresa({ params, searchParams }: PageProps
                       </ul>
                       {plan.reopen.length > 0 && (
                         <form action={bind(reconcileModule)} className="mt-3 flex flex-col gap-2">
-                          <label className="flex items-center gap-2"><input type="checkbox" name="confirmo" value="1" required className="size-4" /> Entendi e quero reabrir {plan.reopen.length} tarefa(s)</label>
-                          <div><button className={buttonClass}>Reabrir {plan.reopen.length} tarefa(s)</button></div>
+                          <label className="flex items-center gap-2"><input type="checkbox" name="confirmo" value="1" required className="size-4" /> Entendi e quero reabrir {plan.reopen.length} {plural(plan.reopen.length, "tarefa", "tarefas")}</label>
+                          <div><button className={buttonClass}>Reabrir {plan.reopen.length} {plural(plan.reopen.length, "tarefa", "tarefas")}</button></div>
                           <span className="text-xs text-muted">No envio, a Naya confere de novo se o agendamento ainda vale. Rodar duas vezes não repete nada.</span>
                         </form>
                       )}
@@ -132,7 +132,7 @@ export default async function ModulosEmpresa({ params, searchParams }: PageProps
             <ul className="flex flex-col divide-y divide-line text-sm">
               {data.events.map((e) => (
                 <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span><b>{EVENT_LABEL[e.action] ?? e.action}</b>{e.module_key === "*" ? "" : ` · ${e.module_key}`}{e.action === "reconciled" && typeof e.summary?.reopened === "number" ? ` · ${e.summary.reopened} tarefa(s) reaberta(s)` : ""}{e.action === "enforcement_changed" ? ` · ${String(e.summary?.from ?? "?")} → ${String(e.summary?.to ?? "?")}` : ""}</span>
+                  <span><b>{EVENT_LABEL[e.action] ?? e.action}</b>{e.module_key === "*" ? "" : ` · ${e.module_key}`}{e.action === "reconciled" && typeof e.summary?.reopened === "number" ? ` · ${e.summary.reopened} ${plural(e.summary.reopened, "tarefa reaberta", "tarefas reabertas")}` : ""}{e.action === "enforcement_changed" ? ` · ${String(e.summary?.from ?? "?")} › ${String(e.summary?.to ?? "?")}` : ""}</span>
                   <span className="text-xs text-muted">{formatDay(e.created_at)}</span>
                 </li>
               ))}

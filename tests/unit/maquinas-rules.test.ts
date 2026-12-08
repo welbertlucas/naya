@@ -124,8 +124,8 @@ describe("teto diário, janela do WhatsApp, avisos", () => {
   });
   it("delayLabel / splitDelay / channelReady", () => {
     expect(delayLabel(0)).toMatch(/assim que/);
-    expect(delayLabel(1440)).toBe("1 dia(s) depois");
-    expect(delayLabel(90)).toBe("90 minuto(s) depois");
+    expect(delayLabel(1440)).toBe("1 dia depois");
+    expect(delayLabel(90)).toBe("90 minutos depois");
     expect(splitDelay(120)).toEqual({ value: 2, unit: "horas" });
     expect(splitDelay(0)).toEqual({ value: 0, unit: "minutos" });
     expect(channelReady([{ kind: "whatsapp", status: "conectado" }], "whatsapp")).toBe(true);

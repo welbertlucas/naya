@@ -1,6 +1,6 @@
 import "server-only";
 import type { dailySummary } from "@/lib/daily-summary";
-import { formatInt } from "@/lib/format";
+import { formatInt, plural } from "@/lib/format";
 import { TALK_REASON } from "@/lib/channels";
 
 // HTML do e-mail do resumo diário: NÃO reaproveita o JSX de daily-summary-preview.tsx (ele usa classes/variáveis
@@ -12,7 +12,7 @@ type Content = Awaited<ReturnType<typeof dailySummary>>;
 const esc = (s: string) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function dailySummarySubject(clientName: string, d: Content): string {
-  return `Ontem no ${clientName}: ${formatInt(d.summary.conversations)} conversa(s)${d.agenda !== false ? `, ${formatInt(d.summary.booked)} agendamento(s)` : `, ${formatInt(d.summary.new_contacts)} contato(s) novo(s)`}`;
+  return `Ontem no ${clientName}: ${formatInt(d.summary.conversations)} ${plural(d.summary.conversations, "conversa", "conversas")}${d.agenda !== false ? `, ${formatInt(d.summary.booked)} ${plural(d.summary.booked, "agendamento", "agendamentos")}` : `, ${formatInt(d.summary.new_contacts)} ${plural(d.summary.new_contacts, "contato novo", "contatos novos")}`}`;
 }
 
 export function renderDailySummaryEmail(clientName: string, slug: string, d: Content): string {

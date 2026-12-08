@@ -5,6 +5,7 @@ import { getSender, senderPolicy, senderProblem } from "@/lib/email-marketing";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { permBlockedByModule } from "@/lib/module-access-data";
+import { plural } from "@/lib/format";
 
 // Marketing Digital → E-mail Marketing: remetente da empresa (vale para todas as máquinas de e-mail) e templates.
 export default async function EmailSettings({ params, searchParams }: PageProps<"/c/[slug]/campanhas/email-marketing">) {
@@ -32,7 +33,7 @@ export default async function EmailSettings({ params, searchParams }: PageProps<
     <div className="flex flex-col gap-5">
       <Notice message={aviso} />
       <Card title="Logo no e-mail" note="vale para todos os e-mails de marketing">
-        <p className="text-sm text-muted">Escolha qual versão do logo (Configurações → Kit da marca) aparece no cabeçalho do e-mail. Fundo escuro: cabeçalho na cor da marca, com o logo para fundo escuro. Fundo claro: cabeçalho branco, com o logo principal.</p>
+        <p className="text-sm text-muted">Escolha qual versão do logo (Configurações › Kit da marca) aparece no cabeçalho do e-mail. Fundo escuro: cabeçalho na cor da marca, com o logo para fundo escuro. Fundo claro: cabeçalho branco, com o logo principal.</p>
         <form action={saveLogoTone} className="flex flex-wrap items-center gap-4 text-sm">
           <input type="hidden" name="slug" value={slug} />
           <label className="flex items-center gap-1.5"><input type="radio" name="logo_tone" value="escuro" defaultChecked={(sender?.logo_tone ?? "escuro") === "escuro"} /> Logo para fundo escuro</label>
@@ -66,7 +67,7 @@ export default async function EmailSettings({ params, searchParams }: PageProps<
               <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
                 <div className="flex min-w-0 flex-col">
                   <span className="flex flex-wrap items-center gap-2 font-medium">{t.name}{t.is_default && <Pill tone="brand">Padrão da Naya</Pill>}{!t.active && <Pill tone="warn">Desativado</Pill>}</span>
-                  <span className="truncate text-xs text-muted">Assunto: {t.subject} · usado em {usedBy(t.id)} máquina(s)</span>
+                  <span className="truncate text-xs text-muted">Assunto: {t.subject} · usado em {usedBy(t.id)} {plural(usedBy(t.id), "máquina", "máquinas")}</span>
                 </div>
                 <Link href={`/c/${slug}/campanhas/email-marketing/modelo/${t.id}`} className={ghostButtonClass}>Abrir</Link>
               </li>

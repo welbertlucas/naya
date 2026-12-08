@@ -187,7 +187,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="font-mono text-xs uppercase tracking-wider text-muted">{client.name}</p>
+          <p className="text-sm text-muted">{client.name}</p>
           <div className="flex items-center gap-1.5">
             <h1 className="font-display text-xl font-semibold">Conversas</h1>
             <RefreshButton compact />
@@ -426,7 +426,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 <Avatar name={conv.contacts?.name ?? "?"} size="size-10 text-sm" src={photoOf(conv.contacts)} />
                 <span className="min-w-0 flex-1 break-words font-display text-base font-semibold">{conv.contact_id === null ? DELETED_CONTACT : conv.contacts?.name ?? "Sem nome"}</span>
               </div>
-              {conv.contact_id && <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="mt-1.5 inline-block text-xs text-accent hover:underline">Ver perfil completo →</Link>}
+              {conv.contact_id && <Link href={`/c/${slug}/contatos/${conv.contact_id}`} className="mt-1.5 inline-block text-xs text-accent hover:underline">Ver perfil completo</Link>}
             </div>
             <dl className="flex flex-col gap-2 text-sm">
               <div className="flex justify-between gap-2"><dt className="text-muted">Canal</dt><dd className="text-right">{channelName(conv.channels?.kind ?? "") ?? "—"}</dd></div>

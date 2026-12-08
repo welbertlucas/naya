@@ -9,6 +9,7 @@ import { expiringPhotos, ORPHAN_DELETE_DAYS } from "@/lib/art-photos";
 import { getBrand } from "@/lib/brand-kit-data";
 import { getClientBySlug } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
@@ -34,7 +35,7 @@ export default async function ArtsPage({ params, searchParams }: PageProps<"/c/[
       <Notice message={aviso} />
       {expiring.length > 0 && (
         <p className="rounded-xl border border-dashed border-warn/50 bg-warn-soft px-4 py-3 text-sm text-warn">
-          {expiring.length} foto(s) que nenhuma arte ou modelo usa serão apagadas automaticamente nos próximos dias (fotos sem uso há mais de {ORPHAN_DELETE_DAYS} dias liberam espaço). Para guardar uma, use-a numa arte.
+          {expiring.length} {plural(expiring.length, "foto", "fotos")} que nenhuma arte ou modelo usa {plural(expiring.length, "será apagada", "serão apagadas")} automaticamente nos próximos dias (fotos sem uso há mais de {ORPHAN_DELETE_DAYS} dias liberam espaço). Para guardar uma, use-a numa arte.
         </p>
       )}
       {!brand.custom && (
@@ -53,7 +54,7 @@ export default async function ArtsPage({ params, searchParams }: PageProps<"/c/[
           <button className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm hover:border-accent hover:text-accent"><AttachIcon /> Anexar imagem</button>
         </form>
       </Card>
-      <Card title="Suas artes" note={`${arts.length} arte(s)${hasMore ? " ou mais" : ""}`}>
+      <Card title="Suas artes" note={`${arts.length} ${plural(arts.length, "arte", "artes")}${hasMore ? " ou mais" : ""}`}>
         {arts.length ? (
           <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {arts.map((a) => (

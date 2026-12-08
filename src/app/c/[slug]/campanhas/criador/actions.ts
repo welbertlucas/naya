@@ -18,6 +18,7 @@ import { marketingVarsProblem } from "@/lib/email-marketing-rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { contactVars, renderTemplate } from "@/lib/templates";
+import { plural } from "@/lib/format";
 
 // Criador de campanhas: legenda → arte → público → disparo. Permissão "campanhas" (o banco também confere).
 
@@ -178,8 +179,8 @@ export async function dispatchCampaign(form: FormData) {
     status: sendAfter ? "agendada" : "na_fila", scheduled_for: sendAfter, recipients: rows.length, queued_at: new Date().toISOString(), updated_at: new Date().toISOString(),
   }).eq("id", id).eq("client_id", client.id);
   go(client.slug, `/${id}`, sendAfter
-    ? `Campanha agendada para ${rows.length} contato(s). As mensagens saem no horário escolhido, quando os canais estiverem conectados.`
-    : `${rows.length} mensagem(ns) na fila. Saem pelo canal de cada contato quando os canais estiverem conectados.`);
+    ? `Campanha agendada para ${rows.length} ${plural(rows.length, "contato", "contatos")}. ${plural(rows.length, "A mensagem sai", "As mensagens saem")} no horário escolhido, quando os canais estiverem conectados.`
+    : `${rows.length} ${plural(rows.length, "mensagem", "mensagens")} na fila. ${plural(rows.length, "Sai", "Saem")} pelo canal de cada contato quando os canais estiverem conectados.`);
 }
 
 // Campanha de e-mail (M1): confere o template, o remetente e o público e cria a máquina de uso único que o motor do E-mail Marketing executa (descadastro, horário de silêncio,
@@ -193,7 +194,7 @@ async function dispatchEmailCampaign({ client, who, campaign, sendAfter }: {
   const stop: (message: string, step?: number) => never = (message, step = 4) => go(client.slug, `/${id}?passo=${step}`, message);
   if (emailServiceProblem()) stop("O envio de e-mail ainda não está ligado nesta instalação. Fale com a equipe da Naya.");
   const problem = senderProblem(await getSender(admin, client.id), senderPolicy(), client.slug);
-  if (problem) stop(`${problem} Configure em Marketing Digital → E-mail Marketing.`);
+  if (problem) stop(`${problem} Configure em Marketing Digital › E-mail Marketing.`);
   const { data: t } = await admin.from("email_templates").select("id, name, subject, body, button_label, active, archived_at").eq("id", campaign.email_template_id).eq("client_id", client.id).maybeSingle();
   if (!t || !t.active || t.archived_at) stop("O template do e-mail não está mais disponível. Escolha outro no passo 1.", 1);
   const bad = marketingVarsProblem(`${t.subject}\n${t.body}\n${t.button_label ?? ""}`);
@@ -213,8 +214,8 @@ async function dispatchEmailCampaign({ client, who, campaign, sendAfter }: {
   await patchCampaign(admin, id, client.id, { status: sendAfter ? "agendada" : "na_fila", scheduled_for: sendAfter, recipients: preview.estimate.willSend, queued_at: new Date().toISOString() });
   if (!sendAfter) after(() => startDueExecutions(machine.id));
   go(client.slug, `/${id}`, sendAfter
-    ? `Campanha agendada para cerca de ${preview.estimate.willSend} contato(s) com e-mail. Os e-mails saem a partir do horário escolhido.`
-    : `Campanha começando: cerca de ${preview.estimate.willSend} e-mail(s) saem aos poucos, respeitando o horário de silêncio e o teto diário.`);
+    ? `Campanha agendada para cerca de ${preview.estimate.willSend} ${plural(preview.estimate.willSend, "contato", "contatos")} com e-mail. ${plural(preview.estimate.willSend, "O e-mail sai", "Os e-mails saem")} a partir do horário escolhido.`
+    : `Campanha começando: cerca de ${preview.estimate.willSend} ${plural(preview.estimate.willSend, "e-mail sai", "e-mails saem")} aos poucos, respeitando o horário de silêncio e o teto diário.`);
 }
 async function patchCampaign(admin: ReturnType<typeof createAdminClient>, id: string, clientId: string, patch: Record<string, unknown>) {
   await admin.from("campaigns").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).eq("client_id", clientId);

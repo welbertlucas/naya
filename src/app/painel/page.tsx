@@ -15,7 +15,7 @@ const now = () => new Date();
 
 // Equipe Naya: painel com todas as empresas. Quem é de uma empresa só vai direto para ela.
 export default async function Painel({ searchParams }: PageProps<"/painel">) {
-  const user = await getUser();
+  await getUser();
   const sp = await searchParams;
   const supabase = await createClient();
   const [{ data: clients }, staff] = await Promise.all([supabase.from("clients").select("slug, name, demo").order("name"), isStaff()]);
@@ -25,7 +25,6 @@ export default async function Painel({ searchParams }: PageProps<"/painel">) {
     const key = typeof sp.periodo === "string" && sp.periodo in PERIOD ? sp.periodo : "30d";
     const today = now();
     const data = await staffOverview(dayStart(today, -(PERIOD[key].days - 1)).toISOString(), dayStart(today, 1).toISOString());
-    const name = (user.user_metadata as { full_name?: string } | null)?.full_name?.split(" ")[0];
     return (
       <div className="min-h-screen bg-ground">
         <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
@@ -35,7 +34,7 @@ export default async function Painel({ searchParams }: PageProps<"/painel">) {
           </div>
         </header>
         <main className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 sm:px-6">
-          <h1 className="font-display text-2xl font-semibold">{name ? `Olá, ${name}` : "Painel Naya"}</h1>
+          <h1 className="font-display text-2xl font-semibold">Painel Naya</h1>
           <p className="mb-4 text-sm text-muted">Todas as empresas numa tela só. {PERIOD[key].label}. Clique em “Entrar” para abrir o sistema de uma empresa.</p>
           <StaffDashboard data={data} period={{ key, label: PERIOD[key].label }} nowMs={today.getTime()} aviso={typeof sp.aviso === "string" ? sp.aviso : undefined} />
         </main>

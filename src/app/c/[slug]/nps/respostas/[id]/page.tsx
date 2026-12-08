@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar, Card, NoAccess, PageHeader, Pill } from "@/components/ui";
 import { SurveyReply } from "@/components/survey-reply";
-import { CHANNEL_LABEL } from "@/lib/channels";
+import { channelName } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { formatDay, formatTime } from "@/lib/format";
 import { npsCategory, REPLY_CHANNEL_LABEL, suggestedReply } from "@/lib/nps";
@@ -98,7 +98,7 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
               <span className="font-medium">{survey.name}</span>
               <span className="text-xs text-muted">
                 Respondida em {new Date(response.created_at).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} às {formatTime(response.created_at)}
-                {invite?.channel ? ` · via ${CHANNEL_LABEL[invite.channel] ?? invite.channel}` : !response.conversation_id ? " · sem conversa ligada" : ""}
+                {invite?.channel ? ` · via ${channelName(invite.channel) ?? invite.channel}` : !response.conversation_id ? " · sem conversa ligada" : ""}
               </span>
             </div>
             {cat && <Pill tone={cat === "promotor" ? "ok" : cat === "passivo" ? "warn" : "bad"}>{CAT_LABEL[cat]}</Pill>}
@@ -162,7 +162,7 @@ export default async function SurveyResponseDetailPage({ params }: PageProps<"/c
             <ol className="flex flex-col">
               <TimelineItem first label="Resposta recebida" detail={`${formatDay(response.created_at)} · ${formatTime(response.created_at)}`} />
               {response.replied_at && <TimelineItem label={`Retorno enviado por ${response.replied_by_name ?? "equipe"}`} detail={`${formatDay(response.replied_at)} · ${formatTime(response.replied_at)}`} />}
-              {invite && <TimelineItem label={`Pesquisa enviada${invite.created_by_name ? ` por ${invite.created_by_name}` : ""}`} detail={`${formatDay(invite.created_at)} · ${formatTime(invite.created_at)}${invite.channel ? ` · ${CHANNEL_LABEL[invite.channel] ?? invite.channel}` : ""}`} last />}
+              {invite && <TimelineItem label={`Pesquisa enviada${invite.created_by_name ? ` por ${invite.created_by_name}` : ""}`} detail={`${formatDay(invite.created_at)} · ${formatTime(invite.created_at)}${invite.channel ? ` · ${channelName(invite.channel) ?? invite.channel}` : ""}`} last />}
               {!invite && <TimelineItem label="Respondida pelo link público" detail={survey.mode === "anonima" ? "Pesquisa anônima" : "Sem convite individual"} last />}
             </ol>
           </Card>

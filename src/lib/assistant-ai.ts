@@ -70,7 +70,7 @@ export function toolSpecs(
     const { id } = await createPendingAction({
       clientId: client.id, action, requestedByUserId: requester?.userId ?? null, requestedByName: requester?.name ?? null,
     });
-    return `Pedido registrado, ainda NÃO executado: ${action.label}. Alguém com acesso à Agenda precisa confirmar no painel (Agenda → Pedidos da IA) — código ${id.slice(0, 8)}.`;
+    return `Pedido registrado, ainda NÃO executado: ${action.label}. Alguém com acesso à Agenda precisa confirmar no painel (Agenda › Pedidos da IA) — código ${id.slice(0, 8)}.`;
   };
   const verb = "Prepara";
   const confirm = "para a pessoa confirmar (NÃO agenda sozinho)";

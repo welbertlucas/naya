@@ -9,6 +9,7 @@ import { parseEnforcement } from "@/lib/module-access";
 import { canReconcile } from "@/lib/module-reconcile";
 import { isModuleKey, MODULES, type ModuleKey } from "@/lib/modules";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 const back = (slug: string, msg: string): never => redirect(`/painel/empresa/${encodeURIComponent(slug)}/modulos?aviso=${encodeURIComponent(msg)}`);
 
@@ -76,7 +77,7 @@ export async function reconcileModule(slug: string, key: string, form: FormData)
   } catch {
     return back(slug, "Não foi possível reconciliar. Tente de novo.");
   }
-  back(slug, reopened ? `${reopened} tarefa(s) reaberta(s) na fila.` : "Nada a reabrir.");
+  back(slug, reopened ? `${reopened} ${plural(reopened, "tarefa reaberta", "tarefas reabertas")} na fila.` : "Nada a reabrir.");
 }
 
 // Trocar o modo da regra (off, shadow, on) da empresa. Só 'on' muda o que a empresa vê e pede confirmação. O histórico ("Regra alterada") sai

@@ -3,8 +3,8 @@
 import { useState, useTransition } from "react";
 import { loadPipelineStage, setContactTemperature, setPipelineStage } from "@/app/c/[slug]/actions";
 import { NpsBadge } from "@/components/nps-badge";
-import { CHANNEL_LABEL } from "@/lib/channels";
-import { formatDay, formatInt } from "@/lib/format";
+import { channelName } from "@/lib/channels";
+import { formatDay, formatInt, plural } from "@/lib/format";
 
 export type PipelineCard = { id: string; name: string | null; channel: string; temperature: "quente" | "morno" | "frio"; nps_score: number | null; last_activity: string | null; visits: number };
 export type PipelineColumn = { key: string; label: string; count: number; rows: PipelineCard[] };
@@ -99,8 +99,8 @@ export function PipelineBoard({ slug, columns: initial, canEdit }: { slug: strin
               </summary>
               <div className="mt-1.5 flex flex-col gap-1.5">
                 <span className="text-xs text-muted">
-                  {CHANNEL_LABEL[r.channel] ?? "—"} · {r.last_activity ? formatDay(r.last_activity) : "—"}
-                  {r.visits > 0 && ` · ${formatInt(r.visits)} visita(s)`}
+                  {channelName(r.channel) ?? "—"} · {r.last_activity ? formatDay(r.last_activity) : "—"}
+                  {r.visits > 0 && ` · ${formatInt(r.visits)} ${plural(r.visits, "visita", "visitas")}`}
                 </span>
                 {canEdit && (
                   <label className="flex items-center gap-1.5 text-xs">
@@ -110,7 +110,7 @@ export function PipelineBoard({ slug, columns: initial, canEdit }: { slug: strin
                     </select>
                   </label>
                 )}
-                <a href={`/c/${slug}/contatos/${r.id}`} className="text-xs text-accent hover:underline">Abrir cadastro completo →</a>
+                <a href={`/c/${slug}/contatos/${r.id}`} className="text-xs text-accent hover:underline">Abrir cadastro completo</a>
               </div>
             </details>
           ))}

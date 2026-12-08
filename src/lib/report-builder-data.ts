@@ -1,10 +1,11 @@
 import "server-only";
 import { reportSuggestions } from "@/lib/advisor";
-import { CHANNEL_LABEL } from "@/lib/channels";
+import { channelName } from "@/lib/channels";
 import { brainMaturity, change, npsReport, panelCompare } from "@/lib/metrics";
 import { type Block, type Chart, type Kpi, type ReportDoc, type SectionKey, SECTIONS } from "@/lib/report-builder";
 import { monthLabel, type ReportPeriod } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 // Monta o relatório com as seções escolhidas. Todos os números vêm das funções do banco (docs/METRICAS.md);
 // aqui só se escolhe o que mostrar e se escreve em português.
@@ -15,7 +16,7 @@ const kpi = (label: string, value: string, now?: number | null, before?: number 
   label, value, delta: now === undefined || before === undefined || now === null || before === null ? null : change(now, before), ...extra,
 });
 const trend = (d: number | null) => (d === null ? "" : d > 0 ? `subiu ${Math.round(d * 100)}%` : d < 0 ? `caiu ${Math.round(-d * 100)}%` : "ficou igual");
-const channel = (k: string) => CHANNEL_LABEL[k] ?? k;
+const channel = (k: string) => channelName(k) ?? k;
 
 type Series = { bucket: string; conversations: number; new_contacts: number; booked: number; attended: number; sales: number; revenue: number };
 type ChannelRow = { channel: string; conversations: number; ai_only: number; ai_only_rate: number | null; handoffs: number; new_contacts: number; sales: number; revenue: number };
@@ -64,10 +65,10 @@ export async function buildReport(client: { id: string; name: string }, p: Repor
   if (want("resumo") && s && b) {
     const insights: string[] = [];
     const dConv = change(s.conversations, b.conversations);
-    if (s.conversations) insights.push(`A Naya atendeu ${int(s.conversations)} conversa(s) e resolveu ${rate(s.ai_only_rate)} delas sem precisar da equipe.`);
+    if (s.conversations) insights.push(`A Naya atendeu ${int(s.conversations)} ${plural(s.conversations, "conversa", "conversas")} e resolveu ${rate(s.ai_only_rate)} ${plural(s.conversations, "dela", "delas")} sem precisar da equipe.`);
     if (dConv !== null) insights.push(`As conversas ${trend(dConv)} em relação a ${p.compareLabel}.`);
     if (s.attendance_rate !== null && s.attendance_rate < 0.85) insights.push(`O comparecimento foi de ${rate(s.attendance_rate)}: vale reforçar a confirmação na véspera.`);
-    if (nps?.nps !== null && nps?.nps !== undefined) insights.push(`NPS de ${nps.nps} com ${int(nps.responses)} resposta(s)${nps.nps >= 75 ? ": clientes muito satisfeitos" : nps.nps >= 50 ? ": bom, com espaço para melhorar" : ": atenção à experiência do cliente"}.`);
+    if (nps?.nps !== null && nps?.nps !== undefined) insights.push(`NPS de ${nps.nps} com ${int(nps.responses)} ${plural(nps.responses, "resposta", "respostas")}${nps.nps >= 75 ? ": clientes muito satisfeitos" : nps.nps >= 50 ? ": bom, com espaço para melhorar" : ": atenção à experiência do cliente"}.`);
 
     add("resumo", {
       kpis: [

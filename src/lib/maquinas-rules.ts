@@ -2,6 +2,8 @@
 // e decisões do envio. Sem dependência de servidor, para a tela, a action, o motor e os testes usarem o mesmo código.
 // Os limites também são garantidos no banco (migration 20261125000001): esta é só a primeira camada, com mensagens claras.
 
+import { plural } from "@/lib/format";
+
 export const MACHINE_LIMITS = {
   maxOn: 20, // máquinas ligadas por empresa
   maxSteps: 3, // passos por máquina
@@ -104,9 +106,9 @@ export const DELAY_UNITS = Object.keys(UNIT_MINUTES);
 // Atraso para mostrar na tela: 0 = "na hora"; senão a maior unidade exata.
 export function delayLabel(minutes: number): string {
   if (minutes <= 0) return "assim que acontecer";
-  if (minutes % 1440 === 0) return `${minutes / 1440} dia(s) depois`;
-  if (minutes % 60 === 0) return `${minutes / 60} hora(s) depois`;
-  return `${minutes} minuto(s) depois`;
+  if (minutes % 1440 === 0) return `${minutes / 1440} ${plural(minutes / 1440, "dia", "dias")} depois`;
+  if (minutes % 60 === 0) return `${minutes / 60} ${plural(minutes / 60, "hora", "horas")} depois`;
+  return `${minutes} ${plural(minutes, "minuto", "minutos")} depois`;
 }
 export function splitDelay(minutes: number): { value: number; unit: string } {
   if (minutes > 0 && minutes % 1440 === 0) return { value: minutes / 1440, unit: "dias" };
@@ -260,7 +262,7 @@ export function machineWarnings(steps: { delay_minutes: number; channels: string
   if (steps.some((st) => st.channels.includes("whatsapp") && st.delay_minutes > 24 * 60)) {
     out.push("No WhatsApp oficial (API da Meta), a mensagem só sai até 24h depois da última mensagem do cliente. Com atraso maior que 24h, ela pode não sair por esse motivo. No WhatsApp por QR Code essa regra não existe.");
   }
-  if (steps.some((st) => st.channels.includes("email"))) out.push("O e-mail sai com o remetente e o template escolhidos em Marketing Digital → E-mail Marketing, só para quem não se descadastrou, e só quando o serviço de e-mail estiver ligado.");
+  if (steps.some((st) => st.channels.includes("email"))) out.push("O e-mail sai com o remetente e o template escolhidos em Marketing Digital › E-mail Marketing, só para quem não se descadastrou, e só quando o serviço de e-mail estiver ligado.");
   out.push("Alterar atraso, gatilho ou canais vale só para os próximos eventos; o que já está na fila não muda. O texto vale também para a fila.");
   return out;
 }

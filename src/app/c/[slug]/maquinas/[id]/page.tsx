@@ -8,7 +8,7 @@ import { resolveConfirmacaoText } from "@/lib/confirmacao-chat-rules";
 import { FollowUpForm } from "@/components/follow-up-form";
 import { buttonClass, Card, ghostButtonClass, inputClass, NoAccess, Notice, PageHeader, Pill } from "@/components/ui";
 import { AUTOMATION_INFO, summarizeRuns } from "@/lib/automacoes-board";
-import { CHANNEL_LABEL } from "@/lib/channels";
+import { channelName } from "@/lib/channels";
 import { followUpStepsFromDb } from "@/lib/follow-up-rules";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { daysAgoIso } from "@/lib/period";
@@ -16,6 +16,7 @@ import { createClient } from "@/lib/supabase/server";
 import { AUSENCIA, ausenciaDays } from "@/lib/evo/ausencia";
 import { AGENDA_OFF_MESSAGE, machineNeedsAgenda } from "@/lib/maquinas-rules";
 import { isModuleOff, permBlockedByModule } from "@/lib/module-access-data";
+import { plural } from "@/lib/format";
 
 const RUN_LABEL: Record<string, { label: string; tone: "ok" | "muted" | "warn" | "brand" }> = {
   enviado: { label: "Enviada", tone: "ok" }, concluido: { label: "Concluída", tone: "ok" }, agendado: { label: "Na fila", tone: "brand" }, processando: { label: "Processando", tone: "brand" },
@@ -81,8 +82,8 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
         </dl>
         <p className="text-xs text-muted">Quando começa, por onde sai e quando manda são regras fixas das máquinas de sistema (a Naya as cumpre no banco, do mesmo jeito para toda empresa).{info.editable ? " O que você edita aqui é a mensagem." : ""}</p>
         <p className="text-xs text-muted">
-          {listOnly ? <>A lista fica em <Link href={`/c/${slug}/maquinas/cobrancas`} className="text-accent hover:underline">Máquinas → Cobranças</Link>. O conector do EVO fica em Configurações → Integrações: desligar o conector para a leitura inteira; desligar esta máquina só para a lista.</> : <>
-          Últimos 30 dias: {always ? `${s.done} falta(s) corrigida(s)` : `${s.sent} enviada(s), ${s.skipped} pulada(s), ${s.failed} com falha, ${s.queued} na fila${s.outsideWindow ? `, ${s.outsideWindow} fora da janela de 24h` : ""}${s.uncertain ? `, ${s.uncertain} com envio incerto` : ""}`}.
+          {listOnly ? <>A lista fica em <Link href={`/c/${slug}/maquinas/cobrancas`} className="text-accent hover:underline">Máquinas › Cobranças</Link>. O conector do EVO fica em Configurações › Integrações: desligar o conector para a leitura inteira; desligar esta máquina só para a lista.</> : <>
+          Últimos 30 dias: {always ? `${s.done} ${plural(s.done, "falta corrigida", "faltas corrigidas")}` : `${s.sent} ${plural(s.sent, "enviada", "enviadas")}, ${s.skipped} ${plural(s.skipped, "pulada", "puladas")}, ${s.failed} com falha, ${s.queued} na fila${s.outsideWindow ? `, ${s.outsideWindow} fora da janela de 24h` : ""}${s.uncertain ? `, ${s.uncertain} com envio incerto` : ""}`}.
           </>}
         </p>
       </Card>
@@ -132,7 +133,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
             </label>
             {a.survey_id && !chosen && <p className="text-xs text-warn">A pesquisa escolhida não está mais ativa. Enquanto isso, os envios são pulados. Escolha outra ou volte ao NPS Padrão.</p>}
             <p className="text-xs text-muted">
-              O NPS Padrão é configurado em <Link href={`/c/${slug}/nps/pesquisas`} className="text-accent hover:underline">Satisfação → Pesquisas</Link> (pontos de contato em Configurações → Atendimento).
+              O NPS Padrão é configurado em <Link href={`/c/${slug}/nps/pesquisas`} className="text-accent hover:underline">Satisfação › Pesquisas</Link> (pontos de contato em Configurações › Atendimento).
               Para enviar outra pesquisa, crie e publique ela lá: só as ativas aparecem aqui.
             </p>
             <button className={`${buttonClass} self-start`}>Salvar pesquisa</button>
@@ -151,7 +152,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
                 <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                   <Pill tone={st.tone}>{st.label}</Pill>
                   <span className="font-medium">{contact}</span>
-                  {kind && <span className="text-xs text-muted">· {CHANNEL_LABEL[kind] ?? kind}</span>}
+                  {kind && <span className="text-xs text-muted">· {channelName(kind) ?? kind}</span>}
                   <span className="text-xs text-muted">{r.sent_at ? `enviada ${when(r.sent_at)}` : `prevista ${when(r.due_at)}`}</span>
                   {r.reason && <span className="text-xs text-muted">— {r.reason}</span>}
                 </li>

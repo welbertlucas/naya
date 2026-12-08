@@ -6,6 +6,7 @@ import { Card, Field, Notice, SparkleIcon, buttonClass, inputClass } from "@/com
 import { CHANNELS, type Channel, generateCopies, OBJECTIVES, type Objective, TONES, type Tone } from "@/lib/copies";
 import { getClientBySlug } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 const pick = <T extends string>(v: unknown, list: Record<string, unknown>, fallback: T) => (typeof v === "string" && v in list ? (v as T) : fallback);
@@ -95,7 +96,7 @@ export default async function CopiesPage({ params, searchParams }: PageProps<"/c
             <p className="rounded-xl border border-dashed border-line bg-surface px-4 py-6 text-center text-sm text-muted">Escolha o objetivo e o canal ao lado e clique em “Gerar legendas”.</p>
           )}
 
-          <Card title="Biblioteca" note={`${(library ?? []).length} legenda(s) salvas`}>
+          <Card title="Biblioteca" note={`${(library ?? []).length} ${plural((library ?? []).length, "legenda salva", "legendas salvas")}`}>
             {(library ?? []).length ? (
               <ul className="flex flex-col divide-y divide-line">
                 {(library ?? []).map((c) => (

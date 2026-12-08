@@ -50,7 +50,7 @@ export async function chat(input: {
   task?: "chat" | "assistant" | "report" | "copy" | "interview" | "summary" | "classify"; tools?: ToolSet; maxSteps?: number;
   maxOutputTokens?: number; // textos mais longos (ex.: resposta formal) pedem mais espaço que uma resposta de chat
 }): Promise<ChatResult> {
-  if (!input.chain.length) return { ok: false, error: "Nenhuma IA com chave salva. Cole a chave em Configurações → IA.", failed: [] };
+  if (!input.chain.length) return { ok: false, error: "Nenhuma IA com chave salva. Cole a chave em Configurações › IA.", failed: [] };
   const admin = createAdminClient();
   const keys = new Map((await aiKeys(input.clientId)).map((k) => [k.name, k.value_enc]));
   const failed: string[] = [];

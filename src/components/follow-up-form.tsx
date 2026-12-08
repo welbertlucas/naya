@@ -5,6 +5,7 @@ import { saveFollowUp } from "@/app/c/[slug]/maquinas/actions";
 import { buttonClass, inputClass } from "@/components/ui";
 import { DEFAULT_FOLLOW_UP_STEPS, FOLLOW_UP_LIMITS, type FollowUpStep } from "@/lib/follow-up-rules";
 import { MACHINE_VARS, STOP_WHEN, type StopWhen } from "@/lib/maquinas-rules";
+import { plural } from "@/lib/format";
 
 const VARS = ["primeiro_nome", "nome", "empresa", "assistente"];
 
@@ -31,7 +32,7 @@ export function FollowUpForm({ slug, id, steps, stopWhen, cooldownDays }: { slug
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <b>Mensagem {i + 1}</b><span className="text-xs text-muted">Enviar</span>
               <input type="number" name={`days_${i + 1}`} min={1} max={FOLLOW_UP_LIMITS.maxDays} step={1} value={r.days} onChange={(e) => set(i, { days: e.target.value })} className={`${inputClass} w-20`} aria-label={`Dia da mensagem ${i + 1}`} />
-              <span className="text-xs text-muted">dia(s) depois que a conversa for encerrada</span>
+              <span className="text-xs text-muted">{plural(Number(r.days), "dia", "dias")} depois que a conversa for encerrada</span>
               {rows.length > 1 && <button type="button" onClick={() => setRows((all) => all.filter((_, j) => j !== i))} className="ml-auto text-xs text-bad hover:underline">Remover</button>}
             </div>
             <textarea name={`text_${i + 1}`} rows={3} maxLength={FOLLOW_UP_LIMITS.maxText} value={r.text} onChange={(e) => set(i, { text: e.target.value })} className={inputClass} />

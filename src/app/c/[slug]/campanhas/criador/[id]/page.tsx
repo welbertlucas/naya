@@ -15,6 +15,7 @@ import { EMAIL_RUN_LABEL } from "@/lib/campaign-email-rules";
 import { emailServiceProblem, getSender, previewAudience, senderPolicy, senderProblem } from "@/lib/email-marketing";
 import { exampleVars, renderTemplate } from "@/lib/templates";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { plural } from "@/lib/format";
 
 const TZ = "America/Sao_Paulo";
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: TZ });
@@ -92,7 +93,7 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
     const use = (text: string, key: string) => (
       <form action={saveMessage} key={key}>
         {hidden}<input type="hidden" name="name" value={c!.name} /><input type="hidden" name="objective" value={objective} /><input type="hidden" name="message" value={text} />
-        <button className="rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">Usar esta e avançar →</button>
+        <button className="rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">Usar esta e avançar</button>
       </form>
     );
     return (
@@ -127,7 +128,7 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
               <Field label="Nome da campanha"><input name="name" defaultValue={c!.name} maxLength={120} className={inputClass} /></Field>
               <Field label="Mensagem"><textarea name="message" rows={6} maxLength={2000} defaultValue={c!.message ?? ""} placeholder="Oi {primeiro_nome}! …" className={inputClass} /></Field>
               <p className="text-xs text-muted">Variáveis: {"{primeiro_nome}"}, {"{nome}"}, {"{empresa}"}, {"{servico}"}, {"{link_indicacao}"}…</p>
-              <button className={`${buttonClass} self-start`}>Salvar e avançar →</button>
+              <button className={`${buttonClass} self-start`}>Salvar e avançar</button>
             </form>
           </Card>
           {(library ?? []).length > 0 && (
@@ -163,7 +164,7 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
               ))}
               {(templates ?? []).length === 0 && <li className="text-sm text-muted">Nenhum template ativo.</li>}
             </ul>
-            <button className={`${buttonClass} self-start`} disabled={(templates ?? []).length === 0}>Salvar e avançar →</button>
+            <button className={`${buttonClass} self-start`} disabled={(templates ?? []).length === 0}>Salvar e avançar</button>
           </form>
           <p className="mt-3 text-xs text-muted">Para criar ou editar templates, o remetente e a logo, abra <Link href={`/c/${slug}/campanhas/email-marketing`} className="text-accent hover:underline">E-mail Marketing</Link>.</p>
         </Card>
@@ -183,11 +184,11 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
               <div className="flex flex-col gap-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={img(c!.art_id, current ? String(Date.parse(current.updated_at)) : "")} alt={current?.title ?? "Arte"} className="aspect-square w-full rounded-xl bg-ground object-cover" />
-                <Link href={`/c/${slug}/campanhas/artes/${c!.art_id}`} className="block rounded-lg bg-accent-soft px-3 py-2 text-sm font-semibold text-accent-ink hover:underline">Ajustar textos, modelo e foto no Criador de artes →</Link>
-                <Link href={`${base}?passo=3`} className={`${buttonClass} text-center`}>Avançar →</Link>
+                <Link href={`/c/${slug}/campanhas/artes/${c!.art_id}`} className="block rounded-lg bg-accent-soft px-3 py-2 text-sm font-semibold text-accent-ink hover:underline">Ajustar textos, modelo e foto no Criador de artes</Link>
+                <Link href={`${base}?passo=3`} className={`${buttonClass} text-center`}>Avançar</Link>
               </div>
             ) : <p className="text-sm text-muted">Nenhuma arte escolhida. A campanha pode sair só com texto.</p>}
-            <form action={saveArtChoice} className="mt-3">{hidden}<input type="hidden" name="art_id" value="" /><button className={ghostButtonClass}>Seguir sem arte →</button></form>
+            <form action={saveArtChoice} className="mt-3">{hidden}<input type="hidden" name="art_id" value="" /><button className={ghostButtonClass}>Seguir sem arte</button></form>
           </Card>
           <Card title="Criar uma arte agora">
             <form action={saveArtChoice} className="flex flex-col gap-3">
@@ -204,7 +205,7 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
             </form>
           </Card>
         </div>
-        <Card title="Ou escolha uma das suas artes" note={`${(arts ?? []).length} arte(s)`}>
+        <Card title="Ou escolha uma das suas artes" note={`${(arts ?? []).length} ${plural((arts ?? []).length, "arte", "artes")}`}>
           {(arts ?? []).length ? (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {(arts ?? []).map((a) => (
@@ -297,11 +298,11 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
           {audience ? (
             <div className="flex flex-col gap-3">
               <p className="text-sm">{preview.label}</p>
-              <p className="font-display text-3xl font-semibold">{preview.rows.length}<span className="ml-1 text-sm font-normal text-muted">contato(s)</span></p>
+              <p className="font-display text-3xl font-semibold">{preview.rows.length}<span className="ml-1 text-sm font-normal text-muted">{plural(preview.rows.length, "contato", "contatos")}</span></p>
               {preview.optedOut > 0 && <p className="text-xs text-muted">{preview.optedOut} pediram para não receber mensagens e ficam de fora.</p>}
               <ul className="flex flex-col gap-1 text-sm">{preview.rows.slice(0, 8).map((r) => <li key={r.id} className="truncate">• {r.name ?? "Sem nome"}</li>)}</ul>
               {preview.rows.length > 8 && <p className="text-xs text-muted">e mais {preview.rows.length - 8}…</p>}
-              <Link href={`${base}?passo=4`} className={`${buttonClass} text-center ${preview.rows.length ? "" : "pointer-events-none opacity-50"}`}>Avançar para o disparo →</Link>
+              <Link href={`${base}?passo=4`} className={`${buttonClass} text-center ${preview.rows.length ? "" : "pointer-events-none opacity-50"}`}>Avançar para o disparo</Link>
             </div>
           ) : <p className="text-sm text-muted">Escolha uma lista, um filtro ou etiquetas ao lado.</p>}
         </Card>
@@ -341,7 +342,7 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
                 {hidden}
                 {problem && <p className="rounded-lg bg-warn-soft p-2 text-sm text-warn">{problem} <Link href={`/c/${slug}/campanhas/email-marketing`} className="underline">Abrir E-mail Marketing</Link></p>}
                 <p className="text-sm">
-                  {preview!.estimate.found} contato(s) no público: <b>{preview!.estimate.willSend} vão receber</b>
+                  {preview!.estimate.found} {plural(preview!.estimate.found, "contato", "contatos")} no público: <b>{preview!.estimate.willSend} vão receber</b>
                   {preview!.estimate.ineligible ? `; ${preview!.estimate.ineligible} ficam de fora (sem e-mail válido, descadastrados ou pediram para sair)` : ""}.
                 </p>
                 {preview!.estimate.truncated && <p className="text-xs text-warn">O público é grande: cada rodada envia só para os mais recentes (o limite aparece em E-mail Marketing).</p>}
@@ -353,7 +354,7 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
             )
           ) : (
             <div className="flex flex-col gap-3 text-sm">
-              <p>{c!.recipients ?? 0} contato(s) estimados{c!.queued_at ? ` · colocada na fila em ${when(c!.queued_at)}` : ""}{c!.status === "agendada" && c!.scheduled_for ? ` · envio a partir de ${when(c!.scheduled_for)}` : ""}.</p>
+              <p>{c!.recipients ?? 0} {plural(c!.recipients ?? 0, "contato estimado", "contatos estimados")}{c!.queued_at ? ` · colocada na fila em ${when(c!.queued_at)}` : ""}{c!.status === "agendada" && c!.scheduled_for ? ` · envio a partir de ${when(c!.scheduled_for)}` : ""}.</p>
               <ul className="grid grid-cols-2 gap-2">
                 {Object.entries(EMAIL_RUN_LABEL).map(([k, v]) => <li key={k} className="rounded-lg bg-ground px-3 py-2"><span className="block text-xs text-muted">{v}</span><b className="text-lg">{byStatus.get(k) ?? 0}</b></li>)}
               </ul>
@@ -402,7 +403,7 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
             missing.length ? <p className="text-sm text-bad">Falta {missing.join(" e ")}.</p> : (
               <form action={dispatchCampaign} className="flex flex-col gap-3">
                 {hidden}
-                <p className="text-sm">{preview!.label}: <b>{preview!.rows.length} contato(s)</b>{preview!.optedOut ? ` (${preview!.optedOut} fora por pedirem para não receber)` : ""}.</p>
+                <p className="text-sm">{preview!.label}: <b>{preview!.rows.length} {plural(preview!.rows.length, "contato", "contatos")}</b>{preview!.optedOut ? ` (${preview!.optedOut} fora por pedirem para não receber)` : ""}.</p>
                 {preview!.rows.length > 0 && (
                   <p className="text-xs text-muted">
                     Vai para: {Object.entries(preview!.rows.reduce<Record<string, number>>((m, r) => { m[r.channel] = (m[r.channel] ?? 0) + 1; return m; }, {}))
@@ -418,11 +419,11 @@ export default async function CampaignWizard({ params, searchParams }: PageProps
             )
           ) : (
             <div className="flex flex-col gap-3 text-sm">
-              <p>{c!.recipients ?? 0} contato(s){c!.queued_at ? ` · colocada na fila em ${when(c!.queued_at)}` : ""}{c!.status === "agendada" && c!.scheduled_for ? ` · envio a partir de ${when(c!.scheduled_for)}` : ""}.</p>
+              <p>{c!.recipients ?? 0} {plural(c!.recipients ?? 0, "contato", "contatos")}{c!.queued_at ? ` · colocada na fila em ${when(c!.queued_at)}` : ""}{c!.status === "agendada" && c!.scheduled_for ? ` · envio a partir de ${when(c!.scheduled_for)}` : ""}.</p>
               <ul className="grid grid-cols-2 gap-2">
                 {Object.entries(TASK_LABEL).map(([k, v]) => <li key={k} className="rounded-lg bg-ground px-3 py-2"><span className="block text-xs text-muted">{v}</span><b className="text-lg">{byStatus.get(k) ?? 0}</b></li>)}
               </ul>
-              <p className="text-xs text-muted">As mensagens saem quando os canais estiverem conectados (Configurações → Canais).</p>
+              <p className="text-xs text-muted">As mensagens saem quando os canais estiverem conectados (Configurações › Canais).</p>
             </div>
           )}
           <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">

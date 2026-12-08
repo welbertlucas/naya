@@ -7,6 +7,7 @@ import { dayStart } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
 import { MODULE_OFF_MESSAGE } from "@/lib/module-access";
 import { DASHBOARD_PERMS } from "@/lib/read-access";
+import { plural } from "@/lib/format";
 
 // Executa o pedido da barra "Peça para a Naya" com os dados do sistema (sem IA, sem custo),
 // sempre com as permissões de quem pediu (as regras de acesso do banco valem aqui também).
@@ -34,7 +35,7 @@ export async function agendaOf({ supabase, client }: Ctx, day: string): Promise<
     const rows = (data ?? []) as unknown as { starts_at: string; status: string; contacts: { name: string | null } | null; offerings: { name: string } | null; professionals: { name: string } | null }[];
     if (!rows.length) return { answer: `Nada marcado para ${dayLabel(intent.day)}.`, actions: [], link: { href: `${base}/agenda?dia=${intent.day}&visao=dia`, label: "Abrir a agenda do dia" } };
     return {
-      answer: `${dayLabel(intent.day)}: ${rows.length} horário(s)\n` + rows.map((r) => `• ${time(r.starts_at)} ${r.contacts?.name ?? "Sem nome"} · ${r.offerings?.name ?? "Atendimento"}${r.professionals ? ` com ${r.professionals.name}` : ""}${r.status === "confirmado" ? " ✓" : ""}`).join("\n"),
+      answer: `${dayLabel(intent.day)}: ${rows.length} ${plural(rows.length, "horário", "horários")}\n` + rows.map((r) => `• ${time(r.starts_at)} ${r.contacts?.name ?? "Sem nome"} · ${r.offerings?.name ?? "Atendimento"}${r.professionals ? ` com ${r.professionals.name}` : ""}${r.status === "confirmado" ? " ✓" : ""}`).join("\n"),
       actions: [], link: { href: `${base}/agenda?dia=${intent.day}&visao=dia`, label: "Abrir a agenda do dia" },
     };
   }
@@ -58,7 +59,7 @@ export async function waiting({ supabase, client }: Ctx): Promise<AssistantResul
   const base = `/c/${client.slug}`;
   {
     const w = await waitingReply(client.id, supabase);
-    return { answer: w.length ? `${w.length} pessoa(s) esperando a equipe:\n` + w.map((x) => `• ${x.contact_name}${x.last_text ? `: “${x.last_text.slice(0, 80)}”` : ""}`).join("\n") : "Ninguém esperando resposta agora. 🎉", actions: [], link: w.length ? { href: `${base}/conversas?status=espera`, label: "Responder agora" } : undefined };
+    return { answer: w.length ? `${w.length} ${plural(w.length, "pessoa", "pessoas")} esperando a equipe:\n` + w.map((x) => `• ${x.contact_name}${x.last_text ? `: “${x.last_text.slice(0, 80)}”` : ""}`).join("\n") : "Ninguém esperando resposta agora. 🎉", actions: [], link: w.length ? { href: `${base}/conversas?status=espera`, label: "Responder agora" } : undefined };
   }
 
 }
@@ -78,7 +79,7 @@ export async function birthdays({ supabase, client }: Ctx): Promise<AssistantRes
   {
     const { data } = await supabase.from("contact_crm").select("name, days_to_birthday").eq("client_id", client.id).gte("days_to_birthday", 0).lte("days_to_birthday", 7).order("days_to_birthday");
     const rows = (data ?? []) as { name: string | null; days_to_birthday: number }[];
-    return { answer: rows.length ? "Aniversários nos próximos 7 dias:\n" + rows.map((r) => `• ${r.name ?? "Sem nome"}: ${r.days_to_birthday === 0 ? "hoje 🎉" : `em ${r.days_to_birthday} dia(s)`}`).join("\n") : "Nenhum aniversário nos próximos 7 dias.", actions: [], link: { href: `${base}/radar?lista=aniversarios`, label: "Ver no Radar" } };
+    return { answer: rows.length ? "Aniversários nos próximos 7 dias:\n" + rows.map((r) => `• ${r.name ?? "Sem nome"}: ${r.days_to_birthday === 0 ? "hoje 🎉" : `em ${r.days_to_birthday} ${plural(r.days_to_birthday, "dia", "dias")}`}`).join("\n") : "Nenhum aniversário nos próximos 7 dias.", actions: [], link: { href: `${base}/radar?lista=aniversarios`, label: "Ver no Radar" } };
   }
 
 }
@@ -91,7 +92,7 @@ export async function summary({ supabase, client }: Ctx, period: "hoje" | "7d" |
     const s = await panelSummary(client.id, from.toISOString(), dayStart(new Date(), 1).toISOString(), supabase);
     const label = intent.period === "hoje" ? "Hoje" : intent.period === "7d" ? "Últimos 7 dias" : "Últimos 30 dias";
     return {
-      answer: `${label} no ${client.name}:\n• ${s.conversations} conversa(s), ${s.ai_only_rate === null ? "—" : `${Math.round(s.ai_only_rate * 100)}%`} resolvidas só pela IA\n• ${s.booked} agendamento(s) marcado(s), ${s.attended} atendido(s), ${s.no_show} falta(s)\n• ${s.new_contacts} contato(s) novo(s)${s.nps === null ? "" : `\n• NPS ${s.nps}`}`,
+      answer: `${label} no ${client.name}:\n• ${s.conversations} ${plural(s.conversations, "conversa", "conversas")}, ${s.ai_only_rate === null ? "—" : `${Math.round(s.ai_only_rate * 100)}%`} resolvidas só pela IA\n• ${s.booked} ${plural(s.booked, "agendamento marcado", "agendamentos marcados")}, ${s.attended} ${plural(s.attended, "atendido", "atendidos")}, ${s.no_show} ${plural(s.no_show, "falta", "faltas")}\n• ${s.new_contacts} ${plural(s.new_contacts, "contato novo", "contatos novos")}${s.nps === null ? "" : `\n• NPS ${s.nps}`}`,
       actions: [], link: { href: `${base}?periodo=${intent.period === "hoje" ? "hoje" : intent.period}`, label: "Abrir o Dashboard" },
     };
   }

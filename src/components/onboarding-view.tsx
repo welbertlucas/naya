@@ -3,6 +3,7 @@ import { CheckAll, DraftKeeper, ExampleButtons } from "@/components/onboarding-c
 import { Card, buttonClass, ghostButtonClass, inputClass, Notice, PageHeader, Pill } from "@/components/ui";
 import { DISCARD_LABEL, GRANT_STATE, ORIGIN_LABEL, PRIVACY_GUIDANCE, PRIVACY_NOTICE_LINK, PRIVACY_NOTICE_PARAGRAPHS, PRIVACY_NOTICE_TITLE, REQUIRED_LABEL, SCOPE_LABEL, STATUS_LABEL, TONE_EXAMPLES } from "@/lib/onboarding-copy";
 import type { ItemView, SessionView, View } from "@/lib/onboarding-service";
+import { plural } from "@/lib/format";
 
 // Onboarding Inteligente (F1): a tela. Componente de apresentação: recebe a visão pronta e as ações por props (a página passa as server actions), então não busca dado nenhum e
 // dá para renderizá-lo em teste. Formulários comuns (sem JavaScript de cliente): cada ação devolve para esta mesma tela com um aviso. Nenhum menu leva aqui ainda.
@@ -187,7 +188,7 @@ function Generate({ slug, s, actions, href }: { slug: string; s: SessionView; ac
 
 function Review({ slug, s, actions }: { slug: string; s: SessionView; actions: Actions }) {
   const p = s.proposal!;
-  const why = !s.role.canApply ? "Você não tem autorização para aplicar." : !p.summary.allDecided ? `Falta decidir ${p.summary.total - p.summary.decided} item(ns).` : p.summary.blocked ? `${p.summary.blocked} item(ns) bloqueado(s): resolva ou recuse.` : p.summary.canApply ? "" : "Nada para aplicar.";
+  const why = !s.role.canApply ? "Você não tem autorização para aplicar." : !p.summary.allDecided ? `Falta decidir ${p.summary.total - p.summary.decided} ${plural(p.summary.total - p.summary.decided, "item", "itens")}.` : p.summary.blocked ? `${p.summary.blocked} ${plural(p.summary.blocked, "item bloqueado", "itens bloqueados")}: resolva ou recuse.` : p.summary.canApply ? "" : "Nada para aplicar.";
   return (
     <Card title="Revisão da proposta" note={p.level === "ia" ? "organizada pela IA da sua empresa" : "com as respostas como você escreveu"}>
       {p.notes.length > 0 && <ul className="flex flex-col gap-1 text-sm text-muted">{p.notes.map((n) => <li key={n}>{n}</li>)}</ul>}

@@ -283,7 +283,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/c
                                   {canChat && convByContact.has(a.contact_id) && (
                                     <a href={`/c/${slug}/conversas?c=${convByContact.get(a.contact_id)}`} className="flex items-center gap-1 text-ok hover:underline"><ChatIcon size={12} /> Entrar em contato</a>
                                   )}
-                                  <a href={`/c/${slug}/contatos/${a.contact_id}`} className="text-accent hover:underline">Abrir cadastro completo →</a>
+                                  <a href={`/c/${slug}/contatos/${a.contact_id}`} className="text-accent hover:underline">Abrir cadastro completo</a>
                                 </span>
                               </details>
                             ) : <strong>Sem contato</strong>}

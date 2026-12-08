@@ -151,6 +151,6 @@ export function deliveryBlockReason(f: { channelLabel: string | null; hasConvers
   if (!f.hasAdapter) return `O canal ${canal} ainda não envia mensagens automáticas.`;
   if (!f.connected) return `O canal ${canal} não está conectado.`;
   if (!f.hasIdentity) return `O cliente não tem conta neste canal (${canal}): não há para onde enviar.`;
-  if (!f.hasAuth) return `O canal ${canal} está sem credencial de envio. Reconecte em Configurações → Canais.`;
+  if (!f.hasAuth) return `O canal ${canal} está sem credencial de envio. Reconecte em Configurações › Canais.`;
   return `Não foi possível enviar pelo canal ${canal}.`;
 }

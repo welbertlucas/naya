@@ -253,7 +253,7 @@ export function ArtEditor({ slug, clientId, art, photos, lists, brand }: {
               <button type="button" className={btn} disabled={pptxBusy} onClick={editInCanva}>{pptxBusy ? "Gerando…" : "Editar no Canva (PPTX)"}</button>
               {tip && (
                 <span role="status" className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-line bg-surface p-3 text-xs shadow-lg">
-                  O arquivo <b>.pptx</b> foi baixado, com textos, formas, foto e logo em camadas separadas. No Canva: <b>Criar design → Importar arquivo</b> e escolha o arquivo.
+                  O arquivo <b>.pptx</b> foi baixado, com textos, formas, foto e logo em camadas separadas. No Canva: <b>Criar design › Importar arquivo</b> e escolha o arquivo.
                   <a href="https://www.canva.com/" target="_blank" rel="noopener" className="mt-2 block text-accent hover:underline">Abrir o Canva</a>
                   <button type="button" onClick={() => setTip(false)} className="mt-1 block text-accent hover:underline">Entendi</button>
                 </span>

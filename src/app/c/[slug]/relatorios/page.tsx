@@ -9,6 +9,7 @@ import { isModuleOff } from "@/lib/module-access-data";
 import { listReports } from "@/lib/report-store";
 import { reportPeriod } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 const modelName = (k: string | null) => TEMPLATES.find((t) => t.key === k)?.title ?? "Personalizado";
@@ -55,7 +56,7 @@ export default async function ReportsPage({ params, searchParams }: PageProps<"/
           </div>
         </Card>
       )}
-      <Card title="Histórico" note={`${history.length} relatório(s)`}>
+      <Card title="Histórico" note={`${history.length} ${plural(history.length, "relatório", "relatórios")}`}>
         {history.length ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

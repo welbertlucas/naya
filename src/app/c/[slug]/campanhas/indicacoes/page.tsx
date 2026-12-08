@@ -4,7 +4,7 @@ import { BarList, ColumnChart, FunnelChart } from "@/components/charts";
 import { CopyButton } from "@/components/copy-button";
 import { Card, Notice } from "@/components/ui";
 import { getClientBySlug } from "@/lib/data";
-import { formatInt } from "@/lib/format";
+import { formatInt, plural } from "@/lib/format";
 import { dayStart } from "@/lib/period";
 import { monthLabel } from "@/lib/reports";
 import { DEFAULT_INVITE, FRIEND_TYPES, REWARD_TYPES, referralLink, rewardText, STATUS, TRIGGERS } from "@/lib/referrals";
@@ -148,7 +148,7 @@ export default async function ReferralsPage({ params, searchParams }: PageProps<
             </Card>
           )}
 
-          <Card title="Ranking de indicadores" note={`${rows.length} pessoa(s) com link · clique no nome para ver tudo de cada um`}>
+          <Card title="Ranking de indicadores" note={`${rows.length} ${plural(rows.length, "pessoa", "pessoas")} com link · clique no nome para ver tudo de cada um`}>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-muted"><tr><th className="py-2 pr-3 font-medium">Indicador</th><th className="py-2 pr-3 font-medium">Link</th><th className="py-2 pr-3 text-right font-medium">Indicações</th><th className="py-2 pr-3 text-right font-medium">Agendaram</th><th className="py-2 pr-3 text-right font-medium">Atendidos</th><th className="py-2 pr-3 text-right font-medium">Conversão</th><th className="py-2 text-right font-medium">Recompensas</th></tr></thead>

@@ -30,13 +30,13 @@ const PRESENCE_NOTE: Record<string, string> = {
 };
 
 const WHATSAPP_STEPS = [
-  "Em developers.facebook.com, abra o app da Meta → Conectar no WhatsApp → Etapa 1. Experimente (ou Configuração da API).",
+  "Em developers.facebook.com, abra o app da Meta › Conectar no WhatsApp › Etapa 1. Experimente (ou Configuração da API).",
   "Copie o Phone Number ID e o ID da conta do WhatsApp Business que aparecem ao lado do número.",
-  "Em business.facebook.com → Configurações → Usuários do sistema, gere um token que nunca vence, com as permissões whatsapp_business_messaging e whatsapp_business_management.",
+  "Em business.facebook.com › Configurações › Usuários do sistema, gere um token que nunca vence, com as permissões whatsapp_business_messaging e whatsapp_business_management.",
   "Cole os três aqui embaixo e clique em Conectar.",
 ];
 const WEBHOOK_STEPS = [
-  "No app da Meta: Conectar no WhatsApp → Configuração (ou Webhooks) → Editar.",
+  "No app da Meta: Conectar no WhatsApp › Configuração (ou Webhooks) › Editar.",
   "Em URL de callback, cole o endereço abaixo. Em Verificar token, cole a senha abaixo. Clique em Verificar e salvar.",
   "Na lista de campos do webhook, assine “messages”.",
   "Mande um “oi” do seu WhatsApp para o número: a Naya responde.",
@@ -145,7 +145,7 @@ export default async function ChannelSettings({ params, searchParams }: PageProp
                   {(!ig || ig.status !== "conectado") && (
                     <>
                       <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm">
-                        <li>A conta precisa ser profissional (comercial ou criador). No Instagram: Configurações → Tipo de conta e ferramentas.</li>
+                        <li>A conta precisa ser profissional (comercial ou criador). No Instagram: Configurações › Tipo de conta e ferramentas.</li>
                         <li>Clique em Conectar, entre com o Instagram da empresa e aceite as permissões de mensagens.</li>
                         <li>Não precisa de Página do Facebook nem de anúncios.</li>
                       </ol>

@@ -36,7 +36,7 @@ describe("importação com prévia", () => {
     expect(mem.db.contact_resolution_log ?? []).toHaveLength(0);
   });
   it("importar: grava só o que a prévia disse que entra", async () => {
-    await expect(importContacts(form())).rejects.toThrow(/REDIRECT .*2%20contato\(s\)%20importado/);
+    await expect(importContacts(form())).rejects.toThrow(/REDIRECT .*2%20contatos%20importados/);
     expect((mem.db.contacts ?? []).map((c) => c.name)).toEqual(["Bia Nova", "Duda"]);
   });
   it("arquivo inválido: a prévia devolve a mensagem, sem redirecionar", async () => {

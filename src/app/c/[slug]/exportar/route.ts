@@ -1,5 +1,5 @@
 import { type NextRequest } from "next/server";
-import { APPOINTMENT_STATUS, CHANNEL_LABEL, CONVERSATION_STATUS } from "@/lib/channels";
+import { APPOINTMENT_STATUS, CONVERSATION_STATUS, channelName } from "@/lib/channels";
 import { todayISO, toCsv } from "@/lib/csv";
 import { EXPORT_COLUMNS } from "@/lib/export-columns";
 import { dayStart } from "@/lib/period";
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/c/[slug]/exp
       for (const x of (rows ?? []) as { conversation_id: string; summary: string }[]) summaries.set(x.conversation_id, x.summary);
     }
     table = [EXPORT_COLUMNS.conversas as unknown as string[],
-      ...(data ?? []).map((r) => [r.protocol, rel(r.contacts)?.name ?? "Contato excluído", phone(rel(r.contacts)?.phone ?? null), CHANNEL_LABEL[rel(r.channels)?.kind] ?? "", CONVERSATION_STATUS[r.status] ?? r.status, r.handoff_at ? "Sim" : "Não", r.close_reason, r.closed_by_name, dt(r.created_at), dt(r.last_message_at), dt(r.closed_at), summaries.get(r.id as string) ?? null])];
+      ...(data ?? []).map((r) => [r.protocol, rel(r.contacts)?.name ?? "Contato excluído", phone(rel(r.contacts)?.phone ?? null), channelName(rel(r.channels)?.kind) ?? "", CONVERSATION_STATUS[r.status] ?? r.status, r.handoff_at ? "Sim" : "Não", r.close_reason, r.closed_by_name, dt(r.created_at), dt(r.last_message_at), dt(r.closed_at), summaries.get(r.id as string) ?? null])];
   } else if (tipo === "agendamentos") {
     const { data } = await supabase.from("appointments")
       .select("starts_at, status, source, contacts:contacts!appointments_contact_id_fkey(name, phone), offerings:offerings!appointments_offering_id_fkey(name), professionals:professionals!appointments_professional_id_fkey(name)")
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/c/[slug]/exp
       .eq("client_id", client.id).gte("created_at", from).order("created_at", { ascending: false }).limit(20000);
     const cat = (s: number) => (s >= 9 ? "Promotor" : s >= 7 ? "Neutro" : "Detrator");
     table = [EXPORT_COLUMNS.satisfacao as unknown as string[],
-      ...(data ?? []).map((r) => [dt(r.created_at), rel(r.contacts)?.name, phone(rel(r.contacts)?.phone ?? null), r.score, cat(r.score), r.comment, rel(r.professionals)?.name, CHANNEL_LABEL[r.channel ?? ""] ?? r.channel, dt(r.replied_at), r.reply_text])];
+      ...(data ?? []).map((r) => [dt(r.created_at), rel(r.contacts)?.name, phone(rel(r.contacts)?.phone ?? null), r.score, cat(r.score), r.comment, rel(r.professionals)?.name, channelName(r.channel ?? "") ?? r.channel, dt(r.replied_at), r.reply_text])];
   }
 
   const title = { conversas: `Conversas dos últimos ${days} dias`, agendamentos: `Agendamentos a partir de ${d(from)}`, satisfacao: `Pesquisas de satisfação dos últimos ${days} dias` }[tipo];

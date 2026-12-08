@@ -1,7 +1,7 @@
 import { saveOffering, saveProfessional } from "../actions";
 import { Card, Field, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { getClientBySlug } from "@/lib/data";
-import { formatBRL } from "@/lib/format";
+import { formatBRL, plural } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
 const KINDS: Record<string, string> = { servico: "Serviço", consulta: "Consulta", procedimento: "Procedimento", aula: "Aula", outro: "Outro" };
@@ -63,7 +63,7 @@ export default async function Registry({ params, searchParams }: PageProps<"/c/[
                 <div className="flex flex-wrap items-center gap-2">
                   <b className={p.active ? "" : "text-muted line-through"}>{p.name}</b>
                   {p.role && <span className="text-sm text-muted">{p.role}</span>}
-                  <span className="text-xs text-muted">· {mine.size ? `${mine.size} serviço(s)` : "faz todos os serviços"}</span>
+                  <span className="text-xs text-muted">· {mine.size ? `${mine.size} ${plural(mine.size, "serviço", "serviços")}` : "faz todos os serviços"}</span>
                 </div>
                 <details>
                   <summary className="cursor-pointer text-sm text-accent">Editar</summary>
