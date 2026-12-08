@@ -67,6 +67,7 @@ Todo dia às 4h (horário da empresa; era 7h até 07/12/2026), no worker que já
 Antes de cada envio da parte 2b:
   GET /receivables?accountStatus=2,3&receivingDateStart=<hoje>                          (quem pagou hoje sai antes do envio, E8)
 ```
+- **Carga inicial do espelho (decisão do dono, 08/12/2026):** a rodada diária só importa umas 2 páginas de 50 alunos (cada página leva ~4 s no EVO e ~9 s para virar contatos; a rota tem 60 s). Enquanto a primeira volta completa da lista não termina (`evo_connectors.mirror_loaded` falso), o worker faz também **passagens só do espelho das 2h30 às 5h**, uma por volta (a cada 5 min), com teto de **30 consultas no dia**, guardando 10 para a rodada das 4h até ela fechar o dia. O teto do mês (300) continua. Quando a lista acaba, `mirror_loaded` vira verdadeiro e o conector volta a 10 por dia. As passagens não leem dívidas nem quem pagou e não contam como tentativa da rodada diária (reserva própria em `mirror_tick_at`). O token do Itapoã é da versão legada da API (sem custo por consulta na tela do EVO, conferido em 08/12/2026).
 - **Nada no EVO é alterado:** o token pede só permissões de consulta.
 - **Sem repetir:** cada `idReceivable` vira um aviso uma vez só, com o id `evo:<idReceivable>`. O recebimento atual já ignora o mesmo id.
 - **Se a rodada falhar** (EVO fora do ar ou 429): tenta de novo na próxima volta do worker, até 3 vezes no dia. A data da última rodada só avança quando tudo deu certo.

@@ -2,7 +2,7 @@
 // (27/10/2026): telefone com 11 dígitos sem DDI, debtStatus em texto, link de cobrança em evo-totem.w12app.com.br. Nenhuma rede, nenhum banco.
 import { describe, expect, it, vi } from "vitest";
 import { evoClient, type EvoGet, type EvoResult } from "@/lib/evo/api";
-import { budgetLeft, chargeCutoff, failedEvent, LINK_PER_RUN, MIRROR_BUDGET_MS, MIRROR_PAGES_PER_RUN, toLink, isDue, localNow, memberName, memberPhone, newDebts, paidEvent, parseDebt, parseMember, type ConnectorState, type MemberInfo } from "@/lib/evo/rules";
+import { BOOT_DAY_CAP, bootBudget, budgetLeft, chargeCutoff, isBootDue, type BootState, failedEvent, LINK_PER_RUN, MIRROR_BUDGET_MS, MIRROR_PAGES_PER_RUN, toLink, isDue, localNow, memberName, memberPhone, newDebts, paidEvent, parseDebt, parseMember, type ConnectorState, type MemberInfo } from "@/lib/evo/rules";
 import { runEvo, type EvoStore } from "@/lib/evo/sync";
 import { evoNote } from "@/lib/dispatch-rules";
 
@@ -23,7 +23,7 @@ const state = (o: Partial<ConnectorState> = {}): ConnectorState => ({ status: "a
 
 describe("dia, hora e teto (E2, E8)", () => {
   it("usa o fuso da empresa", () => {
-    expect(localNow(at("2026-11-10T02:30:00Z"), TZ)).toEqual({ day: "2026-11-09", hour: 23, month: "2026-11" });
+    expect(localNow(at("2026-11-10T02:30:00Z"), TZ)).toEqual({ day: "2026-11-09", hour: 23, minute: 30, month: "2026-11" });
   });
   it("a rodada começa às 7h, uma vez por dia, com até 3 tentativas espaçadas", () => {
     expect(isDue(state(), at("2026-11-10T09:59:00Z"), TZ)).toBe(false); // 6h59
@@ -39,6 +39,29 @@ describe("dia, hora e teto (E2, E8)", () => {
     expect(budgetLeft({ req_day_date: "2026-11-10", req_day: 7, req_month: "2026-11", req_month_count: 100 }, now, TZ)).toBe(3);
     expect(budgetLeft({ req_day_date: "2026-11-10", req_day: 2, req_month: "2026-11", req_month_count: 299 }, now, TZ)).toBe(1);
     expect(budgetLeft({ req_day_date: "2026-11-09", req_day: 10, req_month: "2026-10", req_month_count: 300 }, now, TZ)).toBe(10);
+  });
+});
+
+describe("carga inicial do espelho (08/12/2026)", () => {
+  const boot = (o: Partial<BootState> = {}): BootState => ({ ...state({ run_hour: 4 }), mirror_loaded: false, mirror_tick_at: null, ...o });
+  it("só das 2h30 às 5h, enquanto a primeira volta não terminou, uma por volta do worker", () => {
+    expect(isBootDue(boot(), at("2026-12-09T05:29:00Z"), TZ)).toBe(false); // 2h29
+    expect(isBootDue(boot(), at("2026-12-09T05:30:00Z"), TZ)).toBe(true); // 2h30
+    expect(isBootDue(boot(), at("2026-12-09T07:59:00Z"), TZ)).toBe(true); // 4h59
+    expect(isBootDue(boot(), at("2026-12-09T08:00:00Z"), TZ)).toBe(false); // 5h
+    expect(isBootDue(boot({ mirror_loaded: true }), at("2026-12-09T06:00:00Z"), TZ)).toBe(false);
+    expect(isBootDue(boot({ status: "desligado" }), at("2026-12-09T06:00:00Z"), TZ)).toBe(false);
+    expect(isBootDue(boot({ mirror_tick_at: "2026-12-09T05:57:00Z" }), at("2026-12-09T06:00:00Z"), TZ)).toBe(false);
+    expect(isBootDue(boot({ mirror_tick_at: "2026-12-09T05:55:30Z" }), at("2026-12-09T06:00:00Z"), TZ)).toBe(true);
+  });
+  it("teto da carga: 30 no dia, guardando 10 para a rodada diária até ela fechar o dia; o do mês continua valendo", () => {
+    const now = at("2026-12-09T06:00:00Z"); // 3h
+    expect(bootBudget(boot(), now, TZ)).toBe(BOOT_DAY_CAP - 10);
+    expect(bootBudget(boot({ req_day_date: "2026-12-09", req_day: 18 }), now, TZ)).toBe(2);
+    expect(isBootDue(boot({ req_day_date: "2026-12-09", req_day: 20 }), now, TZ)).toBe(false);
+    expect(bootBudget(boot({ req_day_date: "2026-12-09", req_day: 23, last_run_date: "2026-12-09" }), at("2026-12-09T07:30:00Z"), TZ)).toBe(7);
+    expect(bootBudget(boot({ req_month: "2026-12", req_month_count: 295 }), now, TZ)).toBe(0);
+    expect(budgetLeft(boot({ req_day_date: "2026-12-09", req_day: 12 }), now, TZ, BOOT_DAY_CAP)).toBe(18);
   });
 });
 
@@ -240,6 +263,24 @@ describe("a rodada diária", () => {
     const r = await runEvo(slow.api, fakeStore().store, { ...INPUT, chargeFrom: null, clock: () => t });
     expect(slow.calls).toHaveLength(2);
     expect(r.mirrorSkip).toBe(100);
+  });
+  it("passagem da carga inicial: só o espelho, sem ler dívidas nem quem pagou; fim da lista marca a volta completa", async () => {
+    const full = Array.from({ length: 50 }, (_, i) => member({ idMember: 1 + i }));
+    const { api, calls } = fakeApi((path, p) => (path.endsWith("/members") && !p.idsMembers ? { ok: true, data: Number(p.skip) >= 150 ? [member({ idMember: 999 })] : full } : { ok: true, data: [] }));
+    const s = fakeStore({ listed: [{ memberId: 101, contactId: "c-101" }] });
+    const r = await runEvo(api, s.store, { ...INPUT, mirrorOnly: true, mirrorSkip: 100 });
+    expect(calls.every((c) => c.path.endsWith("/members") && !c.params.idsMembers)).toBe(true);
+    expect(calls.map((c) => c.params.skip)).toEqual([100, 150]);
+    expect(r).toMatchObject({ ok: true, espelho: 51, mirrorSkip: 0, lapDone: true, pagos: 0, novos: 0 });
+    expect(s.events).toHaveLength(0);
+  });
+  it("passagem da carga inicial: no teto ou no tempo, para sem marcar a volta completa", async () => {
+    const full = Array.from({ length: 50 }, (_, i) => member({ idMember: 1 + i }));
+    let left = 1;
+    const { api } = fakeApi(() => ({ ok: true, data: full }));
+    const gated: EvoGet = async (path, p) => (left-- > 0 ? api(path, p) : { ok: false, kind: "teto", status: null });
+    const r = await runEvo(gated, fakeStore().store, { ...INPUT, mirrorOnly: true });
+    expect(r).toMatchObject({ ok: true, espelho: 50, mirrorSkip: 50, lapDone: false });
   });
   it("espelho falhou (EVO não respondeu): o que andou fica, o erro guarda o código e o dia não conta como feito", async () => {
     const full = Array.from({ length: 50 }, (_, i) => member({ idMember: 1 + i }));
