@@ -10,6 +10,7 @@ import { Avatar, ChannelBadge, Empty, GlobeIcon, LockIcon, Pill } from "@/compon
 import { TeamChatMenu } from "@/components/team-chat-menu";
 import { UnreadButton } from "@/components/unread-button";
 import { RefreshButton } from "@/components/refresh-button";
+import { KeyboardFit } from "@/components/keyboard-fit";
 import { ScrollToBottom } from "@/components/scroll-to-bottom";
 import { FilterRow } from "@/components/filter-row";
 import { CHANNEL_LABEL, CONVERSATION_STATUS, LEGACY_CHANNEL_NOTICE, channelName, isLegacyChannel } from "@/lib/channels";
@@ -292,6 +293,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
         {conv ? (
           /* Celular e tablet: a conversa ocupa a tela toda (como no WhatsApp); o cabeçalho com voltar e as ações fica sempre à vista. */
           <section data-conversation-screen className="flex min-h-0 flex-col overflow-hidden bg-surface max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:z-40 max-lg:h-dvh max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)] lg:h-full lg:rounded-2xl lg:border lg:border-line">
+            <KeyboardFit />
             {/* Cabeçalho fino, no estilo do WhatsApp Web: uma linha com avatar+nome+ações, outra com canal/status/etiquetas/protocolo. */}
             <header className="flex flex-col gap-1 border-b border-line bg-[#f0f2f5] px-4 py-2">
               <div className="flex items-start gap-3">
