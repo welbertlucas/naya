@@ -87,7 +87,7 @@ export default async function ClientLayout({ children, params }: LayoutProps<"/c
     {viewBar}
     {hasPerm(perms, "conversas") && <NewMessageSound slug={slug} />}
     {hasPerm(perms, "conversas") && <WaitingAlert slug={slug} />}
-    <div className="flex min-h-screen flex-col lg:flex-row">
+    <div data-app-shell className="flex min-h-screen flex-col lg:flex-row">
       {/* Celular e tablet: barra no topo com menu recolhido */}
       <header className="side-scope sticky top-0 z-30 flex flex-col gap-3 border-b border-side-line bg-side px-4 py-3 text-side-text lg:hidden">
         <div className="flex items-center gap-2 min-[400px]:gap-3">

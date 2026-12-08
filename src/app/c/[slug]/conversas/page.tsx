@@ -216,7 +216,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
         </FilterRow>
       </div>
 
-      <div className={`grid grid-cols-1 gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[max-content_280px_1fr] ${conv ? "2xl:grid-cols-[max-content_280px_1fr_240px]" : ""}`}>
+      <div data-inbox className={`grid grid-cols-1 gap-3 lg:h-[calc(100vh-160px)] lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[max-content_280px_1fr] ${conv ? "2xl:grid-cols-[max-content_280px_1fr_240px]" : ""}`}>
         {/* Largura automática (max-content): o mais fina possível sem cortar o nome dos filtros. */}
         <aside className="hidden flex-col gap-0.5 overflow-y-auto lg:flex">
           {STATUS_FILTERS.map((f) => (
