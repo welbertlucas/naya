@@ -290,11 +290,12 @@ export default async function Conversations({ params, searchParams }: PageProps<
         </div>
 
         {conv ? (
-          <section className="flex min-h-[60vh] flex-col overflow-hidden rounded-2xl border border-line bg-surface lg:h-full lg:min-h-0">
+          /* Celular e tablet: a conversa ocupa a tela toda (como no WhatsApp); o cabeçalho com voltar e as ações fica sempre à vista. */
+          <section data-conversation-screen className="flex min-h-0 flex-col overflow-hidden bg-surface max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:z-40 max-lg:h-dvh max-lg:pt-[env(safe-area-inset-top)] max-lg:pb-[env(safe-area-inset-bottom)] lg:h-full lg:rounded-2xl lg:border lg:border-line">
             {/* Cabeçalho fino, no estilo do WhatsApp Web: uma linha com avatar+nome+ações, outra com canal/status/etiquetas/protocolo. */}
             <header className="flex flex-col gap-1 border-b border-line bg-[#f0f2f5] px-4 py-2">
               <div className="flex items-start gap-3">
-                <Link href={link({ c: null })} className="text-sm text-accent lg:hidden">←</Link>
+                <Link href={link({ c: null })} aria-label="Voltar para as conversas" className="-my-1 -ml-2 flex size-11 shrink-0 items-center justify-center text-2xl text-accent lg:hidden">‹</Link>
                 <Avatar name={conv.contacts?.name ?? "?"} size="size-9 text-xs" src={photoOf(conv.contacts)} />
                 {/* Nome completo aqui (sem "truncate"): na lista mostra só o primeiro nome, mas aberto o chat pode mostrar tudo. */}
                 {conv.contact_id ? (
@@ -347,7 +348,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
               </form>
             )}
             {/* Cores iguais às do WhatsApp: fundo bege, balão verde claro (nós) e branco (o cliente). */}
-            <ol className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto bg-[#efeae2] px-8 py-6">
+            <ol className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain bg-[#efeae2] px-4 py-5 sm:px-8 sm:py-6">
               {timeline.map((t, i) => {
                 // Mais de um atendimento do mesmo contato: uma divisória marca onde cada um começa.
                 const cid = t.kind === "msg" ? t.m.conversation_id : t.n.conversation_id;
@@ -400,18 +401,6 @@ export default async function Conversations({ params, searchParams }: PageProps<
               <p className={`mx-4 mb-2 rounded-lg px-3 py-2 text-xs ${windowMsg.tone === "block" ? "bg-bad/10 text-bad" : "bg-accent-soft text-ink"}`} role="status">{windowMsg.text}</p>
             )}
             {windowMsg?.tone === "info" && conv.status !== "encerrada" && <p className="px-4 pb-1 text-[11px] text-muted">{windowMsg.text}</p>}
-            {/* Celular e tablet: a conversa abre no fim e o cabeçalho fica lá em cima, então voltar à lista e trocar quem atende ficam aqui. */}
-            <div data-mobile-takeover className="flex items-center gap-3 border-t border-line bg-[#f0f2f5] px-3 py-2 lg:hidden">
-              <Link href={link({ c: null })} className="flex min-h-11 shrink-0 items-center rounded-full px-2 text-sm font-medium text-accent">‹ Conversas</Link>
-              {conv.contact_id && canReply && conv.status !== "encerrada" && (
-                <>
-                  <span className="min-w-0 flex-1 text-right text-xs text-muted">{whoStatus(conv)}</span>
-                  <form action={(conv.status === "humano" ? returnToAi : assumeConversation).bind(null, slug, conv.id)}>
-                    <button className="min-h-11 shrink-0 rounded-full border border-line bg-surface px-4 text-sm font-medium hover:bg-ground">{conv.status === "humano" ? "Devolver p/ IA" : "Assumir"}</button>
-                  </form>
-                </>
-              )}
-            </div>
             {conv.contact_id && canReply && conv.status !== "encerrada" && !isLegacyChannel(conv.channels?.kind) && windowInfo?.state !== "fechada" && (
               <ConversationComposer
                 reply={replyAsStaff.bind(null, slug, conv.id)} note={addNote.bind(null, slug, conv.id)} suggest={suggestReply.bind(null, slug, conv.id)}
