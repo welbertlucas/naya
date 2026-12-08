@@ -95,9 +95,12 @@ body {
 .login-glow { animation: login-glow 16s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .login-glow { animation: none; } }
 
-/* iPhone: campo com letra menor que 16px faz a tela entrar em zoom ao abrir o teclado e continuar ampliada, escondendo o voltar e as ações da conversa. */
+/* iPhone: campo com letra menor que 16px faz a tela entrar em zoom ao abrir o teclado e continuar ampliada, escondendo parte da página.
+   Vale em tela de toque, no sistema todo. Campo que já tem letra maior (text-lg em diante) fica como está. */
+@media (pointer: coarse) {
+  :where(input, select, textarea):not([class*="text-lg"], [class*="text-xl"], [class*="text-2xl"], [class*="text-3xl"]) { font-size: 16px; }
+}
 @media (width < 64rem) {
-  [data-conversation-screen] :where(input, select, textarea) { font-size: 16px; }
   /* O texto de exemplo pode ser menor (não causa zoom) e assim cabe mais dele no campo. O "Motivo…" fica estreito para não apertar o nome. */
   [data-conversation-screen] textarea::placeholder { font-size: 14px; }
   [data-conversation-screen] header select { width: 6rem; }
