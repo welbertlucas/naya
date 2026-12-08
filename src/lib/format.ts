@@ -37,3 +37,6 @@ export const formatDuration = (s: number | null | undefined) => {
   const h = Math.floor(s / 3600);
   return `${h} h ${String(Math.round((s % 3600) / 60)).padStart(2, "0")} min`;
 };
+
+// Só a palavra, no singular ou no plural conforme o número (zero usa plural). O número fica por conta de quem chama.
+export const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);

@@ -11,6 +11,7 @@ import { resolveEmailRequestText } from "@/lib/lead-rules";
 import { MENU_OPTIONS } from "@/lib/reply";
 import { createClient } from "@/lib/supabase/server";
 import { isModuleOff } from "@/lib/module-access-data";
+import { plural } from "@/lib/format";
 
 // Respostas rápidas (a equipe digita "/atalho" na conversa), menu com números e motivos de encerramento.
 export default async function ConversationSettings({ params, searchParams }: PageProps<"/c/[slug]/configuracoes/conversas">) {
@@ -137,7 +138,7 @@ export default async function ConversationSettings({ params, searchParams }: Pag
               </div>
             </form>
           </Card>
-          <Card title="Respostas rápidas" note={`${(quick ?? []).length} cadastrada(s)`}>
+          <Card title="Respostas rápidas" note={`${(quick ?? []).length} ${plural((quick ?? []).length, "cadastrada", "cadastradas")}`}>
             {(quick ?? []).length ? (
               <ul className="flex flex-col divide-y divide-line">
                 {(quick ?? []).map((q) => (

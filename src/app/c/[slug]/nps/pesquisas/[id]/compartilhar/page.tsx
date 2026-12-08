@@ -12,6 +12,7 @@ import { countList, SMART_LISTS } from "@/lib/radar";
 import { canDistribute } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
 import { permBlockedByModule } from "@/lib/module-access-data";
+import { plural } from "@/lib/format";
 
 const STATUS_TONE: Record<string, "brand" | "ok" | "warn" | "muted"> = { rascunho: "brand", ativa: "ok", encerrada: "warn", arquivada: "muted" };
 const STATUS_LABEL: Record<string, string> = { rascunho: "Rascunho", ativa: "Ativa", encerrada: "Encerrada", arquivada: "Arquivada" };
@@ -171,7 +172,7 @@ export default async function ShareSurveyPage({ params, searchParams }: PageProp
       return (
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-sm">
-            <PersonIcon size={14} /> <b>{label}</b> <span className="text-muted">· {rows.length} contato(s)</span>
+            <PersonIcon size={14} /> <b>{label}</b> <span className="text-muted">· {rows.length} {plural(rows.length, "contato", "contatos")}</span>
           </div>
           {rows.length > fresh.length && <p className="text-xs text-muted">{rows.length - fresh.length} já receberam esta pesquisa e ficam de fora.</p>}
           {fresh.length > pending && <p className="text-xs text-muted">{fresh.length - pending} ainda dentro do intervalo de {INVITE_WINDOW_DAYS} dias desde a última pesquisa e ficam de fora.</p>}

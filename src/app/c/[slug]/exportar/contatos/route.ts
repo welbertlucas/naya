@@ -1,5 +1,5 @@
 import { type NextRequest } from "next/server";
-import { CHANNEL_LABEL } from "@/lib/channels";
+import { channelName } from "@/lib/channels";
 import { applyContactFilter, parseContactFilter, resolveSelectionIds, type ContactSelection } from "@/lib/contact-filter";
 import { CONTACT_EXPORT, EXPORT_MAX, buildTable, defaultFileName, renderExport, safeFileName, validFields, type ExportFormat, type ExportScope } from "@/lib/export-engine";
 import { exportGate, logExport } from "@/lib/export-access";
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/c/[slug]/ex
       const r = crmById.get(c.id);
       rows.push({
         name: c.name, phone: c.phone ? `+${c.phone}` : "", email: c.email, cpf: c.cpf, birthday: d(c.birthday), source: SOURCE[c.source ?? ""] ?? c.source,
-        channel: r ? (CHANNEL_LABEL[r.channel] ?? r.channel) : "", tags: ((r?.tags as string[] | undefined) ?? []).join(", "), city: c.city, neighborhood: c.neighborhood,
+        channel: r ? (channelName(r.channel) ?? r.channel) : "", tags: ((r?.tags as string[] | undefined) ?? []).join(", "), city: c.city, neighborhood: c.neighborhood,
         created_at: dt(c.created_at), temperature: r?.temperature, pipeline_stage: r?.pipeline_stage, visits: r?.visits, last_activity: dt(r?.last_activity ?? null),
         nps_score: r?.nps_score, opt_in: r ? (r.opt_out ? "Não" : "Sim") : "",
       });

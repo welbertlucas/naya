@@ -9,6 +9,7 @@ import { sendEmail } from "@/lib/email";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createImplicitClient } from "@/lib/supabase/implicit";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 // Usuários e permissões (portado do Motriz): só quem tem a permissão "equipe" (o dono e a equipe Naya).
 const str = (form: FormData, key: string, max = 200) => String(form.get(key) ?? "").trim().slice(0, max);
@@ -55,7 +56,7 @@ export async function addSuggestedProfiles(form: FormData) {
   const have = new Set((existing ?? []).map((r) => r.name.toLowerCase()));
   const missing = PROFILE_PRESETS.filter((p) => !have.has(p.name.toLowerCase()));
   if (missing.length) await supabase.from("roles").insert(missing.map((p) => ({ client_id: client.id, name: p.name, description: p.description, perms: p.perms })));
-  done(client.slug, missing.length ? `${missing.length} perfil(is) sugerido(s) adicionado(s).` : "Os perfis sugeridos já existem.");
+  done(client.slug, missing.length ? `${missing.length} ${plural(missing.length, "perfil sugerido adicionado", "perfis sugeridos adicionados")}.` : "Os perfis sugeridos já existem.");
 }
 
 export async function saveProfile(form: FormData) {

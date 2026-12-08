@@ -10,6 +10,7 @@ import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { QUESTION_TYPES, SURVEY_TEMPLATES } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
 import { permBlockedByModule } from "@/lib/module-access-data";
+import { plural } from "@/lib/format";
 
 const STATUS_LABEL: Record<string, string> = { rascunho: "Rascunho", ativa: "Ativa", encerrada: "Encerrada", arquivada: "Arquivada" };
 const STATUS_TONE: Record<string, "brand" | "ok" | "warn" | "muted"> = { rascunho: "brand", ativa: "ok", encerrada: "warn", arquivada: "muted" };
@@ -105,7 +106,7 @@ export default async function EditSurveyPage({ params, searchParams }: PageProps
             </form>
           </Card>
 
-          <Card title="Perguntas" note={`${(questions ?? []).length} pergunta(s)`}>
+          <Card title="Perguntas" note={`${(questions ?? []).length} ${plural((questions ?? []).length, "pergunta", "perguntas")}`}>
             <div className="flex flex-col gap-3">
               {/* key: a ordem interna do arrastar-e-soltar vive em useState (só roda uma vez na montagem); sem
                   essa key, adicionar/duplicar/remover pergunta troca os dados mas reaproveita a mesma instância

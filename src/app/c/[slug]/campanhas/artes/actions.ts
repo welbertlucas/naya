@@ -12,6 +12,7 @@ import { listRows, SMART_LISTS } from "@/lib/radar";
 import { budgetNotice } from "@/lib/ai-budget";
 import { aiRuntime } from "@/lib/reply-data";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 // Ações do Criador de artes (portado do Motriz). Permissão "campanhas"; o banco também confere.
 
@@ -152,7 +153,7 @@ export async function sendArtCampaign(form: FormData) {
   const { error } = await supabase.from("crm_tasks").insert(rows.map((r) => ({
     client_id: client.id, contact_id: r.id, kind: "mensagem_ia", reason: `Campanha: ${art!.title}`, message, media_url: media, created_by_name: who,
   })));
-  done(slug, `artes/${id}`, error ? "Não foi possível criar a campanha." : `${rows.length} mensagem(ns) com a arte na fila do Radar (“${list!.title}”). Saem quando os canais estiverem conectados.`);
+  done(slug, `artes/${id}`, error ? "Não foi possível criar a campanha." : `${rows.length} ${plural(rows.length, "mensagem", "mensagens")} com a arte na fila do Radar (“${list!.title}”). ${plural(rows.length, "Sai", "Saem")} quando os canais estiverem conectados.`);
 }
 
 // ============ Meus modelos ============

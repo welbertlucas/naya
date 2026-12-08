@@ -8,6 +8,7 @@ import { machineChannelStates } from "@/lib/maquinas-ui";
 import { summarizeRuns } from "@/lib/automacoes-board";
 import { daysAgoIso } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 const RUN_LABEL: Record<string, { label: string; tone: "ok" | "muted" | "warn" | "brand" }> = {
   enviado: { label: "Enviada", tone: "ok" }, agendado: { label: "Na fila", tone: "brand" }, processando: { label: "Processando", tone: "brand" },
@@ -85,7 +86,7 @@ export async function CustomMachine({ slug, clientId, id, aviso }: { slug: strin
           })}
         </ol>
         <p className="text-xs text-muted">
-          Últimos 30 dias: {s.sent} enviada(s), {s.skipped} pulada(s), {s.failed} com falha, {s.queued} na fila{s.outsideWindow ? `, ${s.outsideWindow} fora da janela de 24h` : ""}{s.uncertain ? `, ${s.uncertain} com envio incerto` : ""}.
+          Últimos 30 dias: {s.sent} {plural(s.sent, "enviada", "enviadas")}, {s.skipped} {plural(s.skipped, "pulada", "puladas")}, {s.failed} com falha, {s.queued} na fila{s.outsideWindow ? `, ${s.outsideWindow} fora da janela de 24h` : ""}{s.uncertain ? `, ${s.uncertain} com envio incerto` : ""}.
           {a.created_by_name ? ` Criada por ${a.created_by_name}.` : ""}{a.updated_by_name ? ` Última alteração: ${a.updated_by_name}, ${when(a.updated_at)}.` : ""}
         </p>
       </Card>

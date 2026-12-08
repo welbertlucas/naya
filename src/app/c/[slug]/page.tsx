@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { BarList, CHART_PRIMARY, Gauge, PieChart, SplitBar, Sparkline, StackedBars } from "@/components/charts";
 import { Card, Delta, Empty, NoAccess, PageHeader } from "@/components/ui";
-import { CHANNEL_COLOR, CHANNEL_LABEL } from "@/lib/channels";
+import { CHANNEL_COLOR, channelName } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { canSeeDashboard } from "@/lib/read-access";
-import { formatDuration, formatInt } from "@/lib/format";
+import { formatDuration, formatInt, plural } from "@/lib/format";
 import { afterHours, alerts, change, closeReasons, conversationPath, messageHeatmap, npsReport, panelCompare, replyLayers, type ServiceRow, serviceDashboard, waitingReply } from "@/lib/metrics";
 import { PERIODS, panelPeriod } from "@/lib/period";
 import { isModuleOff } from "@/lib/module-access-data";
@@ -152,7 +152,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
               <div key={r.label} className="flex flex-col gap-1">
                 <div className="flex items-baseline justify-between gap-3 text-sm">
                   <span><b>{r.label}</b> <span className="text-xs text-muted">· {r.hint}</span></span>
-                  <span className="shrink-0 tabular-nums"><b>{formatInt(r.value)}</b> <span className="text-xs text-muted">({pct(path.total ? r.value / path.total : null)}) · {formatInt(r.closed)} encerrada(s)</span></span>
+                  <span className="shrink-0 tabular-nums"><b>{formatInt(r.value)}</b> <span className="text-xs text-muted">({pct(path.total ? r.value / path.total : null)}) · {formatInt(r.closed)} {plural(r.closed, "encerrada", "encerradas")}</span></span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-ground"><div className="h-full rounded-full" style={{ width: `${path.total ? (100 * r.value) / path.total : 0}%`, background: r.color }} /></div>
               </div>
@@ -165,7 +165,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Conversas por canal">
           {d.by_channel.length ? (
-            <PieChart items={d.by_channel.map((c) => ({ label: CHANNEL_LABEL[c.channel] ?? c.channel, value: c.conversations, color: CHANNEL_COLOR[c.channel] }))} format={formatInt} center={formatInt(s.conversations)} />
+            <PieChart items={d.by_channel.map((c) => ({ label: c.channel === "whatsapp_gateway" && d.by_channel.some((o) => o.channel === "whatsapp") ? "WhatsApp por QR" : channelName(c.channel) ?? c.channel, value: c.conversations, color: CHANNEL_COLOR[c.channel] }))} format={formatInt} center={formatInt(s.conversations)} />
           ) : <Empty>Sem conversas no período.</Empty>}
         </Card>
 
@@ -197,7 +197,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
                   const alpha = c ? 0.12 + 0.88 * (c.inbound / max) : 0;
                   return (
                     <span key={hour} className="aspect-square rounded-sm border border-line/60" style={{ background: c ? `color-mix(in srgb, var(--color-icon) ${Math.round(alpha * 100)}%, transparent)` : undefined }}
-                      title={c ? `${label} ${hour}h: ${c.inbound} mensagem(ns) · IA respondeu ${c.answered_ai} · equipe ${c.answered_team}` : `${label} ${hour}h: nenhuma`} />
+                      title={c ? `${label} ${hour}h: ${c.inbound} ${plural(c.inbound, "mensagem", "mensagens")} · IA respondeu ${c.answered_ai} · equipe ${c.answered_team}` : `${label} ${hour}h: nenhuma`} />
                   );
                 })}
               </div>
@@ -208,7 +208,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
 
       <Card title="Mensagens fora do horário" note="a Naya atende 24 horas">
         <p className="text-sm text-muted">
-          {formatInt(off.inbound)} mensagem(ns) chegaram fora do horário de atendimento; a IA respondeu {formatInt(off.answered_ai)} ({pct(off.answered_ai_rate)}), em média em {formatDuration(off.avg_ai_s)}.
+          {formatInt(off.inbound)} {plural(off.inbound, "mensagem chegou", "mensagens chegaram")} fora do horário de atendimento; a IA respondeu {formatInt(off.answered_ai)} ({pct(off.answered_ai_rate)}), em média em {formatDuration(off.avg_ai_s)}.
         </p>
         {off.latest?.length ? (
           <ul className="flex flex-col divide-y divide-line text-sm">

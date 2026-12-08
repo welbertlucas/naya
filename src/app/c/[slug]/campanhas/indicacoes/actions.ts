@@ -6,6 +6,7 @@ import { addDaysISO } from "@/lib/csv";
 import { cleanCode, DEFAULT_INVITE, FRIEND_TYPES, newCode, REWARD_TYPES, rewardText, TRIGGERS } from "@/lib/referrals";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 // Ações das Indicações (portado do Motriz, sem vendas). Permissão "campanhas" (o banco também confere).
 
@@ -83,7 +84,7 @@ export async function addReferrers(form: FormData) {
       if (!error) { added++; break; }
     }
   }
-  done(client.slug, `${added} indicador(es) adicionado(s)${have.size ? `; ${have.size} já eram` : ""}.`, str(form, "back") || "campanhas/indicacoes");
+  done(client.slug, `${added} ${plural(added, "indicador adicionado", "indicadores adicionados")}${have.size ? `; ${have.size} já eram` : ""}.`, str(form, "back") || "campanhas/indicacoes");
 }
 
 // Convite com o link de cada um (fila do Radar), com as variáveis já preenchidas.
@@ -104,7 +105,7 @@ export async function inviteReferrers(form: FormData) {
     message: renderTemplate(p?.invite_message || DEFAULT_INVITE, vars.get(r.contact_id) ?? {}), created_by_name: who,
   })));
   if (!error) await supabase.from("referrers").update({ invited_at: new Date().toISOString() }).in("id", targets.map((r) => r.id));
-  done(client.slug, error ? "Não foi possível colocar os convites na fila." : `${targets.length} convite(s) na fila do Radar, cada um com o próprio link. Saem pelo canal de cada cliente quando os canais estiverem conectados.`);
+  done(client.slug, error ? "Não foi possível colocar os convites na fila." : `${targets.length} ${plural(targets.length, "convite", "convites")} na fila do Radar, cada um com o próprio link. ${plural(targets.length, "Sai", "Saem")} pelo canal de cada cliente quando os canais estiverem conectados.`);
 }
 
 // Indicação registrada pela equipe (o indicado chegou por telefone, balcão, conversa...).

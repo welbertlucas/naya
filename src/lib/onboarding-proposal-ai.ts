@@ -7,6 +7,7 @@ import type { Template } from "@/lib/brain-templates";
 import type { ChatResult } from "@/lib/ai";
 import { canonNumber } from "@/lib/onboarding-review";
 import { buildBasicProposal, denyAiInstruction, detectAlerts, type Existing, normalize, type Proposal, type ProposalItem, type State } from "@/lib/onboarding-engine";
+import { plural } from "@/lib/format";
 
 export const MAX_AI_FAQ = 10;
 const MAX_TEXT = 3000;
@@ -112,7 +113,7 @@ export async function generateProposal(t: Template, state: State, existing: Exis
   const basic = buildBasicProposal(t, state, existing);
   const sendable = basic.items.filter((i) => i.layer !== "faq" && i.alerts.length === 0);
   const withheld = basic.items.filter((i) => i.layer !== "faq" && i.alerts.length > 0).length;
-  const base = withheld ? { ...basic, notes: [...basic.notes, `${withheld} resposta(s) com possível dado pessoal não foram enviadas à IA.`] } : basic;
+  const base = withheld ? { ...basic, notes: [...basic.notes, `${withheld} ${plural(withheld, "resposta", "respostas")} com possível dado pessoal não ${plural(withheld, "foi enviada", "foram enviadas")} à IA.`] } : basic;
   if (!sendable.length) return base;
   if (!deps.chain.length) return { ...base, notes: [...base.notes, "Sem IA configurada: a proposta usa as respostas como foram escritas."] };
   if (!deps.underBudget) return { ...base, notes: [...base.notes, "O teto de gasto de IA do dia foi atingido: a proposta usa as respostas como foram escritas."] };

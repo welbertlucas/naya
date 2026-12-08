@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 // Radar: o CRM do Naya (portado do Motriz). Cada lista mostra com quem falar e por quê.
 // Os números vêm da visão contact_crm, calculada no banco.
@@ -146,7 +147,7 @@ export const SMART_LISTS: SmartList[] = [
     title: "Clientes mais frequentes",
     why: "Quem mais veio",
     apply: (q) => q.gt("visits", 0),
-    reason: (r) => `${r.visits} visita(s)`,
+    reason: (r) => `${r.visits} ${plural(r.visits, "visita", "visitas")}`,
     template: "Oi {primeiro_nome}! Você é um cliente especial para nós. Temos uma novidade em primeira mão para você.",
     order: ["visits", false],
     agenda: true, // "visitas" vêm dos atendimentos da Agenda

@@ -4,6 +4,7 @@ import { Card, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@
 import { getClientBySlug, hasPerm, myPerms, realPerms } from "@/lib/data";
 import { loadChargeList } from "@/lib/dispatch-data";
 import { CHARGE_EXAMPLE, CHARGE_VARS, checkChargeText, renderCharge, TEXT_MAX } from "@/lib/dispatch-rules";
+import { plural } from "@/lib/format";
 
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 
@@ -55,7 +56,7 @@ export default async function Charges({ params, searchParams }: PageProps<"/c/[s
                   {e.eligibility.ok ? <Pill tone="ok">Receberia</Pill> : <Pill tone="warn">Fora: {e.eligibility.reason}</Pill>}
                   {e.eventsCount > 1 && <Pill tone="muted">{e.eventsCount} avisos</Pill>}
                   {e.evo?.openDebts && e.evo.openDebts > 1 ? <Pill tone="muted">{e.evo.openDebts} débitos em aberto no EVO</Pill> : null}
-                  {owner && e.evo && (e.evo.attempts !== null || e.evo.reason) && <span className="text-xs text-muted">EVO: {e.evo.attempts !== null ? `${e.evo.attempts} tentativa(s) de cobrança` : ""}{e.evo.attempts !== null && e.evo.reason ? ", " : ""}{e.evo.reason ?? ""}</span>}
+                  {owner && e.evo && (e.evo.attempts !== null || e.evo.reason) && <span className="text-xs text-muted">EVO: {e.evo.attempts !== null ? `${e.evo.attempts} ${plural(e.evo.attempts, "tentativa", "tentativas")} de cobrança` : ""}{e.evo.attempts !== null && e.evo.reason ? ", " : ""}{e.evo.reason ?? ""}</span>}
                   {e.evo?.fallbackLink && <span className="text-xs text-warn">link de reserva (o EVO não mandou o link desta cobrança)</span>}
                   <span className="text-xs text-muted">último aviso em {when(e.updatedAt)}</span>
                   {owner && (e.status === "incluido" || e.status === "removido_pelo_dono") && (

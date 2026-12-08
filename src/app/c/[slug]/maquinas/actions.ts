@@ -13,7 +13,7 @@ import { emailServiceProblem, getSender, senderPolicy, senderProblem } from "@/l
 import { FOLLOW_UP_KIND, validateFollowUp } from "@/lib/follow-up-rules";
 import { AGENDA_OFF_MESSAGE, channelReady, isAgendaTrigger, isChatChannel, machineNeedsAgenda, unknownVariables, validateMachine, type MachineTrigger } from "@/lib/maquinas-rules";
 import { isModuleOff } from "@/lib/module-access-data";
-import { CHANNEL_LABEL } from "@/lib/channels";
+import { channelName } from "@/lib/channels";
 import { canDistribute } from "@/lib/survey-rules";
 import { createClient } from "@/lib/supabase/server";
 
@@ -68,7 +68,7 @@ export async function toggleAutomation(form: FormData) {
       const { data: channels } = await supabase.from("channels").select("kind, status, settings").eq("client_id", client.id);
       const machineChannels = (automation.channels as string[] | null) ?? [];
       const notReady = machineChannels.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
-      if (notReady.length) done(client.slug, `Conecte o canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} em Configurações › Canais, ou retire-o da máquina, antes de ligar.`, back);
+      if (notReady.length) done(client.slug, `Conecte o canal ${notReady.map((k) => channelName(k) ?? k).join(" e ")} em Configurações › Canais, ou retire-o da máquina, antes de ligar.`, back);
       // E-mail num passo: só liga com o serviço de e-mail ligado e o remetente da empresa configurado.
       if (machineChannels.includes("email")) {
         const problem = emailServiceProblem() ?? senderProblem(await getSender(supabase, client.id), senderPolicy(), client.slug);
@@ -222,7 +222,7 @@ export async function createMachine(_prev: MachineFormState, form: FormData): Pr
   if (isAgendaTrigger(v.trigger) && (await isModuleOff(client.id, "agenda", "action:maquinas"))) return { error: `${AGENDA_OFF_MESSAGE} Escolha outro “Quando começa”.` };
   const { data: channels } = await supabase.from("channels").select("kind, status, settings").eq("client_id", client.id);
   const notReady = v.channels.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
-  if (notReady.length) return { error: `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações › Canais ou desmarque.` };
+  if (notReady.length) return { error: `O canal ${notReady.map((k) => channelName(k) ?? k).join(" e ")} não está conectado. Conecte em Configurações › Canais ou desmarque.` };
   const emailProblem = await emailStepsProblem(supabase, client.id, v.steps, v.trigger);
   if (emailProblem) return { error: emailProblem };
   const me = await myName(supabase, client.id);
@@ -251,7 +251,7 @@ export async function saveMachine(_prev: MachineFormState, form: FormData): Prom
   const added = v.channels.filter((k) => !((current.channels as string[] | null) ?? []).includes(k));
   const { data: channels } = await supabase.from("channels").select("kind, status, settings").eq("client_id", client.id);
   const notReady = added.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
-  if (notReady.length) return { error: `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações › Canais ou desmarque.` };
+  if (notReady.length) return { error: `O canal ${notReady.map((k) => channelName(k) ?? k).join(" e ")} não está conectado. Conecte em Configurações › Canais ou desmarque.` };
   const emailProblem = await emailStepsProblem(supabase, client.id, v.steps, v.trigger);
   if (emailProblem) return { error: emailProblem };
   const { error } = await supabase.from("automations").update({

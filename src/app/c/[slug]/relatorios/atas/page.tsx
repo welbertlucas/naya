@@ -5,6 +5,7 @@ import { Card, ghostButtonClass, Notice } from "@/components/ui";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
 import { listAtas } from "@/lib/meeting-minutes-store";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -29,7 +30,7 @@ export default async function AtasPage({ params, searchParams }: PageProps<"/c/[
       <Card title="Nova ata de reunião" note="fica no histórico, editável depois">
         <NewAtaForm slug={slug} />
       </Card>
-      <Card title="Histórico" note={`${history.length} ata(s)`}>
+      <Card title="Histórico" note={`${history.length} ${plural(history.length, "ata", "atas")}`}>
         {history.length ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

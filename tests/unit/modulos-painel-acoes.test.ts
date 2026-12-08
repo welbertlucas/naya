@@ -76,7 +76,7 @@ describe("setModuleStatus", () => {
     h.impact = { futureAppointments: 2, queuedTasks: 3 };
     const url = await run(() => setModuleStatus("emp", "agenda", form({ acao: "desligar" })));
     expect(url).toContain("Confirme para desligar");
-    expect(url).toContain("2 agendamento(s) futuro(s)");
+    expect(url).toContain("2 agendamentos futuros");
     expect(h.updates).toEqual([]);
   });
   it("com a confirmação, desliga (os agendamentos não são tocados: só client_modules é escrita)", async () => {
@@ -131,7 +131,7 @@ describe("reconcileModule", () => {
   });
   it("com o módulo ativo e a confirmação, reabre e conta quantas voltaram", async () => {
     h.reopened = 7;
-    expect(await rec()).toContain("7 tarefa(s) reaberta(s)");
+    expect(await rec()).toContain("7 tarefas reabertas");
     expect(h.reconciles).toEqual([["c1", "u1"]]);
     h.reopened = 0;
     expect(await rec()).toContain("Nada a reabrir");

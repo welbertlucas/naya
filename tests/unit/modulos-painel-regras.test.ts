@@ -68,8 +68,8 @@ describe("disableWarning", () => {
   it("sem nada pendente não avisa", () => expect(disableWarning(0, 0)).toBeNull());
   it("diz que os agendamentos ficam e que as tarefas são canceladas", () => {
     const w = disableWarning(3, 5)!;
-    expect(w).toContain("3 agendamento(s) futuro(s) continuam marcados");
-    expect(w).toContain("5 tarefa(s) automática(s)");
+    expect(w).toContain("3 agendamentos futuros continuam marcados");
+    expect(w).toContain("5 tarefas automáticas");
   });
   it("cita só o que existe", () => {
     expect(disableWarning(2, 0)).not.toContain("tarefa");

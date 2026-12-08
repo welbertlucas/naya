@@ -3,9 +3,9 @@ import Link from "next/link";
 import { PeriodFilter } from "@/components/period-filter";
 import { DivergingBars, Gauge, SplitBar } from "@/components/charts";
 import { Card, Darkband, NoAccess, Notice, PageHeader, Pill, StarIcon } from "@/components/ui";
-import { CHANNEL_LABEL } from "@/lib/channels";
+import { channelName } from "@/lib/channels";
 import { getClientBySlug, hasPerm, myPerms } from "@/lib/data";
-import { formatInt } from "@/lib/format";
+import { formatInt, plural } from "@/lib/format";
 import { type NpsGroup, npsReport } from "@/lib/metrics";
 import { NPS_PERIODS, npsPeriod } from "@/lib/period";
 import { createClient } from "@/lib/supabase/server";
@@ -45,7 +45,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
   const channelCard = (
     <Card title="NPS por canal" note="escala de -100 a 100">
       <DivergingBars max={100} format={(v) => (v > 0 ? `+${v}` : String(v))}
-        items={r.by_channel.map((g) => ({ label: `${CHANNEL_LABEL[g.label] ?? "Outro"} (${g.n})`, value: g.nps }))} />
+        items={r.by_channel.map((g) => ({ label: `${channelName(g.label) ?? "Outro"} (${g.n})`, value: g.nps }))} />
     </Card>
   );
 
@@ -136,7 +136,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
 
       {r.unanswered_detractors > 0 && (
         <Darkband action={<Link href={`/c/${slug}/nps/respostas?status=nps&retorno=sem`} className="font-semibold text-white hover:underline">Ver respostas</Link>}>
-          <b>{r.unanswered_detractors}</b> resposta(s) precisam de atenção — notas baixas ou comentários ainda sem retorno.
+          <b>{r.unanswered_detractors}</b> {plural(r.unanswered_detractors, "resposta precisa", "respostas precisam")} de atenção — notas baixas ou comentários ainda sem retorno.
         </Darkband>
       )}
 
@@ -191,7 +191,7 @@ function ScoreRow({ g, label, scale = "nps" }: { g: NpsGroup; label?: React.Reac
   const tone = g.avg >= 8 ? "bg-ok-soft text-ok" : g.avg >= 6 ? "bg-warn-soft text-warn" : "bg-bad-soft text-bad";
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(80px,110px)_44px] items-center gap-3 text-sm">
-      <span className="truncate" title={`${g.n} avaliação(ões)`}>{label ?? (scale === "nps" ? <>{g.label} <span className="text-xs text-muted">({g.n})</span></> : g.label)}</span>
+      <span className="truncate" title={`${g.n} ${plural(g.n, "avaliação", "avaliações")}`}>{label ?? (scale === "nps" ? <>{g.label} <span className="text-xs text-muted">({g.n})</span></> : g.label)}</span>
       <div className="h-1.5 rounded-full bg-ground" aria-hidden>
         <div className="h-1.5 rounded-full bg-accent" style={{ width: `${width}%` }} />
       </div>

@@ -1,5 +1,5 @@
 import { type NextRequest } from "next/server";
-import { CHANNEL_LABEL } from "@/lib/channels";
+import { channelName } from "@/lib/channels";
 import { todayISO, toCsv } from "@/lib/csv";
 import { reportPeriod } from "@/lib/reports";
 import { exportGate, logExport } from "@/lib/export-access";
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/c/[slug]/rel
     mensal: { title: "Mês a mês", rows: async () => [["Mês", "Conversas", "Novos contatos", "Agendamentos", "Compareceram"],
       ...(await rows("report_series", { grain: "month" })).map((m) => [m.bucket, m.conversations, m.new_contacts, m.booked, m.attended])] },
     canais: { title: "Por canal", rows: async () => [["Canal", "Conversas", "Só pela IA", "Transferidas", "Novos contatos"],
-      ...(await rows("report_channels")).map((c) => [CHANNEL_LABEL[c.channel] ?? c.channel, c.conversations, pct(c.ai_only_rate), c.handoffs, c.new_contacts])] },
+      ...(await rows("report_channels")).map((c) => [channelName(c.channel) ?? c.channel, c.conversations, pct(c.ai_only_rate), c.handoffs, c.new_contacts])] },
     profissionais: { title: "Por profissional", rows: async () => [["Profissional", "Horários", "Compareceram", "Faltas", "Cancelados", "% faltas", "Nota média", "Respostas"],
       ...(await rows("report_professionals")).map((r) => [r.name, r.total, r.attended, r.no_show, r.canceled, pct(r.no_show_rate), r.nps_avg === null ? "" : String(r.nps_avg).replace(".", ","), r.nps_responses])] },
     servicos: { title: "Por serviço", rows: async () => [["Serviço", "Horários", "Atendimentos", "Faltas"],

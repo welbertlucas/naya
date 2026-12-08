@@ -27,6 +27,7 @@ import { translate } from "@/lib/translate";
 import { normalizeBrPhone } from "@/lib/phone";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 // Ações do painel. Todas usam a sessão de quem está logado: as regras de acesso do banco decidem quem pode.
 
@@ -428,7 +429,7 @@ export async function queueTasks(form: FormData) {
   const { error } = await supabase.from("crm_tasks").insert(
     allowed.map((c) => ({ client_id: client.id, contact_id: c.id, kind, reason: val(form, "reason", 120), message: template ? renderTemplate(template, vars.get(c.id) ?? {}) : null, created_by_name: who })),
   );
-  back(client.slug, to, error ? "Não foi possível criar os lembretes." : `${allowed.length} lembrete(s) para a equipe.`);
+  back(client.slug, to, error ? "Não foi possível criar os lembretes." : `${allowed.length} ${plural(allowed.length, "lembrete", "lembretes")} para a equipe.`);
 }
 
 export async function updateTask(form: FormData) {
@@ -629,10 +630,10 @@ export async function importContacts(form: FormData) {
   const { client, result: r } = await runImport(form, false);
   if (!r.ok) back(client.slug, "contatos", r.message);
   revalidatePath(`/c/${client.slug}`, "layout");
-  const parts = [`${r.novos + r.revisar} contato(s) importado(s)`];
+  const parts = [`${r.novos + r.revisar} ${plural(r.novos + r.revisar, "contato importado", "contatos importados")}`];
   if (r.repetidos) parts.push(`${r.repetidos} já existiam (telefone, e-mail ou CPF repetido) e foram ignorados`);
   if (r.revisar) parts.push(`${r.revisar} com nome parecido com outro contato foram marcados “Conferir cadastro”`);
-  if (r.erros) parts.push(`${r.erros} linha(s) com erro (sem nome ou dado inválido) foram ignoradas`);
+  if (r.erros) parts.push(`${r.erros} ${plural(r.erros, "linha", "linhas")} com erro (sem nome ou dado inválido) ${plural(r.erros, "foi ignorada", "foram ignoradas")}`);
   if (r.truncated) parts.push(`só as primeiras ${IMPORT_LIMIT} linhas foram lidas`);
   back(client.slug, "contatos", `${parts.join("; ")}.`);
 }

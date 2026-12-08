@@ -10,6 +10,7 @@ import { brainMaturity } from "@/lib/metrics";
 import { createClient } from "@/lib/supabase/server";
 import { OnboardingNotice } from "@/components/onboarding-notice";
 import { onboardingNoticeFor } from "../onboarding/actions";
+import { plural } from "@/lib/format";
 
 const when = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
 
@@ -71,7 +72,7 @@ export default async function BrainOverview({ params, searchParams }: PageProps<
               })}
             </div>
           )}
-          {m.pending > 0 && <Link href={`${base}/aprendizado`} className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{m.pending} pergunta(s) que a Naya não soube responder esperando você</Link>}
+          {m.pending > 0 && <Link href={`${base}/aprendizado`} className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{m.pending} {plural(m.pending, "pergunta", "perguntas")} que a Naya não soube responder esperando você</Link>}
         </Card>
       </div>
 

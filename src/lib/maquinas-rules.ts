@@ -2,6 +2,8 @@
 // e decisões do envio. Sem dependência de servidor, para a tela, a action, o motor e os testes usarem o mesmo código.
 // Os limites também são garantidos no banco (migration 20261125000001): esta é só a primeira camada, com mensagens claras.
 
+import { plural } from "@/lib/format";
+
 export const MACHINE_LIMITS = {
   maxOn: 20, // máquinas ligadas por empresa
   maxSteps: 3, // passos por máquina
@@ -104,9 +106,9 @@ export const DELAY_UNITS = Object.keys(UNIT_MINUTES);
 // Atraso para mostrar na tela: 0 = "na hora"; senão a maior unidade exata.
 export function delayLabel(minutes: number): string {
   if (minutes <= 0) return "assim que acontecer";
-  if (minutes % 1440 === 0) return `${minutes / 1440} dia(s) depois`;
-  if (minutes % 60 === 0) return `${minutes / 60} hora(s) depois`;
-  return `${minutes} minuto(s) depois`;
+  if (minutes % 1440 === 0) return `${minutes / 1440} ${plural(minutes / 1440, "dia", "dias")} depois`;
+  if (minutes % 60 === 0) return `${minutes / 60} ${plural(minutes / 60, "hora", "horas")} depois`;
+  return `${minutes} ${plural(minutes, "minuto", "minutos")} depois`;
 }
 export function splitDelay(minutes: number): { value: number; unit: string } {
   if (minutes > 0 && minutes % 1440 === 0) return { value: minutes / 1440, unit: "dias" };

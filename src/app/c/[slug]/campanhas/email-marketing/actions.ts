@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { DEFAULT_TEMPLATE, isLogoTone, templateInStepsFilter, validateSender, validateTemplate } from "@/lib/email-marketing-rules";
 import { emailServiceProblem, senderPolicy } from "@/lib/email-marketing";
 import { createClient } from "@/lib/supabase/server";
+import { plural } from "@/lib/format";
 
 // Marketing Digital → E-mail Marketing: remetente da empresa e templates. Permissão "automacoes" (o banco também confere, por RLS).
 // Nunca repassa client_id/is_default/active do formulário: os updates são montados campo a campo.
@@ -117,7 +118,7 @@ export async function setTemplateState(form: FormData) {
   }
   if (action !== "desativar" && action !== "arquivar") done(client.slug, back, "Ação desconhecida.");
   const using = await machinesUsing(supabase, client.id, id);
-  if (using.length && str(form, "confirm", 2) !== "1") done(client.slug, `${back}?confirmar=${action}`, `Atenção: ${using.length} máquina(s) ligada(s) usam este template: ${using.join(", ")}.`);
+  if (using.length && str(form, "confirm", 2) !== "1") done(client.slug, `${back}?confirmar=${action}`, `Atenção: ${using.length} ${plural(using.length, "máquina ligada usa", "máquinas ligadas usam")} este template: ${using.join(", ")}.`);
   const patch = action === "arquivar" ? { active: false, archived_at: new Date().toISOString(), updated_by_name: me } : { active: false, updated_by_name: me };
   const { error } = await supabase.from("email_templates").update(patch).eq("id", id).eq("client_id", client.id);
   done(client.slug, action === "arquivar" ? BASE : back, error ? "Não foi possível atualizar o template." : `${action === "arquivar" ? "Template arquivado" : "Template desativado"}.${using.length ? " As máquinas que o usam pulam os envios até você escolher outro." : ""}`);
