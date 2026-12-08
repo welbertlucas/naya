@@ -372,7 +372,7 @@ export default async function Conversations({ params, searchParams }: PageProps<
                 }
                 const m = t.m;
                 return m.author === "sistema" ? (
-                  <li key={m.id} className="self-center rounded-full bg-white/90 px-3 py-1 text-xs text-muted shadow-sm">{m.body}</li>
+                  <li key={m.id} className="max-w-[85%] self-center rounded-2xl bg-white/90 px-4 py-2 text-center text-xs text-muted shadow-sm">{m.body}</li>
                 ) : (
                   <li key={m.id} className={`flex min-w-0 max-w-[75%] flex-col gap-1.5 ${m.direction === "in" ? "self-start" : "self-end items-end"}`}>
                     <span className={`whitespace-pre-wrap [overflow-wrap:anywhere] rounded-lg px-3 py-2 text-base leading-relaxed shadow-sm ${m.direction === "in" ? "rounded-tl-none bg-white text-[#111b21]" : "rounded-tr-none bg-[#d9fdd3] text-[#111b21]"}`}>
@@ -400,6 +400,15 @@ export default async function Conversations({ params, searchParams }: PageProps<
               <p className={`mx-4 mb-2 rounded-lg px-3 py-2 text-xs ${windowMsg.tone === "block" ? "bg-bad/10 text-bad" : "bg-accent-soft text-ink"}`} role="status">{windowMsg.text}</p>
             )}
             {windowMsg?.tone === "info" && conv.status !== "encerrada" && <p className="px-4 pb-1 text-[11px] text-muted">{windowMsg.text}</p>}
+            {/* Celular e tablet: a conversa abre no fim e o cabeçalho fica lá em cima, então quem atende troca aqui, perto da resposta. */}
+            {conv.contact_id && canReply && conv.status !== "encerrada" && (
+              <div data-mobile-takeover className="flex items-center justify-between gap-3 border-t border-line bg-[#f0f2f5] px-4 py-2 lg:hidden">
+                <span className="min-w-0 text-xs text-muted">{whoStatus(conv)}</span>
+                <form action={(conv.status === "humano" ? returnToAi : assumeConversation).bind(null, slug, conv.id)}>
+                  <button className="min-h-11 shrink-0 rounded-full border border-line bg-surface px-4 text-sm font-medium hover:bg-ground">{conv.status === "humano" ? "Devolver p/ IA" : "Assumir"}</button>
+                </form>
+              </div>
+            )}
             {conv.contact_id && canReply && conv.status !== "encerrada" && !isLegacyChannel(conv.channels?.kind) && windowInfo?.state !== "fechada" && (
               <ConversationComposer
                 reply={replyAsStaff.bind(null, slug, conv.id)} note={addNote.bind(null, slug, conv.id)} suggest={suggestReply.bind(null, slug, conv.id)}
