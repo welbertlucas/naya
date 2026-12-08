@@ -11,6 +11,7 @@ import { TeamChatMenu } from "@/components/team-chat-menu";
 import { UnreadButton } from "@/components/unread-button";
 import { RefreshButton } from "@/components/refresh-button";
 import { ScrollToBottom } from "@/components/scroll-to-bottom";
+import { FilterRow } from "@/components/filter-row";
 import { CHANNEL_LABEL, CONVERSATION_STATUS, LEGACY_CHANNEL_NOTICE, channelName, isLegacyChannel } from "@/lib/channels";
 import { conversationLang, languageName } from "@/lib/conversation-lang";
 import { getClientBySlug, getUser, hasPerm, myPerms } from "@/lib/data";
@@ -194,21 +195,24 @@ export default async function Conversations({ params, searchParams }: PageProps<
         </div>
       </div>
 
-      {/* Celular e tablet: filtros em pílulas horizontais (o rail fino ao lado é só para telas grandes). */}
-      <div className="mb-4 flex flex-wrap gap-2 lg:hidden">
-        {STATUS_FILTERS.map((f) => (
-          <Link key={f.key} href={link({ status: f.key, c: null })} className={`rounded-full border px-3 py-1 text-sm ${status === f.key ? "border-accent bg-accent text-white" : "border-line bg-surface"}`}>
-            {f.label}{counts[f.key] ? ` (${counts[f.key]})` : ""}
-          </Link>
-        ))}
-        <span className="mx-1 hidden w-px bg-line sm:block" />
-        <Link href={link({ canal: null, c: null })} className={`rounded-full border px-3 py-1 text-sm ${!canal ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>Todos os canais</Link>
-        {CHANNELS.map((k) => (
-          <Link key={k} href={link({ canal: k, c: null })} className={`rounded-full border px-3 py-1 text-sm ${canal === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>
-            <ChannelBadge kind={k} />
-          </Link>
-        ))}
-        <Link href={`/c/${slug}/equipe`} className="rounded-full border border-line bg-surface px-3 py-1 text-sm">Chat da equipe{teamUnreadTotal ? ` (${teamUnreadTotal})` : ""}</Link>
+      {/* Celular e tablet: duas linhas de filtros que rolam de lado (o rail fino ao lado é só para telas grandes). */}
+      <div className="mb-3 flex flex-col gap-2 lg:hidden">
+        <FilterRow label="Situação" active={status}>
+          {STATUS_FILTERS.map((f) => (
+            <Link key={f.key} href={link({ status: f.key, c: null })} aria-current={status === f.key ? "true" : undefined} className={`rounded-full border px-3 py-1.5 text-sm ${status === f.key ? "border-accent bg-accent text-white" : "border-line bg-surface"}`}>
+              {f.label}{counts[f.key] ? ` (${counts[f.key]})` : ""}
+            </Link>
+          ))}
+        </FilterRow>
+        <FilterRow label="Canal" active={canal ?? ""}>
+          <Link href={link({ canal: null, c: null })} aria-current={!canal ? "true" : undefined} className={`rounded-full border px-3 py-1.5 text-sm ${!canal ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>Todos os canais</Link>
+          {CHANNELS.map((k) => (
+            <Link key={k} href={link({ canal: k, c: null })} aria-current={canal === k ? "true" : undefined} className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm ${canal === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}>
+              <ChannelBadge kind={k} short /> {CHANNEL_LABEL[k]}
+            </Link>
+          ))}
+          <Link href={`/c/${slug}/equipe`} className="rounded-full border border-line bg-surface px-3 py-1.5 text-sm">Chat da equipe{teamUnreadTotal ? ` (${teamUnreadTotal})` : ""}</Link>
+        </FilterRow>
       </div>
 
       <div className={`grid grid-cols-1 gap-3 lg:h-[calc(100vh-160px)] lg:grid-cols-[max-content_280px_1fr] ${conv ? "2xl:grid-cols-[max-content_280px_1fr_240px]" : ""}`}>

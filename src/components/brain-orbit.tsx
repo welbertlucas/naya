@@ -12,7 +12,9 @@ const CHANNELS = [
 export function BrainOrbit({ score, label = "Aprendendo" }: { score: number; label?: string }) {
   const pct = Math.max(0, Math.min(100, score));
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-[340px]" role="img" aria-label={`Cérebro da IA: ${pct}% da memória montada`}>
+    // A moldura corta a caixa do anel girando, que passava da tela do celular e deixava a página arrastar para o lado.
+    <div className="mx-auto w-full max-w-[372px] overflow-clip p-4">
+    <div className="relative aspect-square w-full" role="img" aria-label={`Cérebro da IA: ${pct}% da memória montada`}>
       <style>{`
         @keyframes ny-orbit { to { transform: rotate(360deg) } }
         @keyframes ny-counter { to { transform: rotate(-360deg) } }
@@ -48,6 +50,7 @@ export function BrainOrbit({ score, label = "Aprendendo" }: { score: number; lab
         </div>
         <MemoryBar score={pct} label={label} />
       </div>
+    </div>
     </div>
   );
 }

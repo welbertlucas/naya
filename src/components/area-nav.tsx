@@ -15,7 +15,7 @@ export function AreaNav({ area, slug, perms }: { area: AreaKey; slug: string; pe
   const all = areaSections(area);
   const groups = AREAS[area].groups.map((g) => ({ ...g, items: g.items.filter((i) => hasAny(perms, i.perm)) })).filter((g) => g.items.length);
   return (
-    <nav aria-label={`Seções de ${AREAS[area].label}`} className="flex items-center gap-1 overflow-x-auto border-b border-line print:hidden">
+    <nav aria-label={`Seções de ${AREAS[area].label}`} className="flex items-center gap-1 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none] print:hidden">
       {groups.map((g, gi) => (
         <div key={g.title ?? gi} role="group" aria-label={g.title} className={`flex shrink-0 items-center gap-1 ${gi > 0 ? "ml-2 border-l border-line pl-3" : ""}`}>
           {g.items.map((it) => {

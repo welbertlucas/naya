@@ -23,7 +23,7 @@ export function AlertsBell({ alerts }: { alerts: Alert[] }) {
   return (
     <div ref={box} className="relative shrink-0">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={`Avisos: ${total}`}
-        className="relative grid size-9 place-items-center rounded-lg border border-line bg-surface hover:bg-ground">
+        className="relative grid size-9 place-items-center rounded-lg border border-line bg-surface text-ink hover:bg-ground">
         <BellIcon size={18} />
         {total > 0 && <span className={`absolute -right-1.5 -top-1.5 min-w-5 rounded-full px-1 text-[11px] font-bold text-white ${urgent ? "bg-bad" : "bg-accent"}`}>{total > 99 ? "99+" : total}</span>}
       </button>

@@ -83,7 +83,7 @@ export default async function Etiquetas({ params, searchParams }: PageProps<"/c/
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader eyebrow={`${client.name} · Radar`} title="Etiquetas" subtitle="Marcas que você coloca nos contatos para agrupá-los. Servem de filtro e de público para campanhas e máquinas."
+      <PageHeader eyebrow={client.name} title="Etiquetas" subtitle="Marcas que você coloca nos contatos para agrupá-los. Servem de filtro e de público para campanhas e máquinas."
         actions={
           <details className="relative">
             <summary className={`${buttonClass} cursor-pointer list-none`}>+ Criar etiqueta</summary>

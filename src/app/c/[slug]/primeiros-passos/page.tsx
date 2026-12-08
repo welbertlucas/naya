@@ -19,7 +19,7 @@ export default async function OnboardingPage({ params }: PageProps<"/c/[slug]/pr
           <b className="font-display text-xl">{o.done}/{o.total}</b>
         </div>
         <div className="flex flex-col gap-1">
-          <b className="text-lg">{o.done >= o.total ? "Tudo configurado! 🎉" : `Faltam ${o.total - o.done} passo(s) para a Naya trabalhar por completo`}</b>
+          <b className="text-lg">{o.done >= o.total ? "Tudo configurado! 🎉" : o.total - o.done === 1 ? "Falta 1 passo para a Naya trabalhar por completo" : `Faltam ${o.total - o.done} passos para a Naya trabalhar por completo`}</b>
           {next && <span className="text-sm text-muted">Próximo: <Link href={next.href} className="text-accent hover:underline">{next.title}</Link></span>}
           {!manager && <span className="text-xs text-muted">Alguns passos só o dono do negócio consegue fazer.</span>}
         </div>
@@ -28,7 +28,7 @@ export default async function OnboardingPage({ params }: PageProps<"/c/[slug]/pr
         {o.steps.map((s, i) => (
           <li key={s.key} className={`flex flex-wrap items-center gap-4 rounded-xl border p-4 ${s.done ? "border-ok/30 bg-ok-soft/40" : s.soon ? "border-dashed border-line bg-surface opacity-70" : "border-line bg-surface"}`}>
             <span className={`grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold ${s.done ? "bg-ok text-white" : "bg-ground text-muted"}`}>{s.done ? "✓" : i + 1}</span>
-            <span className="min-w-0 flex-1"><b className="block">{s.title}</b><span className="text-sm text-muted">{s.text}</span></span>
+            <span className="min-w-[12rem] flex-1"><b className="block">{s.title}</b><span className="text-sm text-muted">{s.text}</span></span>
             {s.soon ? <span className="rounded-full bg-ground px-3 py-1 text-xs text-muted">em breve</span>
               : s.done ? <Link href={s.href} className="text-sm text-muted hover:underline">Ver</Link>
               : <Link href={s.href} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-ink">Fazer agora</Link>}
