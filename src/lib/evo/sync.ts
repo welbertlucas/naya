@@ -1,5 +1,5 @@
 import type { EvoFailure, EvoGet } from "@/lib/evo/api";
-import { chunks, debtExternalId, failedEvent, MIRROR_BUDGET_MS, MIRROR_PAGE, MIRROR_PAGES_PER_RUN, newDebts, PAGE, paidEvent, parseDebt, parseMember, rowsOf, type EvoEvent, type MemberInfo, type MirrorRow } from "@/lib/evo/rules";
+import { chunks, debtExternalId, failedEvent, isList, MIRROR_BUDGET_MS, MIRROR_PAGE, MIRROR_PAGES_PER_RUN, newDebts, PAGE, paidEvent, parseDebt, parseMember, rowsOf, type EvoEvent, type MemberInfo, type MirrorRow } from "@/lib/evo/rules";
 
 // A rodada diária de UM conector EVO (parte E-b). Só lê o EVO; grava avisos no formato da fatia 1 e os coloca na lista da parte 2a. Nada é enviado a ninguém.
 // O banco entra pela interface EvoStore, então tudo aqui roda em teste sem banco e sem rede.
@@ -100,7 +100,8 @@ export async function runEvo(api: EvoGet, store: EvoStore, input: RunInput): Pro
         out.contatos += await store.linkMembers(page).catch(() => 0); // contato que falhar fica para a próxima volta do espelho
       }
       out.espelho += page.length;
-      if (rowsOf(r.data).length < MIRROR_PAGE) { out.mirrorSkip = 0; out.lapDone = true; break; } // fim da lista: a próxima volta começa do início
+      // fim da lista: a próxima volta começa do início. Só uma lista reconhecida encerra a carga inicial (formato estranho não trava a importação).
+      if (rowsOf(r.data).length < MIRROR_PAGE) { out.mirrorSkip = 0; out.lapDone = isList(r.data); break; }
       out.mirrorSkip += MIRROR_PAGE;
     }
   }

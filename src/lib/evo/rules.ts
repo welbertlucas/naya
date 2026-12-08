@@ -23,6 +23,8 @@ const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "
 const int = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null);
 const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+// A resposta é uma lista reconhecida (e não um formato inesperado que rowsOf trataria como vazio)?
+export const isList = (body: unknown): boolean => Array.isArray(body) || Array.isArray(obj(body)?.results) || Array.isArray(obj(body)?.data);
 export const rowsOf = (body: unknown): unknown[] => (Array.isArray(body) ? body : Array.isArray(obj(body)?.results) ? (obj(body)!.results as unknown[]) : Array.isArray(obj(body)?.data) ? (obj(body)!.data as unknown[]) : []);
 
 // ---------- dia, hora e teto ----------
@@ -54,12 +56,20 @@ export function budgetLeft(c: Pick<ConnectorState, "req_day_date" | "req_day" | 
   return Math.max(0, Math.min(dayCap - usedDay, MONTH_CAP - usedMonth));
 }
 
+export const dayCapFor = (mirrorLoaded: boolean) => (mirrorLoaded ? DAY_CAP : BOOT_DAY_CAP);
 export type BootState = ConnectorState & { mirror_loaded: boolean; mirror_tick_at: string | null };
 // Quanto uma passagem da carga inicial pode usar: o teto da carga menos o que já foi usado, guardando DAY_CAP para a rodada diária
-// enquanto ela não fechou o dia.
+// enquanto ela não fechou o dia e, no mês, DAY_CAP para cada rodada diária que ainda falta (a carga nunca come o teto do mês das rodadas).
 export function bootBudget(c: BootState, now: Date, timeZone: string): number {
-  const reserve = c.last_run_date && c.last_run_date >= localNow(now, timeZone).day ? 0 : DAY_CAP;
-  return Math.max(0, budgetLeft(c, now, timeZone, BOOT_DAY_CAP) - reserve);
+  const t = localNow(now, timeZone);
+  const todayOpen = !(c.last_run_date && c.last_run_date >= t.day);
+  const [y, m, d] = t.day.split("-").map(Number);
+  const daysAfter = new Date(Date.UTC(y, m, 0)).getUTCDate() - d;
+  const usedDay = c.req_day_date === t.day ? c.req_day : 0;
+  const usedMonth = c.req_month === t.month ? c.req_month_count : 0;
+  const dayLeft = BOOT_DAY_CAP - usedDay - (todayOpen ? DAY_CAP : 0);
+  const monthLeft = MONTH_CAP - usedMonth - DAY_CAP * (daysAfter + (todayOpen ? 1 : 0));
+  return Math.max(0, Math.min(dayLeft, monthLeft));
 }
 // A passagem da carga inicial pode começar? (ligado, primeira volta não terminou, das 2h30 às 5h, uma por volta do worker, com teto sobrando)
 export function isBootDue(c: BootState, now: Date, timeZone: string): boolean {

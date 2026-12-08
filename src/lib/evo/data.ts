@@ -2,7 +2,7 @@ import "server-only";
 import { resolveContact } from "@/lib/contact-resolve";
 import { DISABLES, evoClient, FAILURE_TEXT } from "@/lib/evo/api";
 import { createAbsenceRuns } from "@/lib/evo/ausencia-data";
-import { BOOT_DAY_CAP, bootBudget, budgetLeft, chargeCutoff, chunks, DAY_CAP, isBootDue, isDue, localNow, toLink, type ConnectorState, type MemberInfo } from "@/lib/evo/rules";
+import { bootBudget, budgetLeft, chargeCutoff, chunks, dayCapFor, isBootDue, isDue, localNow, toLink, type ConnectorState, type MemberInfo } from "@/lib/evo/rules";
 import { runEvo, type EvoStore } from "@/lib/evo/sync";
 import { decrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -129,7 +129,7 @@ async function runOne(db: Db, c: Row, now: Date): Promise<"rodou" | "falhou" | "
   const creds = await readEvoCreds(db, c.client_id, c.endpoint_id);
   if (!creds) return off("O DNS ou o token do EVO não podem ser lidos. Salve o token de novo.");
 
-  let left = budgetLeft(c, now, tz, c.mirror_loaded ? DAY_CAP : BOOT_DAY_CAP);
+  let left = budgetLeft(c, now, tz, dayCapFor(c.mirror_loaded));
   let used = 0;
   const api = evoClient(creds, { take: () => (left > 0 ? (left--, used++, true) : false) });
   const { data: machine } = await db.from("automations").select("active").eq("client_id", c.client_id).eq("kind", "cobranca_evo").eq("managed", true).maybeSingle();

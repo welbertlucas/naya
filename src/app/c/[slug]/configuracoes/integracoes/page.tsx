@@ -4,7 +4,7 @@ import { createEvoConnector, reenableEvo, saveEvoToken, testEvoConnection } from
 import { CreateIntegration, RotateKey } from "@/components/integracoes-client";
 import { Card, Notice, Pill, buttonClass, ghostButtonClass, inputClass } from "@/components/ui";
 import { getClientBySlug } from "@/lib/data";
-import { DAY_CAP, MONTH_CAP, localNow } from "@/lib/evo/rules";
+import { BOOT_DAY_CAP, DAY_CAP, MONTH_CAP, dayCapFor, localNow } from "@/lib/evo/rules";
 import { createClient } from "@/lib/supabase/server";
 import { plural } from "@/lib/format";
 
@@ -23,7 +23,7 @@ export default async function Integrations({ params, searchParams }: PageProps<"
   const [{ data: endpoints, error }, { data: events }, { data: evoRows }] = await Promise.all([
     supabase.from("integration_endpoints").select("id, name, status, per_minute, link_domains, created_at, rotated_at, last_event_at").eq("client_id", client.id).order("created_at"),
     supabase.from("integration_events").select("id, endpoint_id, event_type, is_test, status, reason, contact_phone_tail, received_at").eq("client_id", client.id).order("received_at", { ascending: false }).limit(30),
-    supabase.from("evo_connectors").select("id, endpoint_id, start_date, fallback_link, status, off_reason, run_hour, last_run_date, last_ok_at, last_error, last_result, req_day_date, req_day, req_month, req_month_count").eq("client_id", client.id).order("created_at"),
+    supabase.from("evo_connectors").select("id, endpoint_id, start_date, fallback_link, status, off_reason, run_hour, last_run_date, last_ok_at, last_error, last_result, req_day_date, req_day, req_month, req_month_count, mirror_loaded").eq("client_id", client.id).order("created_at"),
   ]);
   const hidden = <input type="hidden" name="slug" value={slug} />;
   if (error) return <div className="flex flex-col gap-5"><Notice message={aviso} /><Card title="Integrações"><p className="text-sm text-muted">As integrações ainda não estão disponíveis neste ambiente. Elas aparecem aqui assim que forem liberadas.</p></Card></div>;
@@ -67,7 +67,7 @@ export default async function Integrations({ params, searchParams }: PageProps<"
       </Card>
 
       <Card title="EVO (W12)" note="a Naya lê o EVO da academia uma vez por dia: os alunos viram contatos e, com a máquina Cobrança recusada (EVO) ligada, quem deve entra na lista de Cobranças">
-        <p className="text-sm text-muted">Só consulta: a Naya não muda nada no EVO e não envia mensagem nenhuma daqui. Use um token criado no EVO só para a Naya, com as permissões <strong>Contas Receber - Consulta</strong> e <strong>Cliente - Consulta</strong>. O teto da Naya é de {DAY_CAP} requisições por dia e {MONTH_CAP} por mês.</p>
+        <p className="text-sm text-muted">Só consulta: a Naya não muda nada no EVO e não envia mensagem nenhuma daqui. Use um token criado no EVO só para a Naya, com as permissões <strong>Contas Receber - Consulta</strong> e <strong>Cliente - Consulta</strong>. O teto da Naya é de {DAY_CAP} requisições por dia e {MONTH_CAP} por mês; na primeira importação dos alunos, até {BOOT_DAY_CAP} por dia, sempre guardando o necessário para a leitura diária.</p>
         {evo.length === 0 ? (
           <form action={createEvoConnector} className="flex flex-col gap-3 border-t border-line pt-3" autoComplete="off">
             {hidden}
@@ -85,7 +85,7 @@ export default async function Integrations({ params, searchParams }: PageProps<"
             <div key={x.id} className="flex flex-col gap-3 border-t border-line pt-3">
               <div className="flex flex-wrap items-center gap-2">
                 <Pill tone={x.status === "ativo" ? "ok" : "bad"}>{x.status === "ativo" ? "Ligado" : "Desligado"}</Pill>
-                <span className="text-xs text-muted">dívidas com vencimento a partir de {x.start_date.split("-").reverse().join("/")} · leitura diária às {x.run_hour}h · requisições: {day}/{DAY_CAP} hoje, {month}/{MONTH_CAP} no mês</span>
+                <span className="text-xs text-muted">dívidas com vencimento a partir de {x.start_date.split("-").reverse().join("/")} · leitura diária às {x.run_hour}h · requisições: {day}/{dayCapFor(!!x.mirror_loaded)} hoje, {month}/{MONTH_CAP} no mês{!x.mirror_loaded && " · primeira importação dos alunos em andamento (de madrugada, das 2h30 às 5h)"}</span>
               </div>
               {x.status !== "ativo" && x.off_reason && <Notice tone="bad">{x.off_reason}</Notice>}
               {x.status === "ativo" && x.last_error && <p className="text-xs text-warn">Última tentativa: {x.last_error}</p>}

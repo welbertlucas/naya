@@ -63,6 +63,13 @@ describe("carga inicial do espelho (08/12/2026)", () => {
     expect(bootBudget(boot({ req_month: "2026-12", req_month_count: 295 }), now, TZ)).toBe(0);
     expect(budgetLeft(boot({ req_day_date: "2026-12-09", req_day: 12 }), now, TZ, BOOT_DAY_CAP)).toBe(18);
   });
+  it("a carga nunca come o teto do mês das rodadas diárias: guarda 10 para cada dia que falta", () => {
+    // 09/12: faltam 23 rodadas (hoje e mais 22 dias) = 230; com 60 usados no mês, sobram 10 para a carga
+    expect(bootBudget(boot({ req_month: "2026-12", req_month_count: 60 }), at("2026-12-09T06:00:00Z"), TZ)).toBe(10);
+    expect(isBootDue(boot({ req_month: "2026-12", req_month_count: 70 }), at("2026-12-09T06:00:00Z"), TZ)).toBe(false);
+    // 31/12 depois da rodada do dia: nada mais a guardar no mês
+    expect(bootBudget(boot({ req_month: "2026-12", req_month_count: 280, req_day_date: "2026-12-31", req_day: 10, last_run_date: "2026-12-31" }), at("2026-12-31T07:30:00Z"), TZ)).toBe(20);
+  });
 });
 
 describe("dívidas do EVO", () => {
@@ -273,6 +280,11 @@ describe("a rodada diária", () => {
     expect(calls.map((c) => c.params.skip)).toEqual([100, 150]);
     expect(r).toMatchObject({ ok: true, espelho: 51, mirrorSkip: 0, lapDone: true, pagos: 0, novos: 0 });
     expect(s.events).toHaveLength(0);
+  });
+  it("resposta em formato estranho não encerra a carga inicial", async () => {
+    const { api } = fakeApi(() => ({ ok: true, data: { erro: "inesperado" } }));
+    const r = await runEvo(api, fakeStore().store, { ...INPUT, mirrorOnly: true, mirrorSkip: 200 });
+    expect(r).toMatchObject({ ok: true, espelho: 0, lapDone: false });
   });
   it("passagem da carga inicial: no teto ou no tempo, para sem marcar a volta completa", async () => {
     const full = Array.from({ length: 50 }, (_, i) => member({ idMember: 1 + i }));
