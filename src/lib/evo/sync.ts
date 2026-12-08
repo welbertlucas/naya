@@ -1,5 +1,5 @@
 import type { EvoFailure, EvoGet } from "@/lib/evo/api";
-import { chunks, debtExternalId, failedEvent, MIRROR_BUDGET_MS, MIRROR_PAGE, MIRROR_PAGES_PER_RUN, newDebts, PAGE, paidEvent, parseDebt, parseMember, rowsOf, type EvoEvent, type MemberInfo, type MirrorRow } from "@/lib/evo/rules";
+import { chunks, debtExternalId, failedEvent, isList, MIRROR_BUDGET_MS, MIRROR_PAGE, MIRROR_PAGES_PER_RUN, newDebts, PAGE, paidEvent, parseDebt, parseMember, rowsOf, type EvoEvent, type MemberInfo, type MirrorRow } from "@/lib/evo/rules";
 
 // A rodada diária de UM conector EVO (parte E-b). Só lê o EVO; grava avisos no formato da fatia 1 e os coloca na lista da parte 2a. Nada é enviado a ninguém.
 // O banco entra pela interface EvoStore, então tudo aqui roda em teste sem banco e sem rede.
@@ -14,17 +14,19 @@ export type EvoStore = {
   linkMembers(page: MemberInfo[]): Promise<number>; // H3: alunos do espelho viram contatos; devolve quantos foram ligados
 };
 // chargeFrom: de que vencimento as dívidas entram na lista (chargeCutoff); null = máquina "Cobrança recusada (EVO)" desligada, nenhuma entra.
-export type RunInput = { startDate: string; chargeFrom: string | null; fallbackLink: string | null; today: string; mirrorSkip: number; clock?: () => number };
+export type RunInput = { startDate: string; chargeFrom: string | null; fallbackLink: string | null; today: string; mirrorSkip: number; clock?: () => number; mirrorOnly?: boolean };
 export type RunResult = {
-  ok: boolean; failure: EvoFailure | null; failureStatus: number | null; complete: boolean; mirrorSkip: number;
+  ok: boolean; failure: EvoFailure | null; failureStatus: number | null; complete: boolean; mirrorSkip: number; lapDone: boolean;
   novos: number; sem_celular: number; pagos: number; espelho: number; contatos: number; ignorados: number;
 };
 
 export async function runEvo(api: EvoGet, store: EvoStore, input: RunInput): Promise<RunResult> {
   const clock = input.clock ?? Date.now;
   const started = clock();
-  const out: RunResult = { ok: true, failure: null, failureStatus: null, complete: false, mirrorSkip: input.mirrorSkip, novos: 0, sem_celular: 0, pagos: 0, espelho: 0, contatos: 0, ignorados: 0 };
+  const out: RunResult = { ok: true, failure: null, failureStatus: null, complete: false, mirrorSkip: input.mirrorSkip, lapDone: false, novos: 0, sem_celular: 0, pagos: 0, espelho: 0, contatos: 0, ignorados: 0 };
   const fail = (r: { kind: EvoFailure; status: number | null }) => { out.ok = false; out.failure = r.kind; out.failureStatus = r.status; return out; };
+  // Passagem da carga inicial: só o espelho (cobrança, quem pagou e ausências ficam com a rodada diária).
+  if (input.mirrorOnly) { await mirrorPages(); return out; }
 
   // 1. Dívidas abertas com vencimento a partir do corte (E4 e a máquina), em páginas de 50, até 3 páginas por rodada. Máquina desligada: pula 1 e 2.
   const rows: unknown[] = [];
@@ -82,22 +84,26 @@ export async function runEvo(api: EvoGet, store: EvoStore, input: RunInput): Pro
   // 4. Espelho mínimo (E12): os alunos que já vieram nesta rodada e, se sobrar teto, páginas de 50 da volta completa, continuando de onde parou,
   // até o teto do dia, MIRROR_PAGES_PER_RUN páginas ou o tempo acabar. Os alunos de cada página com celular viram contatos (H3).
   if (members.size) { await store.upsertMirror([...members.values()].map((m) => m.mirror), contacts); out.espelho += members.size; }
-  for (let n = 0; n < MIRROR_PAGES_PER_RUN && clock() - started < MIRROR_BUDGET_MS; n++) {
-    const r = await api("/api/v2/members", { showMemberships: "true", take: MIRROR_PAGE, skip: out.mirrorSkip });
-    if (!r.ok) {
-      if (r.kind === "teto") break;
-      out.complete = false; // só o espelho falhou: o que já andou fica salvo e a rodada tenta de novo mais tarde no mesmo dia
-      return fail(r);
-    }
-    const page = rowsOf(r.data).map(parseMember).filter((m): m is MemberInfo => !!m);
-    if (page.length) {
-      await store.upsertMirror(page.map((m) => m.mirror), new Map());
-      out.contatos += await store.linkMembers(page).catch(() => 0); // contato que falhar fica para a próxima volta do espelho
-    }
-    out.espelho += page.length;
-    if (rowsOf(r.data).length < MIRROR_PAGE) { out.mirrorSkip = 0; break; } // fim da lista: a próxima volta começa do início
-    out.mirrorSkip += MIRROR_PAGE;
-  }
+  await mirrorPages();
   return out;
+
+  async function mirrorPages() {
+    for (let n = 0; n < MIRROR_PAGES_PER_RUN && clock() - started < MIRROR_BUDGET_MS; n++) {
+      const r = await api("/api/v2/members", { showMemberships: "true", take: MIRROR_PAGE, skip: out.mirrorSkip });
+      if (!r.ok) {
+        if (r.kind === "teto") break;
+        out.complete = false; out.ok = false; out.failure = r.kind; out.failureStatus = r.status; return; // só o espelho falhou: o que já andou fica salvo e a rodada tenta de novo mais tarde no mesmo dia
+      }
+      const page = rowsOf(r.data).map(parseMember).filter((m): m is MemberInfo => !!m);
+      if (page.length) {
+        await store.upsertMirror(page.map((m) => m.mirror), new Map());
+        out.contatos += await store.linkMembers(page).catch(() => 0); // contato que falhar fica para a próxima volta do espelho
+      }
+      out.espelho += page.length;
+      // fim da lista: a próxima volta começa do início. Só uma lista reconhecida encerra a carga inicial (formato estranho não trava a importação).
+      if (rowsOf(r.data).length < MIRROR_PAGE) { out.mirrorSkip = 0; out.lapDone = isList(r.data); break; }
+      out.mirrorSkip += MIRROR_PAGE;
+    }
+  }
 }
 

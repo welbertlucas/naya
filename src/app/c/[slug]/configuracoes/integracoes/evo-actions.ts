@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { evoClient, FAILURE_TEXT } from "@/lib/evo/api";
 import { readEvoCreds } from "@/lib/evo/data";
-import { budgetLeft, EVO_LINK_DOMAIN, localNow } from "@/lib/evo/rules";
+import { budgetLeft, dayCapFor, EVO_LINK_DOMAIN, localNow } from "@/lib/evo/rules";
 import { encrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -58,7 +58,7 @@ export async function createEvoConnector(form: FormData) {
 }
 
 async function connector(c: Ctx, id: string) {
-  const { data } = await c.admin.from("evo_connectors").select("id, endpoint_id, req_day_date, req_day, req_month, req_month_count").eq("id", id).eq("client_id", c.clientId).maybeSingle();
+  const { data } = await c.admin.from("evo_connectors").select("id, endpoint_id, req_day_date, req_day, req_month, req_month_count, mirror_loaded").eq("id", id).eq("client_id", c.clientId).maybeSingle();
   return data;
 }
 
@@ -90,7 +90,7 @@ export async function testEvoConnection(form: FormData) {
   const creds = await readEvoCreds(c.admin, c.clientId, conn.endpoint_id as string);
   if (!creds) return back(slug, "O DNS ou o token não podem ser lidos. Salve de novo.");
   const now = new Date(), t = localNow(now, c.timezone);
-  let left = budgetLeft(conn as never, now, c.timezone), used = 0;
+  let left = budgetLeft(conn as never, now, c.timezone, dayCapFor(!!conn.mirror_loaded)), used = 0;
   const r = await evoClient(creds, { take: () => (left > 0 ? (left--, used++, true) : false) })("/api/v1/receivables/debtors", { debtStatus: 1, take: 1 });
   if (used) {
     const sameDay = conn.req_day_date === t.day, sameMonth = conn.req_month === t.month;

@@ -11,19 +11,27 @@ export const RETRY_AFTER_MIN = 15;
 export const PAGE = 50; // máximo do /receivables/debtors
 export const MIRROR_PAGE = 50; // página do espelho: 500 de uma vez fazia o EVO não responder a tempo (Itapoã, 07/12/2026)
 export const MIRROR_PAGES_PER_RUN = 10; // várias páginas por rodada, até o teto do dia ou o tempo acabar
-export const MIRROR_BUDGET_MS = 20_000; // não começa página nova depois disso (a rota do cron tem 60 s)
+export const MIRROR_BUDGET_MS = 20_000; // não começa página nova depois disso (a rota do cron tem 60 s; a página em curso ainda pode levar 15 s no EVO e 20 s nos contatos)
+// Carga inicial do espelho (decisão do dono, 08/12/2026): enquanto a primeira volta da lista não termina, das 2h30 às 5h o worker continua
+// a importação a cada passagem, com teto de 30 consultas no dia. As 10 da rodada diária ficam reservadas até ela fechar o dia.
+export const BOOT_DAY_CAP = 30;
+export const BOOT_FROM_MIN = 2 * 60 + 30; // 2h30, depois da carga do Atlas (0h37 a ~2h10)
+export const BOOT_TO_MIN = 5 * 60; // 5h, fim da janela indicada pelo suporte do EVO
+export const BOOT_GAP_MIN = 4; // uma passagem por volta do worker (a cada 5 min), com folga para o atraso do agendador
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const int = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null);
 const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+// A resposta é uma lista reconhecida (e não um formato inesperado que rowsOf trataria como vazio)?
+export const isList = (body: unknown): boolean => Array.isArray(body) || Array.isArray(obj(body)?.results) || Array.isArray(obj(body)?.data);
 export const rowsOf = (body: unknown): unknown[] => (Array.isArray(body) ? body : Array.isArray(obj(body)?.results) ? (obj(body)!.results as unknown[]) : Array.isArray(obj(body)?.data) ? (obj(body)!.data as unknown[]) : []);
 
 // ---------- dia, hora e teto ----------
 // Dia e hora na empresa (o fuso vem de clients.timezone).
-export function localNow(now: Date, timeZone: string): { day: string; hour: number; month: string } {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(now).map((x) => [x.type, x.value]));
-  return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), month: `${p.year}-${p.month}` };
+export function localNow(now: Date, timeZone: string): { day: string; hour: number; minute: number; month: string } {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now).map((x) => [x.type, x.value]));
+  return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), minute: Number(p.minute), month: `${p.year}-${p.month}` };
 }
 export const addDays = (isoDay: string, n: number) => new Date(Date.parse(`${isoDay}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -40,11 +48,37 @@ export function isDue(c: ConnectorState, now: Date, timeZone: string): boolean {
   return !c.last_attempt_at || now.getTime() - Date.parse(c.last_attempt_at) >= RETRY_AFTER_MIN * 60_000;
 }
 // Quantas requisições ainda cabem hoje (E2), contando o dia e o mês no fuso da empresa.
-export function budgetLeft(c: Pick<ConnectorState, "req_day_date" | "req_day" | "req_month" | "req_month_count">, now: Date, timeZone: string): number {
+// Durante a carga inicial (mirror_loaded false) o teto do dia sobe para BOOT_DAY_CAP; o do mês não muda.
+export function budgetLeft(c: Pick<ConnectorState, "req_day_date" | "req_day" | "req_month" | "req_month_count">, now: Date, timeZone: string, dayCap = DAY_CAP): number {
   const t = localNow(now, timeZone);
   const usedDay = c.req_day_date === t.day ? c.req_day : 0;
   const usedMonth = c.req_month === t.month ? c.req_month_count : 0;
-  return Math.max(0, Math.min(DAY_CAP - usedDay, MONTH_CAP - usedMonth));
+  return Math.max(0, Math.min(dayCap - usedDay, MONTH_CAP - usedMonth));
+}
+
+export const dayCapFor = (mirrorLoaded: boolean) => (mirrorLoaded ? DAY_CAP : BOOT_DAY_CAP);
+export type BootState = ConnectorState & { mirror_loaded: boolean; mirror_tick_at: string | null };
+// Quanto uma passagem da carga inicial pode usar: o teto da carga menos o que já foi usado, guardando DAY_CAP para a rodada diária
+// enquanto ela não fechou o dia e, no mês, DAY_CAP para cada rodada diária que ainda falta (a carga nunca come o teto do mês das rodadas).
+export function bootBudget(c: BootState, now: Date, timeZone: string): number {
+  const t = localNow(now, timeZone);
+  const todayOpen = !(c.last_run_date && c.last_run_date >= t.day);
+  const [y, m, d] = t.day.split("-").map(Number);
+  const daysAfter = new Date(Date.UTC(y, m, 0)).getUTCDate() - d;
+  const usedDay = c.req_day_date === t.day ? c.req_day : 0;
+  const usedMonth = c.req_month === t.month ? c.req_month_count : 0;
+  const dayLeft = BOOT_DAY_CAP - usedDay - (todayOpen ? DAY_CAP : 0);
+  const monthLeft = MONTH_CAP - usedMonth - DAY_CAP * (daysAfter + (todayOpen ? 1 : 0));
+  return Math.max(0, Math.min(dayLeft, monthLeft));
+}
+// A passagem da carga inicial pode começar? (ligado, primeira volta não terminou, das 2h30 às 5h, uma por volta do worker, com teto sobrando)
+export function isBootDue(c: BootState, now: Date, timeZone: string): boolean {
+  if (c.status !== "ativo" || c.mirror_loaded) return false;
+  const t = localNow(now, timeZone);
+  const min = t.hour * 60 + t.minute;
+  if (min < BOOT_FROM_MIN || min >= BOOT_TO_MIN) return false;
+  if (c.mirror_tick_at && now.getTime() - Date.parse(c.mirror_tick_at) < BOOT_GAP_MIN * 60_000) return false;
+  return bootBudget(c, now, timeZone) > 0;
 }
 
 // ---------- débitos (/receivables/debtors) ----------

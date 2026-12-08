@@ -2,7 +2,7 @@ import "server-only";
 import { resolveContact } from "@/lib/contact-resolve";
 import { DISABLES, evoClient, FAILURE_TEXT } from "@/lib/evo/api";
 import { createAbsenceRuns } from "@/lib/evo/ausencia-data";
-import { budgetLeft, chargeCutoff, chunks, isDue, localNow, toLink, type ConnectorState, type MemberInfo } from "@/lib/evo/rules";
+import { bootBudget, budgetLeft, chargeCutoff, chunks, dayCapFor, isBootDue, isDue, localNow, toLink, type ConnectorState, type MemberInfo } from "@/lib/evo/rules";
 import { runEvo, type EvoStore } from "@/lib/evo/sync";
 import { decrypt } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -10,8 +10,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // Conector EVO no servidor: escolhe os conectores com rodada vencida, reserva cada um (troca condicional, para duas rodadas do worker não rodarem juntas), lê o DNS e o
 // token cifrados, roda a rodada e grava o estado e os contadores de requisições. Nunca lança: falha de um conector não derruba o worker nem os outros conectores.
 type Db = ReturnType<typeof createAdminClient>;
-type Row = ConnectorState & { id: string; client_id: string; endpoint_id: string; start_date: string; fallback_link: string | null; mirror_skip: number; charge_since: string | null; absence_since: string | null; clients: { timezone: string | null } | null };
-const PER_ROUND = 1; // conectores por rodada do worker (a rota tem 60 s; uma rodada do EVO leva até ~20 s)
+type Row = ConnectorState & { id: string; client_id: string; endpoint_id: string; start_date: string; fallback_link: string | null; mirror_skip: number; mirror_loaded: boolean; mirror_tick_at: string | null; charge_since: string | null; absence_since: string | null; clients: { timezone: string | null } | null };
+const PER_ROUND = 1; // conectores por rodada do worker (a rota tem 60 s; uma rodada do EVO leva uns 26 s, como no Itapoã em 08/12/2026)
 export type EvoRoundResult = { checked: number; ran: number; failed: number; disabled: number };
 
 export async function readEvoCreds(db: Db, clientId: string, endpointId: string): Promise<{ dns: string; token: string } | null> {
@@ -94,13 +94,23 @@ export function supabaseEvoStore(db: Db, c: { client_id: string; endpoint_id: st
 export async function processEvoConnectors(now = new Date()): Promise<EvoRoundResult> {
   const db = createAdminClient();
   const out: EvoRoundResult = { checked: 0, ran: 0, failed: 0, disabled: 0 };
-  const { data, error } = await db.from("evo_connectors").select("id, client_id, endpoint_id, start_date, fallback_link, run_hour, status, last_run_date, attempts_date, attempts, last_attempt_at, req_day_date, req_day, req_month, req_month_count, mirror_skip, charge_since, absence_since, clients!evo_connectors_client_id_fkey(timezone)").eq("status", "ativo").limit(200);
+  const { data, error } = await db.from("evo_connectors").select("id, client_id, endpoint_id, start_date, fallback_link, run_hour, status, last_run_date, attempts_date, attempts, last_attempt_at, req_day_date, req_day, req_month, req_month_count, mirror_skip, mirror_loaded, mirror_tick_at, charge_since, absence_since, clients!evo_connectors_client_id_fkey(timezone)").eq("status", "ativo").limit(200);
   if (error) return out; // tabela ausente (migration não aplicada) ou banco fora: nada a fazer nesta rodada
-  const due = ((data ?? []) as unknown as Row[]).filter((c) => isDue(c, now, c.clients?.timezone ?? "America/Sao_Paulo"));
+  const rows = (data ?? []) as unknown as Row[];
+  const tzOf = (c: Row) => c.clients?.timezone ?? "America/Sao_Paulo";
+  const due = rows.filter((c) => isDue(c, now, tzOf(c)));
   out.checked = due.length;
   for (const c of due.slice(0, PER_ROUND)) {
     const r = await runOne(db, c, now).catch(() => "falhou" as const);
     if (r === "rodou") out.ran++; else if (r === "desligado") { out.disabled++; out.failed++; } else if (r === "falhou") out.failed++;
+  }
+  // A rodada diária vem primeiro; sem ela nesta volta, uma passagem da carga inicial (2h30 às 5h, só o espelho).
+  if (!due.length) {
+    for (const c of rows.filter((x) => isBootDue(x, now, tzOf(x))).slice(0, PER_ROUND)) {
+      out.checked++;
+      const r = await runBoot(db, c, now).catch(() => "falhou" as const);
+      if (r === "rodou") out.ran++; else if (r === "desligado") { out.disabled++; out.failed++; } else if (r === "falhou") out.failed++;
+    }
   }
   return out;
 }
@@ -119,7 +129,7 @@ async function runOne(db: Db, c: Row, now: Date): Promise<"rodou" | "falhou" | "
   const creds = await readEvoCreds(db, c.client_id, c.endpoint_id);
   if (!creds) return off("O DNS ou o token do EVO não podem ser lidos. Salve o token de novo.");
 
-  let left = budgetLeft(c, now, tz);
+  let left = budgetLeft(c, now, tz, dayCapFor(c.mirror_loaded));
   let used = 0;
   const api = evoClient(creds, { take: () => (left > 0 ? (left--, used++, true) : false) });
   const { data: machine } = await db.from("automations").select("active").eq("client_id", c.client_id).eq("kind", "cobranca_evo").eq("managed", true).maybeSingle();
@@ -132,7 +142,7 @@ async function runOne(db: Db, c: Row, now: Date): Promise<"rodou" | "falhou" | "
   const sameDay = c.req_day_date === t.day, sameMonth = c.req_month === t.month;
   const patch: Record<string, unknown> = {
     req_day_date: t.day, req_day: (sameDay ? c.req_day : 0) + used, req_month: t.month, req_month_count: (sameMonth ? c.req_month_count : 0) + used,
-    mirror_skip: r.mirrorSkip, last_result: { ausencias: ausencias.created, ausencias_sem_contato: ausencias.sem_contato, novos: r.novos, sem_celular: r.sem_celular, pagos: r.pagos, espelho: r.espelho, contatos: r.contatos, maquina: chargeFrom ? "ligada" : "desligada", requisicoes: used, completa: r.complete },
+    mirror_skip: r.mirrorSkip, ...(r.lapDone ? { mirror_loaded: true } : {}), last_result: { ausencias: ausencias.created, ausencias_sem_contato: ausencias.sem_contato, novos: r.novos, sem_celular: r.sem_celular, pagos: r.pagos, espelho: r.espelho, contatos: r.contatos, maquina: chargeFrom ? "ligada" : "desligada", requisicoes: used, completa: r.complete },
     last_error: r.failure ? FAILURE_TEXT[r.failure] + (r.failureStatus ? ` (código ${r.failureStatus})` : "") : null,
   };
   if (r.complete) Object.assign(patch, { last_run_date: t.day, last_ok_at: now.toISOString() });
@@ -140,6 +150,39 @@ async function runOne(db: Db, c: Row, now: Date): Promise<"rodou" | "falhou" | "
   if (disable) Object.assign(patch, { status: "desligado", off_reason: disable });
   await db.from("evo_connectors").update(patch).eq("id", c.id);
   return disable ? "desligado" : r.complete ? "rodou" : "falhou";
+}
+
+// Uma passagem da carga inicial: reserva pela mirror_tick_at (não mexe nas tentativas da rodada diária), lê páginas do espelho dentro
+// do teto da carga e grava contadores, onde parou e se a primeira volta terminou. Falha passageira não grava erro: a próxima passagem
+// tenta de novo; só credencial e bloqueio desligam o conector, como na rodada diária.
+async function runBoot(db: Db, c: Row, now: Date): Promise<"rodou" | "falhou" | "desligado" | "ocupado"> {
+  const tz = c.clients?.timezone ?? "America/Sao_Paulo";
+  const t = localNow(now, tz);
+  let claim = db.from("evo_connectors").update({ mirror_tick_at: now.toISOString() }).eq("id", c.id).eq("status", "ativo").eq("mirror_loaded", false);
+  claim = c.mirror_tick_at ? claim.eq("mirror_tick_at", c.mirror_tick_at) : claim.is("mirror_tick_at", null);
+  const { data: got } = await claim.select("id");
+  if (!got?.length) return "ocupado";
+
+  const creds = await readEvoCreds(db, c.client_id, c.endpoint_id);
+  if (!creds) {
+    const reason = "O DNS ou o token do EVO não podem ser lidos. Salve o token de novo.";
+    await db.from("evo_connectors").update({ status: "desligado", off_reason: reason, last_error: reason }).eq("id", c.id);
+    return "desligado";
+  }
+  let left = bootBudget(c, now, tz);
+  let used = 0;
+  const api = evoClient(creds, { take: () => (left > 0 ? (left--, used++, true) : false) });
+  const r = await runEvo(api, supabaseEvoStore(db, c), { startDate: c.start_date, chargeFrom: null, fallbackLink: c.fallback_link, today: t.day, mirrorSkip: c.mirror_skip, mirrorOnly: true });
+
+  const sameDay = c.req_day_date === t.day, sameMonth = c.req_month === t.month;
+  const patch: Record<string, unknown> = {
+    req_day_date: t.day, req_day: (sameDay ? c.req_day : 0) + used, req_month: t.month, req_month_count: (sameMonth ? c.req_month_count : 0) + used,
+    mirror_skip: r.mirrorSkip, ...(r.lapDone ? { mirror_loaded: true } : {}),
+  };
+  const disable = r.failure ? DISABLES[r.failure] : undefined;
+  if (disable) Object.assign(patch, { status: "desligado", off_reason: disable, last_error: FAILURE_TEXT[r.failure!] + (r.failureStatus ? ` (código ${r.failureStatus})` : "") });
+  await db.from("evo_connectors").update(patch).eq("id", c.id);
+  return disable ? "desligado" : r.failure ? "falhou" : "rodou";
 }
 
 // Para a Central de avisos (E10): quantos conectores do EVO da empresa estão desligados. Nunca lança: erro de leitura (ou tabela ausente) = sem aviso.
