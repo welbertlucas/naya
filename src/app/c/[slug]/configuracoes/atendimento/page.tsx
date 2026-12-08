@@ -68,7 +68,7 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
           </Field>
           <p className="text-xs text-muted">A pergunta do cliente fica guardada e é respondida assim que ele informa. Se ele não quiser passar o WhatsApp, a Naya segue tirando dúvidas, mas não agenda nem chama a equipe. No WhatsApp o número já vem sozinho.</p>
           <p className="text-sm text-muted" data-pedido-email-aviso>
-            O cadastro do e-mail do contato (ligar, quando pedir e o texto) fica em <Link href={`/c/${slug}/configuracoes/conversas`} className="text-accent hover:underline">Conversas</Link>, em “Respostas automáticas” → “Cadastro do e-mail do contato”.
+            O cadastro do e-mail do contato (ligar, quando pedir e o texto) fica em <Link href={`/c/${slug}/configuracoes/conversas`} className="text-accent hover:underline">Conversas</Link>, em “Respostas automáticas” › “Cadastro do e-mail do contato”.
           </p>
         </Card>
 
@@ -152,7 +152,7 @@ export default async function ServiceSettings({ params, searchParams }: PageProp
               <option value={10}>10</option><option value={9}>9 ou 10</option><option value={8}>8 a 10</option><option value={7}>7 a 10</option>
             </select>
           </Field>
-          <p className="text-xs text-muted">No Google Meu Negócio: Perfil → Pedir avaliações → copie o link.</p>
+          <p className="text-xs text-muted">No Google Meu Negócio: Perfil › Pedir avaliações › copie o link.</p>
         </Card>
       </div>
       <div><button className={buttonClass}>Salvar atendimento e agenda</button></div>

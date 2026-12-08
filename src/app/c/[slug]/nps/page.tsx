@@ -102,7 +102,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
             <div>
               <dt className="text-xs text-muted">Pesquisas ativas</dt>
               <dd className="font-display text-2xl font-bold tabular-nums">{formatInt(activeSurveys ?? 0)}</dd>
-              <Link href={`/c/${slug}/nps/pesquisas?status=ativa`} className="text-xs text-accent hover:underline">Ver todas →</Link>
+              <Link href={`/c/${slug}/nps/pesquisas?status=ativa`} className="text-xs text-accent hover:underline">Ver todas</Link>
             </div>
           </dl>
         </Card>
@@ -130,12 +130,12 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
               ) : <li key={g.label}><ScoreRow g={g} scale="avg" /></li>)}
             {!r.by_touchpoint.length && !r.professionals && <li className="text-sm text-muted">Sem respostas por ponto de contato no período. Elas chegam pela pesquisa enviada ao cliente (link da pesquisa).</li>}
           </ul>
-          <p className="mt-3 text-xs text-muted">Os pontos avaliados (recepção, limpeza, profissional…) são ajustados em Configurações → Atendimento e agenda.</p>
+          <p className="mt-3 text-xs text-muted">Os pontos avaliados (recepção, limpeza, profissional…) são ajustados em Configurações › Atendimento e agenda.</p>
         </Card>
       </div>
 
       {r.unanswered_detractors > 0 && (
-        <Darkband action={<Link href={`/c/${slug}/nps/respostas?status=nps&retorno=sem`} className="font-semibold text-white hover:underline">Ver respostas →</Link>}>
+        <Darkband action={<Link href={`/c/${slug}/nps/respostas?status=nps&retorno=sem`} className="font-semibold text-white hover:underline">Ver respostas</Link>}>
           <b>{r.unanswered_detractors}</b> resposta(s) precisam de atenção — notas baixas ou comentários ainda sem retorno.
         </Darkband>
       )}
@@ -175,7 +175,7 @@ export default async function NpsPage({ params, searchParams }: PageProps<"/c/[s
         <p className="flex items-start gap-1.5 rounded-xl border border-dashed border-line bg-surface px-4 py-3 text-sm text-muted">
           <StarIcon />
           <span>Transforme notas altas em avaliações no Google: cadastre o link em{" "}
-          <Link href={`/c/${slug}/configuracoes/atendimento`} className="text-accent hover:underline">Configurações → Atendimento e agenda</Link>.</span>
+          <Link href={`/c/${slug}/configuracoes/atendimento`} className="text-accent hover:underline">Configurações › Atendimento e agenda</Link>.</span>
         </p>
       )}
       {!settings?.google_review_url && channelCard}

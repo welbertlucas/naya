@@ -22,7 +22,7 @@ export function CanvaButton({ meta, slides, fileName, className = btn }: { meta:
       <button type="button" className={className} onClick={async () => { setTip(true); await openInCanva(meta, slides, fileName); }}>Abrir no Canva</button>
       {tip && (
         <span role="status" className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-line bg-surface p-3 text-left text-xs text-ink shadow-lg">
-          O arquivo foi baixado e o Canva abriu numa aba nova. No Canva, clique em <b>Criar design → Importar arquivo</b> e escolha o arquivo <b>{fileName}.pptx</b> para editar.
+          O arquivo foi baixado e o Canva abriu numa aba nova. No Canva, clique em <b>Criar design › Importar arquivo</b> e escolha o arquivo <b>{fileName}.pptx</b> para editar.
           <button type="button" onClick={() => setTip(false)} className="mt-2 block text-accent hover:underline">Entendi</button>
         </span>
       )}

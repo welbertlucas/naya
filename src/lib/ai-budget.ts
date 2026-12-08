@@ -22,7 +22,7 @@ export const isUnderBudget = (spend: Spend | null | undefined, readFailed = fals
 
 // Texto para a equipe quando a IA não pode ser usada por causa do teto. "reached" usa o texto de cada tela.
 export function budgetNotice(block: BudgetBlock, reachedText: string) {
-  if (block === "off") return "A IA está desligada porque o limite diário de gasto está em zero. Para ligar, coloque um valor em Configurações → Inteligência artificial.";
+  if (block === "off") return "A IA está desligada porque o limite diário de gasto está em zero. Para ligar, coloque um valor em Configurações › Inteligência artificial.";
   if (block === "error") return "Não foi possível conferir o gasto de IA agora, então a IA não foi usada. Tente de novo em instantes.";
   return reachedText;
 }

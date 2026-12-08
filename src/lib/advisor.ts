@@ -30,7 +30,7 @@ export async function reportSuggestions(clientId: string, p: ReportPeriod, clien
 
   const service: string[] = [];
   if (s.ai_only_rate !== null && s.ai_only_rate < 0.7) service.push(`A Naya resolveu ${pct(s.ai_only_rate)} das conversas sozinha. Responder as perguntas pendentes no Cérebro faz esse número subir.`);
-  if (brain.pending > 0) service.push(`${brain.pending} pergunta(s) que a Naya não soube responder esperam a sua resposta em Cérebro da IA → Ensine a Naya.`);
+  if (brain.pending > 0) service.push(`${brain.pending} pergunta(s) que a Naya não soube responder esperam a sua resposta em Cérebro da IA › Ensine a Naya.`);
   if (s.handoffs >= 5) service.push(`${s.handoffs} conversas foram transferidas para a equipe: veja os resumos para descobrir o que a Naya precisa aprender.`);
 
   const agenda: string[] = [];

@@ -73,11 +73,6 @@ body {
   30% { opacity: 1; }
   100% { transform: translateY(3px); opacity: 0; }
 }
-@keyframes weather-twinkle {
-  0%, 100% { opacity: .25; }
-  50% { opacity: 1; }
-}
-
 /* Login: o mapa da Naya (login-map.tsx, o mesmo do site): linhas finas que se desenham ao abrir e acendem com o mouse num grupo. */
 .map-line { stroke: rgba(255,255,255,.55); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .45; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1.4s cubic-bezier(.3,.7,.2,1) var(--d, 0s), opacity .3s, stroke .3s; }
 .map-line-sub { opacity: .3; }

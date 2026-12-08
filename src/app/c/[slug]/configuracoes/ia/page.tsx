@@ -60,7 +60,7 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
     <form action={saveAi} className="flex flex-col gap-5">
       <input type="hidden" name="slug" value={slug} />
       <Notice message={aviso} />
-      <Card title="Como a Naya responde" note="teste no Cérebro da IA → Simulador">
+      <Card title="Como a Naya responde" note="teste no Cérebro da IA › Simulador">
         <fieldset className="grid grid-cols-1 gap-2 lg:grid-cols-3">
           {([
             { key: "somente_cerebro", label: "Somente Cérebro", note: "A Naya responde só com o que está cadastrado no Cérebro, sem IA e sem custo. O que ela não souber vai para a equipe." },
@@ -79,13 +79,13 @@ export default async function AiSettings({ params, searchParams }: PageProps<"/c
         {mode !== "somente_cerebro" && !mainReady && (
           <p className="mt-3 text-sm text-warn">
             <b>⚠️ Nenhuma IA conectada.</b> A Naya continua respondendo pelo Cérebro e encaminhando o que não souber para a equipe.{" "}
-            <a href="#ias-conectadas" className="text-accent hover:underline">Conectar uma IA →</a>
+            <a href="#ias-conectadas" className="text-accent hover:underline">Conectar uma IA</a>
           </p>
         )}
         {mode !== "somente_cerebro" && (
           <p className="mt-3 text-xs text-muted">
             Sem IA disponível (nenhuma conectada ou teto de gasto atingido), aparece o menu com números.{" "}
-            <Link href={`/c/${slug}/configuracoes/conversas`} className="text-accent hover:underline">Configurar o menu →</Link>
+            <Link href={`/c/${slug}/configuracoes/conversas`} className="text-accent hover:underline">Configurar o menu</Link>
           </p>
         )}
         <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4">

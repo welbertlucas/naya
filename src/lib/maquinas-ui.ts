@@ -11,7 +11,7 @@ export function machineChannelStates(channels: { kind: string; status: string; s
   const chat = MACHINE_CHANNELS.map((kind) => {
     const ready = channelReady(channels, kind);
     // WhatsApp (F52): a nota diz por qual via sai. Só o por QR conectado = nota do gateway; o oficial conectado = nota da API.
-    const note = !ready ? "Conecte em Configurações → Canais para poder usar."
+    const note = !ready ? "Conecte em Configurações › Canais para poder usar."
       : kind === "whatsapp" && !channelReady(channels.filter((c) => c.kind === "whatsapp"), "whatsapp") ? CHANNEL_DELIVERY.whatsapp_gateway.note
       : kind === "whatsapp" && channelReady(channels.filter((c) => c.kind === "whatsapp_gateway"), "whatsapp") ? WHATSAPP_BOTH_NOTE
       : CHANNEL_DELIVERY[kind].note;

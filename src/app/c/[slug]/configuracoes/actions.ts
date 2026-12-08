@@ -240,7 +240,7 @@ export async function saveAi(form: FormData) {
   const missing = [provider, ...fallback].filter((p): p is AiProvider => isProvider(p) && !saved.has(p));
   done(client.slug, "/ia", error ? "Não foi possível salvar."
     : missing.length ? `Salvo, mas falta a chave de: ${missing.map((p) => PROVIDER_LABEL[p]).join(", ")}. Sem chave, essa IA é pulada.`
-    : changedAi ? "Inteligência artificial salva. Você trocou a IA: rode a Prova do Cérebro (Cérebro → Prova) para conferir as respostas."
+    : changedAi ? "Inteligência artificial salva. Você trocou a IA: rode a Prova do Cérebro (Cérebro › Prova) para conferir as respostas."
     : "Inteligência artificial salva.");
 }
 

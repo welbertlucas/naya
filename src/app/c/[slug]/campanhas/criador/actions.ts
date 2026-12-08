@@ -193,7 +193,7 @@ async function dispatchEmailCampaign({ client, who, campaign, sendAfter }: {
   const stop: (message: string, step?: number) => never = (message, step = 4) => go(client.slug, `/${id}?passo=${step}`, message);
   if (emailServiceProblem()) stop("O envio de e-mail ainda não está ligado nesta instalação. Fale com a equipe da Naya.");
   const problem = senderProblem(await getSender(admin, client.id), senderPolicy(), client.slug);
-  if (problem) stop(`${problem} Configure em Marketing Digital → E-mail Marketing.`);
+  if (problem) stop(`${problem} Configure em Marketing Digital › E-mail Marketing.`);
   const { data: t } = await admin.from("email_templates").select("id, name, subject, body, button_label, active, archived_at").eq("id", campaign.email_template_id).eq("client_id", client.id).maybeSingle();
   if (!t || !t.active || t.archived_at) stop("O template do e-mail não está mais disponível. Escolha outro no passo 1.", 1);
   const bad = marketingVarsProblem(`${t.subject}\n${t.body}\n${t.button_label ?? ""}`);

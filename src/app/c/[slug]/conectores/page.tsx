@@ -23,7 +23,7 @@ const GUIDES = [
     key: "claude", title: "Claude (funciona no plano grátis)", tag: "grátis", url: "https://claude.ai",
     steps: [
       "Gere o endereço acima e copie.",
-      "Abra claude.ai (ou o app do Claude no computador) e clique no seu nome → Configurações → Conectores.",
+      "Abra claude.ai (ou o app do Claude no computador) e clique no seu nome › Configurações › Conectores.",
       "Clique em “Adicionar conector personalizado”. Em Nome, escreva Naya; em URL, cole o endereço.",
       "Em Autenticação, deixe “Sem login” (o Claude já marca sozinho) e não adicione cabeçalho. O aviso amarelo é normal: a segurança está no próprio endereço, que é secreto e só seu. Clique em Adicionar.",
       "Numa conversa nova, clique no botão de ferramentas (ícone de ajustes ou “+”) e confira se “Naya” está ligado.",
@@ -35,10 +35,10 @@ const GUIDES = [
     key: "chatgpt", title: "ChatGPT (só nos planos pagos: Plus, Pro, Business)", tag: "pago", url: "https://chatgpt.com",
     steps: [
       "Gere o endereço acima e copie.",
-      "Abra chatgpt.com no computador (no app do celular não funciona) → clique no seu nome → Configurações → Apps e conectores.",
+      "Abra chatgpt.com no computador (no app do celular não funciona) › clique no seu nome › Configurações › Apps e conectores.",
       "Em Configurações avançadas, ligue o Modo desenvolvedor.",
       "Clique em Criar (ou “Criar app”). Em Nome, escreva Naya; em URL do servidor MCP, cole o endereço; em Autenticação, escolha Sem autenticação. Marque que confia no app e clique em Criar.",
-      "Numa conversa nova, clique em “+” → Mais → Modo desenvolvedor, ligue a Naya e faça o pedido.",
+      "Numa conversa nova, clique em “+” › Mais › Modo desenvolvedor, ligue a Naya e faça o pedido.",
     ],
     note: "No ChatGPT grátis não existe conector personalizado. Quem não tem plano pago pode usar o Claude grátis ou a barra “Peça para a Naya”.",
   },

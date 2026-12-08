@@ -19,7 +19,7 @@ export default async function BrainFaqs({ params, searchParams }: PageProps<"/c/
     <div className="flex flex-col gap-4">
       <Notice message={aviso} />
       {brain.pending.length > 0 && (
-        <Link href={`/c/${slug}/cerebro/aprendizado`} className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{brain.pending.length} sugestão(ões) esperando a sua revisão em Aprendizado →</Link>
+        <Link href={`/c/${slug}/cerebro/aprendizado`} className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{brain.pending.length} sugestão(ões) esperando a sua revisão em Aprendizado</Link>
       )}
 
       {canEdit && (

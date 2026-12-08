@@ -50,7 +50,7 @@ export default async function QuestionnairePage({ params, searchParams }: PagePr
       {current && q.status === "ativo" && (
         <Card title="Enviar questionário" note="a um contato que já está no cadastro; o link é individual e vale para uma única resposta">
           <SendFromQuestionnaire key={current.id} slug={slug} questionnaire={{ id: q.id, name: q.name }} sender={sender} />
-          <p className="mt-2 text-xs text-muted">Também dá para enviar pela ficha do contato (Radar → Contatos): + Enviar questionário.</p>
+          <p className="mt-2 text-xs text-muted">Também dá para enviar pela ficha do contato (Radar › Contatos): + Enviar questionário.</p>
         </Card>
       )}
 
@@ -97,7 +97,7 @@ export default async function QuestionnairePage({ params, searchParams }: PagePr
       </Card>
 
       <Card title="Respostas">
-        {canAnswers ? <Link href={`/c/${slug}/questionarios?aba=respostas`} className="text-sm text-accent hover:underline">Ver as respostas recebidas →</Link>
+        {canAnswers ? <Link href={`/c/${slug}/questionarios?aba=respostas`} className="text-sm text-accent hover:underline">Ver as respostas recebidas</Link>
           : <p className="text-sm text-muted">O seu perfil gerencia os modelos, mas não vê as respostas. Elas podem conter dados sensíveis e exigem a permissão “Respostas dos questionários”.</p>}
       </Card>
 

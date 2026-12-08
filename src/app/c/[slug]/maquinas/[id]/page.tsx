@@ -81,7 +81,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
         </dl>
         <p className="text-xs text-muted">Quando começa, por onde sai e quando manda são regras fixas das máquinas de sistema (a Naya as cumpre no banco, do mesmo jeito para toda empresa).{info.editable ? " O que você edita aqui é a mensagem." : ""}</p>
         <p className="text-xs text-muted">
-          {listOnly ? <>A lista fica em <Link href={`/c/${slug}/maquinas/cobrancas`} className="text-accent hover:underline">Máquinas → Cobranças</Link>. O conector do EVO fica em Configurações → Integrações: desligar o conector para a leitura inteira; desligar esta máquina só para a lista.</> : <>
+          {listOnly ? <>A lista fica em <Link href={`/c/${slug}/maquinas/cobrancas`} className="text-accent hover:underline">Máquinas › Cobranças</Link>. O conector do EVO fica em Configurações › Integrações: desligar o conector para a leitura inteira; desligar esta máquina só para a lista.</> : <>
           Últimos 30 dias: {always ? `${s.done} falta(s) corrigida(s)` : `${s.sent} enviada(s), ${s.skipped} pulada(s), ${s.failed} com falha, ${s.queued} na fila${s.outsideWindow ? `, ${s.outsideWindow} fora da janela de 24h` : ""}${s.uncertain ? `, ${s.uncertain} com envio incerto` : ""}`}.
           </>}
         </p>
@@ -132,7 +132,7 @@ export default async function MaquinaPage({ params, searchParams }: PageProps<"/
             </label>
             {a.survey_id && !chosen && <p className="text-xs text-warn">A pesquisa escolhida não está mais ativa. Enquanto isso, os envios são pulados. Escolha outra ou volte ao NPS Padrão.</p>}
             <p className="text-xs text-muted">
-              O NPS Padrão é configurado em <Link href={`/c/${slug}/nps/pesquisas`} className="text-accent hover:underline">Satisfação → Pesquisas</Link> (pontos de contato em Configurações → Atendimento).
+              O NPS Padrão é configurado em <Link href={`/c/${slug}/nps/pesquisas`} className="text-accent hover:underline">Satisfação › Pesquisas</Link> (pontos de contato em Configurações › Atendimento).
               Para enviar outra pesquisa, crie e publique ela lá: só as ativas aparecem aqui.
             </p>
             <button className={`${buttonClass} self-start`}>Salvar pesquisa</button>

@@ -169,7 +169,7 @@ export default async function SurveyResultsPage({ params, searchParams }: PagePr
       </div>
 
       {semRetorno > 0 && (
-        <Darkband action={<Link href={`/c/${slug}/nps/respostas?pesquisa=${id}&status=sem_retorno_baixa`} className="font-semibold text-white hover:underline">Ver respostas →</Link>}>
+        <Darkband action={<Link href={`/c/${slug}/nps/respostas?pesquisa=${id}&status=sem_retorno_baixa`} className="font-semibold text-white hover:underline">Ver respostas</Link>}>
           <b>{semRetorno} resposta{semRetorno === 1 ? "" : "s"} com nota ≤6 ainda sem retorno</b>
           <span className="block text-white/70">Abra a conversa com o contato direto pela Naya para fechar o loop.</span>
         </Darkband>

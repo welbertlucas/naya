@@ -17,7 +17,7 @@ export const VARIABLES: { key: string; label: string; example: string }[] = [
   { key: "preco", label: "Preço do serviço", example: "R$ 180,00" },
   { key: "atendente", label: "Atendente responsável", example: "Juliana (recepção)" },
   { key: "assistente", label: "Nome da atendente virtual", example: "Naya" },
-  { key: "link_indicacao", label: "Link de indicação do contato (Campanhas → Indicações)", example: "https://…/indicacao/CARLA7K2Q" },
+  { key: "link_indicacao", label: "Link de indicação do contato (Campanhas › Indicações)", example: "https://…/indicacao/CARLA7K2Q" },
   { key: "recompensa", label: "Recompensa de quem indica", example: "10% de desconto" },
   { key: "presente_amigo", label: "Presente de quem é indicado", example: "Avaliação de pele grátis" },
   { key: "painel_indicacao", label: "Painel do indicador (acompanha indicações e prêmios)", example: "https://…/minhas-indicacoes/abc" },

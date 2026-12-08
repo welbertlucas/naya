@@ -276,7 +276,7 @@ export async function deleteDocument(form: FormData) {
 
 
 const LEARNED_NOTE: Record<string, string> = {
-  sugestao: " 🧠 Guardei esta resposta como sugestão em Cérebro → Perguntas → Ensine a Naya. Aprovada, a Naya responde sozinha, sem IA.",
+  sugestao: " 🧠 Guardei esta resposta como sugestão em Cérebro › Perguntas › Ensine a Naya. Aprovada, a Naya responde sozinha, sem IA.",
   sem_resposta: " A IA não sabia: a pergunta foi para Ensine a Naya.",
 };
 
@@ -426,11 +426,11 @@ export async function runBrainExam(input: { slug: string; provider?: string }): 
     aiKeys(client.id),
     supabase.rpc("my_name", { target: client.id }),
   ]);
-  if (!ai.underBudget) return { error: budgetNotice(ai.blocked, "O teto de gasto de IA de hoje foi atingido. Rode a prova amanhã ou aumente o teto em Configurações → IA.") };
+  if (!ai.underBudget) return { error: budgetNotice(ai.blocked, "O teto de gasto de IA de hoje foi atingido. Rode a prova amanhã ou aumente o teto em Configurações › IA.") };
   const chain = isProvider(input.provider)
     ? aiChain(input.provider, [], (settings?.provider_models as Record<string, string> | null) ?? {}, keys.map((k) => k.name))
     : ai.chain.slice(0, 1);
-  if (!chain.length) return { error: "Ligue uma IA (com chave) em Configurações → IA para rodar a prova." };
+  if (!chain.length) return { error: "Ligue uma IA (com chave) em Configurações › IA para rodar a prova." };
 
   const { data: items } = await supabase.from("brain_items").select("key, answer").eq("client_id", client.id).not("key", "is", null);
   const { data: offers } = await supabase.from("offerings").select("name, price, promo_price").eq("client_id", client.id).eq("active", true).order("sort");

@@ -165,7 +165,7 @@ export type NoSlotsReason = { code: "sem_profissional" | "profissional_nao_faz" 
 // horários (booking.ts) só deixa de oferecer um horário por antecedência, por conflito ou por reserva de outro.
 export function explainNoSlots(i: NoSlotsInput): NoSlotsReason {
   const { settings: s } = i;
-  if (i.servicePros === 0) return { code: "sem_profissional", message: "Nenhum profissional ativo está habilitado para esse serviço. Ajuste em Configurações → Serviços e profissionais." };
+  if (i.servicePros === 0) return { code: "sem_profissional", message: "Nenhum profissional ativo está habilitado para esse serviço. Ajuste em Configurações › Serviços e profissionais." };
   if (i.chosenPro && !i.chosenPro.doesService) return { code: "profissional_nao_faz", message: "Esse profissional não está habilitado para esse serviço. Escolha outro ou deixe em “Qualquer um livre”." };
   if (i.day < i.today) return { code: "data_passada", message: "Essa data já passou." };
   const weekday = weekdayOf(i.day);

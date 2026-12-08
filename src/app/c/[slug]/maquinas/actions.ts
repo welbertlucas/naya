@@ -68,7 +68,7 @@ export async function toggleAutomation(form: FormData) {
       const { data: channels } = await supabase.from("channels").select("kind, status, settings").eq("client_id", client.id);
       const machineChannels = (automation.channels as string[] | null) ?? [];
       const notReady = machineChannels.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
-      if (notReady.length) done(client.slug, `Conecte o canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} em Configurações → Canais, ou retire-o da máquina, antes de ligar.`, back);
+      if (notReady.length) done(client.slug, `Conecte o canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} em Configurações › Canais, ou retire-o da máquina, antes de ligar.`, back);
       // E-mail num passo: só liga com o serviço de e-mail ligado e o remetente da empresa configurado.
       if (machineChannels.includes("email")) {
         const problem = emailServiceProblem() ?? senderProblem(await getSender(supabase, client.id), senderPolicy(), client.slug);
@@ -170,7 +170,7 @@ export async function saveAutomationSurvey(form: FormData) {
   }
   const { data: survey } = await supabase.from("surveys").select("id, name, status").eq("id", surveyId).eq("client_id", client.id).maybeSingle();
   if (!survey) done(client.slug, "Pesquisa não encontrada.", back);
-  if (!canDistribute(survey.status)) done(client.slug, "Escolha uma pesquisa ativa: publique-a em Satisfação → Pesquisas.", back);
+  if (!canDistribute(survey.status)) done(client.slug, "Escolha uma pesquisa ativa: publique-a em Satisfação › Pesquisas.", back);
   const { error } = await supabase.from("automations").update({ survey_id: survey.id }).eq("id", id).eq("client_id", client.id);
   done(client.slug, error ? "Não foi possível salvar." : `Pronto: a máquina envia a pesquisa “${survey.name}”. Cada cliente recebe o próprio link.`, back);
 }
@@ -203,7 +203,7 @@ async function emailStepsProblem(supabase: Awaited<ReturnType<typeof createClien
   for (const id of ids) {
     const t = byId.get(id);
     if (!t) return "Template de e-mail não encontrado.";
-    if (!t.active || t.archived_at) return `O template “${t.name}” está desativado. Escolha outro ou reative-o em Marketing Digital → E-mail Marketing.`;
+    if (!t.active || t.archived_at) return `O template “${t.name}” está desativado. Escolha outro ou reative-o em Marketing Digital › E-mail Marketing.`;
     const unknown = unknownVariables(`${t.subject}\n${t.body}\n${t.button_label ?? ""}`, trigger);
     if (unknown.length) return `O template “${t.name}” usa ${unknown.map((k) => `{${k}}`).join(", ")}, que não existe para este gatilho. Escolha outro template ou ajuste o gatilho.`;
   }
@@ -222,7 +222,7 @@ export async function createMachine(_prev: MachineFormState, form: FormData): Pr
   if (isAgendaTrigger(v.trigger) && (await isModuleOff(client.id, "agenda", "action:maquinas"))) return { error: `${AGENDA_OFF_MESSAGE} Escolha outro “Quando começa”.` };
   const { data: channels } = await supabase.from("channels").select("kind, status, settings").eq("client_id", client.id);
   const notReady = v.channels.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
-  if (notReady.length) return { error: `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações → Canais ou desmarque.` };
+  if (notReady.length) return { error: `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações › Canais ou desmarque.` };
   const emailProblem = await emailStepsProblem(supabase, client.id, v.steps, v.trigger);
   if (emailProblem) return { error: emailProblem };
   const me = await myName(supabase, client.id);
@@ -251,7 +251,7 @@ export async function saveMachine(_prev: MachineFormState, form: FormData): Prom
   const added = v.channels.filter((k) => !((current.channels as string[] | null) ?? []).includes(k));
   const { data: channels } = await supabase.from("channels").select("kind, status, settings").eq("client_id", client.id);
   const notReady = added.filter(isChatChannel).filter((k) => !channelReady(channels ?? [], k));
-  if (notReady.length) return { error: `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações → Canais ou desmarque.` };
+  if (notReady.length) return { error: `O canal ${notReady.map((k) => CHANNEL_LABEL[k] ?? k).join(" e ")} não está conectado. Conecte em Configurações › Canais ou desmarque.` };
   const emailProblem = await emailStepsProblem(supabase, client.id, v.steps, v.trigger);
   if (emailProblem) return { error: emailProblem };
   const { error } = await supabase.from("automations").update({

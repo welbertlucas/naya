@@ -147,7 +147,7 @@ export default async function Cliente({ params, searchParams }: PageProps<"/c/[s
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-muted">{p.referral_code ? "Ainda não indicou ninguém." : "Não participa do Indique e ganhe."} <Link href={`/c/${slug}/campanhas/indicacoes`} className="text-accent hover:underline">Campanhas → Indicações</Link></p>}
+          ) : <p className="text-sm text-muted">{p.referral_code ? "Ainda não indicou ninguém." : "Não participa do Indique e ganhe."} <Link href={`/c/${slug}/campanhas/indicacoes`} className="text-accent hover:underline">Campanhas › Indicações</Link></p>}
         </Card>
       </div>
 

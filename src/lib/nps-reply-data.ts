@@ -79,7 +79,7 @@ export async function openWhatsappConversation(
   const number = normalizeBrPhone(contact.phone);
   if (!number) return { ok: false, error: "O cadastro do cliente não tem um telefone de WhatsApp válido." };
   const { data: channel } = await db.from("channels").select("id").eq("client_id", clientId).eq("kind", "whatsapp").eq("status", "conectado").order("created_at").limit(1).maybeSingle();
-  if (!channel) return { ok: false, error: "O WhatsApp da empresa não está conectado. Conecte em Configurações → Canais." };
+  if (!channel) return { ok: false, error: "O WhatsApp da empresa não está conectado. Conecte em Configurações › Canais." };
   const { data: ident } = await db.from("contact_identities").select("contact_id").eq("client_id", clientId).eq("channel_kind", "whatsapp").eq("external_id", number).maybeSingle();
   if (ident && ident.contact_id !== contactId) return { ok: false, error: "Este número já está ligado a outro cliente." };
   if (!ident) {

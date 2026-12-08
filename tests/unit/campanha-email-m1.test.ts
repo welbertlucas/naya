@@ -72,7 +72,7 @@ describe("Máquinas: envio único passa para Campanhas", () => {
   const maq = src("src/app/c/[slug]/maquinas/email-marketing/actions.ts");
   it("máquina nova só pode ser recorrente; a que já era de envio único continua editável como é", () => {
     expect(maq).toContain('schedule.value.mode !== "recorrente" && !wasOneOff');
-    expect(maq).toContain("crie uma campanha de e-mail em Marketing Digital → Campanhas");
+    expect(maq).toContain("crie uma campanha de e-mail em Marketing Digital › Campanhas");
     expect(maq).toContain('isSchedule(current.schedule) && current.schedule.mode !== "recorrente"');
     const form = src("src/components/email-machine-form.tsx");
     expect(form).toContain('const oneOff = !!value.id && s.mode !== "recorrente"');

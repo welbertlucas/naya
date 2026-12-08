@@ -53,7 +53,7 @@ export function emailServiceProblem(policy: SenderPolicy = senderPolicy()): stri
 export function senderProblem(s: SenderRow | null, policy: SenderPolicy, slug: string): string | null {
   const service = emailServiceProblem(policy);
   if (service) return service;
-  if (!s?.from_address || !s.from_name) return "Configure o remetente em Marketing Digital → E-mail Marketing.";
+  if (!s?.from_address || !s.from_name) return "Configure o remetente em Marketing Digital › E-mail Marketing.";
   const address = senderAddressProblem(s.from_address, slug, policy);
   if (address) return address;
   return null;

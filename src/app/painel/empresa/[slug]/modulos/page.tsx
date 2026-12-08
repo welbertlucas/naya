@@ -132,7 +132,7 @@ export default async function ModulosEmpresa({ params, searchParams }: PageProps
             <ul className="flex flex-col divide-y divide-line text-sm">
               {data.events.map((e) => (
                 <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span><b>{EVENT_LABEL[e.action] ?? e.action}</b>{e.module_key === "*" ? "" : ` · ${e.module_key}`}{e.action === "reconciled" && typeof e.summary?.reopened === "number" ? ` · ${e.summary.reopened} tarefa(s) reaberta(s)` : ""}{e.action === "enforcement_changed" ? ` · ${String(e.summary?.from ?? "?")} → ${String(e.summary?.to ?? "?")}` : ""}</span>
+                  <span><b>{EVENT_LABEL[e.action] ?? e.action}</b>{e.module_key === "*" ? "" : ` · ${e.module_key}`}{e.action === "reconciled" && typeof e.summary?.reopened === "number" ? ` · ${e.summary.reopened} tarefa(s) reaberta(s)` : ""}{e.action === "enforcement_changed" ? ` · ${String(e.summary?.from ?? "?")} › ${String(e.summary?.to ?? "?")}` : ""}</span>
                   <span className="text-xs text-muted">{formatDay(e.created_at)}</span>
                 </li>
               ))}

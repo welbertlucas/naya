@@ -110,7 +110,7 @@ export function PipelineBoard({ slug, columns: initial, canEdit }: { slug: strin
                     </select>
                   </label>
                 )}
-                <a href={`/c/${slug}/contatos/${r.id}`} className="text-xs text-accent hover:underline">Abrir cadastro completo →</a>
+                <a href={`/c/${slug}/contatos/${r.id}`} className="text-xs text-accent hover:underline">Abrir cadastro completo</a>
               </div>
             </details>
           ))}

@@ -61,13 +61,13 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
       {waiting.length > 0 && hasPerm(perms, "conversas") && ( /* F57: o atalho leva a Conversas; sem a permissão a tela diria "sem acesso" */
         <Link href={`${base}/conversas?status=espera`} className="flex items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-4 text-white hover:opacity-95">
           <span className="font-medium">{waiting.length === 1 ? "1 pessoa espera" : `${waiting.length} pessoas esperam`} resposta da equipe</span>
-          <span className="text-sm">Responder →</span>
+          <span className="text-sm">Responder</span>
         </Link>
       )}
       {!agendaOff && a.pending_approval > 0 && (
         <Link href={`${base}/agenda`} className="flex items-center justify-between gap-3 rounded-2xl bg-warn px-5 py-4 text-white hover:opacity-95">
           <span className="font-medium">{a.pending_approval === 1 ? "1 agendamento espera" : `${a.pending_approval} agendamentos esperam`} aprovação (pedidos pelo site ou pela Naya)</span>
-          <span className="text-sm">Ver na Agenda →</span>
+          <span className="text-sm">Ver na Agenda</span>
         </Link>
       )}
 
@@ -178,7 +178,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
                 { label: "Menu com números (sem IA)", value: layers.menu, color: "var(--color-accent)" },
                 { label: "IA", value: layers.ia, color: CHART_PRIMARY },
               ]} format={formatInt} center={formatInt(layers.total)} />
-              <p className="mt-3 text-xs text-muted">Quanto mais perguntas e respostas no Cérebro, mais a Naya responde sem IA (e sem custo). Configure a ordem em Configurações → Inteligência artificial.</p>
+              <p className="mt-3 text-xs text-muted">Quanto mais perguntas e respostas no Cérebro, mais a Naya responde sem IA (e sem custo). Configure a ordem em Configurações › Inteligência artificial.</p>
             </>
           ) : <Empty>Sem respostas da Naya no período.</Empty>}
         </Card>
@@ -229,7 +229,7 @@ export default async function Dashboard({ params, searchParams }: PageProps<"/c/
         </Card>
         <Card title="Por setor">
           <ServiceTable rows={d.by_department} empty="Nenhuma conversa transferida para um setor no período." />
-          <p className="text-xs text-muted">Setores e quem faz parte de cada um: Configurações → Usuários e permissões.</p>
+          <p className="text-xs text-muted">Setores e quem faz parte de cada um: Configurações › Usuários e permissões.</p>
         </Card>
       </div>
     </div>

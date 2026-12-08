@@ -9,7 +9,7 @@ const GUIDES = [
     key: "openai", title: "ChatGPT (OpenAI)",
     steps: [
       <>Entre em {link("https://platform.openai.com/signup", "platform.openai.com")} e crie a conta ou faça login (pode ser com a conta Google). É a área para empresas da OpenAI, diferente do site do ChatGPT.</>,
-      <>Clique em {link("https://platform.openai.com/settings/organization/billing/overview", "Settings → Billing")} e em <b>Add payment details</b>. Cadastre um cartão e coloque <b>US$ 5</b> de crédito. Deixe <b>Auto recharge</b> desligado para nunca ser cobrado sem saber.</>,
+      <>Clique em {link("https://platform.openai.com/settings/organization/billing/overview", "Settings › Billing")} e em <b>Add payment details</b>. Cadastre um cartão e coloque <b>US$ 5</b> de crédito. Deixe <b>Auto recharge</b> desligado para nunca ser cobrado sem saber.</>,
       <>
         Vá em {link("https://platform.openai.com/api-keys", "API keys")} e clique em <b>Create new secret key</b>. Preencha:
         <ul className="mt-1 list-disc pl-5">
@@ -59,9 +59,9 @@ const FAQ = [
   ["Posso conectar mais de uma IA?", "Pode e é recomendado. Cole a chave de cada uma no quadro dela, escolha a principal e marque as outras como plano B. Se a principal ficar sem crédito, fora do ar ou com a chave vencida, a próxima responde na hora e o cliente nem percebe."],
   ["Já pago o ChatGPT Plus. Preciso pagar de novo?", "Sim, são coisas separadas. A assinatura do ChatGPT é para você conversar no site ou no app. Para a Naya responder seus clientes sozinha, 24 horas, ela usa a API, que é cobrada por uso, direto pela OpenAI."],
   ["Quanto vou gastar?", "Com o modelo padrão, cada resposta custa cerca de US$ 0,0005. Com US$ 5 dá para umas 10 mil respostas. E, na ordem “Respostas prontas primeiro”, a IA só entra quando não há resposta pronta, então o gasto costuma ser bem menor."],
-  ["E se gastar demais?", "O “Limite de gasto por dia” desta tela protege você: ao chegar no teto, a Naya volta a responder só pelo Cérebro e avisa. Para ficar ainda mais seguro, em platform.openai.com → Settings → Limits você também pode colocar um limite mensal na própria OpenAI."],
+  ["E se gastar demais?", "O “Limite de gasto por dia” desta tela protege você: ao chegar no teto, a Naya volta a responder só pelo Cérebro e avisa. Para ficar ainda mais seguro, em platform.openai.com › Settings › Limits você também pode colocar um limite mensal na própria OpenAI."],
   ["A minha chave fica segura?", "Sim. Ela é guardada criptografada, nunca aparece na tela de novo e só o servidor da Naya consegue usar. Se desconfiar de algo, apague a chave no site da OpenAI e cole uma nova aqui."],
-  ["Como sei que funcionou?", "Vá em Cérebro da IA → Simulador e faça uma pergunta que o Cérebro não responde sozinho. Embaixo da resposta aparecem o modelo, o tempo e o custo. Se der erro, a Naya explica o motivo (chave errada, sem crédito…)."],
+  ["Como sei que funcionou?", "Vá em Cérebro da IA › Simulador e faça uma pergunta que o Cérebro não responde sozinho. Embaixo da resposta aparecem o modelo, o tempo e o custo. Se der erro, a Naya explica o motivo (chave errada, sem crédito…)."],
   ["A IA pode inventar preço ou prometer coisas?", "Ela é instruída a usar só o que está no Cérebro e nunca inventar preços, descontos ou horários. Quando não sabe, diz que vai confirmar com a equipe. Quanto mais completo o Cérebro, melhores as respostas."],
 ];
 

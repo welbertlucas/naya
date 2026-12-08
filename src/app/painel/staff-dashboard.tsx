@@ -59,7 +59,7 @@ export function StaffDashboard({ data, period, nowMs, aviso }: { data: StaffOver
             <ul className="flex flex-col divide-y divide-line">
               {alerts.map(({ c, items }) => (
                 <li key={c.id} className="flex flex-col gap-1.5 py-2.5">
-                  <Link href={`/c/${c.slug}`} className="font-medium hover:text-accent">{c.name} →</Link>
+                  <Link href={`/c/${c.slug}`} className="font-medium hover:text-accent">{c.name}</Link>
                   <div className="flex flex-wrap gap-1">{items.map((i) => <Pill key={i.text} tone={i.tone}>{i.text}</Pill>)}</div>
                 </li>
               ))}
@@ -96,7 +96,7 @@ export function StaffDashboard({ data, period, nowMs, aviso }: { data: StaffOver
                     <span className="flex items-center justify-end gap-2">
                       <Link href={`/painel/empresa/${c.slug}/modulos`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">Módulos</Link>
                       <Link href={`/painel/empresa/${c.slug}/whatsapp-qr`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">WhatsApp por QR</Link>
-                      <Link href={`/c/${c.slug}`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">Entrar →</Link>
+                      <Link href={`/c/${c.slug}`} className="whitespace-nowrap rounded-lg border border-line px-3 py-1 text-xs hover:border-accent hover:text-accent">Entrar</Link>
                     </span>
                   </td>
                 </tr>
@@ -112,7 +112,7 @@ export function StaffDashboard({ data, period, nowMs, aviso }: { data: StaffOver
           <Field label="Plano"><select name="plan" className={inputClass}>{Object.entries(PLAN).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></Field>
           <button className={buttonClass}>Criar e configurar</button>
         </form>
-        <p className="mt-2 text-xs text-muted">A empresa nasce com os perfis de acesso e a IA no modo sem custo. Depois, em Configurações → Usuários, convide o dono.</p>
+        <p className="mt-2 text-xs text-muted">A empresa nasce com os perfis de acesso e a IA no modo sem custo. Depois, em Configurações › Usuários, convide o dono.</p>
       </Card>
     </div>
   );

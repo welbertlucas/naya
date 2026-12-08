@@ -11,7 +11,7 @@ export function ExamRunner({ slug, providers, current }: { slug: string; provide
   const [provider, setProvider] = useState(providers.some((p) => p.key === current) ? current! : providers[0]?.key ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  if (!providers.length) return <p className="text-sm text-muted">Nenhuma IA com chave ainda. Cole uma chave em Configurações → IA para rodar a prova.</p>;
+  if (!providers.length) return <p className="text-sm text-muted">Nenhuma IA com chave ainda. Cole uma chave em Configurações › IA para rodar a prova.</p>;
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
