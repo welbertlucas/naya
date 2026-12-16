@@ -117,6 +117,22 @@ describe("POST", () => {
     expect((await post(body("111", "222", "333", "999"))).status).toBe(200);
     expect(h.handleInbound).not.toHaveBeenCalled();
   });
+  it("nenhum aviso some sem registro: 401, aviso sem mensagem e conta sem canal geram log, sem token, texto nem id completo", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    expect((await post(body("17841400000000111"), "outra-chave-desconhecida")).status).toBe(401);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("401"), expect.objectContaining({ assinatura: "presente" }));
+    const vazio = JSON.stringify({ object: "instagram", entry: [{ id: "17841400000000111", messaging: [{ sender: { id: "s" }, recipient: { id: "r" }, timestamp: 1, reaction: { action: "react" } }] }] });
+    expect((await post(vazio)).status).toBe(200);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("sem mensagem"), expect.objectContaining({ object: "instagram", entradas: 1, eventos: 1 }));
+    const raw = body("17841499999999999"); // conta que não está conectada a nenhuma empresa
+    expect((await post(raw)).status).toBe(200);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("sem canal conectado"), { conta: "…9999", mensagens: 1 });
+    expect(h.handleInbound).not.toHaveBeenCalled();
+    const logged = JSON.stringify([...warn.mock.calls, ...info.mock.calls]);
+    expect(logged).not.toContain("17841499999999999");
+    expect(logged).not.toContain("ig-app-secret-teste");
+  });
   it("mesmo aviso entregue duas vezes: o webhook repassa nas duas e a deduplicação pelo mid fica no núcleo (índice único)", async () => {
     channel("c1", "111");
     const raw = body("111");
